@@ -1,4 +1,5 @@
 import { config } from "../config/env.ts";
+import { isOutboundEmailDisabled } from "../utils/emailPolicy.ts";
 
 export class EmailService {
   private resendApiKey: string;
@@ -49,6 +50,12 @@ export class EmailService {
     email: string,
     confirmationUrl: string,
   ): Promise<boolean> {
+    if (isOutboundEmailDisabled()) {
+      console.log(
+        "[email] DISABLE_OUTBOUND_EMAILS: skipped sendEmailConfirmation",
+      );
+      return true;
+    }
     try {
       const template = await this.loadTemplate("email-confirmation");
       const html = this.replaceTemplateVariables(template, {
@@ -84,6 +91,12 @@ export class EmailService {
   }
 
   async sendPasswordReset(email: string, resetUrl: string): Promise<boolean> {
+    if (isOutboundEmailDisabled()) {
+      console.log(
+        "[email] DISABLE_OUTBOUND_EMAILS: skipped sendPasswordReset",
+      );
+      return true;
+    }
     try {
       const template = await this.loadTemplate("password-reset");
       const html = this.replaceTemplateVariables(template, {
@@ -119,6 +132,10 @@ export class EmailService {
   }
 
   async sendLoginCode(email: string, code: string): Promise<boolean> {
+    if (isOutboundEmailDisabled()) {
+      console.log("[email] DISABLE_OUTBOUND_EMAILS: skipped sendLoginCode");
+      return true;
+    }
     try {
       const template = await this.loadTemplate("login-code");
       const html = this.replaceTemplateVariables(template, {
@@ -159,6 +176,10 @@ export class EmailService {
     userRole: string,
     loginUrl: string,
   ): Promise<boolean> {
+    if (isOutboundEmailDisabled()) {
+      console.log("[email] DISABLE_OUTBOUND_EMAILS: skipped sendWelcomeEmail");
+      return true;
+    }
     try {
       const template = await this.loadTemplate("welcome");
       const html = this.replaceTemplateVariables(template, {
@@ -206,6 +227,12 @@ export class EmailService {
     token: string;
     expiresAt: Date;
   }): Promise<boolean> {
+    if (isOutboundEmailDisabled()) {
+      console.log(
+        "[email] DISABLE_OUTBOUND_EMAILS: skipped sendInvitationEmail",
+      );
+      return true;
+    }
     try {
       const frontendUrl = config.PUBLIC_FRONTEND_URL;
       const acceptUrl = `${frontendUrl}/accept-invite?token=${params.token}`;

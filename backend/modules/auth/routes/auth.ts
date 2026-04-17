@@ -899,4 +899,44 @@ authRoutes.get("/api/auth/me/contexts", async (ctx) => {
   }
 });
 
+/**
+ * GET /api/auth/me/dashboard-access
+ * Role dashboard flags from public.roles (has_dashboard, dashboard_route).
+ */
+authRoutes.get("/api/auth/me/dashboard-access", async (ctx) => {
+  try {
+    const authHeader = ctx.request.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Authorization header required" };
+      return;
+    }
+
+    const token = authHeader.substring(7);
+    const verification = await enhancedJwtService.verifyToken(token);
+    if (!verification.valid || !verification.payload?.sub) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: verification.error || "Invalid token" };
+      return;
+    }
+
+    const { profile } = await databaseService.fetchAppSessionProfile(
+      verification.payload.sub,
+    );
+
+    ctx.response.body = {
+      has_dashboard: Boolean(profile.has_dashboard),
+      dashboard_route:
+        typeof profile.dashboard_route === "string"
+          ? profile.dashboard_route
+          : null,
+      role: typeof profile.role === "string" ? profile.role : null,
+    };
+  } catch (error) {
+    console.error("dashboard-access error:", error);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load dashboard access" };
+  }
+});
+
 export { authRoutes };

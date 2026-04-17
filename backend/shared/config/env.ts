@@ -18,10 +18,22 @@ class EnvironmentConfig {
       const oauthSecrets = await vaultService.getSecret("oauth");
       const legacySecrets = await vaultService.getSecret("legacy");
 
+      /** Optional KV `secret/data/jitsi` — e.g. JITSI_APP_SECRET (and optionally JITSI_DOMAIN, JITSI_APP_ID). */
+      let jitsiSecrets: Record<string, string> = {};
+      try {
+        const raw = await vaultService.getSecret("jitsi");
+        if (raw && typeof raw === "object") {
+          jitsiSecrets = raw as Record<string, string>;
+        }
+      } catch {
+        // Path absent or unreadable — not required for all environments.
+      }
+
       this.secrets = {
         ...authSecrets,
         ...oauthSecrets,
         ...legacySecrets,
+        ...jitsiSecrets,
       };
 
       console.log("✅ Secrets loaded from HashiCorp Vault");
@@ -75,6 +87,8 @@ class EnvironmentConfig {
         SMS_API_KEY: Deno.env.get("SMS_API_KEY") || "",
         SMS_API_SECRET: Deno.env.get("SMS_API_SECRET") || "",
         SMS_SENDER_ID: Deno.env.get("SMS_SENDER_ID") || "",
+        JITSI_DOMAIN: Deno.env.get("JITSI_DOMAIN") || "",
+        JITSI_APP_ID: Deno.env.get("JITSI_APP_ID") || "",
         JITSI_APP_SECRET: Deno.env.get("JITSI_APP_SECRET") || "",
       };
 
@@ -246,9 +260,9 @@ class EnvironmentConfig {
         "http://localhost:5173",
       SERVICE_URL: Deno.env.get("SERVICE_URL") || appConfig.urls.service,
 
-      // Self-hosted Jitsi (teleconsultation media plane). Secrets from env / Vault.
-      JITSI_DOMAIN: Deno.env.get("JITSI_DOMAIN") || "",
-      JITSI_APP_ID: Deno.env.get("JITSI_APP_ID") || "",
+      // Self-hosted Jitsi (teleconsultation media plane). Optional Vault KV `secret/data/jitsi` + env fallback.
+      JITSI_DOMAIN: this.getSecret("JITSI_DOMAIN", Deno.env.get("JITSI_DOMAIN") || ""),
+      JITSI_APP_ID: this.getSecret("JITSI_APP_ID", Deno.env.get("JITSI_APP_ID") || ""),
       JITSI_APP_SECRET: this.getSecret("JITSI_APP_SECRET", Deno.env.get("JITSI_APP_SECRET") || ""),
 
       // Application settings

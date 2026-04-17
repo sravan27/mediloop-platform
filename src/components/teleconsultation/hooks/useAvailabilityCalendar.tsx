@@ -1,8 +1,8 @@
 
 import { useState, useEffect } from "react";
 import { addDays, startOfWeek } from "date-fns";
-import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/use-toast";
+import { fetchWorkspaceDoctorsApi } from "@/services/clinicalApi";
 import type { Teleconsultation } from "@/types/clinical";
 import type {
   BankHoliday,
@@ -61,18 +61,13 @@ export const useAvailabilityCalendar = (
   // Fetch doctors for selection
   const fetchDoctors = async () => {
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, full_name')
-        .eq('role', 'doctor');
-        
-      if (error) {
-        throw error;
-      }
-      
-      setDoctors(data.map(doc => ({ id: doc.id, name: doc.full_name || 'Unknown Doctor' })));
-      
-      // Set the first doctor as selected if none is selected
+      const data = await fetchWorkspaceDoctorsApi();
+      setDoctors(
+        data.map((doc) => ({
+          id: doc.id,
+          name: doc.full_name?.trim() || "Unknown Doctor",
+        })),
+      );
       if (!selectedDoctorId && data.length > 0) {
         setSelectedDoctorId(data[0].id);
       }

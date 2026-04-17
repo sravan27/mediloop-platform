@@ -190,7 +190,7 @@ export class DatabaseService {
         );
       } catch {
         // Backward compatibility for databases where role dashboard columns
-        // are not migrated yet.
+        // are not migrated yet — infer defaults from auth.users.role.
         uResult = await client.queryObject<SessionUserRow>(
           `SELECT
              id,
@@ -198,8 +198,17 @@ export class DatabaseService {
              full_name,
              role,
              role_id,
-             false AS has_dashboard,
-             NULL::text AS dashboard_route,
+             CASE
+               WHEN LOWER(role) IN ('patient', 'doctor', 'pharmacist', 'superadmin') THEN true
+               ELSE false
+             END AS has_dashboard,
+             CASE LOWER(role)
+               WHEN 'patient' THEN '/dashboard'
+               WHEN 'doctor' THEN '/doctor/dashboard'
+               WHEN 'pharmacist' THEN '/pharmacy/dashboard'
+               WHEN 'superadmin' THEN '/superadmin/dashboard'
+               ELSE NULL
+             END AS dashboard_route,
              email_verified,
              created_at,
              updated_at

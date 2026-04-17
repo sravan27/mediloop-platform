@@ -75,6 +75,22 @@ export interface CreateTeleconsultationInput {
   reason?: string | null;
   room_id?: string | null;
   status?: "pending" | "confirmed" | "cancelled" | "completed";
+  /** When the caller is a pharmacist, the doctor in the active workspace this booking is for. */
+  doctor_id?: string | null;
+}
+
+export interface BankHolidayApiRow {
+  id: string;
+  country: string;
+  holiday_name: string;
+  holiday_date: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WorkspaceDoctorApiRow {
+  id: string;
+  full_name: string | null;
 }
 
 export type PatchTeleconsultationInput = Partial<{
@@ -467,6 +483,38 @@ export async function patchTeleconsultationApi(
   await requireOk(res, data);
   if (!data.consultation) throw new Error("Missing consultation in response");
   return data.consultation;
+}
+
+/** GET /api/clinical/bank-holidays?country= — Neon-backed reference data for calendars. */
+export async function fetchBankHolidaysApi(
+  country: string,
+): Promise<BankHolidayApiRow[]> {
+  const res = await fetch(
+    `${API_BASE}/api/clinical/bank-holidays?country=${encodeURIComponent(country)}`,
+    { method: "GET", headers: await authHeaders() },
+  );
+  const data = await parseJson<{
+    holidays?: BankHolidayApiRow[];
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  return data.holidays ?? [];
+}
+
+/** GET /api/clinical/workspace-doctors — doctors sharing the active professional tenant. */
+export async function fetchWorkspaceDoctorsApi(): Promise<
+  WorkspaceDoctorApiRow[]
+> {
+  const res = await fetch(`${API_BASE}/api/clinical/workspace-doctors`, {
+    method: "GET",
+    headers: await authHeaders(),
+  });
+  const data = await parseJson<{
+    doctors?: WorkspaceDoctorApiRow[];
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  return data.doctors ?? [];
 }
 
 export async function fetchHasAcceptedDoctorApi(): Promise<boolean> {

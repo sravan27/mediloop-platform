@@ -1,13 +1,20 @@
 
 import Dashboard from '@/pages/Dashboard';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/auth/useAuth';
+import { useDashboardAccess } from '@/hooks/auth/useDashboardAccess';
+import { redirectTargetFromUnifiedDashboard } from '@/utils/auth/dashboardAccess';
 
 const ProtectedDashboard = () => {
-  const { isLoading, isAuthenticated, profile } = useAuth();
-  
-  // Handle initial loading state when auth is being determined
-  if (isLoading) {
+  const { isLoading, isAuthenticated } = useAuth();
+  const location = useLocation();
+  const {
+    data: access,
+    isLoading: accessLoading,
+    isError: accessError,
+  } = useDashboardAccess(isAuthenticated);
+
+  if (isLoading || (isAuthenticated && accessLoading)) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-background">
         <div className="flex flex-col items-center space-y-4">
@@ -17,15 +24,25 @@ const ProtectedDashboard = () => {
       </div>
     );
   }
-  
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
-  // Dashboard access is role-driven from DB (public.roles.has_dashboard),
-  // avoiding hardcoded role lists in frontend guards.
-  if (!profile?.has_dashboard) {
+  if (accessError || !access) {
     return <Navigate to="/unauthorized" replace />;
+  }
+
+  if (!access.has_dashboard) {
+    return <Navigate to="/unauthorized" replace />;
+  }
+
+  const roleHome = redirectTargetFromUnifiedDashboard(
+    location.pathname,
+    access.dashboard_route,
+  );
+  if (roleHome) {
+    return <Navigate to={roleHome} replace />;
   }
 
   return <Dashboard />;

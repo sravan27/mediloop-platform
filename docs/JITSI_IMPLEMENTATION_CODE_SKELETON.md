@@ -38,11 +38,11 @@ Claims include `aud`, `iss`, `sub`, `room`, `exp`, `nbf`, and `context.user` / `
 
 ## Env (backend)
 
-See `docs/JITSI_SERVER_AND_PERFORMANCE_GUIDE.md` and set in `.env` / Vault:
+See `docs/JITSI_SERVER_AND_PERFORMANCE_GUIDE.md` and set in `.env` / `.env.dev` or Vault:
 
 - `JITSI_DOMAIN` — hostname only, e.g. `teleconsult.mediloop.com` or your local Jitsi host.
 - `JITSI_APP_ID` — must match Jitsi JWT app id configuration.
-- `JITSI_APP_SECRET` — shared secret for HS256 (never expose to the browser).
+- `JITSI_APP_SECRET` — shared secret for HS256 (never expose to the browser). In production, prefer Vault KV **`secret/data/jitsi`** (optional path merged by `backend/shared/config/env.ts`); environment variables still work when Vault is unused or as fallback.
 
 ## Assistant / interpreter
 

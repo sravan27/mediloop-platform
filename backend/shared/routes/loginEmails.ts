@@ -1,5 +1,6 @@
 
 import { Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
+import { isOutboundEmailDisabled } from "../utils/emailPolicy.ts";
 
 const router = new Router();
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
@@ -22,6 +23,13 @@ router.post("/api/send-login-email", async (ctx) => {
     const body = await ctx.request.body().value;
     const { email, otp }: LoginEmailRequest = body;
     console.log('Received request:', { email, otp });
+
+    if (isOutboundEmailDisabled()) {
+      console.log('[email] DISABLE_OUTBOUND_EMAILS: skipped /api/send-login-email');
+      ctx.response.status = 200;
+      ctx.response.body = { success: true, skipped: true };
+      return;
+    }
 
     if (!RESEND_API_KEY) {
       console.error('Configuration Error: RESEND_API_KEY is not set');

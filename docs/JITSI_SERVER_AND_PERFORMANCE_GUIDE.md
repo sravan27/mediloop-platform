@@ -37,6 +37,10 @@ Default posture: **no recording** until there is a clear clinical/legal workflow
 3. Set `JITSI_DOMAIN=jitsi.local` (example) and restart the Deno API.
 4. Open a teleconsultation in the app and join — the iframe should load from your Jitsi host.
 
+### Convenience stack in this repository
+
+Use **`infra/jitsi/`**: vendored [docker-jitsi-meet](https://github.com/jitsi/docker-jitsi-meet) `docker-compose.yml`, **`jitsi.docker.env.example`** (copy to `.env` in that folder), and `gen-passwords.sh`, with ports chosen so **HTTP 8001 / HTTPS 8443** avoid conflicting with the Mediloop API on **8000**. Follow **`infra/jitsi/README.md`**.
+
 If Jitsi is **not** configured, `POST .../jitsi/access-token` returns **503** with a clear error message.
 
 ## Operations

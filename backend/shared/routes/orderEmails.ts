@@ -1,4 +1,5 @@
 import { Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
+import { isOutboundEmailDisabled } from "../utils/emailPolicy.ts";
 
 const router = new Router();
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
@@ -68,6 +69,15 @@ router.post("/api/send-order-email", async (ctx) => {
         <p><strong>Total: €${details.total?.toFixed(2)}</strong></p>
         <p>We will process your order and notify you when it's ready for delivery.</p>
       `;
+    }
+
+    if (isOutboundEmailDisabled()) {
+      console.log(
+        "[email] DISABLE_OUTBOUND_EMAILS: skipped /api/send-order-email",
+      );
+      ctx.response.status = 200;
+      ctx.response.body = { success: true, skipped: true };
+      return;
     }
 
     if (!RESEND_API_KEY) {

@@ -1,7 +1,7 @@
 /**
- * Runs backend tests with SKIP_AUTH_RESEND_ROUTES=1 so POST /api/auth/resend-verification
- * cases are skipped (saves Resend quota). Direct Resend API tests in emailSend.test.ts
- * remain opt-in via RUN_RESEND_TESTS=1.
+ * Runs backend tests with SKIP_AUTH_RESEND_ROUTES=1 and DISABLE_OUTBOUND_EMAILS=1 so
+ * the suite does not call Resend (saves quota). Direct Resend API tests in
+ * emailSend.test.ts remain opt-in via RUN_RESEND_TESTS=1.
  *
  * Usage (from repo root): cd backend && deno task test-backend-no-email
  */
@@ -25,6 +25,7 @@ const child = new Deno.Command(Deno.execPath(), {
   env: {
     ...Deno.env.toObject(),
     SKIP_AUTH_RESEND_ROUTES: "1",
+    DISABLE_OUTBOUND_EMAILS: "1",
   },
   stdout: "inherit",
   stderr: "inherit",

@@ -49,7 +49,7 @@ This folder vendors a **self-hosted Jitsi Meet** stack compatible with Mediloop�
 
 The Deno API loads optional KV **`secret/data/jitsi`** (merged with `auth` / `oauth` / `legacy`). Put **`JITSI_APP_SECRET`** there in production; you can also store **`JITSI_DOMAIN`** and **`JITSI_APP_ID`** if you want all Jitsi settings in one place. If the `jitsi` path is missing, the server falls back to environment variables as before.
 
-To **seed** that path from your machine env (e.g. `.env.dev` loaded by `loadEnvironment` when you run the task from `backend/`): set **`JITSI_DOMAIN`**, **`JITSI_APP_ID`**, **`JITSI_APP_SECRET`**, then run **`deno task setup-vault`** — `backend/scripts/setupVault.ts` writes `secret/data/jitsi` with those values (empty strings if unset).
+To **seed** that path from your machine env (e.g. `.env.development` loaded by `loadEnvironment` when you run the task from `backend/`): set **`JITSI_DOMAIN`**, **`JITSI_APP_ID`**, **`JITSI_APP_SECRET`**, then run **`deno task setup-vault`**. Alternatively, **`JWT_APP_ID`** / **`JWT_APP_SECRET`** (same strings as in `infra/jitsi/.env`) are accepted as aliases when writing Vault — still stored under **`JITSI_*`** keys for the API. Do not put real secrets inside `setupVault.ts` source; only read from the environment.
 
 ## Updating the vendored compose
 

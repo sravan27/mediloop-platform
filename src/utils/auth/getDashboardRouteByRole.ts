@@ -4,11 +4,15 @@ import { getPreferredDashboardMode } from "@/utils/dashboard/dashboardMode";
 /**
  * Get the appropriate dashboard route for a user based on their role
  * @param role The user role
+ * @param dbDashboardRoute Optional home path from public.roles.dashboard_route
  * @returns The correct dashboard route for the role
  */
-export function getDashboardRouteByRole(role?: string | null): string {
+export function getDashboardRouteByRole(
+  role?: string | null,
+  dbDashboardRoute?: string | null,
+): string {
   if (!role) {
-    return "/dashboard";
+    return dbDashboardRoute || "/dashboard";
   }
 
   switch (role.toLowerCase()) {
@@ -23,10 +27,10 @@ export function getDashboardRouteByRole(role?: string | null): string {
       return preferredMode === "patient" ? "/dashboard?mode=patient" : "/dashboard";
     }
     case "superadmin":
-      return "/superadmin/dashboard";
+      return dbDashboardRoute || "/superadmin/dashboard";
     case "user":
     case "patient":
     default:
-      return "/dashboard";
+      return dbDashboardRoute || "/dashboard";
   }
 }

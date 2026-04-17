@@ -904,7 +904,7 @@ router.post("/api/teleconsultations/:id/jitsi/access-token", async (ctx) => {
   }
 });
 
-/** POST /api/teleconsultations — doctor creates booking for a patient. */
+/** POST /api/teleconsultations — doctor creates booking; pharmacist may book for a workspace doctor (`doctor_id`). */
 router.post("/api/teleconsultations", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
@@ -912,9 +912,12 @@ router.post("/api/teleconsultations", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "doctor") {
+  const role = roleLower(ctx);
+  if (role !== "doctor" && role !== "pharmacist") {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only doctors can create teleconsultations" };
+    ctx.response.body = {
+      error: "Only doctors or pharmacists can create teleconsultations",
+    };
     return;
   }
   const ac = requireActiveContext(ctx);
@@ -933,6 +936,27 @@ router.post("/api/teleconsultations", async (ctx) => {
     : "pending";
   const allowed = new Set(["pending", "confirmed", "cancelled", "completed"]);
   const status = allowed.has(statusRaw) ? statusRaw : "pending";
+
+  let actingDoctorId = user.id;
+  if (role === "pharmacist") {
+    const bodyDoctorId = parseUuid(raw.doctor_id);
+    if (!bodyDoctorId) {
+      ctx.response.status = 400;
+      ctx.response.body = {
+        error: "doctor_id is required when creating a teleconsultation as a pharmacist",
+      };
+      return;
+    }
+    const ok = await doctorHasMembershipInTenant(bodyDoctorId, ac.tenantId);
+    if (!ok) {
+      ctx.response.status = 403;
+      ctx.response.body = {
+        error: "Doctor is not a member of this workspace",
+      };
+      return;
+    }
+    actingDoctorId = bodyDoctorId;
+  }
 
   if (!patientId || !startRaw || !endRaw) {
     ctx.response.status = 400;
@@ -955,7 +979,7 @@ router.post("/api/teleconsultations", async (ctx) => {
     return;
   }
 
-  if (patientId === user.id) {
+  if (patientId === actingDoctorId) {
     ctx.response.status = 400;
     ctx.response.body = { error: "patient_id cannot be the doctor" };
     return;
@@ -976,7 +1000,7 @@ router.post("/api/teleconsultations", async (ctx) => {
        RETURNING *`,
       [
         patientId,
-        user.id,
+        actingDoctorId,
         start.toISOString(),
         end.toISOString(),
         status,
@@ -1726,6 +1750,80 @@ router.get("/api/clinical/pharmacy-patients/:patientId", async (ctx) => {
     console.error("[clinical] pharmacy-patient detail error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to load patient" };
+  }
+});
+
+/**
+ * GET /api/clinical/bank-holidays?country=Luxembourg|France
+ * Read-only list for scheduling UIs (Neon `public.bank_holidays`).
+ */
+router.get("/api/clinical/bank-holidays", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+
+  const country = ctx.request.url.searchParams.get("country") || "";
+  if (country !== "Luxembourg" && country !== "France") {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "country must be Luxembourg or France" };
+    return;
+  }
+
+  try {
+    const result = await postgresService.query(
+      `SELECT id::text AS id, country, holiday_name, holiday_date::text AS holiday_date,
+              created_at, updated_at
+       FROM public.bank_holidays
+       WHERE country::text = $1
+       ORDER BY holiday_date ASC`,
+      [country],
+    );
+    ctx.response.body = { holidays: result.rows };
+  } catch (e) {
+    console.error("[clinical] bank-holidays list error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load bank holidays" };
+  }
+});
+
+/**
+ * GET /api/clinical/workspace-doctors
+ * Doctors in the active professional tenant (for pharmacy management calendars, etc.).
+ */
+router.get("/api/clinical/workspace-doctors", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const role = roleLower(ctx);
+  if (role !== "doctor" && role !== "pharmacist") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Not allowed to list workspace doctors" };
+    return;
+  }
+  const ac = requireActiveContext(ctx);
+  if (!ac) return;
+
+  try {
+    const result = await postgresService.query(
+      `SELECT DISTINCT u.id::text AS id, u.full_name
+       FROM auth.users u
+       INNER JOIN public.user_tenants ut ON ut.user_id = u.id
+       WHERE ut.tenant_id = $1::uuid
+         AND LOWER(TRIM(COALESCE(u.role::text, ''))) = 'doctor'
+       ORDER BY u.full_name ASC NULLS LAST`,
+      [ac.tenantId],
+    );
+    ctx.response.body = { doctors: result.rows };
+  } catch (e) {
+    console.error("[clinical] workspace-doctors list error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load workspace doctors" };
   }
 });
 

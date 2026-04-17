@@ -113,6 +113,22 @@ async function setupVault() {
     });
     console.log("✅ Legacy secrets stored in Vault");
 
+    // Teleconsultation / self-hosted Jitsi (see `secret/data/jitsi` in env.ts).
+    // Vault always stores Mediloop keys JITSI_*; JWT_APP_* are optional env aliases
+    // (same values as in infra/jitsi/.env) so setup-vault picks them up without duplicating secrets in this file.
+    await vaultService.setSecret("jitsi", {
+      JITSI_DOMAIN: Deno.env.get("JITSI_DOMAIN") || "",
+      JITSI_APP_ID:
+        Deno.env.get("JITSI_APP_ID") || Deno.env.get("JWT_APP_ID") || "",
+      JITSI_APP_SECRET:
+        Deno.env.get("JITSI_APP_SECRET") ||
+        Deno.env.get("JWT_APP_SECRET") ||
+        "",
+    });
+    console.log(
+      "✅ Jitsi secrets stored in Vault (secret/data/jitsi — set JITSI_* or JWT_APP_* in env before setup, or edit in Vault UI)",
+    );
+
     console.log("🎉 Vault setup completed successfully!");
     console.log("");
     console.log(

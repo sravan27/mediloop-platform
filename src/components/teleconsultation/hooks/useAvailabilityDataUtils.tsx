@@ -1,7 +1,6 @@
-
-import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/use-toast";
 import {
+  fetchBankHolidaysApi,
   fetchDoctorAvailabilityApi,
   fetchTeleconsultationsApi,
 } from "@/services/clinicalApi";
@@ -14,6 +13,22 @@ import type {
   AppointmentType,
 } from "@/types/domain";
 import { isTimeSlot } from "@/types/domain";
+
+function teleconsultationMatchesAppointmentType(
+  t: Teleconsultation,
+  appointmentType: AppointmentType,
+): boolean {
+  if (appointmentType === "both") return true;
+  const reason = (t.reason ?? "").trim();
+  const m = reason.match(/^\[appointment:(teleconsultation|in-person)\]\s*/i);
+  if (m) {
+    const tag = m[1]?.toLowerCase();
+    if (appointmentType === "teleconsultation") return tag === "teleconsultation";
+    if (appointmentType === "in-person") return tag === "in-person";
+  }
+  if (appointmentType === "teleconsultation") return true;
+  return /in.person|in-person/i.test(reason);
+}
 
 /**
  * Processes time slots from a doctor availability item
@@ -139,28 +154,9 @@ export const fetchTeleconsultations = async (
       (t) => t.doctor_id === doctorId && t.status === "confirmed",
     );
 
-    if (appointmentType === "teleconsultation") {
-      rows = rows.filter((t) => {
-        const meta = (t.meta || {}) as Record<string, unknown>;
-        const reason = (t.reason || "").toLowerCase();
-        return (
-          meta.is_teleconsultation === true ||
-          meta.appointment_type === "teleconsultation" ||
-          reason.includes("teleconsultation")
-        );
-      });
-    } else if (appointmentType === "in-person") {
-      rows = rows.filter((t) => {
-        const meta = (t.meta || {}) as Record<string, unknown>;
-        const reason = (t.reason || "").toLowerCase();
-        return (
-          meta.is_in_person === true ||
-          meta.appointment_type === "in-person" ||
-          reason.includes("in-person") ||
-          reason.includes("in person")
-        );
-      });
-    }
+    rows = rows.filter((t) =>
+      teleconsultationMatchesAppointmentType(t, appointmentType),
+    );
 
     return rows.map((item) => {
       const patientData = extractEntityData(item.patient, "Unknown Patient");
@@ -180,7 +176,7 @@ export const fetchTeleconsultations = async (
 };
 
 /**
- * Fetches bank holidays data from Supabase
+ * Fetches bank holidays from the Deno API (Neon `public.bank_holidays`).
  */
 export const fetchBankHolidays = async (
   selectedCountry: SupportedCountry = "Luxembourg",
@@ -191,17 +187,15 @@ export const fetchBankHolidays = async (
   }
   
   try {
-    const { data, error } = await supabase
-      .from('bank_holidays')
-      .select('*')
-      .eq('country', selectedCountry)
-      .order('holiday_date', { ascending: true });
-      
-    if (error) {
-      throw error;
-    }
-    
-    return data || [];
+    const rows = await fetchBankHolidaysApi(selectedCountry);
+    return rows.map((r) => ({
+      id: r.id,
+      country: r.country as SupportedCountry,
+      holiday_name: r.holiday_name,
+      holiday_date: r.holiday_date,
+      created_at: r.created_at ?? "",
+      updated_at: r.updated_at ?? "",
+    }));
   } catch (error) {
     console.error('Error fetching bank holidays:', error);
     toast({

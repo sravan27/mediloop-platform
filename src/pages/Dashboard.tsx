@@ -1,7 +1,9 @@
 
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { useDashboardAccess } from "@/hooks/auth/useDashboardAccess";
+import { redirectTargetFromUnifiedDashboard } from "@/utils/auth/dashboardAccess";
 import { Loader, SidebarClose, SidebarOpen } from "lucide-react";
 import UnifiedLayoutTemplate from "@/components/layout/UnifiedLayoutTemplate";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -24,7 +26,13 @@ import {
 const Dashboard = () => {
   const { isAuthenticated, isLoading, userRole, profile } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const {
+    data: dashAccess,
+    isLoading: dashAccessLoading,
+    isError: dashAccessError,
+  } = useDashboardAccess(isAuthenticated);
   const patientModeParam = searchParams.get("mode") === "patient";
   const isPatientDashboardView = userRole === "patient" || patientModeParam;
 
@@ -66,6 +74,38 @@ const Dashboard = () => {
       
     }
   }, [isAuthenticated, navigate, isLoading, userRole, profile]);
+
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || dashAccessLoading) return;
+    if (dashAccessError || !dashAccess || !dashAccess.has_dashboard) {
+      navigate("/unauthorized", { replace: true });
+    }
+  }, [
+    isLoading,
+    isAuthenticated,
+    dashAccessLoading,
+    dashAccessError,
+    dashAccess,
+    navigate,
+  ]);
+
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || dashAccessLoading) return;
+    if (!dashAccess?.has_dashboard) return;
+    const target = redirectTargetFromUnifiedDashboard(
+      location.pathname,
+      dashAccess.dashboard_route,
+    );
+    if (target) navigate(target, { replace: true });
+  }, [
+    isLoading,
+    isAuthenticated,
+    dashAccessLoading,
+    dashAccess?.has_dashboard,
+    dashAccess?.dashboard_route,
+    location.pathname,
+    navigate,
+  ]);
 
   useEffect(() => {
     if (userRole !== "doctor" && userRole !== "pharmacist") return;
@@ -118,7 +158,7 @@ const Dashboard = () => {
     window.dispatchEvent(new Event('resize'));
   }, [isDrawerOpen]);
 
-  if (isLoading) {
+  if (isLoading || (isAuthenticated && dashAccessLoading)) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-background">
         <div className="flex flex-col items-center space-y-4">
@@ -131,6 +171,14 @@ const Dashboard = () => {
 
   // Check authentication again for safety
   if (!isAuthenticated && !isLoading) {
+    return null;
+  }
+
+  if (
+    isAuthenticated &&
+    !dashAccessLoading &&
+    (dashAccessError || !dashAccess || !dashAccess.has_dashboard)
+  ) {
     return null;
   }
 

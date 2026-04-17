@@ -22,11 +22,38 @@ vi.mock("react-router-dom", async () => {
     ...actual,
     useNavigate: () => navigateMock,
     useSearchParams: () => [searchParams, setSearchParamsMock] as const,
+    useLocation: () => ({
+      pathname: "/dashboard",
+      search: "",
+      hash: "",
+      state: null,
+      key: "default",
+    }),
   };
 });
 
 vi.mock("@/hooks/auth/useAuth", () => ({
   useAuth: () => authState,
+}));
+
+vi.mock("@/hooks/auth/useDashboardAccess", () => ({
+  useDashboardAccess: (enabled: boolean) => {
+    if (!enabled) {
+      return { data: undefined, isLoading: false, isError: false };
+    }
+    const r = authState.userRole;
+    const dashboard_route =
+      r === "pharmacist"
+        ? "/pharmacy/dashboard"
+        : r === "doctor"
+          ? "/doctor/dashboard"
+          : "/dashboard";
+    return {
+      data: { has_dashboard: true, dashboard_route, role: r },
+      isLoading: false,
+      isError: false,
+    };
+  },
 }));
 
 vi.mock("@/hooks/auth/useWorkspaceContext", () => ({

@@ -49,7 +49,14 @@ This folder vendors a **self-hosted Jitsi Meet** stack compatible with Mediloop�
 
 The Deno API loads optional KV **`secret/data/jitsi`** (merged with `auth` / `oauth` / `legacy`). Put **`JITSI_APP_SECRET`** there in production; you can also store **`JITSI_DOMAIN`** and **`JITSI_APP_ID`** if you want all Jitsi settings in one place. If the `jitsi` path is missing, the server falls back to environment variables as before.
 
-To **seed** that path from your machine env (e.g. `.env.development` loaded by `loadEnvironment` when you run the task from `backend/`): set **`JITSI_DOMAIN`**, **`JITSI_APP_ID`**, **`JITSI_APP_SECRET`**, then run **`deno task setup-vault`**. Alternatively, **`JWT_APP_ID`** / **`JWT_APP_SECRET`** (same strings as in `infra/jitsi/.env`) are accepted as aliases when writing Vault — still stored under **`JITSI_*`** keys for the API. Do not put real secrets inside `setupVault.ts` source; only read from the environment.
+To **seed** Vault **`secret/data/jitsi`**, run **`deno task setup-vault`** from **`backend/`**. The script:
+
+1. Loads **`backend/.env.development`** (or `.env.production`) via `loadEnvironment()`.
+2. Merges **unset** keys from **`infra/jitsi/.env`** (same file Docker Compose uses for Jitsi), so **`JWT_APP_ID`**, **`JWT_APP_SECRET`**, **`PUBLIC_URL`**, etc. are picked up without duplicating them in TypeScript.
+3. If **`JITSI_DOMAIN`** is still empty but **`PUBLIC_URL`** is present, sets **`JITSI_DOMAIN`** to the URL’s **hostname** (e.g. `127.0.0.1`).
+4. Writes Vault using **`JITSI_*`** (with **`JWT_APP_*`** as fallbacks). Do not put secrets in `setupVault.ts` source.
+
+Values in **`backend/.env.development`** win over **`infra/jitsi/.env`** when the same key exists in both.
 
 ## Updating the vendored compose
 

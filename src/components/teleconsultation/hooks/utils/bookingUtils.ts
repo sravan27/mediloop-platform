@@ -3,14 +3,9 @@ import { createTeleconsultationApi } from "@/services/clinicalApi";
 import { BookingFormValues } from "../types/bookingTypes";
 import { createNotification } from "@/utils/notifications";
 
-// Generate a unique room ID for the teleconsultation
-export const generateRoomId = (): string => {
-  return `consultation-${crypto.randomUUID().substring(0, 8)}`;
-};
-
-// Create a default description template with Jitsi link
-export const generateDefaultDescription = (roomId: string): string => {
-  return `This is a teleconsultation appointment. Please join the call using the following link:\n\nhttps://meet.jit.si/${roomId}\n\nJoin a few minutes before the appointment time. If you have any issues, please contact the office.`;
+/** Room names are assigned by the backend on first Jitsi access (opaque `tc_*`). */
+export const generateDefaultDescription = (): string => {
+  return `This is a teleconsultation appointment. Join from your Mediloop dashboard (Teleconsultations) at the scheduled time; the video room is opened securely when you start the call.`;
 };
 
 // Format dates for booking
@@ -28,7 +23,6 @@ export const formatBookingDates = (date: string, startTime: string, endTime: str
 export const createTeleconsultation = async (
   values: BookingFormValues,
   _doctorId: string,
-  roomId: string,
   _patients: Array<{ id: string; name: string }>,
 ) => {
   void _doctorId;
@@ -45,7 +39,7 @@ export const createTeleconsultation = async (
     end_time: endDateTime.toISOString(),
     status: "confirmed",
     reason: values.title,
-    room_id: roomId,
+    room_id: null,
   });
 };
 

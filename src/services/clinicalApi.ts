@@ -1,6 +1,10 @@
 import { buildAuthHeaders } from "@/lib/activeContext";
 import type { Activity } from "@/hooks/activity/types";
-import type { ConnectionStatus, Teleconsultation } from "@/types/clinical";
+import type {
+  ConnectionStatus,
+  Teleconsultation,
+  TeleconsultationJitsiAccessResponse,
+} from "@/types/clinical";
 
 const API_BASE =
   import.meta.env.VITE_API_URL ||
@@ -375,6 +379,44 @@ export async function updatePrescriptionApi(
  * List teleconsultations. Pass `forDoctorId` for pharmacist/staff calendar views
  * (backend enforces same workspace membership).
  */
+/** GET /api/teleconsultations/:id — single row (doctor workspace-scoped or patient own). */
+export async function fetchTeleconsultationByIdApi(
+  id: string,
+): Promise<Teleconsultation> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(id)}`,
+    {
+      method: "GET",
+      headers: await authHeaders(),
+    },
+  );
+  const data = await parseJson<{ consultation?: Teleconsultation; error?: string }>(
+    res,
+  );
+  await requireOk(res, data);
+  if (!data.consultation) throw new Error("Missing consultation in response");
+  return data.consultation;
+}
+
+/** POST /api/teleconsultations/:id/jitsi/access-token — Jitsi JWT + room (backend-owned). */
+export async function postTeleconsultationJitsiAccessTokenApi(
+  teleconsultationId: string,
+): Promise<TeleconsultationJitsiAccessResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(teleconsultationId)}/jitsi/access-token`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify({ client: "web" }),
+    },
+  );
+  const data = await parseJson<
+    TeleconsultationJitsiAccessResponse & { error?: string }
+  >(res);
+  await requireOk(res, data);
+  return data as TeleconsultationJitsiAccessResponse;
+}
+
 export async function fetchTeleconsultationsApi(
   forDoctorId?: string,
 ): Promise<Teleconsultation[]> {

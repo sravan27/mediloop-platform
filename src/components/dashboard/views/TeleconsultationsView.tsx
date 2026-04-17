@@ -95,8 +95,7 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
   if (view === 'meeting' && activeMeeting) {
     return (
       <JitsiMeetingRoom
-        roomName={`consultation-${activeMeeting.id}`}
-        consultationId={activeMeeting.id}
+        teleconsultationId={activeMeeting.id}
         onClose={() => {
           setView('list');
           setActiveTab('list');

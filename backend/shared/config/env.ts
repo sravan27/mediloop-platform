@@ -75,6 +75,7 @@ class EnvironmentConfig {
         SMS_API_KEY: Deno.env.get("SMS_API_KEY") || "",
         SMS_API_SECRET: Deno.env.get("SMS_API_SECRET") || "",
         SMS_SENDER_ID: Deno.env.get("SMS_SENDER_ID") || "",
+        JITSI_APP_SECRET: Deno.env.get("JITSI_APP_SECRET") || "",
       };
 
       this.initialized = true;
@@ -245,6 +246,11 @@ class EnvironmentConfig {
         "http://localhost:5173",
       SERVICE_URL: Deno.env.get("SERVICE_URL") || appConfig.urls.service,
 
+      // Self-hosted Jitsi (teleconsultation media plane). Secrets from env / Vault.
+      JITSI_DOMAIN: Deno.env.get("JITSI_DOMAIN") || "",
+      JITSI_APP_ID: Deno.env.get("JITSI_APP_ID") || "",
+      JITSI_APP_SECRET: this.getSecret("JITSI_APP_SECRET", Deno.env.get("JITSI_APP_SECRET") || ""),
+
       // Application settings
       ENVIRONMENT: appConfig.app.environment,
       LOG_LEVEL: appConfig.app.logLevel,
@@ -288,6 +294,9 @@ type ConfigType = {
   FRONTEND_URL: string;
   PUBLIC_FRONTEND_URL: string;
   SERVICE_URL: string;
+  JITSI_DOMAIN: string;
+  JITSI_APP_ID: string;
+  JITSI_APP_SECRET: string;
   ENVIRONMENT: string;
   LOG_LEVEL: string;
   SUPABASE_URL: string;

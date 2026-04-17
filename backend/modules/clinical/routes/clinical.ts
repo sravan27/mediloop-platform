@@ -1,12 +1,17 @@
 import { Context, Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import type { ResolvedActiveContext } from "../../auth/types/activeContext.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import {
+  issueTeleconsultationJitsiAccess,
+  mapJitsiAccessErrorToHttp,
+} from "../services/teleconsultationJitsiAccessService.ts";
 
 const router = new Router();
 
 type JwtUser = {
   id: string;
   role?: string;
+  email?: string;
 };
 
 const UUID_RE =
@@ -80,6 +85,16 @@ async function userExists(userId: string): Promise<boolean> {
     [userId],
   );
   return r.rows.length > 0;
+}
+
+async function fetchUserFullName(userId: string): Promise<string> {
+  const r = await postgresService.query(
+    `SELECT full_name FROM auth.users WHERE id = $1::uuid LIMIT 1`,
+    [userId],
+  );
+  if (!r.rows.length) return "User";
+  const name = (r.rows[0] as { full_name?: unknown }).full_name;
+  return typeof name === "string" && name.trim().length > 0 ? name.trim() : "User";
 }
 
 async function doctorHasMembershipInTenant(
@@ -775,6 +790,120 @@ router.get("/api/teleconsultations", async (ctx) => {
   }
 });
 
+/** GET /api/teleconsultations/:id — doctor (workspace-scoped) or patient (own row). */
+router.get("/api/teleconsultations/:id", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const role = (user.role || "").toLowerCase();
+
+  try {
+    const baseSelect =
+      `SELECT t.*,
+        dp.id AS patient_user_id, dp.full_name AS patient_full_name, dp.email AS patient_email,
+        dd.id AS doctor_user_id, dd.full_name AS doctor_full_name, dd.email AS doctor_email,
+        prof_t.name AS issued_by_workspace_name
+       FROM public.teleconsultations t
+       INNER JOIN auth.users dp ON dp.id = t.patient_id
+       INNER JOIN auth.users dd ON dd.id = t.doctor_id
+       LEFT JOIN public.tenants prof_t ON prof_t.id = t.professional_tenant_id`;
+
+    if (role === "patient") {
+      const result = await postgresService.query(
+        `${baseSelect} WHERE t.id = $1::uuid AND t.patient_id = $2::uuid`,
+        [id, user.id],
+      );
+      if (!result.rows.length) {
+        ctx.response.status = 404;
+        ctx.response.body = { error: "Consultation not found" };
+        return;
+      }
+      ctx.response.body = {
+        consultation: mapTeleconsultationRows(result.rows, { forPatient: true })[0],
+      };
+      return;
+    }
+
+    if (role === "doctor") {
+      const ac = requireActiveContext(ctx);
+      if (!ac) return;
+      const result = await postgresService.query(
+        `${baseSelect}
+         WHERE t.id = $1::uuid AND t.doctor_id = $2::uuid
+         ${TENANT_SCOPE("t", 3)}`,
+        [id, user.id, ac.tenantId],
+      );
+      if (!result.rows.length) {
+        ctx.response.status = 404;
+        ctx.response.body = { error: "Consultation not found or not in this workspace" };
+        return;
+      }
+      ctx.response.body = {
+        consultation: mapTeleconsultationRows(result.rows)[0],
+      };
+      return;
+    }
+
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Not allowed to read teleconsultations" };
+  } catch (e) {
+    console.error("[clinical] teleconsultation get error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load teleconsultation" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/jitsi/access-token
+ * Issues a short-lived Jitsi JWT; persists opaque room_id when missing.
+ */
+router.post("/api/teleconsultations/:id/jitsi/access-token", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const role = roleLower(ctx);
+  if (role !== "doctor" && role !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Only doctors and patients can join teleconsultations" };
+    return;
+  }
+
+  try {
+    const displayName = await fetchUserFullName(user.id);
+    const result = await issueTeleconsultationJitsiAccess({
+      teleconsultationId: id,
+      actorUserId: user.id,
+      actorRole: role as "doctor" | "patient",
+      actorTenantId: getActiveContext(ctx)?.tenantId,
+      displayName,
+      actorEmail: typeof user.email === "string" ? user.email : null,
+    });
+    ctx.response.body = result;
+  } catch (e) {
+    const mapped = mapJitsiAccessErrorToHttp(e);
+    ctx.response.status = mapped.status;
+    ctx.response.body = { error: mapped.body };
+  }
+});
+
 /** POST /api/teleconsultations — doctor creates booking for a patient. */
 router.post("/api/teleconsultations", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
@@ -1007,17 +1136,19 @@ router.patch("/api/teleconsultations/:id", async (ctx) => {
       const statusRaw = typeof raw.status === "string"
         ? raw.status.trim().toLowerCase()
         : "";
-      if (statusRaw !== "cancelled") {
+      if (statusRaw !== "cancelled" && statusRaw !== "completed") {
         ctx.response.status = 400;
-        ctx.response.body = { error: "Patients may only set status to cancelled" };
+        ctx.response.body = {
+          error: "Patients may only set status to cancelled or completed",
+        };
         return;
       }
       const result = await postgresService.query(
         `UPDATE public.teleconsultations
-         SET status = 'cancelled'::teleconsultation_status, updated_at = NOW()
+         SET status = $3::teleconsultation_status, updated_at = NOW()
          WHERE id = $1::uuid AND patient_id = $2::uuid
          RETURNING *`,
-        [id, user.id],
+        [id, user.id, statusRaw],
       );
       if (!result.rows.length) {
         ctx.response.status = 404;

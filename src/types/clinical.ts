@@ -42,3 +42,26 @@ export interface Teleconsultation {
     email: string | null;
   };
 }
+
+/** Response from POST /api/teleconsultations/:id/jitsi/access-token */
+export type TeleconsultJitsiRole = "doctor" | "patient";
+
+export interface TeleconsultationJitsiPermissions {
+  canStart: boolean;
+  canModerate: boolean;
+  canJoinBeforeHost: boolean;
+}
+
+export interface TeleconsultationJitsiAccessResponse {
+  jitsiDomain: string;
+  roomName: string;
+  jwt: string;
+  displayName: string;
+  avatarUrl: string | null;
+  role: TeleconsultJitsiRole;
+  permissions: TeleconsultationJitsiPermissions;
+  validUntil: string;
+  startTime: string;
+  endTime: string;
+  reason: string | null;
+}

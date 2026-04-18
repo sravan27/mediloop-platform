@@ -2,7 +2,7 @@
  * One-shot local dev: start Vault (Docker), seed secrets, then run the Deno API (blocks).
  *
  * Usage (from `backend/`):
- *   deno task dev:with-vault
+ *   deno task start-app
  *
  * Prerequisites: Docker running; `docker-compose.vault.yml` in `backend/`.
  */
@@ -52,7 +52,7 @@ async function waitForVaultReady(): Promise<void> {
   Deno.exit(1);
 }
 
-console.log("🔐 dev:with-vault — Vault container + setup-vault + start-dev\n");
+console.log("🔐 start-app — Vault + setup-vault + API (foreground)\n");
 
 await run([
   "docker",

@@ -3,7 +3,7 @@
  * Reuses DoctorLayout (Mediloop sidebar + UnifiedHeader), same right drawer as role dashboard.
  */
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, formatDistanceToNow, isSameDay, startOfDay } from "date-fns";
 import {
@@ -192,6 +192,7 @@ function TodayScheduleList({ doctorId }: { doctorId: string }) {
 
 export default function DoctorDashboardPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { profile } = useAuth();
   const doctorId = profile?.id;
   const displayName = profile?.full_name?.split(" ")[0] || "Doctor";
@@ -226,7 +227,12 @@ export default function DoctorDashboardPage() {
     {
       label: "Create Prescription",
       icon: FileText,
-      onClick: () => navigate("/create-prescription"),
+      onClick: () =>
+        navigate("/create-prescription", {
+          state: {
+            settingsReturnBase: `${location.pathname}${location.search}`,
+          },
+        }),
     },
     {
       label: "Manage Schedule",
@@ -236,7 +242,7 @@ export default function DoctorDashboardPage() {
     {
       label: "Message",
       icon: MessageSquare,
-      onClick: () => navigate("/notifications"),
+      onClick: () => navigate("/dashboard?section=notifications"),
     },
     {
       label: "Referral Letter",

@@ -11,13 +11,27 @@ import { Input } from "@/components/ui/input";
 import { UseFormReturn } from "react-hook-form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandList, CommandItem, CommandGroup, CommandInput } from "@/components/ui/command";
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
-import flags from 'react-phone-number-input/flags';
+import PhoneInput, {
+  isValidPhoneNumber,
+  getCountries,
+  getCountryCallingCode,
+} from "react-phone-number-input";
+import type { Country } from "react-phone-number-input";
+import "react-phone-number-input/style.css";
+import flags from "react-phone-number-input/flags";
 import { cn } from "@/lib/utils";
 import { ChevronsUpDown } from "lucide-react";
-import { getCountryCallingCode } from 'react-phone-number-input';
 import AddressFields from "@/components/address/AddressFields";
+
+/** Regions in `flags` without a calling plan (e.g. AQ) throw from `getCountryCallingCode`. */
+function safeCountryCallingCode(country: string | undefined): string | null {
+  if (!country) return null;
+  try {
+    return getCountryCallingCode(country as Country);
+  } catch {
+    return null;
+  }
+}
 
 interface PatientSectionProps {
   form: UseFormReturn<any>;
@@ -53,12 +67,19 @@ const PatientSection = ({ form }: PatientSectionProps) => {
         onClick={onClick}
         className="flex h-10 w-auto items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-primary"
       >
-        {country && (
-          <span className="flex items-center">
-            {flags[country] && <span className="mr-2">{flags[country]()}</span>}
-            <span>+{getCountryCallingCode(country)}</span>
-          </span>
-        )}
+        {country && (() => {
+          const cc = safeCountryCallingCode(country);
+          return (
+            <span className="flex items-center">
+              {flags[country] && <span className="mr-2">{flags[country]()}</span>}
+              {cc != null ? (
+                <span>+{cc}</span>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
+            </span>
+          );
+        })()}
         <ChevronsUpDown className="h-4 w-4 ml-2 opacity-50 shrink-0" />
       </button>
     );
@@ -126,34 +147,46 @@ const PatientSection = ({ form }: PatientSectionProps) => {
                       />
                       <CommandList>
                         <CommandGroup>
-                          {Object.entries(flags)
-                            .filter(([code]) => {
+                          {getCountries()
+                            .filter((code) => safeCountryCallingCode(code) != null)
+                            .filter((code) => {
                               if (!countrySearch) return true;
-                              const country = new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase());
-                              return country?.toLowerCase().includes(countrySearch.toLowerCase());
+                              const country = new Intl.DisplayNames(["en"], {
+                                type: "region",
+                              }).of(code.toUpperCase());
+                              return country
+                                ?.toLowerCase()
+                                .includes(countrySearch.toLowerCase());
                             })
-                            .map(([code, Flag]) => {
-                              const countryName = new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) || 'Unknown Country';
+                            .map((code) => {
+                              const Flag = flags[code];
+                              const cc = safeCountryCallingCode(code)!;
+                              const countryName =
+                                new Intl.DisplayNames(["en"], { type: "region" }).of(
+                                  code.toUpperCase(),
+                                ) || "Unknown Country";
                               return (
                                 <CommandItem
                                   key={code}
                                   onSelect={() => {
-                                    const inputEl = document.querySelector('input[type="tel"]') as HTMLInputElement;
+                                    const inputEl = document.querySelector(
+                                      "input[type=tel]",
+                                    ) as HTMLInputElement;
                                     if (inputEl) {
-                                      setPhoneValue(`+${getCountryCallingCode(code as any)}${phoneValue.replace(/^\+\d+/, '')}`);
+                                      setPhoneValue(
+                                        `+${cc}${phoneValue.replace(/^\+\d+/, "")}`,
+                                      );
                                     }
                                     setCountrySelectOpen(false);
                                   }}
                                   className="flex items-center gap-2 px-4 py-2 cursor-pointer"
                                 >
                                   <span className="flex-shrink-0">
-                                    {Flag && <Flag title={countryName || ''} />}
+                                    {Flag && <Flag title={countryName || ""} />}
                                   </span>
-                                  <span className="ml-2">
-                                    {countryName}
-                                  </span>
+                                  <span className="ml-2">{countryName}</span>
                                   <span className="ml-auto text-sm text-muted-foreground">
-                                    +{getCountryCallingCode(code as any)}
+                                    +{cc}
                                   </span>
                                 </CommandItem>
                               );
@@ -164,10 +197,12 @@ const PatientSection = ({ form }: PatientSectionProps) => {
                   </PopoverContent>
                 </Popover>
               </div>
-              {!isPhoneValid && phoneValue && (
-                <p className="text-sm font-medium text-destructive mt-1">Please enter a valid phone number for the selected country</p>
-              )}
             </FormControl>
+            {!isPhoneValid && phoneValue && (
+              <p className="text-sm font-medium text-destructive mt-1">
+                Please enter a valid phone number for the selected country
+              </p>
+            )}
             <FormMessage />
           </FormItem>
         )}

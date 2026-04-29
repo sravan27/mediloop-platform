@@ -29,6 +29,7 @@ import notificationRouter from "./modules/notifications/routes/notifications.ts"
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
+import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 
 // ✅ Load repo-root `.env.test` (cwd is usually `backend/` when spawned by TestServer)
 const envTestPath = await resolveEnvTestPath();
@@ -105,6 +106,9 @@ app.use(
     ],
   }),
 );
+
+// Cache selected public GET endpoints only.
+app.use(publicGetCacheMiddleware);
 
 // Middleware to check for blacklisted tokens
 app.use(tokenBlacklistMiddleware);

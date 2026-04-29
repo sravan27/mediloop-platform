@@ -15,6 +15,8 @@ import UnifiedLayoutTemplate from "@/components/layout/UnifiedLayoutTemplate";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotificationsView from "@/components/dashboard/views/NotificationsView";
+import MedicalImagingWebPage from "@/components/clinical/imaging/MedicalImagingWebPage";
+import ReferralLettersPatientList from "@/components/clinical/referral/ReferralLettersPatientList";
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
 
 const UniversalDashboard = () => {
@@ -62,10 +64,23 @@ const UniversalDashboard = () => {
       case "pharmacy":
         // This case is for non-pharmacists who might access the pharmacy view
         return <PharmacyView userRole={userRole} section={pharmacySection} />;
+      case "consultations":
       case "teleconsultations":
         return <TeleconsultationsView userRole={userRole} />;
       case "notifications":
         return <NotificationsView userRole={userRole} />;
+      case "medical-imaging":
+        return (
+          <div className="container max-w-5xl px-4 py-6">
+            <MedicalImagingWebPage mode="patient" />
+          </div>
+        );
+      case "referral-letters":
+        return (
+          <div className="container max-w-5xl px-4 py-6">
+            <ReferralLettersPatientList />
+          </div>
+        );
       case "home":
       default:
         return <HomeView userRole={userRole} />;

@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/use-toast";
 import { AddressType } from "./types";
+import { getAccessToken } from "@/lib/activeContext";
+import { postPatientAddressApi } from "@/services/clinicalApi";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -68,26 +70,39 @@ const AddressFormDialog = ({ userId, open, onOpenChange, existingAddresses }: Ad
 
   const addAddressMutation = useMutation({
     mutationFn: async (address: FormData) => {
+      const isDefault = !existingAddresses?.length || address.is_default;
+      if (getAccessToken()) {
+        await postPatientAddressApi({
+          street: address.street,
+          city: address.city,
+          postal_code: address.postal_code,
+          country: address.country,
+          type: address.type,
+          is_default: isDefault,
+        });
+        return;
+      }
+
       const addressToInsert = {
         ...address,
         user_id: userId,
-        is_default: !existingAddresses?.length || address.is_default,
-        // Ensure all required fields are present and not optional
+        is_default: isDefault,
         street: address.street,
         city: address.city,
         postal_code: address.postal_code,
         country: address.country,
-        type: address.type
+        type: address.type,
       };
 
       const { error } = await supabase
-        .from('addresses')
+        .from("addresses")
         .insert([addressToInsert]);
 
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['addresses'] });
+      queryClient.invalidateQueries({ queryKey: ["addresses"] });
+      queryClient.invalidateQueries({ queryKey: ["default-address"] });
       toast({
         title: "Address Added",
         description: "Your new address has been added successfully.",

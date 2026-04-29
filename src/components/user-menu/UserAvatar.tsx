@@ -4,9 +4,9 @@ import { UserProfile } from "@/types/user";
 import { cn } from "@/lib/utils";
 import { useRecoilValue } from "recoil";
 import { userAvatarState } from "@/store/user/atoms";
-import { doctorStampUrlState, pharmacyLogoUrlState } from "@/store/images/atoms";
-import { CircleDot } from "lucide-react";
+import { doctorLogoUrlState, pharmacyLogoUrlState } from "@/store/images/atoms";
 import { useMemo } from "react";
+import { useAuth } from "@/hooks/auth/useAuth";
 
 export interface UserAvatarProps {
   userProfile?: UserProfile;
@@ -29,9 +29,10 @@ const UserAvatar = ({
   showStatus = true,
   isAvailable = true
 }: UserAvatarProps) => {
-  // Get image URLs from Recoil state
+  const { profile: sessionProfile } = useAuth();
+  const sessionUserId = sessionProfile?.id ?? null;
   const globalAvatarUrl = useRecoilValue(userAvatarState);
-  const doctorStampUrl = useRecoilValue(doctorStampUrlState);
+  const doctorLogoUrl = useRecoilValue(doctorLogoUrlState);
   const pharmacyLogoUrl = useRecoilValue(pharmacyLogoUrlState);
   
   const sizeClasses = {
@@ -71,39 +72,37 @@ const UserAvatar = ({
     }
   };
 
-  // Determine which avatar URL to use based on user role and context - memoize to prevent re-renders
+  // Recoil `userAvatarState` is only for the signed-in user after a headshot upload.
+  // For team/staff cards (other users), use each row's `avatar_url` — never apply global to them.
   const displayAvatarUrl = useMemo(() => {
-    let url = null;
-    
-    // For patients, always use the user avatar
-    if (userProfile?.role === 'patient' || userProfile?.role === 'user') {
-      url = globalAvatarUrl || userProfile?.avatar_url;
-    }
-    // Special handling for pharmacists in sidebar (isSquare=true)
-    else if (userProfile?.role === 'pharmacist' && isSquare) {
-      // For pharmacists in sidebar, ONLY use pharmacy logo or nothing
-      url = pharmacyLogoUrl || userProfile.pharmacy_logo_url;
-    }
-    // For doctors in sidebar
-    else if (userProfile?.role === 'doctor' && isSquare) {
-      url = doctorStampUrl || userProfile.doctor_stamp_url;
-    }
-    // For regular users or non-sidebar contexts
-    else if (!isSquare) {
-      url = globalAvatarUrl || userProfile?.avatar_url;
+    const isSelf = Boolean(
+      sessionUserId && userProfile?.id && sessionUserId === userProfile.id,
+    );
+    const optimisticHeadshot = isSelf ? globalAvatarUrl : null;
+    let url: string | null = null;
+
+    if (userProfile?.role === "patient" || userProfile?.role === "user") {
+      url = optimisticHeadshot || userProfile?.avatar_url || null;
+    } else if (userProfile?.role === "pharmacist" && isSquare) {
+      url = pharmacyLogoUrl || userProfile.pharmacy_logo_url || null;
+    } else if (userProfile?.role === "doctor" && isSquare) {
+      url = doctorLogoUrl || userProfile.doctor_logo_url || null;
+    } else if (!isSquare) {
+      url = optimisticHeadshot || userProfile?.avatar_url || null;
     }
 
-    // Don't add timestamp to prevent unnecessary re-rendering
     return url;
   }, [
-    userProfile?.role, 
+    sessionUserId,
+    userProfile?.id,
+    userProfile?.role,
     userProfile?.avatar_url,
-    userProfile?.doctor_stamp_url,
+    userProfile?.doctor_logo_url,
     userProfile?.pharmacy_logo_url,
     globalAvatarUrl,
-    doctorStampUrl,
+    doctorLogoUrl,
     pharmacyLogoUrl,
-    isSquare
+    isSquare,
   ]);
 
   // Determine status indicator size based on avatar size

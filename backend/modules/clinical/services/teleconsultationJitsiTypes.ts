@@ -6,6 +6,10 @@ export interface TeleconsultationJitsiPermissions {
   canStart: boolean;
   canModerate: boolean;
   canJoinBeforeHost: boolean;
+  canUseChat: boolean;
+  canViewPatientContext: boolean;
+  canWriteClinicalNotes: boolean;
+  canUseDoctorActions: boolean;
 }
 
 export interface TeleconsultationJitsiAccessResponse {

@@ -100,8 +100,13 @@ const DoctorMap: React.FC<DoctorMapProps> = ({
     });
 
     return () => {
-      if (map.current) {
-        map.current.remove();
+      const instance = map.current;
+      map.current = null;
+      if (!instance) return;
+      try {
+        instance.remove();
+      } catch {
+        // Mapbox can throw synchronously if the map was only partially initialized.
       }
     };
   }, [doctors, userCoordinates, showUserLocation, onDoctorSelect]);

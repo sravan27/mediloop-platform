@@ -16,6 +16,7 @@ interface BookingDetailsFormProps {
   duration: number;
   setDuration: (value: number) => void;
   appointmentType: 'teleconsultation' | 'in-person';
+  hidePatientSelection?: boolean;
 }
 
 const BookingDetailsForm = ({
@@ -28,7 +29,8 @@ const BookingDetailsForm = ({
   setReason,
   duration,
   setDuration,
-  appointmentType
+  appointmentType,
+  hidePatientSelection = false,
 }: BookingDetailsFormProps) => {
   return (
     <div className="space-y-4 pt-4">
@@ -44,25 +46,23 @@ const BookingDetailsForm = ({
         />
       </div>
       
-      {/* Patient Selection */}
-      <div className="space-y-2">
-        <Label htmlFor="patient">Patient</Label>
-        <Select 
-          value={patientId} 
-          onValueChange={setPatientId}
-        >
-          <SelectTrigger>
-            <SelectValue placeholder="Select a patient" />
-          </SelectTrigger>
-          <SelectContent>
-            {patients.map(patient => (
-              <SelectItem key={patient.id} value={patient.id}>
-                {patient.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {!hidePatientSelection && (
+        <div className="space-y-2">
+          <Label htmlFor="patient">Patient</Label>
+          <Select value={patientId} onValueChange={setPatientId}>
+            <SelectTrigger>
+              <SelectValue placeholder="Select a patient" />
+            </SelectTrigger>
+            <SelectContent>
+              {patients.map((patient) => (
+                <SelectItem key={patient.id} value={patient.id}>
+                  {patient.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       
       {/* Reason for Visit */}
       <div className="space-y-2">

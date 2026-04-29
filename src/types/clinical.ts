@@ -26,11 +26,23 @@ export interface Teleconsultation {
   room_id?: string;
   created_at: string;
   updated_at: string;
+  /** First Jitsi join recorded from Mediloop (teleconsultation). */
+  video_session_started_at?: string | null;
+  /** Conference end / hard stop time from Mediloop (teleconsultation). */
+  video_session_ended_at?: string | null;
   meta?: Record<string, unknown>;
+  /** Present on doctor/workspace API payloads when not using patient-safe mapping. */
+  attribution_status?: string | null;
   professional_tenant_id?: string | null;
   created_by_membership_id?: string | null;
   /** Resolved clinic/workspace label for patient-safe responses. */
   issued_by_workspace_name?: string | null;
+  /** Practice / cabinet location for in-person visits (from professional tenant). */
+  practice_visit?: {
+    address_line: string | null;
+    lat: number | null;
+    lng: number | null;
+  } | null;
   doctor?: {
     id?: string;
     full_name: string;
@@ -50,6 +62,10 @@ export interface TeleconsultationJitsiPermissions {
   canStart: boolean;
   canModerate: boolean;
   canJoinBeforeHost: boolean;
+  canUseChat: boolean;
+  canViewPatientContext: boolean;
+  canWriteClinicalNotes: boolean;
+  canUseDoctorActions: boolean;
 }
 
 export interface TeleconsultationJitsiAccessResponse {
@@ -64,4 +80,15 @@ export interface TeleconsultationJitsiAccessResponse {
   startTime: string;
   endTime: string;
   reason: string | null;
+}
+
+/** Mediloop-hosted teleconsultation chat (GET/POST …/chat/messages). */
+export interface TeleconsultationChatMessage {
+  id: string;
+  teleconsultation_id: string;
+  sender_id: string;
+  sender_role: "patient" | "doctor" | "unknown";
+  sender_display_name: string;
+  body: string;
+  created_at: string;
 }

@@ -1,6 +1,6 @@
 
-import React, { useState, useEffect } from 'react';
-import { useRecoilValue, useRecoilState } from 'recoil';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRecoilState } from 'recoil';
 import { userLocationState, isUsingLocationState } from '@/store/location/atoms';
 import UnifiedHeader from '@/components/layout/UnifiedHeader';
 import Footer from '@/components/layout/Footer';
@@ -10,25 +10,57 @@ import { useDoctorFinder } from '@/hooks/useDoctorFinder';
 import { DoctorFinderMap } from '@/components/doctor/finder/DoctorFinderMap';
 import SearchHeader from '@/components/pharmacy/SearchHeader';
 import { LocationToggle } from '@/components/shared/LocationToggle';
+import { Button } from '@/components/ui/button';
+import DoctorList from '@/components/doctor/DoctorList';
+import { ChevronLeft, ChevronRight, LayoutGrid, List } from 'lucide-react';
+
+const DOCTOR_PAGE_SIZE = 12;
 
 const FindDoctor = () => {
   const [userLocation, setUserLocation] = useRecoilState(userLocationState);
   const [isUsingLocation, setIsUsingLocation] = useRecoilState(isUsingLocationState);
-  
+
   const { isAuthenticated } = useAuth();
   const [searchCity, setSearchCity] = useState<string>('');
+  /** Only switches how doctors are rendered below the map — map stays visible */
+  const [doctorListVariant, setDoctorListVariant] = useState<'list' | 'card'>('list');
+
+  const handleMapUnavailable = useCallback(() => {
+    toast({
+      title: 'Map unavailable',
+      description:
+        'Add a Mapbox token (free at mapbox.com) for the interactive map. You can still browse the doctor directory below.',
+    });
+  }, []);
   
   // Use our custom hook for doctor finding logic
-  const { 
-    doctors, 
+  const {
     filteredDoctors,
-    isLoading, 
+    isLoading,
     error,
     searchQuery,
     setSearchQuery,
     useLocationFilter,
-    setUseLocationFilter
+    setUseLocationFilter,
   } = useDoctorFinder(userLocation);
+
+  const [doctorPage, setDoctorPage] = useState(1);
+
+  const doctorTotal = filteredDoctors.length;
+  const doctorTotalPages = Math.max(1, Math.ceil(doctorTotal / DOCTOR_PAGE_SIZE));
+
+  const paginatedDoctors = useMemo(() => {
+    const start = (doctorPage - 1) * DOCTOR_PAGE_SIZE;
+    return filteredDoctors.slice(start, start + DOCTOR_PAGE_SIZE);
+  }, [filteredDoctors, doctorPage]);
+
+  useEffect(() => {
+    setDoctorPage(1);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setDoctorPage((p) => Math.min(p, doctorTotalPages));
+  }, [doctorTotalPages]);
 
   // Show error if API fails
   useEffect(() => {
@@ -113,21 +145,104 @@ const FindDoctor = () => {
               }
             }}
           />
-          
-          {isLoading ? (
-            <div className="flex justify-center items-center h-64">
-              <p className="text-gray-500">Loading doctors...</p>
-            </div>
-          ) : (
-            <div className="w-full max-w-6xl mx-auto h-[600px]">
+
+          <div className="w-full max-w-6xl mx-auto space-y-4">
+            <div className="h-[600px] rounded-lg overflow-hidden border border-border">
               <DoctorFinderMap
                 doctors={filteredDoctors}
                 userLocation={isUsingLocation ? userLocation : null}
                 useLocationFilter={useLocationFilter}
-                onDoctorSelect={(doctorId, source) => handleConnectDoctor(doctorId, source)}
+                onDoctorSelect={(doctorId, source) =>
+                  handleConnectDoctor(doctorId, source)
+                }
+                onMapUnavailable={handleMapUnavailable}
               />
             </div>
-          )}
+
+            <div className="flex justify-between items-center flex-wrap gap-3">
+              <div>
+                <h2 className="text-xl font-semibold">
+                  {isLoading
+                    ? 'Finding doctors...'
+                    : doctorTotal > 0
+                      ? `Found ${doctorTotal} doctors`
+                      : 'No doctors found'}
+                </h2>
+                {!isLoading && doctorTotal > 0 && (
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Showing{' '}
+                    {(doctorPage - 1) * DOCTOR_PAGE_SIZE + 1}
+                    {'–'}
+                    {Math.min(doctorPage * DOCTOR_PAGE_SIZE, doctorTotal)} of{' '}
+                    {doctorTotal}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant={doctorListVariant === 'list' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setDoctorListVariant('list')}
+                >
+                  <List className="h-4 w-4 mr-1" />
+                  List
+                </Button>
+                <Button
+                  type="button"
+                  variant={doctorListVariant === 'card' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setDoctorListVariant('card')}
+                >
+                  <LayoutGrid className="h-4 w-4 mr-1" />
+                  Card
+                </Button>
+              </div>
+            </div>
+
+            <DoctorList
+              doctors={paginatedDoctors}
+              isLoading={isLoading}
+              onConnect={() => {}}
+              searchCity={searchCity}
+              variant={doctorListVariant}
+            />
+
+            {!isLoading && doctorTotal > DOCTOR_PAGE_SIZE && (
+              <nav
+                className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 pb-1"
+                aria-label="Doctor list pagination"
+              >
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={doctorPage <= 1}
+                    onClick={() => setDoctorPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-4 w-4 mr-1" />
+                    Previous
+                  </Button>
+                  <span className="text-sm text-muted-foreground tabular-nums px-2 min-w-[8rem] text-center">
+                    Page {doctorPage} of {doctorTotalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={doctorPage >= doctorTotalPages}
+                    onClick={() =>
+                      setDoctorPage((p) => Math.min(doctorTotalPages, p + 1))
+                    }
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4 ml-1" />
+                  </Button>
+                </div>
+              </nav>
+            )}
+          </div>
         </div>
       </main>
       

@@ -103,7 +103,12 @@ export class PostgresClient {
           sql.slice(0, 100) + (sql.length > 100 ? "..." : ""),
         );
         if (params && params.length > 0) {
-          console.log("📝 With parameters:", params);
+          const preview = params.map((p) =>
+            typeof p === "string" && p.length > 240
+              ? `${p.slice(0, 120)}… (${p.length} chars)`
+              : p,
+          );
+          console.log("📝 With parameters:", preview);
         }
 
         const result = await this.client.queryObject(sql, params);

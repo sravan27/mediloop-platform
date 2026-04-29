@@ -1,12 +1,12 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tables } from "@/integrations/supabase/types";
+import type { UserProfile } from "@/types/user";
 import AvatarUpload from "./AvatarUpload";
 import CNSCardDisplay from "../CNSCardDisplay";
 
 interface ProfileDisplayProps {
-  profile: Tables<"profiles"> | null;
+  profile: UserProfile | null;
   onEdit: () => void;
   onScanCNS: () => void;
   onAvatarUpdate?: (url: string) => void;

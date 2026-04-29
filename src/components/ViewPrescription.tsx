@@ -21,6 +21,8 @@ interface PrescriptionData {
   doctorAddress: string;
   medications: Medication[];
   createdAt: string;
+  doctorLogoUrl?: string;
+  /** @deprecated */
   doctorStampUrl?: string;
   doctorSignatureUrl?: string;
   prescriptionIds?: string[];
@@ -60,7 +62,12 @@ const ViewPrescription = ({ data: defaultData }: { data: PrescriptionData }) => 
       navigate(`/edit-prescription/${first}`);
       return;
     }
-    navigate("/create-prescription", { state: { data } });
+    navigate("/create-prescription", {
+      state: {
+        data,
+        settingsReturnBase: `${location.pathname}${location.search}`,
+      },
+    });
   };
 
   const handleDelete = async () => {
@@ -97,7 +104,13 @@ const ViewPrescription = ({ data: defaultData }: { data: PrescriptionData }) => 
       <ViewPrescriptionHeader />
       <PrescriptionDetails {...data} />
       <PrescriptionActions
-        onNew={() => navigate("/create-prescription")}
+        onNew={() =>
+          navigate("/create-prescription", {
+            state: {
+              settingsReturnBase: `${location.pathname}${location.search}`,
+            },
+          })
+        }
         onEdit={handleEdit}
         onDelete={handleDelete}
         onSend={() => setShowPharmacies(true)}

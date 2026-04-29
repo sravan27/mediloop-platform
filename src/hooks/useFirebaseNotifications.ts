@@ -24,13 +24,13 @@ export function useFirebaseNotifications() {
       
       // Check if we're in a top-level document (not in iframe)
       if (window !== window.top) {
-        console.log('Firebase notifications: Not in top-level document, skipping notification setup');
+        console.debug('Firebase notifications: Not in top-level document, skipping notification setup');
         return false;
       }
       
       // Check if we're in a secure context (HTTPS or localhost)
       if (!window.isSecureContext && window.location.hostname !== 'localhost') {
-        console.log('Firebase notifications: Not in secure context, skipping notification setup');
+        console.debug('Firebase notifications: Not in secure context, skipping notification setup');
         return false;
       }
       
@@ -44,13 +44,13 @@ export function useFirebaseNotifications() {
   // Initialize Firebase notifications - only once per session
   const initializeNotifications = useCallback(async () => {
     if (loading || isInitialized.current || initializationInProgress.current) {
-      console.log('Firebase notifications already initialized or in progress');
+      console.debug('Firebase notifications already initialized or in progress');
       return;
     }
     
     // Check if notification context is valid before proceeding
     if (!isNotificationContextValid()) {
-      console.log('Firebase notifications: Invalid context, skipping initialization');
+      console.debug('Firebase notifications: Invalid context, skipping initialization');
       setLoading(false);
       initializationInProgress.current = false;
       return;
@@ -60,7 +60,7 @@ export function useFirebaseNotifications() {
     setLoading(true);
     
     try {
-      console.log('Initializing Firebase notifications...');
+      console.debug('Initializing Firebase notifications...');
       
       // Check if we already have permission and token
       const storedToken = localStorage.getItem('fcm_token');
@@ -70,7 +70,7 @@ export function useFirebaseNotifications() {
         isInitialized.current = true;
         initializationInProgress.current = false;
         setLoading(false);
-        console.log('Using cached Firebase token');
+        console.debug('Using cached Firebase token');
         return;
       }
       
@@ -84,10 +84,10 @@ export function useFirebaseNotifications() {
             
             // Store token in localStorage for persistence
             localStorage.setItem('fcm_token', token);
-            console.log('Firebase notification token obtained and saved');
+            console.debug('Firebase notification token obtained and saved');
             isInitialized.current = true;
           } else {
-            console.log('Firebase notification permission denied or failed to get token');
+            console.debug('Firebase notification permission denied or failed to get token');
           }
         } catch (error) {
           console.warn('Error requesting notification permission (non-critical):', error);
@@ -111,13 +111,13 @@ export function useFirebaseNotifications() {
     
     // Double-check context validity before setting up listener
     if (!isNotificationContextValid()) {
-      console.log('Firebase notifications: Invalid context for message listener');
+      console.debug('Firebase notifications: Invalid context for message listener');
       return;
     }
     
     try {
       const unsubscribe = setupMessageListener((payload) => {
-        console.log('Firebase message received:', payload);
+        console.debug('Firebase message received:', payload);
         // Only show toast for incoming notifications, don't trigger any other state changes
         toast({
           title: payload.notification?.title || 'New Notification',
@@ -127,7 +127,7 @@ export function useFirebaseNotifications() {
       });
       
       messageListenerCleanup.current = unsubscribe;
-      console.log('Firebase message listener set up successfully');
+      console.debug('Firebase message listener set up successfully');
     } catch (error) {
       console.warn('Error setting up message listener (non-critical):', error);
     }
@@ -137,7 +137,7 @@ export function useFirebaseNotifications() {
         try {
           messageListenerCleanup.current();
           messageListenerCleanup.current = null;
-          console.log('Firebase message listener cleaned up');
+          console.debug('Firebase message listener cleaned up');
         } catch (error) {
           console.warn('Error cleaning up message listener:', error);
         }
@@ -151,7 +151,7 @@ export function useFirebaseNotifications() {
     
     // Check context validity before checking stored token
     if (!isNotificationContextValid()) {
-      console.log('Firebase notifications: Invalid context, skipping token check');
+      console.debug('Firebase notifications: Invalid context, skipping token check');
       return;
     }
     
@@ -161,7 +161,7 @@ export function useFirebaseNotifications() {
         setFcmToken(storedToken);
         setNotificationPermissionGranted(true);
         isInitialized.current = true;
-        console.log('Firebase token retrieved from localStorage on mount');
+        console.debug('Firebase token retrieved from localStorage on mount');
       }
     } catch (error) {
       console.warn('Error retrieving token from localStorage (non-critical):', error);

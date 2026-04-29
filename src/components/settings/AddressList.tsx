@@ -4,6 +4,11 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
 import { Address } from "./types";
 import { Star, Trash2 } from "lucide-react";
+import { getAccessToken } from "@/lib/activeContext";
+import {
+  deletePatientAddressApi,
+  patchPatientAddressSetDefaultApi,
+} from "@/services/clinicalApi";
 
 interface AddressListProps {
   addresses: Address[];
@@ -15,16 +20,21 @@ const AddressList = ({ addresses, userId }: AddressListProps) => {
 
   const deleteAddressMutation = useMutation({
     mutationFn: async (addressId: string) => {
+      if (getAccessToken()) {
+        await deletePatientAddressApi(addressId);
+        return;
+      }
       const { error } = await supabase
-        .from('addresses')
+        .from("addresses")
         .delete()
-        .eq('id', addressId)
-        .eq('user_id', userId);
+        .eq("id", addressId)
+        .eq("user_id", userId);
 
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['addresses'] });
+      queryClient.invalidateQueries({ queryKey: ["addresses"] });
+      queryClient.invalidateQueries({ queryKey: ["default-address"] });
       toast({
         title: "Address Deleted",
         description: "The address has been removed successfully.",
@@ -34,24 +44,29 @@ const AddressList = ({ addresses, userId }: AddressListProps) => {
 
   const setDefaultAddressMutation = useMutation({
     mutationFn: async (addressId: string) => {
+      if (getAccessToken()) {
+        await patchPatientAddressSetDefaultApi(addressId);
+        return;
+      }
       const { error: updateError } = await supabase
-        .from('addresses')
+        .from("addresses")
         .update({ is_default: false })
-        .eq('user_id', userId)
-        .neq('id', addressId);
+        .eq("user_id", userId)
+        .neq("id", addressId);
 
       if (updateError) throw updateError;
 
       const { error } = await supabase
-        .from('addresses')
+        .from("addresses")
         .update({ is_default: true })
-        .eq('id', addressId)
-        .eq('user_id', userId);
+        .eq("id", addressId)
+        .eq("user_id", userId);
 
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['addresses'] });
+      queryClient.invalidateQueries({ queryKey: ["addresses"] });
+      queryClient.invalidateQueries({ queryKey: ["default-address"] });
       toast({
         title: "Default Address Updated",
         description: "Your default address has been updated successfully.",

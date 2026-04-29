@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader, Eye, EyeOff, AlertCircle } from "lucide-react";
 import { usePasswordLoginV2 } from "../hooks/usePasswordLoginV2";
+import { useIsOnline } from "@/providers/OnlineProvider";
 
 interface PasswordFieldsV2Props {
   email: string;
@@ -16,6 +17,7 @@ export const PasswordFieldsV2 = ({ email, onSuccess, onForgotPassword }: Passwor
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const { isLoading, error, login } = usePasswordLoginV2();
+  const isOnline = useIsOnline();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,7 +68,7 @@ export const PasswordFieldsV2 = ({ email, onSuccess, onForgotPassword }: Passwor
       <Button
         type="submit"
         className="w-full"
-        disabled={isLoading || !password}
+        disabled={isLoading || !password || !isOnline}
       >
         {isLoading ? (
           <>

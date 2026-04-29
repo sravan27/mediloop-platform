@@ -7,12 +7,7 @@ export const userAvatarState = atom({
   default: null as string | null,
 });
 
-// Doctor images
-export const doctorStampUrlState = atom({
-  key: "doctorStampUrlState",
-  default: null as string | null,
-});
-
+// Doctor images (cabinet / practice logo URL)
 export const doctorSignatureUrlState = atom({
   key: "doctorSignatureUrlState",
   default: null as string | null,

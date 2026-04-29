@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/use-toast";
 import { Eye, Plus, Edit, Trash } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { Separator } from "@/components/ui/separator";
 
 interface Prescription {
@@ -28,6 +28,7 @@ const DoctorPrescriptionsView = () => {
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const fetchPrescriptions = async () => {
@@ -66,7 +67,11 @@ const DoctorPrescriptionsView = () => {
   };
 
   const handleCreatePrescription = () => {
-    navigate('/create-prescription');
+    navigate("/create-prescription", {
+      state: {
+        settingsReturnBase: `${location.pathname}${location.search}`,
+      },
+    });
   };
 
   const handleEditPrescription = (id: string, sentToPharmacy: boolean) => {

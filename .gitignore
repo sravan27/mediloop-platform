@@ -7,6 +7,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Root JS installs use npm (package-lock.json). A committed bun.lockb confuses VS Code / Cursor npm integration.
+bun.lockb
+
 node_modules
 dist
 dist-ssr
@@ -30,3 +33,8 @@ auth-backend/.env
 
 *.ps1
 auth-backend/powerscripts/*
+
+# Playwright artifacts
+playwright-report/
+test-results/
+e2e-captures/

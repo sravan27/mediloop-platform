@@ -17,7 +17,9 @@ const HomeView: React.FC<HomeViewProps> = ({ userRole }) => {
   const { profile } = useAuth();
   const navigate = useNavigate();
   // Fetch stats data for the dashboard
-  const { data: statsData, isLoading: isStatsLoading } = usePharmacyDashboardStats();
+  const { data: statsData, isLoading: isStatsLoading } = usePharmacyDashboardStats({
+    enabled: userRole === "pharmacist",
+  });
 
   // If the user is a doctor, render the DoctorHomeView
   if (userRole === 'doctor') {

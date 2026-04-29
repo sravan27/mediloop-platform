@@ -4,21 +4,24 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, User, Clock, CircleAlert } from "lucide-react";
+import type { Teleconsultation } from "@/types/clinical";
 import { useBookingDialog } from "./hooks/useBookingDialog";
 import BookingDetailsForm from "./BookingDetailsForm";
 import BookingTimeForm from "./BookingTimeForm";
-import { AppointmentType } from "@/types/domain";
 
-// Define props for the component
 interface TeleconsultationBookingDialogProps {
   isOpen: boolean;
   onClose: () => void;
   selectedDate?: Date;
   selectedTime?: string;
   doctorId: string;
-  patients?: Array<{ id: string, name: string, email?: string }>;
-  onBookingCreated?: () => void;
-  appointmentType?: 'teleconsultation' | 'in-person';
+  doctorDisplayName?: string;
+  patients?: Array<{ id: string; name: string; email?: string }>;
+  onBookingCreated?: (consultation?: Teleconsultation) => void;
+  appointmentType?: "teleconsultation" | "in-person";
+  isPatientSelfBooking?: boolean;
+  /** Unified patient calendar: choose tele vs in-person in the dialog. */
+  allowPatientChooseAppointmentType?: boolean;
 }
 
 const TeleconsultationBookingDialog = (props: TeleconsultationBookingDialogProps) => {
@@ -41,8 +44,15 @@ const TeleconsultationBookingDialog = (props: TeleconsultationBookingDialogProps
     activeTab,
     handleTabChange,
     handleSubmit,
-    getAppointmentTypeTitle
+    getAppointmentTypeTitle,
+    patientAppointmentKind,
+    setPatientAppointmentKind,
+    effectiveAppointmentType,
   } = useBookingDialog(props);
+
+  const noteTele =
+    "A video conference link will be provided once the teleconsultation is confirmed.";
+  const noteInPerson = "Please arrive 15 minutes before your scheduled appointment time.";
 
   return (
     <Dialog open={props.isOpen} onOpenChange={props.onClose}>
@@ -50,7 +60,24 @@ const TeleconsultationBookingDialog = (props: TeleconsultationBookingDialogProps
         <DialogHeader>
           <DialogTitle className="text-xl">{getAppointmentTypeTitle()}</DialogTitle>
         </DialogHeader>
-        
+
+        {props.isPatientSelfBooking && props.allowPatientChooseAppointmentType && (
+          <div className="mt-2">
+            <p className="text-sm text-muted-foreground mb-2">Consultation type</p>
+            <Tabs
+              value={patientAppointmentKind}
+              onValueChange={(v) =>
+                setPatientAppointmentKind(v as "teleconsultation" | "in-person")
+              }
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="teleconsultation">Teleconsultation</TabsTrigger>
+                <TabsTrigger value="in-person">In-person visit</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <Tabs value={activeTab} onValueChange={handleTabChange}>
             <TabsList className="grid w-full grid-cols-2">
@@ -67,7 +94,7 @@ const TeleconsultationBookingDialog = (props: TeleconsultationBookingDialogProps
                 </div>
               </TabsTrigger>
             </TabsList>
-            
+
             <TabsContent value="details">
               <BookingDetailsForm
                 title={title}
@@ -79,10 +106,11 @@ const TeleconsultationBookingDialog = (props: TeleconsultationBookingDialogProps
                 setReason={setReason}
                 duration={duration}
                 setDuration={setDuration}
-                appointmentType={props.appointmentType || 'teleconsultation'}
+                appointmentType={effectiveAppointmentType}
+                hidePatientSelection={props.isPatientSelfBooking === true}
               />
             </TabsContent>
-            
+
             <TabsContent value="time">
               <BookingTimeForm
                 date={date}
@@ -94,25 +122,25 @@ const TeleconsultationBookingDialog = (props: TeleconsultationBookingDialogProps
               />
             </TabsContent>
           </Tabs>
-          
-          {/* Notes */}
+
           <div className="flex items-start text-sm text-muted-foreground">
             <CircleAlert className="h-4 w-4 mr-2 mt-0.5" />
             <p>
-              {props.appointmentType === 'teleconsultation' 
-                ? 'A video conference link will be provided once the teleconsultation is confirmed.'
-                : 'Please arrive 15 minutes before your scheduled appointment time.'}
+              {effectiveAppointmentType === "teleconsultation" ? noteTele : noteInPerson}
             </p>
           </div>
-          
-          {/* Action buttons */}
+
           <div className="flex justify-end space-x-2 pt-4">
             <Button type="button" variant="outline" onClick={props.onClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {isSubmitting ? 'Scheduling...' : 'Schedule Appointment'}
+              {isSubmitting
+                ? "Scheduling..."
+                : props.isPatientSelfBooking
+                  ? "Send request"
+                  : "Schedule Appointment"}
             </Button>
           </div>
         </form>

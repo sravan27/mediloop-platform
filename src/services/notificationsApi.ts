@@ -9,6 +9,10 @@ export interface ApiNotificationRow {
   sent_at?: string;
   read_at?: string | null;
   clicked_at?: string | null;
+  /** Option C scope — drives mark-read `inbox` for `professional_personal` rows. */
+  scope_type?: string | null;
+  /** DB column; used when `data.type` is missing after JSON parse. */
+  event_type?: string | null;
 }
 
 async function parseJson<T>(res: Response): Promise<T> {

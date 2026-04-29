@@ -1,7 +1,7 @@
 
 import React from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Notification } from "@/types/domain"; // Adjust the import path as needed
+import type { Notification } from "@/types/notifications";
 import NotificationList from "./NotificationList";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
@@ -13,6 +13,13 @@ interface NotificationTabsProps {
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onViewAll?: () => void;
+  onOpenNotification?: (notification: Notification) => void;
+  highlightId?: string | null;
+  /** Inline-expanded row id (full notifications page). */
+  expandedNotificationId?: string | null;
+  /** Taller list area for embedded dashboard page vs bell popover. */
+  embedded?: boolean;
+  onConsultationActionComplete?: () => void;
 }
 
 const NotificationTabs = ({
@@ -21,7 +28,12 @@ const NotificationTabs = ({
   isLoading,
   onMarkRead,
   onMarkAllRead,
-  onViewAll
+  onViewAll,
+  onOpenNotification,
+  highlightId,
+  expandedNotificationId,
+  embedded = false,
+  onConsultationActionComplete,
 }: NotificationTabsProps) => {
   const unreadNotifications = notifications.filter(notification => !notification.read);
   const alertNotifications = notifications.filter(notification => 
@@ -49,16 +61,25 @@ const NotificationTabs = ({
         </Button>
       </div>
 
-      <div className="max-h-[400px] overflow-auto">
+      <div
+        className={
+          embedded ? "max-h-[min(72vh,600px)] overflow-auto" : "max-h-[400px] overflow-auto"
+        }
+      >
         <TabsContent value="all" className="m-0 p-0">
           {isLoading ? (
             <div className="flex justify-center items-center p-4">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <NotificationList 
-              notifications={notifications} 
-              onMarkRead={onMarkRead} 
+            <NotificationList
+              notifications={notifications}
+              onMarkRead={onMarkRead}
+              onOpenNotification={onOpenNotification}
+              highlightId={highlightId}
+              expandedId={expandedNotificationId}
+              variant={embedded ? "page" : "popover"}
+              onConsultationActionComplete={onConsultationActionComplete}
             />
           )}
         </TabsContent>
@@ -69,9 +90,14 @@ const NotificationTabs = ({
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <NotificationList 
-              notifications={unreadNotifications} 
-              onMarkRead={onMarkRead} 
+            <NotificationList
+              notifications={unreadNotifications}
+              onMarkRead={onMarkRead}
+              onOpenNotification={onOpenNotification}
+              highlightId={highlightId}
+              expandedId={expandedNotificationId}
+              variant={embedded ? "page" : "popover"}
+              onConsultationActionComplete={onConsultationActionComplete}
             />
           )}
         </TabsContent>
@@ -82,9 +108,14 @@ const NotificationTabs = ({
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <NotificationList 
-              notifications={alertNotifications} 
-              onMarkRead={onMarkRead} 
+            <NotificationList
+              notifications={alertNotifications}
+              onMarkRead={onMarkRead}
+              onOpenNotification={onOpenNotification}
+              highlightId={highlightId}
+              expandedId={expandedNotificationId}
+              variant={embedded ? "page" : "popover"}
+              onConsultationActionComplete={onConsultationActionComplete}
             />
           )}
         </TabsContent>

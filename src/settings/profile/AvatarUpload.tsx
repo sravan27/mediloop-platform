@@ -10,7 +10,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/auth/useAuth';
 import { useRecoilState } from 'recoil';
 import { userAvatarState } from '@/store/user/atoms';
-import { doctorStampUrlState, doctorSignatureUrlState, pharmacyLogoUrlState } from '@/store/images/atoms';
+import { doctorLogoUrlState, doctorSignatureUrlState, pharmacyLogoUrlState } from '@/store/images/atoms';
 import { useLocation } from 'react-router-dom';
 
 interface AvatarUploadProps {
@@ -30,7 +30,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
   
   // Use Recoil state for image URLs
   const [avatarUrl, setAvatarUrl] = useRecoilState(userAvatarState);
-  const [doctorStampUrl, setDoctorStampUrl] = useRecoilState(doctorStampUrlState);
+  const [doctorLogoUrl, setDoctorLogoUrl] = useRecoilState(doctorLogoUrlState);
   const [doctorSignatureUrl, setDoctorSignatureUrl] = useRecoilState(doctorSignatureUrlState);
   const [pharmacyLogoUrl, setPharmacyLogoUrl] = useRecoilState(pharmacyLogoUrlState);
   
@@ -42,7 +42,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
     if (currentAvatarUrl) {
       // Determine which Recoil state to update based on the label and user role
       if (label.toLowerCase().includes('stamp')) {
-        setDoctorStampUrl(currentAvatarUrl);
+        setDoctorLogoUrl(currentAvatarUrl);
       } else if (label.toLowerCase().includes('signature')) {
         setDoctorSignatureUrl(currentAvatarUrl);
       } else if (userRole === 'pharmacist' && label.toLowerCase().includes('logo')) {
@@ -53,7 +53,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
       } else if (userRole === 'doctor' && label === "Profile Photo" && 
                  location.pathname.includes('doctor') || location.search.includes('doctor')) {
         // For doctors in doctor profile context, update doctor stamp
-        setDoctorStampUrl(currentAvatarUrl);
+        setDoctorLogoUrl(currentAvatarUrl);
       } else {
         // For patients or general user avatar (not in professional context)
         setAvatarUrl(currentAvatarUrl);
@@ -99,7 +99,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
             (label === "Profile Photo" && isProfessionalProfile)) {
           bucketName = 'doctor-images';
           filePath = `stamps/${userId}/${Date.now()}`;
-          fieldToUpdate = 'doctor_stamp_url';
+          fieldToUpdate = 'doctor_logo_url';
         } else if (label.toLowerCase().includes('signature')) {
           bucketName = 'doctor-images';
           filePath = `signatures/${userId}/${Date.now()}`;
@@ -162,7 +162,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
         } else if (userRole === 'doctor') {
           if (label.toLowerCase().includes('stamp') || 
               (label === "Profile Photo" && isProfessionalProfile)) {
-            setDoctorStampUrl(publicUrlWithCacheBust);
+            setDoctorLogoUrl(publicUrlWithCacheBust);
           } else if (label.toLowerCase().includes('signature')) {
             setDoctorSignatureUrl(publicUrlWithCacheBust);
           } else if (!isProfessionalProfile) {

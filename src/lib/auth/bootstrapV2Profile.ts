@@ -22,7 +22,7 @@ function profileShell(
     city: null,
     auth_method: "password",
     is_blocked: false,
-    doctor_stamp_url: null,
+    doctor_logo_url: null,
     doctor_signature_url: null,
     pharmacist_stamp_url: null,
     pharmacist_signature_url: null,

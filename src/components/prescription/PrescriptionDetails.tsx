@@ -14,6 +14,10 @@ interface PrescriptionDetailsProps {
   doctorAddress: string;
   medications: Medication[];
   createdAt: string;
+  doctorLogoUrl?: string;
+  /** @deprecated old field name from cached navigation state */
+  doctorStampUrl?: string;
+  doctorSignatureUrl?: string;
 }
 
 const PrescriptionDetails = ({
@@ -23,7 +27,11 @@ const PrescriptionDetails = ({
   doctorAddress,
   medications,
   createdAt,
+  doctorLogoUrl,
+  doctorStampUrl,
+  doctorSignatureUrl,
 }: PrescriptionDetailsProps) => {
+  const practiceLogoUrl = doctorLogoUrl ?? doctorStampUrl;
   return (
     <Card className="w-full shadow-lg">
       <CardHeader className="bg-primary/5 border-b">
@@ -62,6 +70,35 @@ const PrescriptionDetails = ({
             ))}
           </div>
         </div>
+
+        {(practiceLogoUrl || doctorSignatureUrl) && (
+          <div className="flex flex-wrap items-end justify-end gap-6 border-t border-border/60 pt-4">
+            {practiceLogoUrl && (
+              <div className="text-right">
+                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                  Practice logo
+                </p>
+                <img
+                  src={practiceLogoUrl}
+                  alt=""
+                  className="max-h-28 max-w-[200px] object-contain"
+                />
+              </div>
+            )}
+            {doctorSignatureUrl && (
+              <div className="text-right">
+                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                  Signature
+                </p>
+                <img
+                  src={doctorSignatureUrl}
+                  alt=""
+                  className="max-h-20 max-w-[220px] object-contain"
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="text-right text-sm text-gray-600">
           Created on: {createdAt}

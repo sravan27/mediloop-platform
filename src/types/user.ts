@@ -31,7 +31,7 @@ export interface UserProfile {
   city: string | null;
   auth_method: string | null;
   is_blocked: boolean | null;
-  doctor_stamp_url: string | null;
+  doctor_logo_url: string | null;
   doctor_signature_url: string | null;
   pharmacist_stamp_url: string | null;
   pharmacist_signature_url: string | null;

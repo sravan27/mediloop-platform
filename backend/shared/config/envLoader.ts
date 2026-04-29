@@ -59,4 +59,14 @@ export async function loadEnvironment() {
     console.warn(`⚠️ Could not load ${envFile}:`, errorMessage);
     console.log("Using system environment variables...");
   }
+
+  // Deno (rustls) to Cloudflare R2 on Windows often needs the OS trust store; set in
+  // .env to override, e.g. DENO_TLS_CA_STORE=mozilla
+  if (
+    (environment === "development" || environment === "test") &&
+    Deno.build.os === "windows" && !(Deno.env.get("DENO_TLS_CA_STORE") || "").trim()
+  ) {
+    Deno.env.set("DENO_TLS_CA_STORE", "system");
+    console.log("🔧 DENO_TLS_CA_STORE=system (Windows dev default; set in .env to override)");
+  }
 }

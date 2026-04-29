@@ -1,13 +1,16 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { SignupFormWithVerification } from "@/components/signup/SignupFormWithVerification";
 import WorkplaceSelection from "@/components/settings/workplace/WorkplaceSelection";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ArrowLeft } from "lucide-react";
 
 const Signup = () => {
+  const [searchParams] = useSearchParams();
+  const practiceInviteToken = searchParams.get("invite");
   const [step, setStep] = useState<'form' | 'workplace'>('form');
   const [userId, setUserId] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -74,6 +77,16 @@ const Signup = () => {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              {practiceInviteToken ? (
+                <Alert className="mb-4">
+                  <AlertTitle>Practice invitation</AlertTitle>
+                  <AlertDescription>
+                    This signup link came from a Mediloop patient who invited your
+                    practice. When you register, choose <strong>Doctor</strong> as your
+                    account type.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
               <SignupFormWithVerification onRegistrationComplete={handleRegistrationComplete} />
             </CardContent>
             <CardFooter className="flex flex-col space-y-2">

@@ -41,7 +41,7 @@ export const getTenantFromHostname = (hostname: string): string | null => {
       return tenantParam;
     }
     
-    console.log('Running in Lovable preview environment - will use user-based tenant');
+    console.debug('Running in Lovable preview environment - will use user-based tenant');
     // For preview environments, return null to use user-based tenant lookup
     return null;
   }
@@ -75,10 +75,10 @@ export const getTenantFromHostname = (hostname: string): string | null => {
  */
 export const fetchTenantByCustomDomain = async (customDomain: string): Promise<Tenant | null> => {
   try {
-    console.log('Fetching tenant by custom domain:', customDomain);
+    console.debug('Fetching tenant by custom domain:', customDomain);
     
     // For now, return null until API endpoints are implemented
-    console.warn('fetchTenantByCustomDomain: API endpoint not implemented yet');
+    console.debug('fetchTenantByCustomDomain: API endpoint not implemented yet');
     return null;
   } catch (error) {
     console.error('Exception when fetching tenant by custom domain:', error);
@@ -91,7 +91,7 @@ export const fetchTenantByCustomDomain = async (customDomain: string): Promise<T
  */
 export const fetchTenantInfo = async (tenantDomain: string): Promise<Tenant | null> => {
   try {
-    console.log('Fetching tenant info for domain:', tenantDomain);
+    console.debug('Fetching tenant info for domain:', tenantDomain);
     
     // First, try to find by custom domain
     const customDomainTenant = await fetchTenantByCustomDomain(tenantDomain);
@@ -100,7 +100,7 @@ export const fetchTenantInfo = async (tenantDomain: string): Promise<Tenant | nu
     }
     
     // For now, return mock data until API endpoints are implemented
-    console.warn('fetchTenantInfo: API endpoint not implemented yet');
+    console.debug('fetchTenantInfo: API endpoint not implemented yet');
     
     // Return mock tenant for development
     if (tenantDomain && tenantDomain !== 'null') {
@@ -127,10 +127,10 @@ export const fetchTenantInfo = async (tenantDomain: string): Promise<Tenant | nu
  */
 export const fetchUserTenant = async (userId: string): Promise<Tenant | null> => {
   try {
-    console.log('Fetching tenant info for user:', userId);
+    console.debug('Fetching tenant info for user:', userId);
     
     // For now, return mock data until API endpoints are implemented
-    console.warn('fetchUserTenant: API endpoint not implemented yet');
+    console.debug('fetchUserTenant: API endpoint not implemented yet');
     
     // Return mock tenant for development
     return {
@@ -159,10 +159,10 @@ export const createUserTenant = async (
   pharmacyName?: string
 ): Promise<string | null> => {
   try {
-    console.log('Creating tenant for user:', { userId, userRole, userName, workplaceName, pharmacyName });
+    console.debug('Creating tenant for user:', { userId, userRole, userName, workplaceName, pharmacyName });
     
     // For now, return mock tenant ID until API endpoints are implemented
-    console.warn('createUserTenant: API endpoint not implemented yet');
+    console.debug('createUserTenant: API endpoint not implemented yet');
     return `tenant-${userId}`;
   } catch (error) {
     console.error('Exception when creating user tenant:', error);
@@ -179,10 +179,10 @@ export const updateUserTenantName = async (
   pharmacyName?: string
 ): Promise<boolean> => {
   try {
-    console.log('Updating tenant name for user:', { userId, workplaceName, pharmacyName });
+    console.debug('Updating tenant name for user:', { userId, workplaceName, pharmacyName });
     
     // For now, return success until API endpoints are implemented
-    console.warn('updateUserTenantName: API endpoint not implemented yet');
+    console.debug('updateUserTenantName: API endpoint not implemented yet');
     return true;
   } catch (error) {
     console.error('Exception when updating tenant name:', error);
@@ -195,10 +195,10 @@ export const updateUserTenantName = async (
  */
 export const associateUserWithTenant = async (userId: string, tenantId: string, role: string = 'user'): Promise<boolean> => {
   try {
-    console.log('Associating user with tenant:', { userId, tenantId, role });
+    console.debug('Associating user with tenant:', { userId, tenantId, role });
     
     // For now, return success until API endpoints are implemented
-    console.warn('associateUserWithTenant: API endpoint not implemented yet');
+    console.debug('associateUserWithTenant: API endpoint not implemented yet');
     return true;
   } catch (error) {
     console.error('Exception when associating user with tenant:', error);
@@ -225,7 +225,7 @@ export const getCurrentTenantId = async (): Promise<string | null> => {
  */
 export const initiateDomainVerification = async (tenantId: string, domain: string) => {
   try {
-    console.log('Initiating domain verification for:', { tenantId, domain });
+    console.debug('Initiating domain verification for:', { tenantId, domain });
     
     const response = await fetch(
       `${MEDILOOP_API_BASE}/api/domain/initiate-verification`,
@@ -244,7 +244,7 @@ export const initiateDomainVerification = async (tenantId: string, domain: strin
     }
 
     const result = await response.json();
-    console.log('Domain verification initiated:', result);
+    console.debug('Domain verification initiated:', result);
     return result;
   } catch (error) {
     console.error('Exception when initiating domain verification:', error);
@@ -254,7 +254,7 @@ export const initiateDomainVerification = async (tenantId: string, domain: strin
 
 export const verifyDomainOwnership = async (verificationId: string) => {
   try {
-    console.log('Verifying domain ownership for:', verificationId);
+    console.debug('Verifying domain ownership for:', verificationId);
     
     const response = await fetch(`${MEDILOOP_API_BASE}/api/domain/verify`, {
       method: "POST",
@@ -270,7 +270,7 @@ export const verifyDomainOwnership = async (verificationId: string) => {
     }
 
     const result = await response.json();
-    console.log('Domain verification result:', result);
+    console.debug('Domain verification result:', result);
     return result;
   } catch (error) {
     console.error('Exception when verifying domain ownership:', error);
@@ -280,7 +280,7 @@ export const verifyDomainOwnership = async (verificationId: string) => {
 
 export const removeCustomDomain = async (tenantId: string) => {
   try {
-    console.log('Removing custom domain for tenant:', tenantId);
+    console.debug('Removing custom domain for tenant:', tenantId);
     
     const response = await fetch(`${MEDILOOP_API_BASE}/api/domain/remove`, {
       method: "DELETE",
@@ -296,7 +296,7 @@ export const removeCustomDomain = async (tenantId: string) => {
     }
 
     const result = await response.json();
-    console.log('Domain removal result:', result);
+    console.debug('Domain removal result:', result);
     return result.success;
   } catch (error) {
     console.error('Exception when removing custom domain:', error);
@@ -306,7 +306,7 @@ export const removeCustomDomain = async (tenantId: string) => {
 
 export const fetchDomainVerifications = async (tenantId?: string): Promise<DomainVerification[]> => {
   try {
-    console.log('Fetching domain verifications for tenant:', tenantId);
+    console.debug('Fetching domain verifications for tenant:', tenantId);
     
     if (!tenantId) {
       return [];
@@ -328,7 +328,7 @@ export const fetchDomainVerifications = async (tenantId?: string): Promise<Domai
     }
 
     const verifications = await response.json();
-    console.log('Domain verifications:', verifications);
+    console.debug('Domain verifications:', verifications);
     return verifications;
   } catch (error) {
     console.error('Exception when fetching domain verifications:', error);

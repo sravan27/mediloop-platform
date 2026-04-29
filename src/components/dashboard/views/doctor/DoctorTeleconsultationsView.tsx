@@ -1,33 +1,23 @@
 
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import DoctorAvailabilityCalendar from "@/components/teleconsultation/DoctorAvailabilityCalendar";
 import AvailabilityWeeklyCalendar from "@/components/teleconsultation/AvailabilityWeeklyCalendar";
+import DoctorCabinetPlanningCalendar from "@/components/teleconsultation/DoctorCabinetPlanningCalendar";
 import TeleconsultationList from "@/components/teleconsultation/TeleconsultationList";
-import JitsiMeetingRoom from "@/components/teleconsultation/JitsiMeetingRoom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import type { Teleconsultation } from "@/types/clinical";
 
 const DoctorTeleconsultationsView = () => {
+  const navigate = useNavigate();
   const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState("consultations");
-  const [activeMeeting, setActiveMeeting] = useState<Teleconsultation | null>(null);
 
   const handleJoinMeeting = (consultation: Teleconsultation) => {
-    setActiveMeeting(consultation);
+    void navigate(`/teleconsultation/workspace/${consultation.id}`);
   };
-
-  if (activeMeeting) {
-    return (
-      <JitsiMeetingRoom
-        teleconsultationId={activeMeeting.id}
-        onClose={() => setActiveMeeting(null)}
-        patientName={activeMeeting.patient?.full_name}
-        doctorName={activeMeeting.doctor?.full_name}
-      />
-    );
-  }
 
   return (
     <div>
@@ -43,6 +33,7 @@ const DoctorTeleconsultationsView = () => {
       >
         <TabsList>
           <TabsTrigger value="consultations">My Consultations</TabsTrigger>
+          <TabsTrigger value="cabinet">Cabinet planning</TabsTrigger>
           <TabsTrigger value="weekly">Weekly Calendar</TabsTrigger>
           <TabsTrigger value="availability">Availability Settings</TabsTrigger>
         </TabsList>
@@ -57,17 +48,23 @@ const DoctorTeleconsultationsView = () => {
             </CardHeader>
             <CardContent>
               <TeleconsultationList 
-                onJoinMeeting={handleJoinMeeting} 
+                onJoinMeeting={handleJoinMeeting}
+                onOpenWorkspace={(c) => void navigate(`/teleconsultation/workspace/${c.id}`)}
                 filterRole="doctor"
               />
             </CardContent>
           </Card>
         </TabsContent>
 
+        <TabsContent value="cabinet" className="space-y-4">
+          <DoctorCabinetPlanningCalendar />
+        </TabsContent>
+
         <TabsContent value="weekly">
           <AvailabilityWeeklyCalendar 
             doctorId={profile?.id} 
             doctorName="your"
+            onJoinTeleconsultation={(c) => void navigate(`/teleconsultation/workspace/${c.id}`)}
           />
         </TabsContent>
 

@@ -18,6 +18,9 @@ import DoctorPrescriptionsView from "@/components/dashboard/views/doctor/DoctorP
 import DoctorTeleconsultationsView from "@/components/dashboard/views/doctor/DoctorTeleconsultationsView";
 import DoctorAppointmentsView from "@/components/dashboard/views/doctor/DoctorAppointmentsView";
 import NotificationsView from "@/components/dashboard/views/NotificationsView";
+import ReferralLetterWebWizard from "@/components/clinical/referral/ReferralLetterWebWizard";
+import MedicalImagingWebPage from "@/components/clinical/imaging/MedicalImagingWebPage";
+import ReferralLettersPatientList from "@/components/clinical/referral/ReferralLettersPatientList";
 
 /** Sidebar / deep links that must stay on workspace UI even if `mode=patient` (marketplace). */
 const PHARMACY_PROFESSIONAL_SECTIONS = new Set([
@@ -114,6 +117,23 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
           return <DoctorTeleconsultationsView />;
         case "appointments":
           return <DoctorAppointmentsView />;
+        case "referral-letters":
+          return (
+            <div className="container max-w-5xl px-4 py-6">
+              <ReferralLetterWebWizard />
+            </div>
+          );
+        case "medical-imaging": {
+          const pid = searchParams.get("patientId")?.trim() || undefined;
+          return (
+            <div className="container max-w-5xl px-4 py-6">
+              <MedicalImagingWebPage
+                mode="doctor"
+                initialPatientId={pid}
+              />
+            </div>
+          );
+        }
         case "workplaces":
           return <WorkplacesView />;
         case "notifications":
@@ -161,10 +181,23 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
       return <OrdersView activeTab={ordersTab} userRole={patientViewRole} />;
     case "prescriptions":
       return <PrescriptionsView userRole={patientViewRole} />;
+    case "consultations":
     case "teleconsultations":
       return <TeleconsultationsView userRole={patientViewRole} />;
     case "notifications":
       return <NotificationsView userRole={patientViewRole} />;
+    case "medical-imaging":
+      return (
+        <div className="container max-w-5xl px-4 py-6">
+          <MedicalImagingWebPage mode="patient" />
+        </div>
+      );
+    case "referral-letters":
+      return (
+        <div className="container max-w-5xl px-4 py-6">
+          <ReferralLettersPatientList />
+        </div>
+      );
     case "home":
     default:
       return <HomeView userRole={patientViewRole} />;

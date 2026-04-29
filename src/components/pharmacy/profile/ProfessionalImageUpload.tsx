@@ -1,4 +1,3 @@
-
 import React, { useRef, useState } from "react";
 import { toast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
@@ -9,24 +8,35 @@ import {
   updatePharmacyWorkspaceApi,
   updateDoctorWorkspaceApi,
 } from "@/services/professionalWorkspaceApi";
+import { optimizeImageForWeb } from "@/lib/image/optimizeImageForWeb";
 
-const MAX_BYTES = 750_000;
+/** Stored as base64 data URL in DB — keep binary small so JSON body stays reasonable */
+const MAX_BINARY_BYTES = 720 * 1024;
 
 interface ProfessionalImageUploadProps {
   entityId: string;
   entityType: "doctor" | "pharmacy";
   logoUrl: string | null | undefined;
   onImageUpdate: (newLogoUrl: string) => void;
+  /** Refetch workspace after a successful save (keeps profile + sidebar in sync). */
+  onUploadSuccess?: () => void | Promise<void>;
   userId?: string;
+}
+
+/** Do not append query params to the src — that corrupts `data:image/...;base64,...` URLs. */
+function logoImgSrc(url: string): string {
+  return url.trim();
 }
 
 const ProfessionalImageUpload: React.FC<ProfessionalImageUploadProps> = ({
   entityType,
   logoUrl,
   onImageUpdate,
+  onUploadSuccess,
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadInFlight = useRef(false);
   const setPharmacyLogoUrl = useSetRecoilState(pharmacyLogoUrlState);
   const setDoctorLogoUrl = useSetRecoilState(doctorLogoUrlState);
 
@@ -35,24 +45,48 @@ const ProfessionalImageUpload: React.FC<ProfessionalImageUploadProps> = ({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const raw = e.target.files?.[0];
+    const input = e.target;
+    if (!raw) return;
+    if (uploadInFlight.current) return;
 
-    if (file.size > MAX_BYTES) {
+    const compressible = /^image\/(jpeg|png|webp|gif)$/i.test(raw.type);
+    if (!compressible && raw.size > MAX_BINARY_BYTES) {
       toast({
         variant: "destructive",
         title: "File too large",
-        description: "Please choose an image under ~750KB (Neon stores logo as data URL).",
+        description: "Please choose an image under about 700 KB.",
       });
+      input.value = "";
       return;
     }
 
+    uploadInFlight.current = true;
     try {
       setIsUploading(true);
       toast({
         title: "Uploading image",
         description: `Saving your ${entityType} logo…`,
       });
+
+      const file = compressible
+        ? await optimizeImageForWeb(raw, {
+            maxBytes: MAX_BINARY_BYTES,
+            maxSide: 1600,
+            minMaxSide: 320,
+            minQuality: 0.32,
+          })
+        : raw;
+
+      if (file.size > MAX_BINARY_BYTES) {
+        toast({
+          variant: "destructive",
+          title: "File still too large",
+          description:
+            "After compression the image is still too large. Try a smaller or simpler image.",
+        });
+        return;
+      }
 
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const r = new FileReader();
@@ -70,6 +104,7 @@ const ProfessionalImageUpload: React.FC<ProfessionalImageUploadProps> = ({
       }
 
       onImageUpdate(dataUrl);
+      await onUploadSuccess?.();
 
       toast({
         title: "Success",
@@ -84,8 +119,9 @@ const ProfessionalImageUpload: React.FC<ProfessionalImageUploadProps> = ({
         description: msg,
       });
     } finally {
+      uploadInFlight.current = false;
       setIsUploading(false);
-      e.target.value = "";
+      input.value = "";
     }
   };
 
@@ -97,11 +133,12 @@ const ProfessionalImageUpload: React.FC<ProfessionalImageUploadProps> = ({
       className="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center cursor-pointer relative overflow-hidden border border-dashed border-gray-300 hover:bg-gray-50 transition-colors"
     >
       {logoUrl ? (
-        <div className="w-full h-full relative">
+        <div className="flex h-full w-full items-center justify-center relative">
           <img
-            src={`${logoUrl}${logoUrl.includes("?") ? "&" : "?"}t=${Date.now()}`}
+            key={logoUrl}
+            src={logoImgSrc(logoUrl)}
             alt={`${entityLabel} Logo`}
-            className="w-full h-full object-cover"
+            className="max-h-full max-w-full object-contain"
           />
           <div className="absolute inset-0 bg-black bg-opacity-30 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
             <Button variant="outline" className="bg-white/80">
@@ -117,7 +154,7 @@ const ProfessionalImageUpload: React.FC<ProfessionalImageUploadProps> = ({
             Upload {entityLabel.toLowerCase()} image
           </h3>
           <p className="mt-1 text-sm text-gray-500">
-            Click to upload a logo (stored on the server; max ~750KB)
+            Click to upload a logo — large images are compressed automatically before saving.
           </p>
         </div>
       )}

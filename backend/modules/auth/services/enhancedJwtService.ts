@@ -23,6 +23,16 @@ export interface TokenValidationResult {
   error?: string;
 }
 
+function isJwtExpiredLike(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const e = error as { code?: string; name?: string };
+  return (
+    e.code === "ERR_JWT_EXPIRED" ||
+    e.name === "JWTExpired" ||
+    String(error).includes('"exp" claim')
+  );
+}
+
 export class EnhancedJWTService {
   private secret: Uint8Array;
 
@@ -40,6 +50,11 @@ export class EnhancedJWTService {
     const hashBuffer = await crypto.subtle.digest("SHA-256", data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** SHA-256 hex of the raw access token (same algorithm as session / blacklist rows). */
+  async accessTokenSha256(token: string): Promise<string> {
+    return await this.hashToken(token);
   }
 
   /**
@@ -196,8 +211,12 @@ export class EnhancedJWTService {
         session_id: session.session_id,
       };
     } catch (error) {
+      if (isJwtExpiredLike(error)) {
+        return { valid: false, error: "Token expired" };
+      }
       console.error("JWT verification error:", error);
-      return { valid: false, error: error.message };
+      const msg = error instanceof Error ? error.message : String(error);
+      return { valid: false, error: msg };
     }
   }
 
@@ -225,11 +244,13 @@ export class EnhancedJWTService {
     }
 
     const oldTokenHash = await this.hashToken(oldToken);
+    const oldExpMs = validation.payload.exp * 1000;
     await sessionService.blacklistToken(
       oldTokenHash,
       sub,
       tenant_id,
       "TOKEN_REFRESHED",
+      new Date(oldExpMs),
     );
 
     if (validation.session_id) {
@@ -271,24 +292,21 @@ export class EnhancedJWTService {
   ): Promise<boolean> {
     try {
       const tokenHash = await this.hashToken(token);
+      const validation = await this.verifyToken(token);
 
-      let tenantId: string | undefined;
-
-      if (!userId) {
-        const validation = await this.verifyToken(token);
-        if (validation.valid && validation.payload) {
-          userId = validation.payload.sub;
-          tenantId = validation.payload.tenant_id;
-        }
+      let resolvedUserId = userId;
+      if (!resolvedUserId) {
+        if (!validation.valid || !validation.payload) return false;
+        resolvedUserId = validation.payload.sub;
       }
 
-      if (!userId) {
-        return false;
-      }
+      let tenantId: string | undefined =
+        validation.valid && validation.payload?.tenant_id
+          ? validation.payload.tenant_id
+          : undefined;
 
-      // Look up tenant if not found
       if (!tenantId) {
-        const tenant = await this.getTenantIdForUser(userId);
+        const tenant = await this.getTenantIdForUser(resolvedUserId);
         if (!tenant) {
           console.error("Cannot revoke token: no tenant found for user");
           return false;
@@ -296,15 +314,25 @@ export class EnhancedJWTService {
         tenantId = tenant;
       }
 
-      await sessionService.blacklistToken(tokenHash, userId, tenantId, reason);
-      const session = await sessionService.getActiveSession(
+      const session = await sessionService.getActiveSession(tokenHash, tenantId);
+      const expiresAt =
+        validation.valid && validation.payload
+          ? new Date(validation.payload.exp * 1000)
+          : session
+            ? new Date(session.expires_at)
+            : new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+      await sessionService.blacklistToken(
         tokenHash,
+        resolvedUserId,
         tenantId,
+        reason,
+        expiresAt,
       );
       if (session) {
         await sessionService.deactivateSession(
           session.session_id,
-          userId,
+          resolvedUserId,
           tenantId,
           reason,
         );
@@ -336,6 +364,7 @@ export class EnhancedJWTService {
           userId,
           tenantId,
           reason,
+          new Date(session.expires_at),
         );
       }
 

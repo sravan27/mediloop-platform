@@ -14,7 +14,11 @@ interface ConsultationTabsProps {
   cancelledConsultations: Teleconsultation[];
   profile?: Profile | null;
   onJoinMeeting: (consultation: Teleconsultation) => void;
+  onOpenWorkspace?: (consultation: Teleconsultation) => void;
   onConsultationsChanged?: () => void;
+  onRequestAlternativeSlot?: (consultation: Teleconsultation) => void;
+  onPatientRequestReschedule?: (consultation: Teleconsultation) => void;
+  onDoctorRequestReschedule?: (consultation: Teleconsultation) => void;
 }
 
 const ConsultationTabs: React.FC<ConsultationTabsProps> = ({
@@ -25,7 +29,11 @@ const ConsultationTabs: React.FC<ConsultationTabsProps> = ({
   cancelledConsultations,
   profile,
   onJoinMeeting,
+  onOpenWorkspace,
   onConsultationsChanged,
+  onRequestAlternativeSlot,
+  onPatientRequestReschedule,
+  onDoctorRequestReschedule,
 }) => {
   return (
     <Tabs defaultValue="today">
@@ -55,7 +63,10 @@ const ConsultationTabs: React.FC<ConsultationTabsProps> = ({
         userRole={profile?.role}
         emptyMessage="No teleconsultations scheduled for today."
         onJoinMeeting={onJoinMeeting}
+        onOpenWorkspace={onOpenWorkspace}
         onConsultationsChanged={onConsultationsChanged}
+        onPatientRequestReschedule={onPatientRequestReschedule}
+        onDoctorRequestReschedule={onDoctorRequestReschedule}
       />
       
       <TabContent
@@ -64,7 +75,11 @@ const ConsultationTabs: React.FC<ConsultationTabsProps> = ({
         userRole={profile?.role}
         emptyMessage="No upcoming teleconsultations scheduled."
         onJoinMeeting={onJoinMeeting}
+        onOpenWorkspace={onOpenWorkspace}
         onConsultationsChanged={onConsultationsChanged}
+        onRequestAlternativeSlot={onRequestAlternativeSlot}
+        onPatientRequestReschedule={onPatientRequestReschedule}
+        onDoctorRequestReschedule={onDoctorRequestReschedule}
       />
       
       <TabContent
@@ -73,7 +88,11 @@ const ConsultationTabs: React.FC<ConsultationTabsProps> = ({
         userRole={profile?.role}
         emptyMessage="No pending teleconsultation requests."
         onJoinMeeting={onJoinMeeting}
+        onOpenWorkspace={onOpenWorkspace}
         onConsultationsChanged={onConsultationsChanged}
+        onRequestAlternativeSlot={onRequestAlternativeSlot}
+        onPatientRequestReschedule={onPatientRequestReschedule}
+        onDoctorRequestReschedule={onDoctorRequestReschedule}
       />
       
       <TabContent
@@ -82,7 +101,11 @@ const ConsultationTabs: React.FC<ConsultationTabsProps> = ({
         userRole={profile?.role}
         emptyMessage="No past teleconsultations."
         onJoinMeeting={onJoinMeeting}
+        onOpenWorkspace={onOpenWorkspace}
         onConsultationsChanged={onConsultationsChanged}
+        onRequestAlternativeSlot={onRequestAlternativeSlot}
+        onPatientRequestReschedule={onPatientRequestReschedule}
+        onDoctorRequestReschedule={onDoctorRequestReschedule}
       />
       
       <TabContent
@@ -91,7 +114,11 @@ const ConsultationTabs: React.FC<ConsultationTabsProps> = ({
         userRole={profile?.role}
         emptyMessage="No cancelled teleconsultations."
         onJoinMeeting={onJoinMeeting}
+        onOpenWorkspace={onOpenWorkspace}
         onConsultationsChanged={onConsultationsChanged}
+        onRequestAlternativeSlot={onRequestAlternativeSlot}
+        onPatientRequestReschedule={onPatientRequestReschedule}
+        onDoctorRequestReschedule={onDoctorRequestReschedule}
       />
     </Tabs>
   );

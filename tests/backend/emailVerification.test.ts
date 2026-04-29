@@ -85,7 +85,8 @@ async function makeRequest(
 
 Deno.test({
   name: "Email Verification - Registration does NOT return tokens",
-  sanitizeResources: false, // ✅ ADD THIS - test runs with active subprocess
+  sanitizeResources: false, // test runs with active subprocess
+  sanitizeOps: false, // child test-server can complete ops started during server setup
   async fn() {
     console.log(
       "\n🧪 Testing registration (should NOT return access_token)...",

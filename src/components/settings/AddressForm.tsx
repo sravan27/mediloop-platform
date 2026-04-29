@@ -16,6 +16,8 @@ import { AddressType } from "./types";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandItem, CommandGroup } from "@/components/ui/command";
 import { searchAddressesByQuery } from "@/services/address-service";
+import { getAccessToken } from "@/lib/activeContext";
+import { postPatientAddressApi } from "@/services/clinicalApi";
 
 interface AddressFormProps {
   userId: string;
@@ -105,20 +107,34 @@ const AddressForm = ({ userId, onSuccess, existingAddresses }: AddressFormProps)
 
   const addAddressMutation = useMutation({
     mutationFn: async (address: typeof newAddress) => {
+      const isDefault = !existingAddresses?.length || address.is_default;
+      if (getAccessToken()) {
+        await postPatientAddressApi({
+          street: address.street,
+          city: address.city,
+          postal_code: address.postal_code,
+          country: address.country,
+          type: address.type,
+          is_default: isDefault,
+        });
+        return;
+      }
+
       const addressToInsert = {
         ...address,
         user_id: userId,
-        is_default: !existingAddresses?.length || address.is_default
+        is_default: isDefault,
       };
 
       const { error } = await supabase
-        .from('addresses')
+        .from("addresses")
         .insert([addressToInsert]);
 
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['addresses'] });
+      queryClient.invalidateQueries({ queryKey: ["addresses"] });
+      queryClient.invalidateQueries({ queryKey: ["default-address"] });
       setNewAddress({
         street: "",
         city: "",

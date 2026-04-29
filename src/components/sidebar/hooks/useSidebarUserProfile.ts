@@ -1,27 +1,38 @@
-
-import { useState, useRef } from "react";
+import { useRef } from "react";
+import { useSetRecoilState } from "recoil";
 import { UserProfile } from "@/types/user";
 import { toast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/auth/useAuth";
+import {
+  DOCTOR_LOGO_OPTIMIZE_OPTIONS,
+  optimizeImageForWeb,
+} from "@/lib/image/optimizeImageForWeb";
+import { uploadProfessionalAssetApi } from "@/services/professionalAssetsApi";
+import { authState } from "@/store/auth/atoms";
+import { refreshV2SessionAfterProfessionalAsset } from "@/hooks/auth/refreshV2SessionAfterProfessionalAsset";
 
 export const useSidebarUserProfile = (profile: UserProfile | null) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
+  const setAuth = useSetRecoilState(authState);
   const { userRole } = useAuth();
 
   const getUserInitials = () => {
-    // For pharmacists, always prioritize pharmacy name if available
-    if (userRole === 'pharmacist' && profile?.pharmacy_name) {
-      const pharmacyNames = profile.pharmacy_name.split(' ');
-      if (pharmacyNames.length === 1) return pharmacyNames[0].charAt(0).toUpperCase();
-      return (pharmacyNames[0].charAt(0) + pharmacyNames[pharmacyNames.length - 1].charAt(0)).toUpperCase();
+    if (userRole === "pharmacist" && profile?.pharmacy_name) {
+      const pharmacyNames = profile.pharmacy_name.split(" ");
+      if (pharmacyNames.length === 1) {
+        return pharmacyNames[0].charAt(0).toUpperCase();
+      }
+      return (
+        pharmacyNames[0].charAt(0) +
+        pharmacyNames[pharmacyNames.length - 1].charAt(0)
+      ).toUpperCase();
     }
-    
-    // Default to user initials
-    if (!profile?.full_name) return '';
-    const names = profile.full_name.split(' ');
+
+    if (!profile?.full_name) return "";
+    const names = profile.full_name.split(" ");
     if (names.length === 1) return names[0].charAt(0).toUpperCase();
     return (names[0].charAt(0) + names[names.length - 1].charAt(0)).toUpperCase();
   };
@@ -31,118 +42,141 @@ export const useSidebarUserProfile = (profile: UserProfile | null) => {
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
+
+    const resetInput = () => {
+      e.target.value = "";
+    };
+
     try {
       toast({
         title: "Uploading image",
         description: "Your profile image is being updated...",
       });
-      
-      const userId = (await supabase.auth.getUser()).data.user?.id;
-      if (!userId) throw new Error('User not authenticated');
 
-      // Standardize the path - always use pharmacies folder for pharmacy images
-      const bucketName = 'pharmacy-images';
-      let filePath;
-      
-      if (userRole === 'pharmacist') {
-        // Get pharmacy_id if available
-        const { data: pharmacyData } = await supabase
-          .from('user_pharmacies')
-          .select('pharmacy_id')
-          .eq('user_id', userId)
-          .single();
-        
-        const pharmacyId = pharmacyData?.pharmacy_id;
-        
-        // Standard path for pharmacy logos - always use 'pharmacies' folder
-        filePath = pharmacyId 
-          ? `pharmacies/${pharmacyId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`
-          : `users/${userId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
-          
-        console.log('Using pharmacy image path:', filePath);
-      } else {
-        // For doctors or regular users
-        filePath = `users/${userId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
+      const compressible = /^image\/(jpeg|png|webp|gif)$/i.test(rawFile.type);
+
+      // Doctor practice logo: R2/MinIO via API (Neon auth.users), not Supabase Storage.
+      if (userRole === "doctor") {
+        const file = compressible
+          ? await optimizeImageForWeb(rawFile, DOCTOR_LOGO_OPTIMIZE_OPTIONS)
+          : rawFile;
+        await uploadProfessionalAssetApi("stamp", file);
+        refreshV2SessionAfterProfessionalAsset(setAuth);
+        await queryClient.invalidateQueries({ queryKey: ["profile"] });
+        toast({
+          title: "Success",
+          description: "Doctor cabinet logo updated successfully",
+        });
+        resetInput();
+        return;
       }
-      
-      console.log('Attempting to upload to bucket:', bucketName, 'path:', filePath);
-      
+
+      const file = compressible
+        ? await optimizeImageForWeb(rawFile)
+        : rawFile;
+
+      const userId =
+        (await supabase.auth.getUser()).data.user?.id ?? profile?.id;
+      if (!userId) throw new Error("User not authenticated");
+
+      const bucketName = "pharmacy-images";
+      let filePath;
+
+      if (userRole === "pharmacist") {
+        const { data: pharmacyData } = await supabase
+          .from("user_pharmacies")
+          .select("pharmacy_id")
+          .eq("user_id", userId)
+          .single();
+
+        const pharmacyId = pharmacyData?.pharmacy_id;
+
+        filePath = pharmacyId
+          ? `pharmacies/${pharmacyId}/${Date.now()}-${file.name.replace(/\s+/g, "_")}`
+          : `users/${userId}/${Date.now()}-${file.name.replace(/\s+/g, "_")}`;
+      } else {
+        filePath = `users/${userId}/${Date.now()}-${file.name.replace(/\s+/g, "_")}`;
+      }
+
       const { error: uploadError } = await supabase.storage
         .from(bucketName)
         .upload(filePath, file, {
           upsert: true,
-          cacheControl: '3600'
+          cacheControl: "3600",
         });
 
       if (uploadError) {
-        console.error('Upload error details:', uploadError);
+        console.error("Upload error details:", uploadError);
         throw uploadError;
       }
 
-      const { data: { publicUrl } } = supabase.storage
-        .from(bucketName)
-        .getPublicUrl(filePath);
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from(bucketName).getPublicUrl(filePath);
 
-      console.log('Successfully uploaded, publicUrl:', publicUrl);
-      
-      // Add cache busting parameter
       const urlWithCache = `${publicUrl}?t=${Date.now()}`;
 
-      // Use consistent field names for different user types
-      const fieldToUpdate = userRole === 'pharmacist' ? 'pharmacy_logo_url' : 
-                            userRole === 'doctor' ? 'doctor_stamp_url' : 
-                            'avatar_url';
-      
+      const fieldToUpdate =
+        userRole === "pharmacist"
+          ? "pharmacy_logo_url"
+          : "avatar_url";
+
       const { error: updateError } = await supabase
-        .from('profiles')
+        .from("profiles")
         .update({ [fieldToUpdate]: urlWithCache })
-        .eq('id', userId);
+        .eq("id", userId);
 
       if (updateError) {
-        console.error('Update error details:', updateError);
+        console.error("Update error details:", updateError);
         throw updateError;
       }
 
-      // If this is a pharmacy logo, also update the pharmacy_metadata table
-      if (userRole === 'pharmacist') {
+      if (userRole === "pharmacist") {
         const { data: pharmacyData } = await supabase
-          .from('user_pharmacies')
-          .select('pharmacy_id')
-          .eq('user_id', userId)
+          .from("user_pharmacies")
+          .select("pharmacy_id")
+          .eq("user_id", userId)
           .single();
-          
+
         if (pharmacyData?.pharmacy_id) {
           const { error: metadataError } = await supabase
-            .from('pharmacy_metadata')
-            .upsert({ 
+            .from("pharmacy_metadata")
+            .upsert({
               pharmacy_id: pharmacyData.pharmacy_id,
-              logo_url: urlWithCache
+              logo_url: urlWithCache,
             });
-            
+
           if (metadataError) {
-            console.error('Error updating pharmacy metadata:', metadataError);
-            // Continue anyway since the profile was updated
+            console.error("Error updating pharmacy metadata:", metadataError);
           }
         }
       }
 
-      // Invalidate the profile query to refresh the data
-      await queryClient.invalidateQueries({ queryKey: ['profile'] });
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
 
       toast({
         title: "Success",
-        description: `${userRole === 'pharmacist' ? 'Pharmacy logo' : userRole === 'doctor' ? 'Doctor cabinet' : 'Profile image'} updated successfully`,
+        description: `${
+          userRole === "pharmacist" ? "Pharmacy logo" : "Profile image"
+        } updated successfully`,
       });
+      resetInput();
     } catch (error) {
-      console.error('Error uploading image:', error);
+      console.error("Error uploading image:", error);
       toast({
         variant: "destructive",
         title: "Error",
-        description: `Failed to update ${userRole === 'pharmacist' ? 'pharmacy logo' : userRole === 'doctor' ? 'doctor cabinet' : 'profile image'}`,
+        description: `Failed to update ${
+          userRole === "pharmacist"
+            ? "pharmacy logo"
+            : userRole === "doctor"
+              ? "doctor cabinet logo"
+              : "profile image"
+        }`,
       });
+      resetInput();
     }
   };
 
@@ -150,6 +184,6 @@ export const useSidebarUserProfile = (profile: UserProfile | null) => {
     fileInputRef,
     getUserInitials,
     handleAvatarClick,
-    handleFileChange
+    handleFileChange,
   };
 };

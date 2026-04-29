@@ -24,6 +24,18 @@ const MIGRATIONS = [
   "migration_030_doctor_availability.sql",
   "migration_031_plan_marketing_items.sql",
   "migration_032_role_dashboard_access.sql",
+  "migration_033_patient_addresses.sql",
+  "migration_034_practice_invites.sql",
+  "migration_035_patient_primary_gp.sql",
+  "migration_036_tenant_practice_visit_location.sql",
+  "migration_037_teleconsultation_video_session.sql",
+  "migration_038_teleconsultation_reschedule_requests.sql",
+  "migration_039_teleconsultation_chat_messages.sql",
+  "migration_040_auth_users_r2_professional_assets.sql",
+  "migration_041_auth_users_r2_avatar.sql",
+  "migration_042_referral_letters_medical_imaging.sql",
+  "migration_043_referral_letter_recipient.sql",
+  "migration_044_doctor_logo_rename.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));
@@ -56,5 +68,5 @@ for (const name of MIGRATIONS) {
   await runPsql(path);
 }
 console.log(
-  "Applied clinical Option C migrations (includes doctor_availability 030, plan_marketing_items 031, and role dashboard access 032).",
+  "Applied clinical Option C migrations (through 040 R2 professional assets on auth.users).",
 );

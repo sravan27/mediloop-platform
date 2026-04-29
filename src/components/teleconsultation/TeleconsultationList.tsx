@@ -1,25 +1,42 @@
 
-import React from "react";
+import React, { useState } from "react";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Teleconsultation } from "@/types/clinical";
 import { useConsultations } from "./hooks/useConsultations";
-import TabContent from "./TabContent";
 import EmptyState from "./EmptyState";
 import ConsultationTabs from "./ConsultationTabs";
 import ConsultationsLoading from "./ConsultationsLoading";
+import TeleconsultationBookingDialog from "./TeleconsultationBookingDialog";
+import TeleconsultationRescheduleDialog, {
+  type TeleconsultationRescheduleRequesterRole,
+} from "./TeleconsultationRescheduleDialog";
+import { appointmentKindFromReason } from "./consultationReasonDisplay";
+
+type RescheduleCtx = {
+  consultation: Teleconsultation;
+  role: TeleconsultationRescheduleRequesterRole;
+};
 
 interface TeleconsultationListProps {
   onJoinMeeting: (consultation: Teleconsultation) => void;
+  onOpenWorkspace?: (consultation: Teleconsultation) => void;
   filterRole?: string;
+  /** Fires after refetch when a child triggers `onConsultationsChanged` (e.g. patient cancelled). */
+  onConsultationsMutated?: () => void;
 }
 
 const TeleconsultationList: React.FC<TeleconsultationListProps> = ({ 
-  onJoinMeeting, 
-  filterRole 
+  onJoinMeeting,
+  onOpenWorkspace,
+  filterRole,
+  onConsultationsMutated,
 }) => {
   const { profile } = useAuth();
-  
+  const [rebookConsultation, setRebookConsultation] = useState<Teleconsultation | null>(
+    null,
+  );
+  const [rescheduleCtx, setRescheduleCtx] = useState<RescheduleCtx | null>(null);
+
   const {
     isLoading,
     hasConnections,
@@ -54,9 +71,9 @@ const TeleconsultationList: React.FC<TeleconsultationListProps> = ({
         title="Connect with Doctors"
         description="You might need to connect with a doctor first."
         buttonText="Connect with Doctors"
-        buttonHref="/dashboard?view=teleconsultations&tab=scheduler"
+        buttonHref="/dashboard?view=consultations&request=new"
       >
-        <p>You don't have any teleconsultations yet. Connect with a doctor to schedule a teleconsultation.</p>
+        <p>You don&apos;t have any consultations yet. Connect with a doctor to request a visit or teleconsultation.</p>
       </EmptyState>
     );
   }
@@ -64,10 +81,10 @@ const TeleconsultationList: React.FC<TeleconsultationListProps> = ({
   if (showEmptyState) {
     return (
       <EmptyState
-        title="No Teleconsultations"
-        description="You don't have any teleconsultations scheduled yet."
+        title="No consultations"
+        description="You don&apos;t have any consultations scheduled yet."
       >
-        <p>When you have teleconsultations scheduled, they will appear here.</p>
+        <p>When you have consultations scheduled, they will appear here.</p>
       </EmptyState>
     );
   }
@@ -94,8 +111,54 @@ const TeleconsultationList: React.FC<TeleconsultationListProps> = ({
         cancelledConsultations={cancelledConsultations}
         profile={profile}
         onJoinMeeting={onJoinMeeting}
-        onConsultationsChanged={refetch}
+        onOpenWorkspace={onOpenWorkspace}
+        onConsultationsChanged={async () => {
+          await refetch();
+          onConsultationsMutated?.();
+        }}
+        onRequestAlternativeSlot={(c) => setRebookConsultation(c)}
+        onPatientRequestReschedule={
+          profile?.role === "patient"
+            ? (c) => setRescheduleCtx({ consultation: c, role: "patient" })
+            : undefined
+        }
+        onDoctorRequestReschedule={
+          profile?.role === "doctor"
+            ? (c) => setRescheduleCtx({ consultation: c, role: "doctor" })
+            : undefined
+        }
       />
+      <TeleconsultationRescheduleDialog
+        open={!!rescheduleCtx}
+        onOpenChange={(open) => {
+          if (!open) setRescheduleCtx(null);
+        }}
+        consultation={rescheduleCtx?.consultation ?? null}
+        requesterRole={rescheduleCtx?.role ?? "patient"}
+        onSuccess={async () => {
+          await refetch();
+          onConsultationsMutated?.();
+        }}
+      />
+      {rebookConsultation && profile?.id && profile.role === "doctor" && (
+        <TeleconsultationBookingDialog
+          isOpen
+          onClose={() => setRebookConsultation(null)}
+          doctorId={profile.id}
+          patients={[
+            {
+              id: rebookConsultation.patient_id,
+              name:
+                rebookConsultation.patient?.full_name?.trim() || "Patient",
+            },
+          ]}
+          appointmentType={appointmentKindFromReason(rebookConsultation.reason)}
+          onBookingCreated={() => {
+            setRebookConsultation(null);
+            void refetch();
+          }}
+        />
+      )}
     </div>
   );
 };

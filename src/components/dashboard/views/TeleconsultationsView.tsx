@@ -1,16 +1,28 @@
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; 
-import JitsiMeetingRoom from "@/components/teleconsultation/JitsiMeetingRoom";
 import TeleconsultationList from "@/components/teleconsultation/TeleconsultationList";
 import DoctorConnectionsList from "@/components/teleconsultation/DoctorConnectionsList";
-import DoctorAvailabilityCalendar from "@/components/teleconsultation/DoctorAvailabilityCalendar";
 import TeleconsultationExplanation from "@/components/teleconsultation/TeleconsultationExplanation";
+import DoctorAvailabilityCalendar from "@/components/teleconsultation/DoctorAvailabilityCalendar";
 import AvailabilityWeeklyCalendar from "@/components/teleconsultation/AvailabilityWeeklyCalendar";
 import type { Teleconsultation } from "@/types/clinical";
+import { fetchTeleconsultationsApi } from "@/services/clinicalApi";
+
+const PATIENT_BOOKING_LIMIT_MSG =
+  "You already have an upcoming consultation. Open My Consultations to cancel it, or wait until it has finished before requesting another.";
+
+function patientHasUpcomingActiveConsultation(list: Teleconsultation[]): boolean {
+  const now = Date.now();
+  return list.some(
+    (c) =>
+      (c.status === "pending" || c.status === "confirmed") &&
+      new Date(c.end_time).getTime() > now,
+  );
+}
 
 interface TeleconsultationsViewProps {
   userRole: string | null;
@@ -18,15 +30,38 @@ interface TeleconsultationsViewProps {
 
 const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole }) => {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestParam = searchParams.get('request');
   const showHowItWorksParam = searchParams.get('howItWorks');
   
-  const [view, setView] = useState<'list' | 'scheduler' | 'meeting' | 'howItWorks' | 'weekly'>('list');
+  const [view, setView] = useState<'list' | 'scheduler' | 'howItWorks' | 'weekly'>('list');
   const [selectedDoctor, setSelectedDoctor] = useState<{ id: string; name: string } | null>(null);
-  const [activeMeeting, setActiveMeeting] = useState<Teleconsultation | null>(null);
   const [activeTab, setActiveTab] = useState<string>("list");
+  const [patientConsultationsSnapshot, setPatientConsultationsSnapshot] = useState<
+    Teleconsultation[]
+  >([]);
 
+  const refreshPatientConsultationsForLimit = useCallback(async () => {
+    if (userRole !== "patient") return;
+    try {
+      const list = await fetchTeleconsultationsApi();
+      setPatientConsultationsSnapshot(list);
+    } catch (e) {
+      console.warn("[TeleconsultationsView] patient consultations refresh failed", e);
+    }
+  }, [userRole]);
+
+  useEffect(() => {
+    void refreshPatientConsultationsForLimit();
+  }, [refreshPatientConsultationsForLimit, activeTab]);
+
+  const blockPatientNewBooking = useMemo(
+    () =>
+      userRole === "patient" &&
+      patientHasUpcomingActiveConsultation(patientConsultationsSnapshot),
+    [userRole, patientConsultationsSnapshot],
+  );
   // Set initial view based on URL parameters
   useEffect(() => {
     if (requestParam === 'new' && userRole === 'patient') {
@@ -41,7 +76,7 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
   const getViewTitle = () => {
     switch (userRole) {
       case 'patient':
-        return 'Teleconsultations';
+        return 'Consultations';
       case 'doctor':
         return 'Virtual Appointments';
       default:
@@ -52,7 +87,7 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
   const getViewDescription = () => {
     switch (userRole) {
       case 'patient':
-        return 'Schedule and manage your video consultations with doctors';
+        return 'Request in-person visits or teleconsultations with your connected doctors, and manage upcoming sessions';
       case 'doctor':
         return 'Manage your virtual appointment schedule';
       default:
@@ -67,8 +102,7 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
   };
 
   const handleJoinMeeting = (consultation: Teleconsultation) => {
-    setActiveMeeting(consultation);
-    setView('meeting');
+    void navigate(`/teleconsultation/workspace/${consultation.id}`);
   };
 
   const handleTabChange = (value: string) => {
@@ -92,21 +126,6 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
   // Only doctors and pharmacists should see the weekly calendar
   const showWeeklyCalendar = userRole === 'doctor' || userRole === 'pharmacist';
 
-  if (view === 'meeting' && activeMeeting) {
-    return (
-      <JitsiMeetingRoom
-        teleconsultationId={activeMeeting.id}
-        onClose={() => {
-          setView('list');
-          setActiveTab('list');
-          setActiveMeeting(null);
-        }}
-        patientName={activeMeeting.patient?.full_name}
-        doctorName={activeMeeting.doctor?.full_name}
-      />
-    );
-  }
-
   return (
     <div>
       <h1 className="text-3xl font-bold mb-2">{getViewTitle()}</h1>
@@ -117,7 +136,7 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
           <TabsTrigger value="list">My Consultations</TabsTrigger>
           {showWeeklyCalendar && <TabsTrigger value="weekly">Weekly Calendar</TabsTrigger>}
           <TabsTrigger value="scheduler">
-            {userRole === 'doctor' ? 'Availability Settings' : 'Request Consultation'}
+            {userRole === 'doctor' ? 'Availability Settings' : 'Request consultation'}
           </TabsTrigger>
           <TabsTrigger value="howItWorks">How It Works</TabsTrigger>
         </TabsList>
@@ -126,14 +145,29 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
           <div className="space-y-6">
             {userRole === 'patient' && (
               <div className="flex justify-between items-center">
-                <h2 className="text-xl font-semibold">Your Teleconsultations</h2>
-                <Button onClick={() => { setView('scheduler'); setActiveTab('scheduler'); }}>
-                  Request New Consultation
+                <h2 className="text-xl font-semibold">Your consultations</h2>
+                <Button
+                  onClick={() => {
+                    setView("scheduler");
+                    setActiveTab("scheduler");
+                  }}
+                  disabled={blockPatientNewBooking}
+                  title={blockPatientNewBooking ? PATIENT_BOOKING_LIMIT_MSG : undefined}
+                >
+                  Request consultation
                 </Button>
               </div>
             )}
             
-            <TeleconsultationList onJoinMeeting={handleJoinMeeting} />
+            <TeleconsultationList
+              onJoinMeeting={handleJoinMeeting}
+              onOpenWorkspace={(c) => void navigate(`/teleconsultation/workspace/${c.id}`)}
+              onConsultationsMutated={
+                userRole === "patient"
+                  ? refreshPatientConsultationsForLimit
+                  : undefined
+              }
+            />
           </div>
         </TabsContent>
         
@@ -142,25 +176,35 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
             <AvailabilityWeeklyCalendar 
               doctorId={userRole === 'doctor' ? profile?.id : undefined}
               isManagementMode={userRole === 'pharmacist'}
+              onJoinTeleconsultation={(c) => void navigate(`/teleconsultation/workspace/${c.id}`)}
             />
           </TabsContent>
         )}
         
         <TabsContent value="scheduler" className="mt-0">
-          {userRole === 'doctor' ? (
-            <DoctorAvailabilityCalendar 
-              doctorId={profile?.id || ''} 
+          {userRole === "doctor" ? (
+            <DoctorAvailabilityCalendar doctorId={profile?.id || ""} />
+          ) : selectedDoctor ? (
+            <AvailabilityWeeklyCalendar
+              doctorId={selectedDoctor.id}
+              doctorName={selectedDoctor.name}
+              appointmentType="both"
+              patientBookingMode
+              showPatientBusyKind
+              allowPatientChooseAppointmentType
+              patientSelfBookingDisabled={blockPatientNewBooking}
+              patientSelfBookingDisabledMessage={PATIENT_BOOKING_LIMIT_MSG}
+              onPatientBookingSuccess={() => {
+                void refreshPatientConsultationsForLimit();
+                setView("list");
+                setActiveTab("list");
+              }}
+              onJoinTeleconsultation={(c) => void navigate(`/teleconsultation/workspace/${c.id}`)}
+              calendarTitle={`Doctor ${selectedDoctor.name} — availability calendar`}
+              calendarDescription="Green: hours open for teleconsultation or in-person visits. Red: booked slots show only “Busy” for other patients; your own request shows visit type, length, and this doctor’s name. Use Request consultation or a free slot to send a request—choose tele or in-person in the form."
             />
           ) : (
-            selectedDoctor ? (
-              <DoctorAvailabilityCalendar
-                doctorId={selectedDoctor.id}
-                doctorName={selectedDoctor.name}
-                onBookingConfirmed={() => { setView('list'); setActiveTab('list'); }}
-              />
-            ) : (
-              <DoctorConnectionsList onSelectDoctor={handleSelectDoctor} />
-            )
+            <DoctorConnectionsList onSelectDoctor={handleSelectDoctor} />
           )}
         </TabsContent>
         

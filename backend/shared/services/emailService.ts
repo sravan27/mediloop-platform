@@ -52,7 +52,8 @@ export class EmailService {
   ): Promise<boolean> {
     if (isOutboundEmailDisabled()) {
       console.log(
-        "[email] DISABLE_OUTBOUND_EMAILS: skipped sendEmailConfirmation",
+        "[email] DISABLE_OUTBOUND_EMAILS: skipped Resend sendEmailConfirmation — open this link locally to verify:",
+        confirmationUrl,
       );
       return true;
     }

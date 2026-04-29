@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +11,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Tables } from "@/integrations/supabase/types";
+import type { UserProfile } from "@/types/user";
 
 interface ProfileFormProps {
   initialData: {
@@ -19,7 +20,7 @@ interface ProfileFormProps {
     date_of_birth: Date | null;
   };
   onCancel: () => void;
-  profile: Tables<"profiles"> | null;
+  profile: UserProfile | null;
 }
 
 export const ProfileForm = ({ initialData, onCancel, profile }: ProfileFormProps) => {
@@ -28,8 +29,10 @@ export const ProfileForm = ({ initialData, onCancel, profile }: ProfileFormProps
 
   const updateProfileMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
+      const v2UserId = localStorage.getItem(V2_SESSION_STORAGE_KEYS.USER_ID);
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('No user found');
+      const userId = v2UserId || user?.id;
+      if (!userId) throw new Error("No user found");
 
       if (!data.date_of_birth) {
         throw new Error('Date of birth is required');
@@ -42,7 +45,7 @@ export const ProfileForm = ({ initialData, onCancel, profile }: ProfileFormProps
           email: data.email,
           date_of_birth: format(data.date_of_birth, 'yyyy-MM-dd'),
         })
-        .eq('id', user.id);
+        .eq('id', userId);
 
       if (error) throw error;
     },

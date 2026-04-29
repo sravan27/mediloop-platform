@@ -42,6 +42,9 @@ export class JitsiJwtService {
     const key = await this.keyPromise;
     const moderator = input.role === "doctor";
 
+    /** When the Jitsi deployment has lobby enabled, non-moderators wait until a moderator joins. */
+    const lobbyBypass = moderator;
+
     const payload: Record<string, unknown> = {
       aud: "jitsi",
       iss: this.appId,
@@ -56,6 +59,7 @@ export class JitsiJwtService {
           email: input.email ?? "",
           avatar: "",
           moderator,
+          lobby_bypass: lobbyBypass,
         },
         features: {
           livestreaming: false,

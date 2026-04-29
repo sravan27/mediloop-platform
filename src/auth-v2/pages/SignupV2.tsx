@@ -1,14 +1,17 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { SignupFormV2 } from "../components/SignupFormV2";
 import PharmacySelection from "@/components/settings/pharmacy/PharmacySelection";
 import WorkplaceSelection from "@/components/settings/workplace/WorkplaceSelection";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ArrowLeft } from "lucide-react";
 
 const SignupV2 = () => {
+  const [searchParams] = useSearchParams();
+  const practiceInviteToken = searchParams.get("invite");
   const [step, setStep] = useState<'form' | 'workplace'>('form');
   const [userId, setUserId] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -63,6 +66,16 @@ const SignupV2 = () => {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              {practiceInviteToken ? (
+                <Alert className="mb-4">
+                  <AlertTitle>Practice invitation</AlertTitle>
+                  <AlertDescription>
+                    This signup link came from a Mediloop patient who invited your
+                    practice. When you register, choose <strong>Doctor</strong> as
+                    your account type so you can complete professional onboarding.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
               <SignupFormV2 onRegistrationComplete={handleRegistrationComplete} />
             </CardContent>
             <CardFooter className="flex flex-col space-y-2">

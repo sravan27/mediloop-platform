@@ -10,7 +10,11 @@ interface TabContentProps {
   userRole?: string;
   emptyMessage: string;
   onJoinMeeting: (consultation: Teleconsultation) => void;
+  onOpenWorkspace?: (consultation: Teleconsultation) => void;
   onConsultationsChanged?: () => void;
+  onRequestAlternativeSlot?: (consultation: Teleconsultation) => void;
+  onPatientRequestReschedule?: (consultation: Teleconsultation) => void;
+  onDoctorRequestReschedule?: (consultation: Teleconsultation) => void;
 }
 
 const TabContent: React.FC<TabContentProps> = ({
@@ -19,7 +23,11 @@ const TabContent: React.FC<TabContentProps> = ({
   userRole,
   emptyMessage,
   onJoinMeeting,
+  onOpenWorkspace,
   onConsultationsChanged,
+  onRequestAlternativeSlot,
+  onPatientRequestReschedule,
+  onDoctorRequestReschedule,
 }) => {
   return (
     <TabsContent value={value} className="mt-4">
@@ -33,7 +41,11 @@ const TabContent: React.FC<TabContentProps> = ({
               consultation={consultation}
               userRole={userRole}
               onJoinMeeting={onJoinMeeting}
+              onOpenWorkspace={onOpenWorkspace}
               onConsultationsChanged={onConsultationsChanged}
+              onRequestAlternativeSlot={onRequestAlternativeSlot}
+              onPatientRequestReschedule={onPatientRequestReschedule}
+              onDoctorRequestReschedule={onDoctorRequestReschedule}
             />
           ))}
         </div>

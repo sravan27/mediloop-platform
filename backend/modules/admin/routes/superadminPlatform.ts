@@ -68,7 +68,7 @@ router.get("/api/admin/profiles", async (ctx: Context) => {
          NULL::text        AS city,
          NULL::text        AS auth_method,
          (COALESCE(u.status, 'active') = 'blocked') AS is_blocked,
-         NULL::text        AS doctor_stamp_url,
+         NULL::text        AS doctor_logo_url,
          NULL::text        AS doctor_signature_url,
          NULL::text        AS pharmacist_stamp_url,
          NULL::text        AS pharmacist_signature_url,

@@ -7,11 +7,12 @@ import { componentTagger } from "lovable-tagger";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
-    host: "::",
-    port: 5173,
-    // Add these settings to ensure proper serving of the React app
-    open: true, // Opens the browser automatically
-    strictPort: true, // Ensures the specified port is used
+    // `::` and sometimes 127.0.0.1:5173 can throw EACCES on Windows (Hyper-V reserved ranges).
+    // Default 3000 + strictPort false finds a free port; override with VITE_DEV_PORT / VITE_DEV_HOST.
+    host: process.env.VITE_DEV_HOST || "localhost",
+    port: Number(process.env.VITE_DEV_PORT) || 3000,
+    open: true,
+    strictPort: false,
     /** SPA dev server: forward /api to Deno (default PORT 8000). Start backend separately. */
     proxy: {
       "/api": {

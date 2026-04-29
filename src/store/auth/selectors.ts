@@ -51,15 +51,6 @@ export const isPharmacistSelector = selector({
     
     // Enhanced check with detailed logging
     const normalizedRole = String(profileRole).toLowerCase();
-    const result = normalizedRole === 'pharmacist';
-    
-    console.log("[isPharmacistSelector] Check result:", { 
-      profileRole, 
-      normalizedRole,
-      result,
-      typeOfRole: typeof profileRole
-    });
-    
-    return result;
+    return normalizedRole === "pharmacist";
   },
 });

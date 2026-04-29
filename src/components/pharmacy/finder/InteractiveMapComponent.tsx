@@ -78,30 +78,25 @@ const InteractiveMapComponent: React.FC<InteractiveMapComponentProps> = ({
   useEffect(() => {
     const fetchMapboxToken = async () => {
       try {
-        console.log('Fetching Mapbox token...');
         const token = await getMapboxToken();
-        
         if (token) {
-          console.log('Received Mapbox token successfully');
           setMapboxToken(token);
           mapboxgl.accessToken = token;
         } else {
-          throw new Error('Invalid token received');
+          setMapError(
+            'Map requires a Mapbox access token. Set VITE_MAPBOX_ACCESS_TOKEN or MAPBOX_ACCESS_TOKEN on the API server.',
+          );
+          setIsLoading(false);
         }
       } catch (error) {
         console.error('Error setting Mapbox token:', error);
         setMapError('Failed to load map resources. Please retry.');
-        
-        // Set a fallback token
-        const fallbackToken = 'pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4NXVycTA2emYycXBndHRqcmZ3N3gifQ.rJcFIG214AriISLbB6B5aw';
-        console.log('Using fallback token');
-        setMapboxToken(fallbackToken);
-        mapboxgl.accessToken = fallbackToken;
+        setIsLoading(false);
       }
     };
-    
+
     if (!mapboxToken) {
-      fetchMapboxToken();
+      void fetchMapboxToken();
     }
   }, []);
 
@@ -174,55 +169,8 @@ const InteractiveMapComponent: React.FC<InteractiveMapComponentProps> = ({
             updateMarkers();
           });
           
-          // Handle errors
           mapInstance.on('error', (e) => {
-            console.error('Map error:', e);
-            
-            // Don't retry on CORS and WebGL errors (which we can't fix)
-            const errorMsg = e.error ? e.error.message || '' : '';
-            const isCorsError = errorMsg.includes('CORS') || errorMsg.includes('cross-origin');
-            const isWebGLError = errorMsg.includes('WebGL') || errorMsg.includes('context');
-            
-            if (isCorsError || isWebGLError) {
-              // For CORS/WebGL errors, we'll keep the map running but log the issue
-              console.warn('Non-fatal map error (continuing):', errorMsg);
-              return;
-            }
-            
-            if (retryCount < 2) {
-              const newRetryCount = retryCount + 1;
-              setRetryCount(newRetryCount);
-              
-              // Clean up current map instance
-              try {
-                mapInstance.remove();
-              } catch (err) {
-                console.error('Error removing map during error handling:', err);
-              }
-              
-              map.current = null;
-              mapInitialized.current = false;
-              
-              // Clear token from cache
-              try {
-                LocalCache.delete('mapbox-token');
-                console.log('Cleared mapbox token from cache');
-              } catch (err) {
-                console.error('Unable to clear token from cache:', err);
-              }
-              
-              // Try again with delay
-              setTimeout(() => {
-                getMapboxToken().then(newToken => {
-                  if (newToken) {
-                    setMapboxToken(newToken);
-                    mapboxgl.accessToken = newToken;
-                  }
-                });
-              }, 1000);
-            } else {
-              setMapError('Error loading map - Please try refreshing the page');
-            }
+            console.warn('InteractiveMap: map tile/source warning:', e);
           });
           
         } catch (mapInitError) {
@@ -238,7 +186,7 @@ const InteractiveMapComponent: React.FC<InteractiveMapComponentProps> = ({
     };
     
     initializeMap();
-  }, [mapboxToken, userLocation, retryCount]);
+  }, [mapboxToken]);
   
   // Update markers when pharmacies or user location changes
   const updateMarkers = useCallback(() => {

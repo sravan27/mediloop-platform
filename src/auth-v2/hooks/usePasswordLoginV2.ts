@@ -2,6 +2,11 @@ import { useState } from "react";
 import { authClient } from "@/services/authClient";
 import { toast } from "@/components/ui/use-toast";
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
+import {
+  isConnectivityError,
+  isLikelyConnectivityFailure,
+  isNavigatorOffline,
+} from "@/lib/network/connectivity";
 
 interface LoginState {
   isLoading: boolean;
@@ -42,6 +47,41 @@ export const usePasswordLoginV2 = () => {
       return { success: true, user: response.user };
     } catch (error) {
       console.error('V2 Login: Login failed', error);
+
+      if (isConnectivityError(error) || isLikelyConnectivityFailure(error)) {
+        const msg =
+          error instanceof Error
+            ? error.message
+            : "Check your internet connection and try again.";
+        toast({
+          variant: "destructive",
+          title: "Connection problem",
+          description: msg,
+        });
+        setState({
+          isLoading: false,
+          error: msg,
+          isSuccess: false,
+        });
+        return { success: false, error: msg };
+      }
+
+      if (isNavigatorOffline()) {
+        const msg =
+          "You appear to be offline. Check your internet connection and try again.";
+        toast({
+          variant: "destructive",
+          title: "Connection problem",
+          description: msg,
+        });
+        setState({
+          isLoading: false,
+          error: msg,
+          isSuccess: false,
+        });
+        return { success: false, error: msg };
+      }
+
       const errorMessage = error instanceof Error ? error.message : 'Login failed';
       
       // Show more helpful error messages

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { useQuery } from "@tanstack/react-query";
+import { useSetRecoilState } from "recoil";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { toast } from "@/components/ui/use-toast";
@@ -18,9 +19,15 @@ import PrescriptionHeader from "./prescription/PrescriptionHeader";
 import PatientSection from "./prescription/PatientSection";
 import DoctorSection from "./prescription/DoctorSection";
 import MedicationsSection from "./prescription/MedicationsSection";
-import { buildAuthHeaders, MEDILOOP_API_BASE, getAccessToken } from "@/lib/activeContext";
 import { createPrescriptionApi } from "@/services/clinicalApi";
 import { useDoctorPatients } from "@/hooks/teleconsultation/useDoctorPatients";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { refreshV2SessionAfterProfessionalAsset } from "@/hooks/auth/refreshV2SessionAfterProfessionalAsset";
+import { authState } from "@/store/auth/atoms";
+import {
+  resolveProfessionalStampSettingsPath,
+  type CreatePrescriptionLocationState,
+} from "@/utils/dashboard/professionalStampSettingsPath";
 
 interface PrescriptionFormData {
   patient_id: string;
@@ -38,37 +45,43 @@ interface PrescriptionFormData {
 }
 
 const PrescriptionForm = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const setAuth = useSetRecoilState(authState);
+  const { userRole, profile, isLoading: authLoading } = useAuth();
+  const createRxState = location.state as CreatePrescriptionLocationState | null;
+  const [profileBootstrapping, setProfileBootstrapping] = useState(true);
   const [submittedData, setSubmittedData] = useState<
     (PrescriptionFormData & {
       createdAt: string;
-      doctorStampUrl?: string;
+      doctorLogoUrl?: string;
       doctorSignatureUrl?: string;
       prescriptionIds?: string[];
     }) | null
   >(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const { data: profilePayload, isLoading: profileLoading } = useQuery({
-    queryKey: ["prescriptionFormProfile"],
-    queryFn: async () => {
-      if (!getAccessToken()) throw new Error("Not signed in");
-      const res = await fetch(`${MEDILOOP_API_BASE}/api/auth/profile`, {
-        method: "GET",
-        headers: await buildAuthHeaders({ "Content-Type": "application/json" }),
-      });
-      if (!res.ok) throw new Error("Failed to load profile");
-      const j = (await res.json()) as { profile?: Record<string, unknown> };
-      if (!j.profile) throw new Error("No profile");
-      return j.profile;
-    },
-  });
+  /** Same source as Professional settings + fresh signed R2 URLs after upload. */
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        await refreshV2SessionAfterProfessionalAsset(setAuth);
+      } finally {
+        if (!cancelled) setProfileBootstrapping(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [setAuth]);
 
-  const doctorProfile = profilePayload
+  const doctorProfile = profile?.id
     ? {
-        id: String(profilePayload.id ?? ""),
-        full_name: (profilePayload.full_name as string) ?? "",
-        doctor_stamp_url: profilePayload.doctor_stamp_url as string | null,
-        doctor_signature_url: profilePayload.doctor_signature_url as string | null,
+        id: profile.id,
+        full_name: profile.full_name ?? "",
+        doctor_logo_url: profile.doctor_logo_url ?? null,
+        doctor_signature_url: profile.doctor_signature_url ?? null,
       }
     : null;
 
@@ -141,7 +154,7 @@ const PrescriptionForm = () => {
         ...data,
         medications: meds,
         createdAt: new Date().toLocaleString(),
-        doctorStampUrl: doctorProfile?.doctor_stamp_url ?? undefined,
+        doctorLogoUrl: doctorProfile?.doctor_logo_url ?? undefined,
         doctorSignatureUrl: doctorProfile?.doctor_signature_url ?? undefined,
         prescriptionIds: ids,
       });
@@ -178,7 +191,7 @@ const PrescriptionForm = () => {
     return <ViewPrescription data={submittedData} />;
   }
 
-  if (profileLoading || !doctorProfile) {
+  if (profileBootstrapping || (authLoading && !profile)) {
     return (
       <Card className="w-full shadow-lg max-w-4xl mx-auto">
         <CardContent className="p-6">
@@ -188,7 +201,19 @@ const PrescriptionForm = () => {
     );
   }
 
-  if (!doctorProfile.doctor_stamp_url || !doctorProfile.doctor_signature_url) {
+  if (!doctorProfile) {
+    return (
+      <Card className="w-full shadow-lg max-w-4xl mx-auto">
+        <CardContent className="p-6">
+          <p className="text-muted-foreground text-center py-8">
+            Could not load your profile. Please sign in again.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!doctorProfile.doctor_logo_url || !doctorProfile.doctor_signature_url) {
     return (
       <Card className="w-full shadow-lg">
         <CardContent className="p-6">
@@ -200,10 +225,17 @@ const PrescriptionForm = () => {
               Upload both your official stamp and signature before creating prescriptions.
             </p>
             <Button
-              onClick={() => (window.location.href = "/my-details")}
+              onClick={() =>
+                navigate(
+                  resolveProfessionalStampSettingsPath(
+                    userRole,
+                    createRxState?.settingsReturnBase,
+                  ),
+                )
+              }
               variant="outline"
             >
-              Go to profile settings
+              Go to professional settings
             </Button>
           </div>
         </CardContent>

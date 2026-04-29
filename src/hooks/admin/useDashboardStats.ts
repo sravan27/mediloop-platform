@@ -43,10 +43,12 @@ export const useDashboardStats = () => {
   });
 };
 
-// Hook for pharmacy dashboard stats
-export const usePharmacyDashboardStats = () => {
+// Hook for pharmacy dashboard stats (pharmacist-only API — pass enabled: false for other roles)
+export const usePharmacyDashboardStats = (options?: { enabled?: boolean }) => {
+  const enabled = options?.enabled ?? true;
   return useQuery({
     queryKey: ['pharmacy', 'dashboard-stats'],
+    enabled,
     queryFn: async (): Promise<DashboardStats> => {
       try {
         return await fetchPharmacyDashboardStatsApi();

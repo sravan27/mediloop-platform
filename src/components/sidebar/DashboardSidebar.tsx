@@ -269,8 +269,8 @@ const DashboardSidebarContent = () => {
           },
           {
             icon: <Calendar className="h-4 w-4" />,
-            label: "Teleconsultations",
-            onClick: () => navigateToView('teleconsultations'),
+            label: "Consultations",
+            onClick: () => navigateToView('consultations'),
             hasSubmenu: false
           },
           // Add patient-specific submenu items to Profile
@@ -319,24 +319,6 @@ const DashboardSidebarContent = () => {
             onClick: () => navigateToView('prescriptions'),
             hasSubmenu: false
           },
-          // Add doctor-specific submenu items to Profile
-          {
-            icon: null,
-            label: "_profile_extension",
-            onClick: () => {},
-            submenuItems: [
-              {
-                icon: <Stethoscope className="h-4 w-4" />,
-                label: "Qualifications",
-                onClick: () => navigateToView('profile', 'qualifications')
-              },
-              {
-                icon: <MapPin className="h-4 w-4" />,
-                label: "Clinic Details",
-                onClick: () => navigateToView('profile', 'clinic')
-              }
-            ]
-          }
         ].filter(item => item.icon !== null);
         
       case 'pharmacist':

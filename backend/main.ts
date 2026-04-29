@@ -9,7 +9,6 @@ import { config } from "./shared/config/env.ts";
 import { authMiddleware } from "./modules/auth/middleware/authMiddleware.ts";
 import { activeContextMiddleware } from "./modules/auth/middleware/activeContextMiddleware.ts";
 import { tokenBlacklistMiddleware } from "./shared/middleware/tokenBlacklistMiddleware.ts";
-import { oakCors } from "https://deno.land/x/cors@v1.2.2/mod.ts";
 import emailTemplateRoutes from "./shared/routes/emailTemplates.ts";
 import { invitationRoutes } from "./modules/auth/routes/invitation.ts";
 import loginEmailRoutes from "./shared/routes/loginEmails.ts";
@@ -29,6 +28,7 @@ import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatf
 import { professionalWorkspaceRoutes } from "./modules/professional/routes/professionalWorkspace.ts";
 import { catalogPublicRouter } from "./modules/catalog/routes/catalogPublic.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
+import { createCorsMiddleware } from "./shared/config/corsPolicy.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -74,20 +74,8 @@ app.use(async (ctx, next) => {
   ctx.response.headers.set("X-Response-Time", `${ms}ms`);
 });
 
-// Enable CORS for All Origins
-app.use(
-  oakCors({
-    origin: "*",
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Mediloop-Tenant-Id",
-      "X-Mediloop-Membership-Id",
-      "X-Request-Id",
-    ],
-  }),
-);
+// Env-aware CORS policy (strict allowlist in production).
+app.use(createCorsMiddleware(config.ENVIRONMENT));
 
 // Middleware to check for blacklisted tokens
 app.use(tokenBlacklistMiddleware);

@@ -13,7 +13,6 @@ import { domainVerificationRoutes } from "./modules/auth/routes/domainVerificati
 import { authMiddleware } from "./modules/auth/middleware/authMiddleware.ts";
 import { activeContextMiddleware } from "./modules/auth/middleware/activeContextMiddleware.ts";
 import { tokenBlacklistMiddleware } from "./shared/middleware/tokenBlacklistMiddleware.ts";
-import { oakCors } from "https://deno.land/x/cors@v1.2.2/mod.ts";
 import emailTemplateRoutes from "./shared/routes/emailTemplates.ts";
 import { invitationRoutes } from "./modules/auth/routes/invitation.ts";
 import loginEmailRoutes from "./shared/routes/loginEmails.ts";
@@ -29,6 +28,7 @@ import notificationRouter from "./modules/notifications/routes/notifications.ts"
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
+import { createCorsMiddleware } from "./shared/config/corsPolicy.ts";
 
 // ✅ Load repo-root `.env.test` (cwd is usually `backend/` when spawned by TestServer)
 const envTestPath = await resolveEnvTestPath();
@@ -91,20 +91,8 @@ app.use(async (ctx, next) => {
   ctx.response.headers.set("X-Response-Time", `${ms}ms`);
 });
 
-// Enable CORS for All Origins
-app.use(
-  oakCors({
-    origin: "*",
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Mediloop-Tenant-Id",
-      "X-Mediloop-Membership-Id",
-      "X-Request-Id",
-    ],
-  }),
-);
+// Test uses the same env-aware CORS policy (DENO_ENV=test).
+app.use(createCorsMiddleware("test"));
 
 // Middleware to check for blacklisted tokens
 app.use(tokenBlacklistMiddleware);

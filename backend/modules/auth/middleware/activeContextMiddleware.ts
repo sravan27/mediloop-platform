@@ -5,6 +5,7 @@ import {
   clientIpForAudit,
   recordAuditEvent,
 } from "../services/auditEventService.ts";
+import { getOrCreateRequestId } from "../../../shared/middleware/requestTracingMiddleware.ts";
 
 export const HEADER_TENANT_ID = "x-mediloop-tenant-id";
 export const HEADER_MEMBERSHIP_ID = "x-mediloop-membership-id";
@@ -14,13 +15,6 @@ const UUID_RE =
 
 function isUuid(value: string): boolean {
   return UUID_RE.test(value.trim());
-}
-
-function getRequestId(ctx: Context): string {
-  return (
-    ctx.request.headers.get("x-request-id")?.trim() ||
-    crypto.randomUUID()
-  );
 }
 
 function clientMeta(ctx: Context): { ip: string; userAgent: string } {
@@ -102,7 +96,7 @@ export async function activeContextMiddleware(ctx: Context, next: Next) {
     return;
   }
 
-  const requestId = getRequestId(ctx);
+  const requestId = getOrCreateRequestId(ctx);
   const { ip, userAgent } = clientMeta(ctx);
 
   const rawTenant = ctx.request.headers.get(HEADER_TENANT_ID)?.trim();

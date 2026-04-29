@@ -1,8 +1,8 @@
-
 import { useState, useEffect } from "react";
-import { format, setMinutes, setHours, addHours } from "date-fns";
+import { setMinutes, setHours, addMinutes } from "date-fns";
 import { toast } from "@/components/ui/use-toast";
-import { supabase } from "@/lib/supabase";
+import { createTeleconsultationApi } from "@/services/clinicalApi";
+import { useAuth } from "@/hooks/auth/useAuth";
 import { z } from "zod";
 
 // Define validation schema
@@ -84,6 +84,7 @@ export const useBookingDialog = ({
   onBookingCreated,
   appointmentType = 'teleconsultation'
 }: UseBookingDialogProps) => {
+  const { profile } = useAuth();
   const [title, setTitle] = useState<string>("");
   const [date, setDate] = useState<Date | undefined>(selectedDate);
   const [time, setTime] = useState<string | undefined>(selectedTime);
@@ -131,34 +132,22 @@ export const useBookingDialog = ({
       // Create start and end time by combining date and time
       const [hours, minutes] = time.split(':').map(Number);
       const startDateTime = setMinutes(setHours(date, hours), minutes);
-      const endDateTime = addHours(startDateTime, duration / 60);
-      
-      // Create the teleconsultation record
-      const { data, error } = await supabase
-        .from('teleconsultations')
-        .insert([
-          {
-            doctor_id: doctorId,
-            patient_id: patientId,
-            start_time: startDateTime.toISOString(),
-            end_time: endDateTime.toISOString(),
-            reason: title,
-            status: 'confirmed',
-            meta: {
-              appointment_type: appointmentType,
-              is_teleconsultation: appointmentType === 'teleconsultation',
-              is_in_person: appointmentType === 'in-person',
-              duration_minutes: duration,
-              details: reason,
-              reminder: reminder
-            }
-          }
-        ])
-        .select();
-        
-      if (error) {
-        throw error;
-      }
+      const endDateTime = addMinutes(startDateTime, duration);
+      const reminderLabel =
+        REMINDER_OPTIONS.find((o) => o.value === reminder)?.label ?? reminder;
+      const reasonText = `[appointment:${appointmentType}] ${title}\n\n${reason}\n\n— ${duration} min · reminder: ${reminderLabel}`;
+
+      await createTeleconsultationApi({
+        patient_id: patientId,
+        start_time: startDateTime.toISOString(),
+        end_time: endDateTime.toISOString(),
+        status: "confirmed",
+        reason: reasonText,
+        room_id: null,
+        ...(profile?.role === "pharmacist" && doctorId
+          ? { doctor_id: doctorId }
+          : {}),
+      });
       
       toast({
         title: "Appointment created",

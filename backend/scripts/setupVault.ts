@@ -1,5 +1,58 @@
+import { load } from "https://deno.land/std@0.208.0/dotenv/mod.ts";
+import { dirname, fromFileUrl, join } from "https://deno.land/std@0.208.0/path/mod.ts";
 import { loadEnvironment } from "../shared/config/envLoader.ts";
 import { vaultService } from "../shared/services/vaultService.ts";
+
+/** Host only, for Mediloop `JITSI_DOMAIN` / JWT `sub` when only `PUBLIC_URL` is set in infra/jitsi/.env */
+function hostFromPublicUrl(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  try {
+    return new URL(s).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Merge `infra/jitsi/.env` into the process for this script only (unset keys only).
+ * Lets `deno task setup-vault` seed Vault `secret/data/jitsi` from the same file Docker Compose uses,
+ * while `backend/.env.development` (via loadEnvironment) still wins for any key already set.
+ */
+async function mergeInfraJitsiEnvForVaultSetup(): Promise<void> {
+  const scriptDir = dirname(fromFileUrl(import.meta.url));
+  const envPath = join(scriptDir, "..", "..", "infra", "jitsi", ".env");
+  try {
+    await Deno.stat(envPath);
+  } catch {
+    console.log(
+      "ℹ️  No infra/jitsi/.env — only backend env / Vault UI can supply JITSI_* for Vault",
+    );
+    return;
+  }
+  try {
+    const env = await load({ envPath, allowEmptyValues: true });
+    for (const [key, value] of Object.entries(env)) {
+      if (value === undefined || value === "") continue;
+      if (!Deno.env.get(key)) {
+        Deno.env.set(key, String(value));
+      }
+    }
+    if (!Deno.env.get("JITSI_DOMAIN")) {
+      const host = hostFromPublicUrl(Deno.env.get("PUBLIC_URL") || "");
+      if (host) {
+        Deno.env.set("JITSI_DOMAIN", host);
+        console.log(
+          `🔧 JITSI_DOMAIN derived from infra/jitsi/.env PUBLIC_URL → ${host}`,
+        );
+      }
+    }
+    console.log(`✅ Merged unset keys from infra/jitsi/.env (${envPath})`);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.warn("⚠️  Could not read infra/jitsi/.env:", msg);
+  }
+}
 async function enableKVSecretsEngine() {
   const vaultUrl = Deno.env.get("VAULT_URL") || "http://localhost:8200";
   const vaultToken = Deno.env.get("VAULT_TOKEN") || "";
@@ -33,18 +86,17 @@ async function enableKVSecretsEngine() {
 
     console.log("✅ KV secrets engine enabled successfully");
   } catch (error) {
-    console.log(
-      "⚠️  KV engine setup warning (might already exist):",
-      error.message,
-    );
+    const msg = error instanceof Error ? error.message : String(error);
+    console.log("⚠️  KV engine setup warning (might already exist):", msg);
   }
 }
 
 async function setupVault() {
   console.log("🔧 Setting up HashiCorp Vault with secrets...");
 
-  // Load environment variables first
+  // Load backend/.env.development (or .env.production), then fill gaps from infra/jitsi/.env
   await loadEnvironment();
+  await mergeInfraJitsiEnvForVaultSetup();
 
   try {
     // First, enable the KV secrets engine if it's not already enabled
@@ -112,6 +164,22 @@ async function setupVault() {
       SUPABASE_SERVICE_KEY: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
     });
     console.log("✅ Legacy secrets stored in Vault");
+
+    // Teleconsultation / self-hosted Jitsi (see `secret/data/jitsi` in env.ts).
+    // Vault always stores Mediloop keys JITSI_*; JWT_APP_* are optional env aliases
+    // (same values as in infra/jitsi/.env) so setup-vault picks them up without duplicating secrets in this file.
+    await vaultService.setSecret("jitsi", {
+      JITSI_DOMAIN: Deno.env.get("JITSI_DOMAIN") || "",
+      JITSI_APP_ID:
+        Deno.env.get("JITSI_APP_ID") || Deno.env.get("JWT_APP_ID") || "",
+      JITSI_APP_SECRET:
+        Deno.env.get("JITSI_APP_SECRET") ||
+        Deno.env.get("JWT_APP_SECRET") ||
+        "",
+    });
+    console.log(
+      "✅ Jitsi secrets stored in Vault (secret/data/jitsi — from backend/.env.* + infra/jitsi/.env, or edit in Vault UI)",
+    );
 
     console.log("🎉 Vault setup completed successfully!");
     console.log("");

@@ -18,10 +18,22 @@ class EnvironmentConfig {
       const oauthSecrets = await vaultService.getSecret("oauth");
       const legacySecrets = await vaultService.getSecret("legacy");
 
+      /** Optional KV `secret/data/jitsi` — e.g. JITSI_APP_SECRET (and optionally JITSI_DOMAIN, JITSI_APP_ID). */
+      let jitsiSecrets: Record<string, string> = {};
+      try {
+        const raw = await vaultService.getSecret("jitsi");
+        if (raw && typeof raw === "object") {
+          jitsiSecrets = raw as Record<string, string>;
+        }
+      } catch {
+        // Path absent or unreadable — not required for all environments.
+      }
+
       this.secrets = {
         ...authSecrets,
         ...oauthSecrets,
         ...legacySecrets,
+        ...jitsiSecrets,
       };
 
       console.log("✅ Secrets loaded from HashiCorp Vault");
@@ -56,9 +68,12 @@ class EnvironmentConfig {
         errorMessage,
       );
 
-      // Fallback to environment variables
+      // Fallback to environment variables (same keys Vault would provide, so
+      // `.env.development` can define DATABASE_URL_DEV / DATABASE_URL_PROD locally).
       this.secrets = {
         DATABASE_URL: Deno.env.get("DATABASE_URL") || "",
+        DATABASE_URL_DEV: Deno.env.get("DATABASE_URL_DEV") || "",
+        DATABASE_URL_PROD: Deno.env.get("DATABASE_URL_PROD") || "",
         JWT_SECRET: Deno.env.get("JWT_SECRET") || "",
         GOOGLE_CLIENT_SECRET: Deno.env.get("GOOGLE_CLIENT_SECRET") || "",
         FRANCECONNECT_CLIENT_SECRET:
@@ -72,6 +87,9 @@ class EnvironmentConfig {
         SMS_API_KEY: Deno.env.get("SMS_API_KEY") || "",
         SMS_API_SECRET: Deno.env.get("SMS_API_SECRET") || "",
         SMS_SENDER_ID: Deno.env.get("SMS_SENDER_ID") || "",
+        JITSI_DOMAIN: Deno.env.get("JITSI_DOMAIN") || "",
+        JITSI_APP_ID: Deno.env.get("JITSI_APP_ID") || "",
+        JITSI_APP_SECRET: Deno.env.get("JITSI_APP_SECRET") || "",
       };
 
       this.initialized = true;
@@ -121,11 +139,29 @@ class EnvironmentConfig {
     const environment = appConfig.app.environment;
     let databaseUrl = "";
 
+    // `.env.test` is merged in development so scripts/tests see TEST_DATABASE_URL.
+    // The live API (`main.ts`) must still use dev/prod URLs from Vault or DATABASE_URL*;
+    // otherwise every `start-dev` hits the test Neon branch and logins fail (user rows differ).
     const testDatabaseUrl = Deno.env.get("TEST_DATABASE_URL");
-    if (testDatabaseUrl) {
-      console.log("🧪 Using TEST database URL from environment variable");
+    // Used by scripts/seedSubscriptionSystem.ts when seeding DATABASE_URL_DEV
+    // while `.env.test` would otherwise re-merge TEST_DATABASE_URL.
+    const ignoreTestDatabaseUrl =
+      Deno.env.get("MEDILOOP_IGNORE_TEST_DATABASE_URL") === "1";
+    const mainModule = Deno.mainModule.replace(/\\/g, "/");
+    const isMainApiServer = /(^|\/)main\.ts(\?|$)/.test(mainModule);
+    if (
+      testDatabaseUrl &&
+      !ignoreTestDatabaseUrl &&
+      !isMainApiServer
+    ) {
+      console.log("🧪 Using TEST_DATABASE_URL (non-main entry)");
       console.log("   Database:", testDatabaseUrl.replace(/:[^@]+@/, ":***@"));
       return this.validateDatabaseUrl(testDatabaseUrl);
+    }
+    if (testDatabaseUrl && isMainApiServer) {
+      console.log(
+        "🔧 Ignoring TEST_DATABASE_URL for main API server; using Vault / DATABASE_URL*",
+      );
     }
 
     // Try to get environment-specific database URL from Vault
@@ -224,6 +260,11 @@ class EnvironmentConfig {
         "http://localhost:5173",
       SERVICE_URL: Deno.env.get("SERVICE_URL") || appConfig.urls.service,
 
+      // Self-hosted Jitsi (teleconsultation media plane). Optional Vault KV `secret/data/jitsi` + env fallback.
+      JITSI_DOMAIN: this.getSecret("JITSI_DOMAIN", Deno.env.get("JITSI_DOMAIN") || ""),
+      JITSI_APP_ID: this.getSecret("JITSI_APP_ID", Deno.env.get("JITSI_APP_ID") || ""),
+      JITSI_APP_SECRET: this.getSecret("JITSI_APP_SECRET", Deno.env.get("JITSI_APP_SECRET") || ""),
+
       // Application settings
       ENVIRONMENT: appConfig.app.environment,
       LOG_LEVEL: appConfig.app.logLevel,
@@ -267,6 +308,9 @@ type ConfigType = {
   FRONTEND_URL: string;
   PUBLIC_FRONTEND_URL: string;
   SERVICE_URL: string;
+  JITSI_DOMAIN: string;
+  JITSI_APP_ID: string;
+  JITSI_APP_SECRET: string;
   ENVIRONMENT: string;
   LOG_LEVEL: string;
   SUPABASE_URL: string;

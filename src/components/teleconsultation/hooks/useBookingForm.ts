@@ -10,7 +10,6 @@ import {
   UseBookingFormProps 
 } from "./types/bookingTypes";
 import {
-  generateRoomId,
   generateDefaultDescription,
   formatBookingDates,
   createTeleconsultation,
@@ -28,11 +27,7 @@ export const useBookingForm = ({
 }: UseBookingFormProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Generate room ID
-  const roomId = generateRoomId();
-  
-  // Get default description
-  const defaultDescription = generateDefaultDescription(roomId);
+  const defaultDescription = generateDefaultDescription();
 
   // Initialize form with defaults
   const form = useForm<BookingFormValues>({
@@ -63,7 +58,7 @@ export const useBookingForm = ({
       );
       
       // Create the teleconsultation in the database
-      const data = await createTeleconsultation(values, doctorId, roomId, patients);
+      const data = await createTeleconsultation(values, doctorId, patients);
         
       // Find patient name for notification
       const patient = patients.find(p => p.id === values.patientId);
@@ -103,6 +98,5 @@ export const useBookingForm = ({
     form,
     isSubmitting,
     handleSubmit,
-    roomId
   };
 };

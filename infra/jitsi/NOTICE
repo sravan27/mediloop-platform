@@ -1,0 +1,7 @@
+The following files are copied from the Jitsi project **docker-jitsi-meet**
+(https://github.com/jitsi/docker-jitsi-meet), licensed under the **Apache License 2.0**:
+
+- `docker-compose.yml`
+- `gen-passwords.sh`
+
+Upstream updates: compare with the same paths in the docker-jitsi-meet repository.

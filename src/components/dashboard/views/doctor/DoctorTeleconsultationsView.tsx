@@ -1,13 +1,13 @@
 
 import React, { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import DoctorAvailabilityCalendar from "@/components/teleconsultation/DoctorAvailabilityCalendar";
 import AvailabilityWeeklyCalendar from "@/components/teleconsultation/AvailabilityWeeklyCalendar";
 import TeleconsultationList from "@/components/teleconsultation/TeleconsultationList";
+import JitsiMeetingRoom from "@/components/teleconsultation/JitsiMeetingRoom";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { Teleconsultation } from "@/types/supabase";
+import type { Teleconsultation } from "@/types/clinical";
 
 const DoctorTeleconsultationsView = () => {
   const { profile } = useAuth();
@@ -15,9 +15,19 @@ const DoctorTeleconsultationsView = () => {
   const [activeMeeting, setActiveMeeting] = useState<Teleconsultation | null>(null);
 
   const handleJoinMeeting = (consultation: Teleconsultation) => {
-    // Logic to join the meeting would go here
     setActiveMeeting(consultation);
   };
+
+  if (activeMeeting) {
+    return (
+      <JitsiMeetingRoom
+        teleconsultationId={activeMeeting.id}
+        onClose={() => setActiveMeeting(null)}
+        patientName={activeMeeting.patient?.full_name}
+        doctorName={activeMeeting.doctor?.full_name}
+      />
+    );
+  }
 
   return (
     <div>

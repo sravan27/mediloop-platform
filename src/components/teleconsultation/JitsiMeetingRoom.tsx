@@ -1,103 +1,101 @@
 
-import React, { useEffect, useState } from "react";
-import { JitsiMeeting } from "@jitsi/react-sdk";
+import React, { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, Video, User, Users } from "lucide-react";
+import { ChevronLeft, User } from "lucide-react";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
-import { supabase } from "@/lib/supabase";
+import TeleconsultationJitsiEmbed from "@/components/teleconsultation/TeleconsultationJitsiEmbed";
+import {
+  fetchTeleconsultationByIdApi,
+  patchTeleconsultationApi,
+  postTeleconsultationJitsiAccessTokenApi,
+} from "@/services/clinicalApi";
+import type { TeleconsultationJitsiAccessResponse } from "@/types/clinical";
 
 interface JitsiMeetingRoomProps {
-  roomName: string;
-  consultationId: string;
+  teleconsultationId: string;
   onClose: () => void;
   patientName?: string;
   doctorName?: string;
 }
 
 const JitsiMeetingRoom: React.FC<JitsiMeetingRoomProps> = ({
-  roomName,
-  consultationId,
+  teleconsultationId,
   onClose,
   patientName,
-  doctorName
+  doctorName,
 }) => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [consultationDetails, setConsultationDetails] = useState<{
+  const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [access, setAccess] = useState<TeleconsultationJitsiAccessResponse | null>(null);
+  const [details, setDetails] = useState<{
     startTime: Date;
     endTime: Date;
     reason: string;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  
-  // Fetch consultation details
+
+  const markCompleted = useCallback(async () => {
+    try {
+      await patchTeleconsultationApi(teleconsultationId, { status: "completed" });
+    } catch (e) {
+      console.error("[JitsiMeetingRoom] Failed to mark consultation completed:", e);
+    }
+  }, [teleconsultationId]);
+
   useEffect(() => {
-    const fetchConsultationDetails = async () => {
+    let alive = true;
+    void (async () => {
       try {
-        setIsLoading(true);
-        setError(null);
-        
-        const { data, error } = await supabase
-          .from('teleconsultations')
-          .select('start_time, end_time, reason')
-          .eq('id', consultationId)
-          .single();
-        
-        if (error) throw error;
-        
-        if (data) {
-          setConsultationDetails({
-            startTime: new Date(data.start_time),
-            endTime: new Date(data.end_time),
-            reason: data.reason
-          });
-        }
-      } catch (err) {
-        console.error('Error fetching consultation details:', err);
-        setError('Failed to load consultation details');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    
-    fetchConsultationDetails();
-  }, [consultationId]);
-  
-  // Mark consultation as completed when component unmounts
-  useEffect(() => {
-    return () => {
-      // Update status to completed when leaving the meeting
-      supabase
-        .from('teleconsultations')
-        .update({ status: 'completed' })
-        .eq('id', consultationId)
-        .then(({ error }) => {
-          if (error) {
-            console.error('Error marking consultation as completed:', error);
-          }
+        setPhase("loading");
+        setErrorMessage(null);
+        const [tc, tokenPayload] = await Promise.all([
+          fetchTeleconsultationByIdApi(teleconsultationId),
+          postTeleconsultationJitsiAccessTokenApi(teleconsultationId),
+        ]);
+        if (!alive) return;
+        setAccess(tokenPayload);
+        setDetails({
+          startTime: new Date(tc.start_time),
+          endTime: new Date(tc.end_time),
+          reason: tc.reason || "Teleconsultation",
         });
+        setPhase("ready");
+      } catch (err) {
+        if (!alive) return;
+        setPhase("error");
+        setErrorMessage(err instanceof Error ? err.message : "Failed to start teleconsultation");
+      }
+    })();
+    return () => {
+      alive = false;
     };
-  }, [consultationId]);
-  
-  // Configuration for Jitsi
-  const jitsiConfig = {
-    prejoinConfig: {
-      enabled: false
-    },
-    disableDeepLinking: true,
-    startWithAudioMuted: false,
-    startWithVideoMuted: false
-  };
-  
+  }, [teleconsultationId]);
+
   const handleMeetingClose = () => {
+    void markCompleted();
     onClose();
   };
-  
-  const handleApiReady = (apiObj: any) => {
-    apiObj.executeCommand('displayName', doctorName || patientName || 'User');
-    setIsLoading(false);
-  };
-  
+
+  if (phase === "error") {
+    return (
+      <div className="flex flex-col h-screen p-6">
+        <Button variant="ghost" size="sm" className="self-start mb-4" onClick={handleMeetingClose}>
+          <ChevronLeft className="h-4 w-4 mr-1" /> Back
+        </Button>
+        <p className="text-destructive">{errorMessage || "Unable to join teleconsultation."}</p>
+      </div>
+    );
+  }
+
+  if (phase === "loading" || !access) {
+    return (
+      <div className="flex flex-col h-screen items-center justify-center">
+        <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mb-3" />
+        <p className="text-muted-foreground">Preparing secure video room…</p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-screen">
       <header className="bg-background border-b py-2 px-4">
@@ -105,66 +103,42 @@ const JitsiMeetingRoom: React.FC<JitsiMeetingRoomProps> = ({
           <Button variant="ghost" size="sm" onClick={handleMeetingClose}>
             <ChevronLeft className="h-4 w-4 mr-1" /> Back
           </Button>
-          
+
           <div className="font-medium text-sm">
-            {consultationDetails?.reason || 'Teleconsultation'}
+            {details?.reason || "Teleconsultation"}
           </div>
-          
-          <div className="flex items-center space-x-2 text-sm">
-            {consultationDetails && (
+
+          <div className="flex items-center space-x-2 text-sm text-muted-foreground">
+            {details && (
               <span>
-                {format(consultationDetails.startTime, 'MMM d, h:mm a')} - 
-                {format(consultationDetails.endTime, 'h:mm a')}
+                {format(details.startTime, "MMM d, h:mm a")} –{" "}
+                {format(details.endTime, "h:mm a")}
               </span>
             )}
           </div>
         </div>
       </header>
-      
-      <div className="flex-grow grid grid-cols-1 lg:grid-cols-4 gap-4 p-4">
-        {/* Jitsi Meeting Container */}
-        <div className="lg:col-span-3 bg-gray-900 rounded-lg overflow-hidden relative min-h-[400px]">
-          {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-800 text-white">
-              <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mr-2"></div>
-              <span>Loading meeting room...</span>
-            </div>
-          )}
-          
-          <JitsiMeeting
-            domain="meet.jit.si"
-            roomName={roomName}
-            configOverwrite={jitsiConfig}
-            interfaceConfigOverwrite={{
-              SHOW_JITSI_WATERMARK: false,
-              SHOW_WATERMARK_FOR_GUESTS: false,
-              TOOLBAR_BUTTONS: [
-                'microphone', 'camera', 'closedcaptions', 'desktop', 
-                'fullscreen', 'fodeviceselection', 'hangup', 'profile', 
-                'chat', 'recording', 'livestreaming', 'etherpad', 
-                'settings', 'raisehand', 'videoquality', 'filmstrip', 
-                'feedback', 'stats', 'shortcuts', 'tileview', 'select-background'
-              ]
+
+      <div className="flex-grow grid grid-cols-1 lg:grid-cols-4 gap-4 p-4 min-h-0">
+        <div className="lg:col-span-3 min-h-[400px]">
+          <TeleconsultationJitsiEmbed
+            access={access}
+            onReadyToClose={() => {
+              void markCompleted();
+              onClose();
             }}
-            onApiReady={handleApiReady}
-            getIFrameRef={(node) => {
-              // Adjust iframe styles if needed
-              if (node) {
-                node.style.width = '100%';
-                node.style.height = '100%';
-                node.style.minHeight = '500px';
-              }
+            onLeft={() => {
+              void markCompleted();
             }}
           />
         </div>
-        
-        {/* Info Panel */}
+
         <div className="lg:col-span-1">
           <Card>
             <CardHeader>
               <CardTitle>Teleconsultation</CardTitle>
               <CardDescription>
-                {consultationDetails?.reason || 'Online appointment'}
+                {details?.reason || "Online appointment"}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -172,49 +146,36 @@ const JitsiMeetingRoom: React.FC<JitsiMeetingRoomProps> = ({
                 <div>
                   <p className="text-sm text-muted-foreground mb-1">Time</p>
                   <p className="font-medium">
-                    {consultationDetails && (
+                    {details && (
                       <>
-                        {format(consultationDetails.startTime, 'MMMM d, yyyy')}
+                        {format(details.startTime, "MMMM d, yyyy")}
                         <br />
-                        {format(consultationDetails.startTime, 'h:mm a')} - 
-                        {format(consultationDetails.endTime, 'h:mm a')}
+                        {format(details.startTime, "h:mm a")} –{" "}
+                        {format(details.endTime, "h:mm a")}
                       </>
                     )}
                   </p>
                 </div>
-                
+
                 <div>
                   <p className="text-sm text-muted-foreground mb-1">Doctor</p>
                   <div className="flex items-center">
                     <User className="h-4 w-4 mr-2 text-muted-foreground" />
-                    <p className="font-medium">{doctorName || 'Doctor'}</p>
+                    <p className="font-medium">{doctorName || "Doctor"}</p>
                   </div>
                 </div>
-                
+
                 <div>
                   <p className="text-sm text-muted-foreground mb-1">Patient</p>
                   <div className="flex items-center">
                     <User className="h-4 w-4 mr-2 text-muted-foreground" />
-                    <p className="font-medium">{patientName || 'Patient'}</p>
-                  </div>
-                </div>
-                
-                <div className="pt-2 border-t">
-                  <p className="text-sm font-medium mb-2">Meeting Controls</p>
-                  <div className="space-y-2 text-sm text-muted-foreground">
-                    <p>• Use the toolbar at the bottom to control your camera and microphone</p>
-                    <p>• Click the red button to leave the meeting</p>
-                    <p>• Chat is available from the toolbar</p>
+                    <p className="font-medium">{patientName || "Patient"}</p>
                   </div>
                 </div>
               </div>
             </CardContent>
             <CardFooter>
-              <Button 
-                variant="destructive" 
-                className="w-full"
-                onClick={handleMeetingClose}
-              >
+              <Button variant="destructive" className="w-full" onClick={handleMeetingClose}>
                 End Consultation
               </Button>
             </CardFooter>

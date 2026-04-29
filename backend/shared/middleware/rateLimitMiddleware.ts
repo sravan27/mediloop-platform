@@ -23,6 +23,14 @@ interface RateLimitData {
   firstAttempt: number;
 }
 
+function envInt(name: string, fallback: number): number {
+  const raw = Deno.env.get(name);
+  if (!raw) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.floor(n);
+}
+
 /**
  * Get client IP address from request
  * Handles X-Forwarded-For header for proxied requests
@@ -271,4 +279,16 @@ export const apiRateLimiter = createRateLimiter({
   maxRequests: 100,
   keyPrefix: "ratelimit:api",
   message: "Too many API requests. Please slow down.",
+});
+
+/**
+ * Notifications write limiter
+ * Applies to POST /api/notifications/* endpoints to reduce abuse.
+ * Defaults are conservative and can be lowered in tests via env.
+ */
+export const notificationsWriteRateLimiter = createRateLimiter({
+  windowMs: envInt("RATELIMIT_NOTIFICATIONS_WRITE_WINDOW_MS", 60 * 1000),
+  maxRequests: envInt("RATELIMIT_NOTIFICATIONS_WRITE_MAX", 120),
+  keyPrefix: "ratelimit:notifications_write",
+  message: "Too many notification write requests. Please slow down.",
 });

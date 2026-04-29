@@ -29,6 +29,7 @@ import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatf
 import { professionalWorkspaceRoutes } from "./modules/professional/routes/professionalWorkspace.ts";
 import { catalogPublicRouter } from "./modules/catalog/routes/catalogPublic.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
+import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -88,6 +89,9 @@ app.use(
     ],
   }),
 );
+
+// Cache selected public GET endpoints only.
+app.use(publicGetCacheMiddleware);
 
 // Middleware to check for blacklisted tokens
 app.use(tokenBlacklistMiddleware);

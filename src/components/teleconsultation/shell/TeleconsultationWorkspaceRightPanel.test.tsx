@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import TeleconsultationWorkspaceRightPanel from "./TeleconsultationWorkspaceRightPanel";
 import { fetchTeleconsultationChatMessagesApi } from "@/services/clinicalApi";
 
@@ -58,6 +58,7 @@ const session = {
 
 describe("TeleconsultationWorkspaceRightPanel role guards", () => {
   beforeEach(() => {
+    cleanup();
     authState.profile = { id: "patient-1", role: "patient" };
     navigateMock.mockReset();
     startMiniAndNavigateMock.mockReset();

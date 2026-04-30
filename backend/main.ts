@@ -37,6 +37,8 @@ import { professionalAssetsRoutes } from "./modules/auth/routes/professionalAsse
 import { avatarAssetRoutes } from "./modules/auth/routes/avatarAsset.ts";
 import { catalogPublicRouter } from "./modules/catalog/routes/catalogPublic.ts";
 import { publicDiscoverRouter } from "./modules/catalog/routes/publicDiscover.ts";
+import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
+import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -46,11 +48,32 @@ publicClinicalRouter.get(
 
 const app = new Application();
 
+// Error handling (outermost)
+app.use(async (ctx: Context, next: () => Promise<void>) => {
+  try {
+    await next();
+  } catch (err) {
+    console.error("Global error handler:", err);
+    ctx.response.status = err.status || 500;
+    ctx.response.body = {
+      error: err.message || "Internal Server Error",
+      requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
+    };
+    ctx.response.type = "json";
+  }
+});
+
+// Request tracing
+app.use(requestTracingMiddleware);
+
 // Logger
 app.use(async (ctx, next) => {
   await next();
   const rt = ctx.response.headers.get("X-Response-Time");
-  console.log(`${ctx.request.method} ${ctx.request.url} - ${rt}`);
+  const requestId = ctx.response.headers.get("X-Request-Id");
+  console.log(
+    `${ctx.request.method} ${ctx.request.url} - ${rt} [requestId=${requestId}]`,
+  );
 });
 
 // Timing
@@ -76,17 +99,8 @@ app.use(
   }),
 );
 
-// Error handling
-app.use(async (ctx: Context, next: () => Promise<void>) => {
-  try {
-    await next();
-  } catch (err) {
-    console.error("Global error handler:", err);
-    ctx.response.status = err.status || 500;
-    ctx.response.body = { error: err.message || "Internal Server Error" };
-    ctx.response.type = "json";
-  }
-});
+// Cache selected public GET endpoints only.
+app.use(publicGetCacheMiddleware);
 
 // Middleware to check for blacklisted tokens
 app.use(tokenBlacklistMiddleware);
@@ -242,6 +256,20 @@ app.use(async (ctx, next) => {
     await wsHandler(ctx);
   } else {
     await next();
+  }
+});
+
+// Explicit JSON 404 fallback.
+app.use((ctx) => {
+  const path = ctx.request.url.pathname;
+  if (ctx.response.status === 404 || !ctx.response.body) {
+    ctx.response.status = 404;
+    ctx.response.type = "json";
+    ctx.response.body = {
+      error: "Not Found",
+      path,
+      requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
+    };
   }
 });
 

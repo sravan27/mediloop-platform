@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import {
   TeleconsultationShellProvider,
   useTeleconsultationShell,
@@ -25,6 +25,7 @@ vi.mock("@/services/clinicalApi", () => ({
 
 describe("TeleconsultationShellContext", () => {
   beforeEach(() => {
+    cleanup();
     fetchTeleconsultationByIdApiMock.mockReset();
     authState.profile.role = "doctor";
     // clear any leftover flag between tests

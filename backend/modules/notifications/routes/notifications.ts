@@ -8,6 +8,7 @@ import type { ResolvedActiveContext } from "../../auth/types/activeContext.ts";
 import * as notificationService from "../services/notificationService.ts";
 import * as topicService from "../services/topicService.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { notificationsWriteRateLimiter } from "../../../shared/middleware/rateLimitMiddleware.ts";
 
 const router = new Router();
 
@@ -87,7 +88,7 @@ function notificationRowMatchesResolvedInbox(
  * Send notification to specific user
  * POST /api/notifications/send
  */
-router.post("/api/notifications/send", async (ctx) => {
+router.post("/api/notifications/send", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userId, notification, channels } = body;
@@ -117,7 +118,7 @@ router.post("/api/notifications/send", async (ctx) => {
  * Send notification to topic (broadcast)
  * POST /api/notifications/send-to-topic
  */
-router.post("/api/notifications/send-to-topic", async (ctx) => {
+router.post("/api/notifications/send-to-topic", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { topic, notification, channels } = body;
@@ -147,7 +148,7 @@ router.post("/api/notifications/send-to-topic", async (ctx) => {
  * Send notification to multiple users
  * POST /api/notifications/send-to-multiple
  */
-router.post("/api/notifications/send-to-multiple", async (ctx) => {
+router.post("/api/notifications/send-to-multiple", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userIds, notification, channels } = body;
@@ -179,7 +180,7 @@ router.post("/api/notifications/send-to-multiple", async (ctx) => {
  * Schedule notification for later
  * POST /api/notifications/schedule
  */
-router.post("/api/notifications/schedule", async (ctx) => {
+router.post("/api/notifications/schedule", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userId, notification, sendAt, channels } = body;
@@ -212,7 +213,7 @@ router.post("/api/notifications/schedule", async (ctx) => {
  * Register FCM token for user
  * POST /api/notifications/register-token
  */
-router.post("/api/notifications/register-token", async (ctx) => {
+router.post("/api/notifications/register-token", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userId, fcmToken, platform, deviceId } = body;
@@ -255,7 +256,7 @@ router.post("/api/notifications/register-token", async (ctx) => {
  * Unregister FCM token (when user logs out)
  * POST /api/notifications/unregister-token
  */
-router.post("/api/notifications/unregister-token", async (ctx) => {
+router.post("/api/notifications/unregister-token", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userId, fcmToken } = body;
@@ -293,7 +294,7 @@ router.post("/api/notifications/unregister-token", async (ctx) => {
  * Subscribe to topic
  * POST /api/notifications/subscribe-to-topic
  */
-router.post("/api/notifications/subscribe-to-topic", async (ctx) => {
+router.post("/api/notifications/subscribe-to-topic", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userId, topic } = body;
@@ -340,7 +341,7 @@ router.post("/api/notifications/subscribe-to-topic", async (ctx) => {
  * Unsubscribe from topic
  * POST /api/notifications/unsubscribe-from-topic
  */
-router.post("/api/notifications/unsubscribe-from-topic", async (ctx) => {
+router.post("/api/notifications/unsubscribe-from-topic", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userId, topic } = body;
@@ -387,7 +388,7 @@ router.post("/api/notifications/unsubscribe-from-topic", async (ctx) => {
  * Update online status (subscribe/unsubscribe to online topics)
  * POST /api/notifications/update-online-status
  */
-router.post("/api/notifications/update-online-status", async (ctx) => {
+router.post("/api/notifications/update-online-status", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     const { userId, isOnline } = body;
@@ -587,7 +588,7 @@ router.get("/api/notifications/history", async (ctx) => {
  * Resolves `inbox` like GET /history (omitted = auto from PH tenant vs active tenant).
  * Rejects when the row is not visible in that inbox for the current context.
  */
-router.post("/api/notifications/mark-read", async (ctx) => {
+router.post("/api/notifications/mark-read", notificationsWriteRateLimiter, async (ctx) => {
   try {
     const user = stateUser(ctx);
     if (!user?.id) {

@@ -17,8 +17,9 @@ import { TestDb } from "../utils/testDb.ts";
 import { TestServer } from "../utils/testServer.ts";
 
 // ✅ Create test server instance
-const testServer = new TestServer(8001);
-const BASE_URL = testServer.getBaseUrl();
+const TEST_PORT = 8013;
+const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
+const testServer = new TestServer(TEST_PORT);
 const runSeed = Date.now() % 200;
 let requestCounter = 1;
 
@@ -66,7 +67,8 @@ async function makeRequest(
   headers: Record<string, string> = {},
 ) {
   const requestIp = `10.22.${runSeed}.${(requestCounter++ % 200) + 1}`;
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
+  const url = new URL(endpoint, BASE_URL).toString();
+  const response = await fetch(url, {
     method,
     headers: {
       "Content-Type": "application/json",

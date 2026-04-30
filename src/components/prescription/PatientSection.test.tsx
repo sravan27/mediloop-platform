@@ -47,6 +47,9 @@ describe("PatientSection", () => {
         unobserve() {}
         disconnect() {}
       };
+    (
+      Element.prototype as unknown as { scrollIntoView?: () => void }
+    ).scrollIntoView = () => {};
   });
 
   it("renders without crashing even when non-dial countries exist", () => {

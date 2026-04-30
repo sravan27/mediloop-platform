@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import PrescriptionForm from "./PrescriptionForm";
 
 const navigateMock = vi.fn();
@@ -56,6 +56,7 @@ vi.mock("./prescription/MedicationsSection", () => ({
 
 describe("PrescriptionForm", () => {
   beforeEach(() => {
+    cleanup();
     navigateMock.mockReset();
     refreshProfileMock.mockReset();
     refreshProfileMock.mockResolvedValue(undefined);

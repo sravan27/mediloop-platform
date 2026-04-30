@@ -363,4 +363,34 @@ describe("TimeSlotGrid booking lead behavior", () => {
     expect(screen.getByText("My calendar")).not.toBeNull();
     expect(screen.getByText("Teleconsultation link")).not.toBeNull();
   });
+
+  it("opens details popover on draggable incoming consultation block", () => {
+    const consultation: Teleconsultation = {
+      id: "tc-draggable-details",
+      doctor_id: "doctor-1",
+      patient_id: "patient-1",
+      start_time: "2035-01-01T00:30:00",
+      end_time: "2035-01-01T01:00:00",
+      reason: "[appointment:teleconsultation] Follow up",
+      status: "confirmed",
+      created_at: "2035-01-01T00:00:00",
+      updated_at: "2035-01-01T00:00:00",
+      patient: { full_name: "Jane Patient", email: null },
+    };
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      rescheduleDnd: {
+        buildSlotId: (_day, hour, minute) => `slot-${hour}-${minute}`,
+        isDroppableSlot: () => true,
+        buildDragId: (c) => `drag-${c.id}`,
+        isBusyDraggable: () => true,
+      },
+    });
+
+    fireEvent.pointerDown(screen.getByTestId("draggable-busy-block-tc-draggable-details"));
+    expect(screen.getByText("My calendar")).not.toBeNull();
+  });
 });

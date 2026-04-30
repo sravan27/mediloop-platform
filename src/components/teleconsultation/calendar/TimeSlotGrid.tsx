@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { useState } from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import {
   format,
@@ -48,14 +48,14 @@ function DraggableBusyBlock({
   teleconsultation,
   className,
   style,
-  onClick,
+  onActivate,
   children,
 }: {
   id: string;
   teleconsultation: Teleconsultation;
   className: string;
   style: React.CSSProperties;
-  onClick?: () => void;
+  onActivate?: () => void;
   children: React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -77,7 +77,19 @@ function DraggableBusyBlock({
       }`}
       style={dragStyle}
       data-testid={`draggable-busy-block-${teleconsultation.id}`}
-      onClick={() => onClick?.()}
+      onPointerDownCapture={(event) => {
+        if ((event.target as HTMLElement).closest("button")) return;
+        onActivate?.();
+      }}
+      onClick={() => {
+        if (!isDragging) onActivate?.();
+      }}
+      onKeyDown={(event) => {
+        if ((event.key === "Enter" || event.key === " ") && !isDragging) {
+          event.preventDefault();
+          onActivate?.();
+        }
+      }}
       {...listeners}
       {...attributes}
     >
@@ -209,6 +221,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
   pendingRescheduleIds,
 }) => {
   const now = new Date();
+  const [openPopoverId, setOpenPopoverId] = useState<string | null>(null);
 
   const renderBusyInner = (teleconsultation: Teleconsultation) => {
     const hasPendingReschedule = pendingRescheduleIds?.has(teleconsultation.id) ?? false;
@@ -395,13 +408,18 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
 
                       if (dragId && canDragBusy) {
                         return (
-                          <Popover>
+                          <Popover
+                            open={openPopoverId === teleconsultation.id}
+                            onOpenChange={(next) =>
+                              setOpenPopoverId(next ? teleconsultation.id : null)}
+                          >
                             <PopoverTrigger asChild>
                               <DraggableBusyBlock
                                 id={dragId}
                                 teleconsultation={teleconsultation}
                                 className={busyClassName}
                                 style={busyStyle}
+                                onActivate={() => setOpenPopoverId(teleconsultation.id)}
                               >
                                 {content}
                               </DraggableBusyBlock>
@@ -418,7 +436,11 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
                       }
 
                       return (
-                        <Popover>
+                        <Popover
+                          open={openPopoverId === teleconsultation.id}
+                          onOpenChange={(next) =>
+                            setOpenPopoverId(next ? teleconsultation.id : null)}
+                        >
                           <PopoverTrigger asChild>
                             <div
                               className={busyClassName}
@@ -426,6 +448,13 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
                               style={busyStyle}
                               role="button"
                               tabIndex={0}
+                              onClick={() => setOpenPopoverId(teleconsultation.id)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  setOpenPopoverId(teleconsultation.id);
+                                }
+                              }}
                             >
                               {content}
                             </div>

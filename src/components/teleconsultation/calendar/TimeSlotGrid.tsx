@@ -1,5 +1,6 @@
 
 import React from "react";
+import * as PopoverPrimitive from "@radix-ui/react-popover";
 import {
   format,
   isSameDay,
@@ -13,6 +14,8 @@ import type { Teleconsultation } from "@/types/clinical";
 import type { BankHoliday, DoctorAvailability } from "@/types/domain";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import TeleconsultationCalendarDetailsPanel from "@/components/teleconsultation/TeleconsultationCalendarDetailsDialog";
 import type { CalendarSlot } from "./visibleHours";
 import { isBookingCellStillOpen } from "./bookingCellWindow";
 
@@ -111,7 +114,6 @@ interface TimeSlotGridProps {
     isBusyDraggable?: (teleconsultation: Teleconsultation) => boolean;
   };
   onJoinTeleconsultation?: (teleconsultation: Teleconsultation) => void;
-  onBusyBlockClick?: (teleconsultation: Teleconsultation) => void;
   /** Consultation ids with a pending reschedule request (local UX hint). */
   pendingRescheduleIds?: ReadonlySet<string>;
 }
@@ -204,7 +206,6 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
   enforceMinimumBookingLead = false,
   rescheduleDnd,
   onJoinTeleconsultation,
-  onBusyBlockClick,
   pendingRescheduleIds,
 }) => {
   const now = new Date();
@@ -394,27 +395,49 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
 
                       if (dragId && canDragBusy) {
                         return (
-                          <DraggableBusyBlock
-                            id={dragId}
-                            teleconsultation={teleconsultation}
-                            className={busyClassName}
-                            style={busyStyle}
-                            onClick={() => onBusyBlockClick?.(teleconsultation)}
-                          >
-                            {content}
-                          </DraggableBusyBlock>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <DraggableBusyBlock
+                                id={dragId}
+                                teleconsultation={teleconsultation}
+                                className={busyClassName}
+                                style={busyStyle}
+                              >
+                                {content}
+                              </DraggableBusyBlock>
+                            </PopoverTrigger>
+                            <PopoverContent side="right" align="start" sideOffset={8} collisionPadding={8} className="w-auto p-3">
+                              <PopoverPrimitive.Arrow className="fill-popover stroke-border" />
+                              <TeleconsultationCalendarDetailsPanel
+                                consultation={teleconsultation}
+                                onJoinTeleconsultation={onJoinTeleconsultation}
+                              />
+                            </PopoverContent>
+                          </Popover>
                         );
                       }
 
                       return (
-                        <div
-                          className={busyClassName}
-                          data-testid={`busy-block-${teleconsultation.id}`}
-                          style={busyStyle}
-                          onClick={() => onBusyBlockClick?.(teleconsultation)}
-                        >
-                          {content}
-                        </div>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <div
+                              className={busyClassName}
+                              data-testid={`busy-block-${teleconsultation.id}`}
+                              style={busyStyle}
+                              role="button"
+                              tabIndex={0}
+                            >
+                              {content}
+                            </div>
+                          </PopoverTrigger>
+                          <PopoverContent side="right" align="start" sideOffset={8} collisionPadding={8} className="w-auto p-3">
+                            <PopoverPrimitive.Arrow className="fill-popover stroke-border" />
+                            <TeleconsultationCalendarDetailsPanel
+                              consultation={teleconsultation}
+                              onJoinTeleconsultation={onJoinTeleconsultation}
+                            />
+                          </PopoverContent>
+                        </Popover>
                       );
                     })()
                   )}

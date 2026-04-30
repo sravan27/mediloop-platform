@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import React from "react";
 import { DndContext } from "@dnd-kit/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import TimeSlotGrid, { type BusyCellLabels } from "./TimeSlotGrid";
 import type { CalendarSlot } from "./visibleHours";
@@ -21,7 +21,6 @@ function renderGrid({
   busyCellLabels,
   rescheduleDnd,
   onJoinTeleconsultation,
-  onBusyBlockClick,
 }: {
   onTimeSlotClick?: ReturnType<typeof vi.fn>;
   slots?: CalendarSlot[];
@@ -38,7 +37,6 @@ function renderGrid({
     isBusyDraggable?: (teleconsultation: Teleconsultation) => boolean;
   };
   onJoinTeleconsultation?: (teleconsultation: Teleconsultation) => void;
-  onBusyBlockClick?: (teleconsultation: Teleconsultation) => void;
 } = {}) {
   const grid = (
     <TimeSlotGrid
@@ -54,7 +52,6 @@ function renderGrid({
       busyCellLabels={busyCellLabels}
       rescheduleDnd={rescheduleDnd}
       onJoinTeleconsultation={onJoinTeleconsultation}
-      onBusyBlockClick={onBusyBlockClick}
     />
   );
 
@@ -64,6 +61,15 @@ function renderGrid({
 }
 
 describe("TimeSlotGrid booking lead behavior", () => {
+  beforeAll(() => {
+    (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver =
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -333,8 +339,7 @@ describe("TimeSlotGrid booking lead behavior", () => {
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
   });
 
-  it("opens details callback when clicking a busy block", () => {
-    const onBusyBlockClick = vi.fn();
+  it("opens a details popover when clicking a busy block", () => {
     const consultation: Teleconsultation = {
       id: "tc-details-click",
       doctor_id: "doctor-1",
@@ -352,10 +357,10 @@ describe("TimeSlotGrid booking lead behavior", () => {
       slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
       getTeleconsultationAtTime: () => consultation,
       busyCellLabels: { role: "doctor" },
-      onBusyBlockClick,
     });
 
     fireEvent.click(screen.getByTestId("busy-block-tc-details-click"));
-    expect(onBusyBlockClick).toHaveBeenCalledWith(consultation);
+    expect(screen.getByText("My calendar")).not.toBeNull();
+    expect(screen.getByText("Teleconsultation link")).not.toBeNull();
   });
 });

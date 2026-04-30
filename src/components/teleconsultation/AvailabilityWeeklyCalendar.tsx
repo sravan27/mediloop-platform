@@ -24,7 +24,6 @@ import { useAuth } from "@/hooks/auth/useAuth";
 import { toast } from "@/components/ui/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import TeleconsultationBookingDialog from "./TeleconsultationBookingDialog";
-import TeleconsultationCalendarDetailsDialog from "./TeleconsultationCalendarDetailsDialog";
 import { useDoctorPatients } from "@/hooks/teleconsultation/useDoctorPatients";
 import { useAvailabilityCalendar } from "./hooks/useAvailabilityCalendar";
 import WeekNavigation from "./calendar/WeekNavigation";
@@ -91,8 +90,6 @@ const AvailabilityWeeklyCalendar = ({
     useState<Teleconsultation | null>(null);
   const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false);
   const [pendingRescheduleIds, setPendingRescheduleIds] = useState<string[]>([]);
-  const [selectedConsultationDetails, setSelectedConsultationDetails] =
-    useState<Teleconsultation | null>(null);
 
   const calendarBusySlotMerge = useMemo(
     () =>
@@ -530,7 +527,6 @@ const AvailabilityWeeklyCalendar = ({
                 busyDisplay={showPatientBusyKind ? "patient-kind" : "default"}
                 enforceMinimumBookingLead
                 onJoinTeleconsultation={onJoinTeleconsultation}
-                onBusyBlockClick={setSelectedConsultationDetails}
                 pendingRescheduleIds={new Set(pendingRescheduleIds)}
                 rescheduleDnd={{
                   buildSlotId: buildRescheduleSlotId,
@@ -557,7 +553,6 @@ const AvailabilityWeeklyCalendar = ({
               busyDisplay={showPatientBusyKind ? "patient-kind" : "default"}
               enforceMinimumBookingLead
               onJoinTeleconsultation={onJoinTeleconsultation}
-              onBusyBlockClick={setSelectedConsultationDetails}
               pendingRescheduleIds={new Set(pendingRescheduleIds)}
               rescheduleDnd={doctorCalendarRescheduleDnd}
             />
@@ -576,20 +571,10 @@ const AvailabilityWeeklyCalendar = ({
             busyDisplay={showPatientBusyKind ? "patient-kind" : "default"}
             enforceMinimumBookingLead
             onJoinTeleconsultation={onJoinTeleconsultation}
-            onBusyBlockClick={setSelectedConsultationDetails}
             pendingRescheduleIds={new Set(pendingRescheduleIds)}
           />
         )}
       </CardContent>
-
-      <TeleconsultationCalendarDetailsDialog
-        open={!!selectedConsultationDetails}
-        consultation={selectedConsultationDetails}
-        onOpenChange={(next) => {
-          if (!next) setSelectedConsultationDetails(null);
-        }}
-        onJoinTeleconsultation={onJoinTeleconsultation}
-      />
 
       {isBookingDialogOpen && (
         <TeleconsultationBookingDialog

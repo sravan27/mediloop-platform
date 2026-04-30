@@ -8,7 +8,6 @@ import {
   User,
   Video,
 } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/use-toast";
@@ -20,11 +19,10 @@ import {
   parseConsultationReason,
 } from "./consultationReasonDisplay";
 
-interface TeleconsultationCalendarDetailsDialogProps {
-  open: boolean;
-  consultation: Teleconsultation | null;
-  onOpenChange: (open: boolean) => void;
+interface TeleconsultationCalendarDetailsPanelProps {
+  consultation: Teleconsultation;
   onJoinTeleconsultation?: (consultation: Teleconsultation) => void;
+  onClose?: () => void;
 }
 
 function resolveMeetingLink(consultation: Teleconsultation): string {
@@ -38,9 +36,9 @@ function resolveMeetingLink(consultation: Teleconsultation): string {
   return `/teleconsultation/workspace/${encodeURIComponent(consultation.id)}`;
 }
 
-const TeleconsultationCalendarDetailsDialog: React.FC<
-  TeleconsultationCalendarDetailsDialogProps
-> = ({ open, consultation, onOpenChange, onJoinTeleconsultation }) => {
+const TeleconsultationCalendarDetailsPanel: React.FC<
+  TeleconsultationCalendarDetailsPanelProps
+> = ({ consultation, onJoinTeleconsultation, onClose }) => {
   const [expanded, setExpanded] = useState(false);
 
   const parsed = useMemo(
@@ -56,8 +54,6 @@ const TeleconsultationCalendarDetailsDialog: React.FC<
     [consultation],
   );
 
-  if (!consultation) return null;
-
   const start = new Date(consultation.start_time);
   const end = new Date(consultation.end_time);
   const counterpart =
@@ -66,21 +62,13 @@ const TeleconsultationCalendarDetailsDialog: React.FC<
     "Unknown participant";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className={
-          expanded
-            ? "h-screen w-screen max-h-screen max-w-screen rounded-none"
-            : "max-h-[90vh] max-w-3xl overflow-y-auto"
-        }
-      >
-        <DialogHeader>
-          <div className="flex items-start justify-between gap-3">
+    <div className={expanded ? "max-h-[80vh] w-[90vw] max-w-[900px] overflow-y-auto" : "max-h-[60vh] w-[360px] overflow-y-auto sm:w-[420px]"}>
+        <div className="flex items-start justify-between gap-3">
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">My calendar</p>
-              <DialogTitle className="text-left text-2xl font-semibold">
+              <h3 className="text-left text-2xl font-semibold">
                 {parsed.title}
-              </DialogTitle>
+              </h3>
               <div className="flex items-center gap-2">
                 <Badge variant="secondary">{appointmentKindLabel(kind)}</Badge>
                 <StatusBadge status={consultation.status} />
@@ -91,12 +79,11 @@ const TeleconsultationCalendarDetailsDialog: React.FC<
               variant="outline"
               size="icon"
               onClick={() => setExpanded((prev) => !prev)}
-              aria-label={expanded ? "Collapse details popup" : "Expand details popup"}
+              aria-label={expanded ? "Collapse details popover" : "Expand details popover"}
             >
               {expanded ? <Minimize2 className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
             </Button>
           </div>
-        </DialogHeader>
 
         <div className="space-y-4">
           <div className="rounded-md border bg-muted/20 p-3">
@@ -162,7 +149,7 @@ const TeleconsultationCalendarDetailsDialog: React.FC<
           )}
 
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="secondary" onClick={() => onClose?.()}>
               Close
             </Button>
             {onJoinTeleconsultation && (
@@ -177,9 +164,8 @@ const TeleconsultationCalendarDetailsDialog: React.FC<
             )}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+    </div>
   );
 };
 
-export default TeleconsultationCalendarDetailsDialog;
+export default TeleconsultationCalendarDetailsPanel;

@@ -24,6 +24,11 @@ import {
   TeleconsultationRescheduleError,
 } from "../services/teleconsultationRescheduleService.ts";
 import { consultationBookingLeadTimeError } from "../services/teleconsultationBookingLeadTime.ts";
+import {
+  r2IsConfigured,
+  r2PresignedGetUrl,
+  r2PresignedPutUrl,
+} from "../../../shared/services/r2StorageService.ts";
 
 const router = new Router();
 
@@ -1179,6 +1184,53 @@ router.post("/api/teleconsultations/:id/video-session/end", async (ctx) => {
   }
 });
 
+const CHAT_AUDIO_PREFIX = "[[audio]]";
+const CHAT_AUDIO_MAX_BYTES = 10 * 1024 * 1024;
+
+function parseChatAudioBody(
+  body: string,
+): { key: string; contentType: string; durationMs: number } | null {
+  if (!body.startsWith(CHAT_AUDIO_PREFIX)) return null;
+  const payload = body.slice(CHAT_AUDIO_PREFIX.length);
+  const [keyRaw, contentTypeRaw, durationRaw] = payload.split("|");
+  const key = String(keyRaw ?? "").trim();
+  const contentType = String(contentTypeRaw ?? "").trim() || "audio/webm";
+  const durationNum = Number(durationRaw ?? 0);
+  const durationMs =
+    Number.isFinite(durationNum) && durationNum > 0 ? Math.floor(durationNum) : 0;
+  if (!key) return null;
+  return { key, contentType, durationMs };
+}
+
+function buildChatAudioBody(params: {
+  key: string;
+  contentType: string;
+  durationMs: number;
+}): string {
+  const duration = Number.isFinite(params.durationMs) && params.durationMs > 0
+    ? Math.floor(params.durationMs)
+    : 0;
+  return `${CHAT_AUDIO_PREFIX}${params.key}|${params.contentType}|${duration}`;
+}
+
+function inferAudioExt(contentType: string): string {
+  const c = contentType.toLowerCase();
+  if (c.includes("ogg")) return "ogg";
+  if (c.includes("mpeg") || c.includes("mp3")) return "mp3";
+  if (c.includes("wav")) return "wav";
+  if (c.includes("mp4") || c.includes("m4a")) return "m4a";
+  return "webm";
+}
+
+function buildTeleconsultationChatAudioKey(
+  teleconsultationId: string,
+  messageId: string,
+  contentType: string,
+): string {
+  const ext = inferAudioExt(contentType);
+  return `teleconsultation-chat-audio/${teleconsultationId}/${messageId}.${ext}`;
+}
+
 /**
  * GET /api/teleconsultations/:id/chat/messages
  * Lists Mediloop-hosted chat for this consultation (doctor + patient only; workspace-scoped for doctors).
@@ -1212,13 +1264,16 @@ router.get("/api/teleconsultations/:id/chat/messages", async (ctx) => {
       [id, limit],
     );
     const rows = result.rows as Record<string, unknown>[];
-    const messages = rows.map((r) => {
+    const messages = await Promise.all(rows.map(async (r) => {
       const senderId = String(r.sender_id);
       const senderRole = senderId === access.patientId
         ? "patient"
         : senderId === access.doctorId
         ? "doctor"
         : "unknown";
+      const rawBody = String(r.body ?? "");
+      const audio = parseChatAudioBody(rawBody);
+      const audioUrl = audio ? await r2PresignedGetUrl(audio.key).catch(() => null) : null;
       return {
         id: String(r.id),
         teleconsultation_id: String(r.teleconsultation_id),
@@ -1226,10 +1281,14 @@ router.get("/api/teleconsultations/:id/chat/messages", async (ctx) => {
         sender_role: senderRole,
         sender_display_name: String(r.sender_full_name ?? "").trim() ||
           (senderRole === "patient" ? "Patient" : "Doctor"),
-        body: String(r.body ?? ""),
+        body: audio ? "" : rawBody,
+        message_kind: audio ? "audio" : "text",
+        audio_url: audioUrl,
+        audio_duration_ms: audio?.durationMs ?? null,
+        audio_content_type: audio?.contentType ?? null,
         created_at: new Date(r.created_at as string).toISOString(),
       };
-    });
+    }));
     ctx.response.body = { messages };
   } catch (e) {
     console.error("[clinical] teleconsultation chat list error:", e);
@@ -1320,6 +1379,150 @@ router.post("/api/teleconsultations/:id/chat/messages", async (ctx) => {
     console.error("[clinical] teleconsultation chat post error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to send message" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/chat/audio/presign
+ * Body: { content_type?: string } => presigned PUT for browser audio upload.
+ */
+router.post("/api/teleconsultations/:id/chat/audio/presign", async (ctx) => {
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const access = await authorizeTeleconsultationChatAccess(ctx, id);
+  if (!access.ok) return;
+  if (!r2IsConfigured()) {
+    ctx.response.status = 503;
+    ctx.response.body = { error: "Audio upload storage is not configured" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+  const contentType = typeof raw.content_type === "string" && raw.content_type.trim()
+    ? raw.content_type.trim()
+    : "audio/webm";
+  const messageId = crypto.randomUUID();
+  const key = buildTeleconsultationChatAudioKey(id, messageId, contentType);
+
+  try {
+    const putUrl = await r2PresignedPutUrl(key, contentType, 600);
+    ctx.response.status = 200;
+    ctx.response.body = {
+      message_id: messageId,
+      key,
+      put_url: putUrl,
+      content_type: contentType,
+      max_bytes: CHAT_AUDIO_MAX_BYTES,
+    };
+  } catch (e) {
+    console.error("[clinical] chat audio presign error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to create audio upload URL" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/chat/audio/complete
+ * Body: { key, content_type, duration_ms? } => inserts chat row that references uploaded audio.
+ */
+router.post("/api/teleconsultations/:id/chat/audio/complete", async (ctx) => {
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const access = await authorizeTeleconsultationChatAccess(ctx, id);
+  if (!access.ok) return;
+  if (!r2IsConfigured()) {
+    ctx.response.status = 503;
+    ctx.response.body = { error: "Audio upload storage is not configured" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+  const key = typeof raw.key === "string" ? raw.key.trim() : "";
+  const contentType = typeof raw.content_type === "string" && raw.content_type.trim()
+    ? raw.content_type.trim()
+    : "audio/webm";
+  const durationMsRaw = Number(raw.duration_ms ?? 0);
+  const durationMs = Number.isFinite(durationMsRaw) && durationMsRaw > 0
+    ? Math.floor(durationMsRaw)
+    : 0;
+  if (!key) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "key is required" };
+    return;
+  }
+  if (!key.startsWith(`teleconsultation-chat-audio/${id}/`)) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid audio key for this consultation" };
+    return;
+  }
+
+  try {
+    const body = buildChatAudioBody({ key, contentType, durationMs });
+    const ins = await postgresService.query(
+      `INSERT INTO public.teleconsultation_chat_messages
+        (teleconsultation_id, sender_id, body)
+       VALUES ($1::uuid, $2::uuid, $3)
+       RETURNING id, teleconsultation_id, sender_id, body, created_at`,
+      [id, user.id, body],
+    );
+    if (!ins.rows.length) {
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to save audio message" };
+      return;
+    }
+    const r = ins.rows[0] as Record<string, unknown>;
+    const nameRes = await postgresService.query(
+      `SELECT full_name FROM auth.users WHERE id = $1::uuid LIMIT 1`,
+      [user.id],
+    );
+    const displayName = String(
+      (nameRes.rows[0] as { full_name?: string } | undefined)?.full_name ?? "",
+    ).trim() || (access.viewerIsDoctor ? "Doctor" : "Patient");
+    const senderRole = user.id === access.patientId ? "patient" : "doctor";
+    const audioUrl = await r2PresignedGetUrl(key).catch(() => null);
+
+    ctx.response.status = 201;
+    ctx.response.body = {
+      message: {
+        id: String(r.id),
+        teleconsultation_id: String(r.teleconsultation_id),
+        sender_id: String(r.sender_id),
+        sender_role: senderRole,
+        sender_display_name: displayName,
+        body: "",
+        message_kind: "audio",
+        audio_url: audioUrl,
+        audio_duration_ms: durationMs || null,
+        audio_content_type: contentType,
+        created_at: new Date(r.created_at as string).toISOString(),
+      },
+    };
+  } catch (e) {
+    console.error("[clinical] teleconsultation chat audio complete error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to send audio message" };
   }
 });
 

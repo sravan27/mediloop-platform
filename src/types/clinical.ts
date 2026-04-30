@@ -90,5 +90,9 @@ export interface TeleconsultationChatMessage {
   sender_role: "patient" | "doctor" | "unknown";
   sender_display_name: string;
   body: string;
+  message_kind?: "text" | "audio";
+  audio_url?: string | null;
+  audio_duration_ms?: number | null;
+  audio_content_type?: string | null;
   created_at: string;
 }

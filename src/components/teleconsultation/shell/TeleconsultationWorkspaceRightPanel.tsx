@@ -11,13 +11,16 @@ import { useAuth } from "@/hooks/auth/useAuth";
 import { useTeleconsultationShell } from "@/components/teleconsultation/TeleconsultationShellContext";
 import type { TeleconsultationShellSession } from "@/components/teleconsultation/TeleconsultationShellContext";
 import { cn } from "@/lib/utils";
-import { Loader2, Stethoscope, Video } from "lucide-react";
+import { Loader2, Mic, Square, Stethoscope, Video } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import {
   fetchTeleconsultationChatMessagesApi,
+  postTeleconsultationChatAudioCompleteApi,
+  postTeleconsultationChatAudioPresignApi,
   postTeleconsultationChatMessageApi,
 } from "@/services/clinicalApi";
 import type { TeleconsultationChatMessage } from "@/types/clinical";
+import { getAccessToken, MEDILOOP_API_BASE } from "@/lib/activeContext";
 
 interface TeleconsultationWorkspaceRightPanelProps {
   session: TeleconsultationShellSession;
@@ -28,6 +31,11 @@ interface TeleconsultationWorkspaceRightPanelProps {
 
 const CHAT_POLL_MS = 4000;
 const CHAT_MAX_LEN = 8000;
+const TYPING_IDLE_MS = 1600;
+
+function apiWsBase(): string {
+  return MEDILOOP_API_BASE.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+}
 
 function initialsFor(name: string, fallback: string): string {
   const initials = name
@@ -59,7 +67,16 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
   const [chatLoading, setChatLoading] = useState(true);
   const [chatSending, setChatSending] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
+  const [remoteTyping, setRemoteTyping] = useState(false);
+  const [recordingAudio, setRecordingAudio] = useState(false);
+  const [audioSending, setAudioSending] = useState(false);
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const typingIdleRef = useRef<number | null>(null);
+  const remoteTypingTimerRef = useRef<number | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaChunksRef = useRef<Blob[]>([]);
+  const audioStartMsRef = useRef<number>(0);
 
   const viewerId = profile?.id ?? "";
   const viewerRole = (profile?.role || "").toLowerCase();
@@ -86,6 +103,60 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
     return () => window.clearInterval(t);
   }, [loadChat]);
 
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!viewerId || !token) return;
+    const ws = new WebSocket(
+      `${apiWsBase()}/ws/notifications?userId=${encodeURIComponent(viewerId)}&token=${encodeURIComponent(token)}`,
+    );
+    wsRef.current = ws;
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data)) as {
+          type?: string;
+          payload?: Record<string, unknown>;
+        };
+        if (msg.type !== "teleconsultation_typing" || !msg.payload) return;
+        const tcId = String(msg.payload.teleconsultationId ?? "");
+        if (tcId !== session.teleconsultationId) return;
+        const senderId = String(msg.payload.senderUserId ?? "");
+        if (!senderId || senderId === viewerId) return;
+        const isTyping = Boolean(msg.payload.isTyping);
+        setRemoteTyping(isTyping);
+        if (remoteTypingTimerRef.current) {
+          window.clearTimeout(remoteTypingTimerRef.current);
+        }
+        if (isTyping) {
+          remoteTypingTimerRef.current = window.setTimeout(() => {
+            setRemoteTyping(false);
+          }, TYPING_IDLE_MS + 600);
+        }
+      } catch {
+        // ignore malformed ws payloads
+      }
+    };
+    return () => {
+      if (typingIdleRef.current) window.clearTimeout(typingIdleRef.current);
+      if (remoteTypingTimerRef.current) window.clearTimeout(remoteTypingTimerRef.current);
+      ws.close();
+      wsRef.current = null;
+    };
+  }, [session.teleconsultationId, viewerId]);
+
+  const emitTyping = useCallback((isTyping: boolean) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(
+      JSON.stringify({
+        type: "teleconsultation_typing",
+        payload: {
+          teleconsultationId: session.teleconsultationId,
+          isTyping,
+        },
+      }),
+    );
+  }, [session.teleconsultationId]);
+
   useLayoutEffect(() => {
     if (typeof listEndRef.current?.scrollIntoView === "function") {
       listEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -107,6 +178,7 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
     try {
       await postTeleconsultationChatMessageApi(session.teleconsultationId, text);
       setChatDraft("");
+      emitTyping(false);
       await loadChat();
     } catch (e) {
       toast({
@@ -117,6 +189,81 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
     } finally {
       setChatSending(false);
     }
+  };
+
+  const handleChatDraftChange = (next: string) => {
+    setChatDraft(next);
+    emitTyping(next.trim().length > 0);
+    if (typingIdleRef.current) window.clearTimeout(typingIdleRef.current);
+    typingIdleRef.current = window.setTimeout(() => {
+      emitTyping(false);
+    }, TYPING_IDLE_MS);
+  };
+
+  const startAudioRecording = async () => {
+    if (recordingAudio || audioSending) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      mediaChunksRef.current = [];
+      audioStartMsRef.current = Date.now();
+      recorder.ondataavailable = (event: BlobEvent) => {
+        if (event.data.size > 0) mediaChunksRef.current.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(mediaChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        mediaRecorderRef.current = null;
+        mediaChunksRef.current = [];
+        setRecordingAudio(false);
+        if (blob.size === 0) return;
+        setAudioSending(true);
+        try {
+          const contentType = blob.type || "audio/webm";
+          const presigned = await postTeleconsultationChatAudioPresignApi(session.teleconsultationId, {
+            content_type: contentType,
+          });
+          if (blob.size > presigned.max_bytes) {
+            throw new Error(`Audio exceeds ${presigned.max_bytes} bytes limit`);
+          }
+          const put = await fetch(presigned.put_url, {
+            method: "PUT",
+            headers: { "Content-Type": presigned.content_type },
+            body: blob,
+          });
+          if (!put.ok) throw new Error(`Upload failed (${put.status})`);
+          await postTeleconsultationChatAudioCompleteApi(session.teleconsultationId, {
+            key: presigned.key,
+            content_type: presigned.content_type,
+            duration_ms: Math.max(0, Date.now() - audioStartMsRef.current),
+          });
+          await loadChat();
+        } catch (e) {
+          toast({
+            variant: "destructive",
+            title: "Could not send audio",
+            description: e instanceof Error ? e.message : "Try again.",
+          });
+        } finally {
+          setAudioSending(false);
+        }
+      };
+      recorder.start();
+      setRecordingAudio(true);
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "Microphone unavailable",
+        description: e instanceof Error ? e.message : "Allow microphone access and try again.",
+      });
+    }
+  };
+
+  const stopAudioRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    recorder.stop();
   };
 
   const goMini = () => {
@@ -267,7 +414,13 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
                         · {format(new Date(m.created_at), "HH:mm")}
                       </span>
                     </p>
-                    <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
+                    {m.message_kind === "audio" && m.audio_url ? (
+                      <audio controls preload="none" className="mt-2 w-full">
+                        <source src={m.audio_url} type={m.audio_content_type || "audio/webm"} />
+                      </audio>
+                    ) : (
+                      <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
+                    )}
                   </div>
                   {mine && (
                     <Avatar className="h-8 w-8 border border-background shadow-sm">
@@ -288,10 +441,20 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
             })}
             <div ref={listEndRef} className="h-px shrink-0" aria-hidden />
           </div>
+          {remoteTyping && (
+            <div className="mt-2 inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <span>Typing</span>
+              <span className="inline-flex gap-1">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" />
+              </span>
+            </div>
+          )}
           <div className="mt-3 flex shrink-0 gap-2 border-t border-border/60 pt-3">
             <Input
               value={chatDraft}
-              onChange={(e) => setChatDraft(e.target.value)}
+              onChange={(e) => handleChatDraftChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -303,6 +466,26 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
               disabled={chatSending}
               className="rounded-xl border-border/80 bg-background"
             />
+            <Button
+              type="button"
+              size="icon"
+              variant={recordingAudio ? "destructive" : "outline"}
+              className="shrink-0 rounded-xl"
+              disabled={audioSending}
+              onClick={() => {
+                if (recordingAudio) stopAudioRecording();
+                else void startAudioRecording();
+              }}
+              title={recordingAudio ? "Stop recording" : "Record audio message"}
+            >
+              {audioSending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : recordingAudio ? (
+                <Square className="h-4 w-4" />
+              ) : (
+                <Mic className="h-4 w-4" />
+              )}
+            </Button>
             <Button
               type="button"
               size="sm"

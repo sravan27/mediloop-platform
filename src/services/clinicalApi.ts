@@ -482,6 +482,56 @@ export async function postTeleconsultationChatMessageApi(
   return data.message;
 }
 
+export interface TeleconsultationChatAudioPresignResponse {
+  message_id: string;
+  key: string;
+  put_url: string;
+  content_type: string;
+  max_bytes: number;
+}
+
+export async function postTeleconsultationChatAudioPresignApi(
+  teleconsultationId: string,
+  body: { content_type?: string },
+): Promise<TeleconsultationChatAudioPresignResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(teleconsultationId)}/chat/audio/presign`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
+    },
+  );
+  const data = await parseJson<TeleconsultationChatAudioPresignResponse & { error?: string }>(res);
+  await requireOk(res, data);
+  return data;
+}
+
+export async function postTeleconsultationChatAudioCompleteApi(
+  teleconsultationId: string,
+  body: {
+    key: string;
+    content_type: string;
+    duration_ms?: number;
+  },
+): Promise<TeleconsultationChatMessage> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(teleconsultationId)}/chat/audio/complete`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
+    },
+  );
+  const data = await parseJson<{
+    message?: TeleconsultationChatMessage;
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  if (!data.message) throw new Error("Missing message in response");
+  return data.message;
+}
+
 export interface BusyConsultationSlot {
   id: string;
   start_time: string;

@@ -193,7 +193,9 @@ export const fetchTeleconsultations = async (
             const mineForDoctor = mine.filter(
               (t) =>
                 t.doctor_id === doctorId &&
-                (t.status === "pending" || t.status === "confirmed") &&
+                (t.status === "pending" ||
+                  t.status === "confirmed" ||
+                  t.status === "completed") &&
                 teleconsultationMatchesAppointmentType(t, appointmentType),
             );
             const byId = new Map(mineForDoctor.map((t) => [t.id, t]));
@@ -254,7 +256,9 @@ export const fetchTeleconsultations = async (
 
     const data = await fetchTeleconsultationsApi(doctorId);
     let rows = data.filter(
-      (t) => t.doctor_id === doctorId && t.status === "confirmed",
+      (t) =>
+        t.doctor_id === doctorId &&
+        (t.status === "confirmed" || t.status === "completed"),
     );
 
     rows = rows.filter((t) =>

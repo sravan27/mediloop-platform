@@ -147,9 +147,22 @@ const TeleconsultationRescheduleDialog: React.FC<
   const handleDragEnd = async (event: DragEndEvent) => {
     if (!consultation || submitting) return;
     const { active, over } = event;
-    if (active.id !== RESCHEDULE_DRAG_ID || !over?.id) return;
+    if (active.id !== RESCHEDULE_DRAG_ID) return;
+    if (!over?.id) {
+      toast({
+        title: "Drop on a free slot",
+        description: "Drag to a green free time cell to send a reschedule request.",
+      });
+      return;
+    }
     const parsed = parseRescheduleSlotId(String(over.id));
-    if (!parsed) return;
+    if (!parsed) {
+      toast({
+        title: "Invalid target",
+        description: "Drop on a valid calendar time slot.",
+      });
+      return;
+    }
 
     const base = parse(parsed.dayYmd, "yyyy-MM-dd", new Date());
     const newStart = setMinutes(setHours(base, parsed.hour), parsed.minute);
@@ -182,10 +195,13 @@ const TeleconsultationRescheduleDialog: React.FC<
         title: "Request sent",
         description:
           requesterRole === "doctor"
-            ? "Your patient will be notified to approve or decline the new time."
-            : "Your doctor will be notified to approve or decline the new time.",
+            ? "Your patient will be notified to approve or decline the new time. The booking stays at the current slot until approved."
+            : "Your doctor will be notified to approve or decline the new time. The booking stays at the current slot until approved.",
       });
-      void refreshTeleconsultations();
+      await refreshTeleconsultations();
+      setTimeout(() => {
+        void refreshTeleconsultations();
+      }, 800);
       onSuccess?.();
       onOpenChange(false);
     } catch (e) {

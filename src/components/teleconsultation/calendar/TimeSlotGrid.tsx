@@ -45,12 +45,14 @@ function DraggableBusyBlock({
   teleconsultation,
   className,
   style,
+  onClick,
   children,
 }: {
   id: string;
   teleconsultation: Teleconsultation;
   className: string;
   style: React.CSSProperties;
+  onClick?: () => void;
   children: React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -72,6 +74,7 @@ function DraggableBusyBlock({
       }`}
       style={dragStyle}
       data-testid={`draggable-busy-block-${teleconsultation.id}`}
+      onClick={() => onClick?.()}
       {...listeners}
       {...attributes}
     >
@@ -108,6 +111,9 @@ interface TimeSlotGridProps {
     isBusyDraggable?: (teleconsultation: Teleconsultation) => boolean;
   };
   onJoinTeleconsultation?: (teleconsultation: Teleconsultation) => void;
+  onBusyBlockClick?: (teleconsultation: Teleconsultation) => void;
+  /** Consultation ids with a pending reschedule request (local UX hint). */
+  pendingRescheduleIds?: ReadonlySet<string>;
 }
 
 function busyKindLabel(t: Teleconsultation): string {
@@ -144,6 +150,10 @@ function canShowJoinButton(t: Teleconsultation, now: Date): boolean {
     isSameDay(new Date(t.start_time), now) &&
     new Date(t.end_time).getTime() > now.getTime()
   );
+}
+
+function isPastConsultation(t: Teleconsultation, now: Date): boolean {
+  return new Date(t.end_time).getTime() <= now.getTime();
 }
 
 function slotTotalMinutes(date: Date): number {
@@ -194,10 +204,20 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
   enforceMinimumBookingLead = false,
   rescheduleDnd,
   onJoinTeleconsultation,
+  onBusyBlockClick,
+  pendingRescheduleIds,
 }) => {
   const now = new Date();
 
   const renderBusyInner = (teleconsultation: Teleconsultation) => {
+    const hasPendingReschedule = pendingRescheduleIds?.has(teleconsultation.id) ?? false;
+    const pendingBadge = hasPendingReschedule
+      ? (
+        <Badge variant="secondary" className="w-fit text-[10px]">
+          Reschedule pending
+        </Badge>
+      )
+      : null;
     const joinButton =
       onJoinTeleconsultation && canShowJoinButton(teleconsultation, now) ? (
         <Button
@@ -233,6 +253,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
         "Doctor";
       return (
         <div className="space-y-0.5 pr-12 text-left leading-tight">
+          {pendingBadge}
           <div className="font-semibold">{busyKindLabel(teleconsultation)}</div>
           <div>{durationLabel(teleconsultation)}</div>
           <div className="truncate text-muted-foreground">{doctorName}</div>
@@ -245,6 +266,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
       const patientName = teleconsultation.patient?.full_name?.trim() || "Patient";
       return (
         <div className="space-y-0.5 pr-12 text-left leading-tight">
+          {pendingBadge}
           <div className="font-semibold">{busyKindLabel(teleconsultation)}</div>
           <div>{durationLabel(teleconsultation)}</div>
           <div className="truncate text-muted-foreground">{patientName}</div>
@@ -256,6 +278,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
     if (busyDisplay === "patient-kind") {
       return (
         <div className="font-semibold text-center">
+          {pendingBadge}
           {busyKindLabel(teleconsultation)}
         </div>
       );
@@ -263,6 +286,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
 
     return (
       <>
+        {pendingBadge}
         <div className="font-semibold">
           {teleconsultation.reason || "Teleconsultation"}
         </div>
@@ -318,6 +342,9 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
             {weekDays.map((day, dayIndex) => {
               const isAvailable = isTimeSlotAvailable(day, slot.hour, slot.minute);
               const teleconsultation = getTeleconsultationAtTime(day, slot.hour, slot.minute);
+              const isPastBusy = teleconsultation
+                ? isPastConsultation(teleconsultation, now)
+                : false;
               const isBusyStart = isConsultationStartCell(teleconsultation, day, slot);
               const busySpan = teleconsultation && isBusyStart
                 ? consultationRowSpan(teleconsultation, day, slots, slotIndex)
@@ -343,7 +370,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
               const cellClass = `
                     border-r h-14 relative p-1
                     ${holiday ? "bg-gray-50" : isAvailable ? "bg-green-100" : "bg-gray-50"}
-                    ${teleconsultation ? "bg-red-100" : ""}
+                    ${teleconsultation ? (isPastBusy ? "bg-slate-100" : "bg-red-100") : ""}
                     ${canClick ? "cursor-pointer hover:bg-green-200" : ""}
                     ${tooCloseToBook && isAvailable && !teleconsultation && !holiday ? "opacity-60" : ""}
                   `;
@@ -353,7 +380,9 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
                   {teleconsultation && isBusyStart && (
                     (() => {
                       const busyClassName =
-                        "absolute inset-x-1 top-1 z-10 overflow-hidden rounded bg-red-200/95 p-1.5 text-xs text-foreground shadow-sm";
+                        `absolute inset-x-1 top-1 z-10 overflow-hidden rounded p-1.5 text-xs text-foreground shadow-sm ${
+                          isPastBusy ? "bg-slate-200/95" : "bg-red-200/95"
+                        }`;
                       const busyStyle = {
                         height: `calc(${busySpan} * 3.5rem + ${Math.max(0, busySpan - 1)}px - 0.5rem)`,
                       };
@@ -370,6 +399,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
                             teleconsultation={teleconsultation}
                             className={busyClassName}
                             style={busyStyle}
+                            onClick={() => onBusyBlockClick?.(teleconsultation)}
                           >
                             {content}
                           </DraggableBusyBlock>
@@ -381,6 +411,7 @@ const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
                           className={busyClassName}
                           data-testid={`busy-block-${teleconsultation.id}`}
                           style={busyStyle}
+                          onClick={() => onBusyBlockClick?.(teleconsultation)}
                         >
                           {content}
                         </div>

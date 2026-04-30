@@ -21,6 +21,7 @@ function renderGrid({
   busyCellLabels,
   rescheduleDnd,
   onJoinTeleconsultation,
+  onBusyBlockClick,
 }: {
   onTimeSlotClick?: ReturnType<typeof vi.fn>;
   slots?: CalendarSlot[];
@@ -37,6 +38,7 @@ function renderGrid({
     isBusyDraggable?: (teleconsultation: Teleconsultation) => boolean;
   };
   onJoinTeleconsultation?: (teleconsultation: Teleconsultation) => void;
+  onBusyBlockClick?: (teleconsultation: Teleconsultation) => void;
 } = {}) {
   const grid = (
     <TimeSlotGrid
@@ -52,6 +54,7 @@ function renderGrid({
       busyCellLabels={busyCellLabels}
       rescheduleDnd={rescheduleDnd}
       onJoinTeleconsultation={onJoinTeleconsultation}
+      onBusyBlockClick={onBusyBlockClick}
     />
   );
 
@@ -276,6 +279,32 @@ describe("TimeSlotGrid booking lead behavior", () => {
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
   });
 
+  it("renders past booked consultations with a muted style", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2035-01-01T00:35:00"));
+    const consultation: Teleconsultation = {
+      id: "tc-past-style",
+      doctor_id: "doctor-1",
+      patient_id: "patient-1",
+      start_time: "2035-01-01T00:00:00",
+      end_time: "2035-01-01T00:30:00",
+      reason: "[appointment:teleconsultation] Completed visit",
+      status: "completed",
+      created_at: "2035-01-01T00:00:00",
+      updated_at: "2035-01-01T00:00:00",
+      patient: { full_name: "Jane Patient", email: null },
+    };
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 0, totalMinutes: 0, label: "00:00" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+    });
+
+    const busyBlock = screen.getByTestId("busy-block-tc-past-style");
+    expect(busyBlock.className).toContain("bg-slate-200/95");
+  });
+
   it("hides join on another patient's masked busy block", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2035-01-01T00:35:00"));
@@ -302,5 +331,31 @@ describe("TimeSlotGrid booking lead behavior", () => {
 
     expect(screen.getByText("Busy")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+
+  it("opens details callback when clicking a busy block", () => {
+    const onBusyBlockClick = vi.fn();
+    const consultation: Teleconsultation = {
+      id: "tc-details-click",
+      doctor_id: "doctor-1",
+      patient_id: "patient-1",
+      start_time: "2035-01-01T00:30:00",
+      end_time: "2035-01-01T01:00:00",
+      reason: "[appointment:teleconsultation] Follow up",
+      status: "confirmed",
+      created_at: "2035-01-01T00:00:00",
+      updated_at: "2035-01-01T00:00:00",
+      patient: { full_name: "Jane Patient", email: null },
+    };
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      onBusyBlockClick,
+    });
+
+    fireEvent.click(screen.getByTestId("busy-block-tc-details-click"));
+    expect(onBusyBlockClick).toHaveBeenCalledWith(consultation);
   });
 });

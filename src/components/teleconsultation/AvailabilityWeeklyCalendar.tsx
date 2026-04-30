@@ -24,6 +24,7 @@ import { useAuth } from "@/hooks/auth/useAuth";
 import { toast } from "@/components/ui/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import TeleconsultationBookingDialog from "./TeleconsultationBookingDialog";
+import TeleconsultationCalendarDetailsDialog from "./TeleconsultationCalendarDetailsDialog";
 import { useDoctorPatients } from "@/hooks/teleconsultation/useDoctorPatients";
 import { useAvailabilityCalendar } from "./hooks/useAvailabilityCalendar";
 import WeekNavigation from "./calendar/WeekNavigation";
@@ -89,6 +90,9 @@ const AvailabilityWeeklyCalendar = ({
   const [calendarRescheduleTarget, setCalendarRescheduleTarget] =
     useState<Teleconsultation | null>(null);
   const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false);
+  const [pendingRescheduleIds, setPendingRescheduleIds] = useState<string[]>([]);
+  const [selectedConsultationDetails, setSelectedConsultationDetails] =
+    useState<Teleconsultation | null>(null);
 
   const calendarBusySlotMerge = useMemo(
     () =>
@@ -206,6 +210,9 @@ const AvailabilityWeeklyCalendar = ({
 
   const handleBookingCreated = (consultation?: Teleconsultation) => {
     void refreshTeleconsultations();
+    setTimeout(() => {
+      void refreshTeleconsultations();
+    }, 800);
     if (patientBookingMode && consultation) {
       setCalendarRescheduleTarget(consultation);
     }
@@ -297,9 +304,21 @@ const AvailabilityWeeklyCalendar = ({
     if (!c || rescheduleSubmitting) return;
     const { active, over } = event;
     if (!draggedConsultation && active.id !== RESCHEDULE_DRAG_ID) return;
-    if (!over?.id) return;
+    if (!over?.id) {
+      toast({
+        title: "Drop on a free slot",
+        description: "Drag to a green free time cell to send a reschedule request.",
+      });
+      return;
+    }
     const parsed = parseRescheduleSlotId(String(over.id));
-    if (!parsed) return;
+    if (!parsed) {
+      toast({
+        title: "Invalid target",
+        description: "Drop on a valid calendar time slot.",
+      });
+      return;
+    }
 
     const base = parse(parsed.dayYmd, "yyyy-MM-dd", new Date());
     const newStart = setMinutes(setHours(base, parsed.hour), parsed.minute);
@@ -330,14 +349,18 @@ const AvailabilityWeeklyCalendar = ({
         requested_start_time: newStart.toISOString(),
         requested_end_time: newEnd.toISOString(),
       });
+      setPendingRescheduleIds((prev) => (prev.includes(c.id) ? prev : [...prev, c.id]));
       toast({
         title: "Request sent",
         description:
           draggedConsultation
-            ? "Your patient will be notified to approve or decline the new time."
-            : "Your doctor will be notified to approve or decline the new time.",
+            ? "Your patient will be notified to approve or decline the new time. The booking stays at the current slot until approved."
+            : "Your doctor will be notified to approve or decline the new time. The booking stays at the current slot until approved.",
       });
-      void refreshTeleconsultations();
+      await refreshTeleconsultations();
+      setTimeout(() => {
+        void refreshTeleconsultations();
+      }, 800);
       if (!draggedConsultation) {
         setCalendarRescheduleTarget(null);
       }
@@ -507,6 +530,8 @@ const AvailabilityWeeklyCalendar = ({
                 busyDisplay={showPatientBusyKind ? "patient-kind" : "default"}
                 enforceMinimumBookingLead
                 onJoinTeleconsultation={onJoinTeleconsultation}
+                onBusyBlockClick={setSelectedConsultationDetails}
+                pendingRescheduleIds={new Set(pendingRescheduleIds)}
                 rescheduleDnd={{
                   buildSlotId: buildRescheduleSlotId,
                   isDroppableSlot: isRescheduleDroppableSlot,
@@ -532,6 +557,8 @@ const AvailabilityWeeklyCalendar = ({
               busyDisplay={showPatientBusyKind ? "patient-kind" : "default"}
               enforceMinimumBookingLead
               onJoinTeleconsultation={onJoinTeleconsultation}
+              onBusyBlockClick={setSelectedConsultationDetails}
+              pendingRescheduleIds={new Set(pendingRescheduleIds)}
               rescheduleDnd={doctorCalendarRescheduleDnd}
             />
           </DndContext>
@@ -549,9 +576,20 @@ const AvailabilityWeeklyCalendar = ({
             busyDisplay={showPatientBusyKind ? "patient-kind" : "default"}
             enforceMinimumBookingLead
             onJoinTeleconsultation={onJoinTeleconsultation}
+            onBusyBlockClick={setSelectedConsultationDetails}
+            pendingRescheduleIds={new Set(pendingRescheduleIds)}
           />
         )}
       </CardContent>
+
+      <TeleconsultationCalendarDetailsDialog
+        open={!!selectedConsultationDetails}
+        consultation={selectedConsultationDetails}
+        onOpenChange={(next) => {
+          if (!next) setSelectedConsultationDetails(null);
+        }}
+        onJoinTeleconsultation={onJoinTeleconsultation}
+      />
 
       {isBookingDialogOpen && (
         <TeleconsultationBookingDialog

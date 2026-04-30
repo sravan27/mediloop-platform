@@ -122,9 +122,9 @@ export const useAvailabilityCalendar = (
     setCurrentWeek(startOfWeek(new Date(), { weekStartsOn: 1 }));
   };
   
-  const refreshTeleconsultations = () => {
+  const refreshTeleconsultations = async () => {
     if (selectedDoctorId) {
-      fetchTeleconsultations();
+      await fetchTeleconsultations();
     }
   };
 

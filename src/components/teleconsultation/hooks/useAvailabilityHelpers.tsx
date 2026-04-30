@@ -13,19 +13,54 @@ export const useAvailabilityHelpers = (
   bankHolidays: BankHoliday[],
   appointmentType: AppointmentType | string = 'teleconsultation'
 ) => {
+  const parseTimeToMinutes = (time: string | undefined) => {
+    if (!time) return null;
+    const [hhRaw, mmRaw = "0"] = time.split(":");
+    const hh = Number.parseInt(hhRaw ?? "", 10);
+    const mm = Number.parseInt(mmRaw ?? "0", 10);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
+    return hh * 60 + mm;
+  };
+
+  const slotAllowsCellStart = (
+    slot: { startTime: string; endTime: string },
+    hour: number,
+    minute = 0,
+  ) => {
+    const startMinutes = parseTimeToMinutes(slot.startTime);
+    const endMinutes = parseTimeToMinutes(slot.endTime);
+    if (startMinutes == null || endMinutes == null || endMinutes <= startMinutes) {
+      return false;
+    }
+    const cellStartMinutes = hour * 60 + minute;
+    return startMinutes <= cellStartMinutes && cellStartMinutes < endMinutes;
+  };
+
   // Get the availability for a specific day
   const getDayAvailability = (dayOfWeek: number) => {
     return doctorAvailability.find(day => {
-      // Day must match and be available
       const isDayMatching = day.day_of_week === dayOfWeek && day.is_available;
-      
-      // If appointment type is specified, filter by it
-      if (appointmentType === 'teleconsultation') {
-        return isDayMatching && (!day.appointment_type || day.appointment_type === 'teleconsultation' || day.appointment_type === 'both');
-      } else if (appointmentType === 'in-person') {
-        return isDayMatching && (!day.appointment_type || day.appointment_type === 'in-person' || day.appointment_type === 'both');
+
+      if (appointmentType === "both") {
+        return isDayMatching &&
+          (!day.appointment_type ||
+            day.appointment_type === "both" ||
+            day.appointment_type === "in-person" ||
+            day.appointment_type === "teleconsultation");
       }
-      
+      if (appointmentType === "teleconsultation") {
+        return isDayMatching &&
+          (!day.appointment_type ||
+            day.appointment_type === "teleconsultation" ||
+            day.appointment_type === "both");
+      }
+      if (appointmentType === "in-person") {
+        return isDayMatching &&
+          (!day.appointment_type ||
+            day.appointment_type === "in-person" ||
+            day.appointment_type === "both");
+      }
+
       return isDayMatching;
     });
   };
@@ -39,39 +74,61 @@ export const useAvailabilityHelpers = (
     });
   };
   
-  // Check if a time slot is available for a specific day and hour
-  const isTimeSlotAvailable = (day: Date, hour: number) => {
+  // Check if a 15-minute cell start is inside availability for a specific day
+  const isTimeSlotAvailable = (day: Date, hour: number, minute = 0) => {
     const dayOfWeek = day.getDay();
+
+    if (appointmentType === "both") {
+      const candidates = doctorAvailability.filter(
+        (d) =>
+          d.day_of_week === dayOfWeek &&
+          d.is_available &&
+          d.time_slots &&
+          d.time_slots.length > 0 &&
+          (!d.appointment_type ||
+            d.appointment_type === "both" ||
+            d.appointment_type === "in-person" ||
+            d.appointment_type === "teleconsultation"),
+      );
+      if (candidates.length === 0) return false;
+      return candidates.some((av) =>
+        av.time_slots!.some((slot) => slotAllowsCellStart(slot, hour, minute))
+      );
+    }
+
     const availability = getDayAvailability(dayOfWeek);
-    
-    if (!availability || !availability.is_available || !availability.time_slots || availability.time_slots.length === 0) {
+
+    if (
+      !availability ||
+      !availability.is_available ||
+      !availability.time_slots ||
+      availability.time_slots.length === 0
+    ) {
       return false;
     }
-    
-    // Check if the hour is within any of the available time slots
-    return availability.time_slots.some(slot => {
-      const startHour = parseInt(slot.startTime.split(':')[0], 10);
-      const endHour = parseInt(slot.endTime.split(':')[0], 10);
-      return hour >= startHour && hour < endHour;
-    });
+
+    return availability.time_slots.some((slot) => slotAllowsCellStart(slot, hour, minute));
   };
 
-  // Check if there's a teleconsultation at a specific day and hour
-  const getTeleconsultationAtTime = (day: Date, hour: number) => {
+  // Check if a 15-minute cell overlaps a teleconsultation
+  const getTeleconsultationAtTime = (day: Date, hour: number, minute = 0) => {
     const dayStr = format(day, 'yyyy-MM-dd');
     
     return teleconsultations.find(consultation => {
       const consultationDate = format(new Date(consultation.start_time), 'yyyy-MM-dd');
       if (consultationDate !== dayStr) return false;
       
-      const startHour = new Date(consultation.start_time).getHours();
-      const endHour = new Date(consultation.end_time).getHours();
-      const endMinutes = new Date(consultation.end_time).getMinutes();
-      
-      // If end minutes are 0 and the hour equals the endHour, we don't want to include that hour
-      const adjustedEndHour = endMinutes === 0 ? endHour : endHour + 1;
-      
-      return hour >= startHour && hour < adjustedEndHour;
+      const start = new Date(consultation.start_time);
+      const end = new Date(consultation.end_time);
+      const consultationStart = start.getHours() * 60 + start.getMinutes();
+      const endSameDay = format(end, "yyyy-MM-dd") === dayStr;
+      const consultationEnd = endSameDay
+        ? end.getHours() * 60 + end.getMinutes()
+        : 24 * 60;
+      const cellStart = hour * 60 + minute;
+      const cellEnd = cellStart + 15;
+
+      return consultationStart < cellEnd && consultationEnd > cellStart;
     });
   };
 

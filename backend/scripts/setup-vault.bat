@@ -23,9 +23,10 @@ REM Start Vault container if not already running
 echo 🚀 Starting Vault container...
 docker-compose -f docker-compose.vault.yml up -d
 
-REM Wait for Vault to be ready
+REM Wait for Vault to be ready (~5s). Avoid `timeout /t ... >nul` — when cmd is spawned by
+REM Deno/IDE without a console, timeout.exe prints "Input redirection is not supported".
 echo ⏳ Waiting for Vault to be ready...
-timeout /t 5 /nobreak >nul
+ping 127.0.0.1 -n 6 >nul 2>&1
 
 REM Check if Vault is healthy
 curl -s http://localhost:8200/v1/sys/health >nul 2>&1

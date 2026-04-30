@@ -56,6 +56,7 @@ const PharmacyProfileContent: React.FC<PharmacyProfileContentProps> = ({
             entityType="pharmacy"
             logoUrl={pharmacyData.logo_url} 
             onImageUpdate={onLogoUpdate}
+            onUploadSuccess={onSaved}
             userId={userId}
           />
         </CardContent>

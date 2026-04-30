@@ -14,26 +14,27 @@ import { featureFlags } from "./lib/featureFlags";
 // Make feature flags available in browser console
 if (typeof window !== "undefined") {
   (window as any).featureFlags = featureFlags;
-  console.log("✅ Feature flags available in console as: featureFlags");
+  if (import.meta.env.DEV) {
+    console.debug("Feature flags on window as: featureFlags");
+  }
 }
 
 // ✨ NEW: Enable V2 features (for testing/development)
 // Comment these out when you want to test legacy behavior
 featureFlags.enable("useSessionRefreshV2");
 featureFlags.enable("useMultiTabSyncV2");
-console.log("✅ V2 Session Management Enabled:", {
-  sessionRefresh: featureFlags.isEnabled("useSessionRefreshV2"),
-  multiTabSync: featureFlags.isEnabled("useMultiTabSyncV2"),
-});
+if (import.meta.env.DEV) {
+  console.debug("V2 session flags:", {
+    sessionRefresh: featureFlags.isEnabled("useSessionRefreshV2"),
+    multiTabSync: featureFlags.isEnabled("useMultiTabSyncV2"),
+  });
+}
 
-// ✨ NEW: Enable V2 Login/Signup UI
+// ✨ NEW: Enable V2 Login/Signup UI (setAuthSystemToggle logs in DEV only)
 setAuthSystemToggle(true);
-console.log("✅ V2 Auth UI Enabled: Login and Signup will use V2 pages");
 
 // Initialize i18n before rendering the app
 initializeI18n();
-
-console.log("main.tsx is executing - Initializing React application");
 
 // Make sure we have a root element before trying to render
 const rootElement = document.getElementById("root");

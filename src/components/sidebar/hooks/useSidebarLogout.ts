@@ -1,6 +1,5 @@
 
 import { toast } from "@/components/ui/use-toast";
-import { clearAllAuthStorage } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
 import { useNavigate } from "react-router-dom";
 import { clearAllCookies, broadcastAuthEvent } from "@/lib/auth/sessionUtils";
@@ -19,8 +18,7 @@ export const useSidebarLogout = () => {
         console.error("Error clearing storage:", e);
       }
       
-      // Clear auth storage
-      clearAllAuthStorage();
+      // Storage is already cleared above; avoid a second signOut through clearAllAuthStorage.
       clearAllCookies();
       
       try {
@@ -45,8 +43,8 @@ export const useSidebarLogout = () => {
         description: "You have been successfully logged out",
       });
       
-      // Direct window location change instead of using navigate
-      window.location.href = "/login";
+      // Client-side navigation avoids a full reload and prevents the login page flashing twice.
+      navigate("/login", { replace: true });
     } catch (error) {
       console.error("Logout error:", error);
       toast({

@@ -1,10 +1,29 @@
 import { Context, Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import type { ResolvedActiveContext } from "../../auth/types/activeContext.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { config } from "../../../shared/config/env.ts";
+import { emailTemplateService } from "../../../shared/services/emailTemplateService.ts";
+import { isOutboundEmailDisabled } from "../../../shared/utils/emailPolicy.ts";
 import {
   issueTeleconsultationJitsiAccess,
   mapJitsiAccessErrorToHttp,
 } from "../services/teleconsultationJitsiAccessService.ts";
+import { notifyDoctorPatientConnectionRequested } from "../services/connectionRequestNotification.ts";
+import {
+  fetchUserDisplayName,
+  notifyConsultationRescheduleApproved,
+  notifyConsultationRescheduleDenied,
+  notifyConsultationReschedulePending,
+  notifyDoctorConsultationRequestPending,
+  notifyPatientConsultationBookedByDoctor,
+} from "../services/consultationRequestNotification.ts";
+import {
+  approveRescheduleRequest,
+  createRescheduleRequest,
+  denyRescheduleRequest,
+  TeleconsultationRescheduleError,
+} from "../services/teleconsultationRescheduleService.ts";
+import { consultationBookingLeadTimeError } from "../services/teleconsultationBookingLeadTime.ts";
 
 const router = new Router();
 
@@ -36,6 +55,30 @@ const TENANT_SCOPE = (alias: string, paramIndex: number) =>
   ` AND ${alias}.professional_tenant_id = $${paramIndex}::uuid
     AND ${alias}.attribution_status = 'attributed'::public.clinical_attribution_status`;
 
+/** Single teleconsultation row with user + tenant joins (detail API / video-session hooks). */
+async function fetchTeleconsultationDetailRow(
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  const r = await postgresService.query(
+    `SELECT t.*,
+        dp.id AS patient_user_id, dp.full_name AS patient_full_name, dp.email AS patient_email,
+        dd.id AS doctor_user_id, dd.full_name AS doctor_full_name, dd.email AS doctor_email,
+        prof_t.name AS issued_by_workspace_name,
+        prof_t.visit_address_line AS practice_visit_address_line,
+        prof_t.visit_lat AS practice_visit_lat,
+        prof_t.visit_lng AS practice_visit_lng
+       FROM public.teleconsultations t
+       INNER JOIN auth.users dp ON dp.id = t.patient_id
+       INNER JOIN auth.users dd ON dd.id = t.doctor_id
+       LEFT JOIN public.tenants prof_t ON prof_t.id = t.professional_tenant_id
+       WHERE t.id = $1::uuid
+       LIMIT 1`,
+    [id],
+  );
+  if (!r.rows.length) return null;
+  return r.rows[0] as Record<string, unknown>;
+}
+
 const LEGACY_ROW_BODY = {
   error: "legacy_row_not_mutable",
   message:
@@ -63,6 +106,92 @@ function requireActiveContext(
   return ac;
 }
 
+type TeleconsultationChatAccess =
+  | {
+    ok: true;
+    teleconsultationId: string;
+    patientId: string;
+    doctorId: string;
+    viewerIsDoctor: boolean;
+  }
+  | { ok: false };
+
+/** Mediloop-hosted chat (no Jitsi); same access boundary as teleconsultation detail. */
+async function authorizeTeleconsultationChatAccess(
+  ctx: Context,
+  teleconsultationId: string,
+): Promise<TeleconsultationChatAccess> {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return { ok: false };
+  }
+  const role = roleLower(ctx);
+  if (role !== "doctor" && role !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = {
+      error: "Only doctors and patients can use teleconsultation chat",
+    };
+    return { ok: false };
+  }
+
+  const row = await fetchTeleconsultationDetailRow(teleconsultationId);
+  if (!row) {
+    ctx.response.status = 404;
+    ctx.response.body = { error: "Consultation not found" };
+    return { ok: false };
+  }
+  const st = String(row.status ?? "");
+  if (st === "cancelled") {
+    ctx.response.status = 403;
+    ctx.response.body = {
+      error: "Chat is not available for cancelled consultations",
+    };
+    return { ok: false };
+  }
+
+  const patientId = String(row.patient_id);
+  const doctorId = String(row.doctor_id);
+
+  if (role === "patient") {
+    if (patientId !== user.id) {
+      ctx.response.status = 404;
+      ctx.response.body = { error: "Consultation not found" };
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      teleconsultationId,
+      patientId,
+      doctorId,
+      viewerIsDoctor: false,
+    };
+  }
+
+  const ac = requireActiveContext(ctx);
+  if (!ac) return { ok: false };
+  const check = await postgresService.query(
+    `SELECT t.id FROM public.teleconsultations t
+     WHERE t.id = $1::uuid AND t.doctor_id = $2::uuid ${TENANT_SCOPE("t", 3)}`,
+    [teleconsultationId, user.id, ac.tenantId],
+  );
+  if (!check.rows.length) {
+    ctx.response.status = 404;
+    ctx.response.body = {
+      error: "Consultation not found or not in this workspace",
+    };
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    teleconsultationId,
+    patientId,
+    doctorId,
+    viewerIsDoctor: true,
+  };
+}
+
 async function readJson(
   ctx: Context,
 ): Promise<Record<string, unknown> | null> {
@@ -77,6 +206,29 @@ async function readJson(
     ctx.response.body = { error: "Invalid JSON body" };
     return null;
   }
+}
+
+const PATIENT_ADDRESS_TYPES = new Set(["main", "secondary", "work"]);
+
+function parsePatientAddressType(
+  value: unknown,
+): "main" | "secondary" | "work" | null {
+  if (typeof value !== "string") return null;
+  const t = value.trim().toLowerCase();
+  return PATIENT_ADDRESS_TYPES.has(t) ? (t as "main" | "secondary" | "work") : null;
+}
+
+function mapPatientAddressRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    street: String(row.street ?? ""),
+    city: String(row.city ?? ""),
+    postal_code: String(row.postal_code ?? ""),
+    country: String(row.country ?? ""),
+    type: String(row.type ?? "secondary"),
+    is_default: Boolean(row.is_default),
+  };
 }
 
 async function userExists(userId: string): Promise<boolean> {
@@ -122,6 +274,7 @@ function mapDoctorPatientConnectionRows(
       status: row.status,
       created_at: row.created_at,
       updated_at: row.updated_at,
+      is_primary_gp: Boolean(row.is_primary_gp),
       professional_tenant_id: row.professional_tenant_id ?? null,
       created_by_membership_id: row.created_by_membership_id ?? null,
       attribution_status: row.attribution_status ?? null,
@@ -704,7 +857,10 @@ router.get("/api/teleconsultations", async (ctx) => {
       `SELECT t.*,
         dp.id AS patient_user_id, dp.full_name AS patient_full_name, dp.email AS patient_email,
         dd.id AS doctor_user_id, dd.full_name AS doctor_full_name, dd.email AS doctor_email,
-        prof_t.name AS issued_by_workspace_name
+        prof_t.name AS issued_by_workspace_name,
+        prof_t.visit_address_line AS practice_visit_address_line,
+        prof_t.visit_lat AS practice_visit_lat,
+        prof_t.visit_lng AS practice_visit_lng
        FROM public.teleconsultations t
        INNER JOIN auth.users dp ON dp.id = t.patient_id
        INNER JOIN auth.users dd ON dd.id = t.doctor_id
@@ -811,7 +967,10 @@ router.get("/api/teleconsultations/:id", async (ctx) => {
       `SELECT t.*,
         dp.id AS patient_user_id, dp.full_name AS patient_full_name, dp.email AS patient_email,
         dd.id AS doctor_user_id, dd.full_name AS doctor_full_name, dd.email AS doctor_email,
-        prof_t.name AS issued_by_workspace_name
+        prof_t.name AS issued_by_workspace_name,
+        prof_t.visit_address_line AS practice_visit_address_line,
+        prof_t.visit_lat AS practice_visit_lat,
+        prof_t.visit_lng AS practice_visit_lng
        FROM public.teleconsultations t
        INNER JOIN auth.users dp ON dp.id = t.patient_id
        INNER JOIN auth.users dd ON dd.id = t.doctor_id
@@ -859,6 +1018,308 @@ router.get("/api/teleconsultations/:id", async (ctx) => {
     console.error("[clinical] teleconsultation get error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to load teleconsultation" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/video-session/start
+ * First join from Mediloop Jitsi (server clock). Patient or attributed-workspace doctor only.
+ */
+router.post("/api/teleconsultations/:id/video-session/start", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const role = roleLower(ctx);
+  try {
+    let touched = false;
+    if (role === "patient") {
+      const up = await postgresService.query(
+        `UPDATE public.teleconsultations t
+         SET video_session_started_at = COALESCE(t.video_session_started_at, NOW()),
+             updated_at = NOW()
+         WHERE t.id = $1::uuid
+           AND t.patient_id = $2::uuid
+           AND t.status = 'confirmed'::teleconsultation_status
+         RETURNING t.id`,
+        [id, user.id],
+      );
+      touched = up.rows.length > 0;
+    } else if (role === "doctor") {
+      const ac = requireActiveContext(ctx);
+      if (!ac) return;
+      const up = await postgresService.query(
+        `UPDATE public.teleconsultations t
+         SET video_session_started_at = COALESCE(t.video_session_started_at, NOW()),
+             updated_at = NOW()
+         WHERE t.id = $1::uuid
+           AND t.doctor_id = $2::uuid
+           AND t.status = 'confirmed'::teleconsultation_status
+           ${TENANT_SCOPE("t", 3)}
+         RETURNING t.id`,
+        [id, user.id, ac.tenantId],
+      );
+      touched = up.rows.length > 0;
+    } else {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "Not allowed" };
+      return;
+    }
+    if (!touched) {
+      ctx.response.status = 404;
+      ctx.response.body = {
+        error: "Consultation not found or not in a state that accepts a session start",
+      };
+      return;
+    }
+    const row = await fetchTeleconsultationDetailRow(id);
+    if (!row) {
+      ctx.response.status = 404;
+      ctx.response.body = { error: "Consultation not found" };
+      return;
+    }
+    const forPatient = role === "patient";
+    ctx.response.body = {
+      consultation: mapTeleconsultationRows([row], forPatient ? { forPatient: true } : undefined)[0],
+    };
+  } catch (e) {
+    console.error("[clinical] video-session/start error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to record session start" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/video-session/end
+ * Marks scheduled video end (server clock). Allowed while confirmed or completed.
+ */
+router.post("/api/teleconsultations/:id/video-session/end", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const role = roleLower(ctx);
+  try {
+    let touched = false;
+    if (role === "patient") {
+      const up = await postgresService.query(
+        `UPDATE public.teleconsultations t
+         SET video_session_ended_at = NOW(),
+             updated_at = NOW()
+         WHERE t.id = $1::uuid
+           AND t.patient_id = $2::uuid
+           AND t.status IN (
+             'confirmed'::teleconsultation_status,
+             'completed'::teleconsultation_status
+           )
+         RETURNING t.id`,
+        [id, user.id],
+      );
+      touched = up.rows.length > 0;
+    } else if (role === "doctor") {
+      const ac = requireActiveContext(ctx);
+      if (!ac) return;
+      const up = await postgresService.query(
+        `UPDATE public.teleconsultations t
+         SET video_session_ended_at = NOW(),
+             updated_at = NOW()
+         WHERE t.id = $1::uuid
+           AND t.doctor_id = $2::uuid
+           AND t.status IN (
+             'confirmed'::teleconsultation_status,
+             'completed'::teleconsultation_status
+           )
+           ${TENANT_SCOPE("t", 3)}
+         RETURNING t.id`,
+        [id, user.id, ac.tenantId],
+      );
+      touched = up.rows.length > 0;
+    } else {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "Not allowed" };
+      return;
+    }
+    if (!touched) {
+      ctx.response.status = 404;
+      ctx.response.body = {
+        error: "Consultation not found or not in a state that accepts a session end",
+      };
+      return;
+    }
+    const row = await fetchTeleconsultationDetailRow(id);
+    if (!row) {
+      ctx.response.status = 404;
+      ctx.response.body = { error: "Consultation not found" };
+      return;
+    }
+    const forPatient = role === "patient";
+    ctx.response.body = {
+      consultation: mapTeleconsultationRows([row], forPatient ? { forPatient: true } : undefined)[0],
+    };
+  } catch (e) {
+    console.error("[clinical] video-session/end error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to record session end" };
+  }
+});
+
+/**
+ * GET /api/teleconsultations/:id/chat/messages
+ * Lists Mediloop-hosted chat for this consultation (doctor + patient only; workspace-scoped for doctors).
+ */
+router.get("/api/teleconsultations/:id/chat/messages", async (ctx) => {
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const access = await authorizeTeleconsultationChatAccess(ctx, id);
+  if (!access.ok) return;
+
+  const limitRaw = ctx.request.url.searchParams.get("limit");
+  let limit = 100;
+  if (limitRaw) {
+    const n = parseInt(limitRaw, 10);
+    if (Number.isFinite(n) && n > 0) limit = Math.min(n, 200);
+  }
+
+  try {
+    const result = await postgresService.query(
+      `SELECT m.id, m.teleconsultation_id, m.sender_id, m.body, m.created_at,
+              u.full_name AS sender_full_name
+       FROM public.teleconsultation_chat_messages m
+       INNER JOIN auth.users u ON u.id = m.sender_id
+       WHERE m.teleconsultation_id = $1::uuid
+       ORDER BY m.created_at ASC, m.id ASC
+       LIMIT $2`,
+      [id, limit],
+    );
+    const rows = result.rows as Record<string, unknown>[];
+    const messages = rows.map((r) => {
+      const senderId = String(r.sender_id);
+      const senderRole = senderId === access.patientId
+        ? "patient"
+        : senderId === access.doctorId
+        ? "doctor"
+        : "unknown";
+      return {
+        id: String(r.id),
+        teleconsultation_id: String(r.teleconsultation_id),
+        sender_id: senderId,
+        sender_role: senderRole,
+        sender_display_name: String(r.sender_full_name ?? "").trim() ||
+          (senderRole === "patient" ? "Patient" : "Doctor"),
+        body: String(r.body ?? ""),
+        created_at: new Date(r.created_at as string).toISOString(),
+      };
+    });
+    ctx.response.body = { messages };
+  } catch (e) {
+    console.error("[clinical] teleconsultation chat list error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load messages" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/chat/messages
+ * Body: { "body": "text" } — sender must be the authenticated doctor or patient on the row.
+ */
+router.post("/api/teleconsultations/:id/chat/messages", async (ctx) => {
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const access = await authorizeTeleconsultationChatAccess(ctx, id);
+  if (!access.ok) return;
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+  const bodyRaw = typeof raw.body === "string" ? raw.body : "";
+  const body = bodyRaw.trim();
+  if (!body.length) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "body is required" };
+    return;
+  }
+  if (body.length > 8000) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "body exceeds maximum length (8000 characters)" };
+    return;
+  }
+
+  const senderOk =
+    user.id === access.patientId ||
+    user.id === access.doctorId;
+  if (!senderOk) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Sender is not a participant on this consultation" };
+    return;
+  }
+
+  try {
+    const ins = await postgresService.query(
+      `INSERT INTO public.teleconsultation_chat_messages
+        (teleconsultation_id, sender_id, body)
+       VALUES ($1::uuid, $2::uuid, $3)
+       RETURNING id, teleconsultation_id, sender_id, body, created_at`,
+      [id, user.id, body],
+    );
+    if (!ins.rows.length) {
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to save message" };
+      return;
+    }
+    const r = ins.rows[0] as Record<string, unknown>;
+    const nameRes = await postgresService.query(
+      `SELECT full_name FROM auth.users WHERE id = $1::uuid LIMIT 1`,
+      [user.id],
+    );
+    const displayName = String(
+      (nameRes.rows[0] as { full_name?: string } | undefined)?.full_name ?? "",
+    ).trim() || (access.viewerIsDoctor ? "Doctor" : "Patient");
+    const senderRole = user.id === access.patientId ? "patient" : "doctor";
+    ctx.response.status = 201;
+    ctx.response.body = {
+      message: {
+        id: String(r.id),
+        teleconsultation_id: String(r.teleconsultation_id),
+        sender_id: String(r.sender_id),
+        sender_role: senderRole,
+        sender_display_name: displayName,
+        body: String(r.body ?? ""),
+        created_at: new Date(r.created_at as string).toISOString(),
+      },
+    };
+  } catch (e) {
+    console.error("[clinical] teleconsultation chat post error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to send message" };
   }
 });
 
@@ -979,6 +1440,13 @@ router.post("/api/teleconsultations", async (ctx) => {
     return;
   }
 
+  const leadErr = assertConsultationBookingLeadTime(start);
+  if (leadErr) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: leadErr };
+    return;
+  }
+
   if (patientId === actingDoctorId) {
     ctx.response.status = 400;
     ctx.response.body = { error: "patient_id cannot be the doctor" };
@@ -1010,8 +1478,23 @@ router.post("/api/teleconsultations", async (ctx) => {
         ac.membershipId,
       ],
     );
+    const created = mapTeleconsultationRows(result.rows)[0] as Record<
+      string,
+      unknown
+    >;
+    const newTcId = String((result.rows[0] as Record<string, unknown>).id ?? "");
+    if (status !== "cancelled" && newTcId) {
+      const docName = await fetchUserDisplayName(actingDoctorId);
+      void notifyPatientConsultationBookedByDoctor({
+        patientId: String(patientId),
+        doctorId: actingDoctorId,
+        doctorName: docName,
+        teleconsultationId: newTcId,
+        reason: created.reason as string | null | undefined,
+      });
+    }
     ctx.response.status = 201;
-    ctx.response.body = { consultation: mapTeleconsultationRows(result.rows)[0] };
+    ctx.response.body = { consultation: created };
   } catch (e) {
     console.error("[clinical] teleconsultation create error:", e);
     ctx.response.status = 500;
@@ -1113,7 +1596,8 @@ router.patch("/api/teleconsultations/:id", async (ctx) => {
       params.push(id, user.id, ac.tenantId);
 
       const metaTc = await postgresService.query(
-        `SELECT t.id, t.professional_tenant_id, t.attribution_status::text AS attribution_status
+        `SELECT t.id, t.professional_tenant_id, t.attribution_status::text AS attribution_status,
+                t.status::text AS status, t.patient_id::text AS patient_id, t.reason
          FROM public.teleconsultations AS t
          WHERE t.id = $1::uuid AND t.doctor_id = $2::uuid`,
         [id, user.id],
@@ -1122,6 +1606,9 @@ router.patch("/api/teleconsultations/:id", async (ctx) => {
         | {
           professional_tenant_id?: unknown;
           attribution_status?: string;
+          status?: string;
+          patient_id?: string;
+          reason?: string | null;
         }
         | undefined;
       if (!trow) {
@@ -1140,6 +1627,9 @@ router.patch("/api/teleconsultations/:id", async (ctx) => {
         return;
       }
 
+      const prevStatus = String(trow.status ?? "").toLowerCase();
+      const notifyPatientId = trow.patient_id ?? null;
+
       const sql =
         `UPDATE public.teleconsultations AS t SET ${sets.join(", ")}
          WHERE t.id = $${idP}::uuid AND t.doctor_id = $${docP}::uuid
@@ -1152,7 +1642,25 @@ router.patch("/api/teleconsultations/:id", async (ctx) => {
         ctx.response.body = { error: "Consultation not found or not in this workspace" };
         return;
       }
-      ctx.response.body = { consultation: mapTeleconsultationRows(result.rows)[0] };
+      const updated = mapTeleconsultationRows(result.rows)[0] as Record<
+        string,
+        unknown
+      >;
+      if (
+        status === "confirmed" &&
+        prevStatus === "pending" &&
+        notifyPatientId
+      ) {
+        const docName = await fetchUserDisplayName(user.id);
+        void notifyPatientConsultationBookedByDoctor({
+          patientId: notifyPatientId,
+          doctorId: user.id,
+          doctorName: docName,
+          teleconsultationId: id,
+          reason: (updated.reason as string | null | undefined) ?? trow.reason,
+        });
+      }
+      ctx.response.body = { consultation: updated };
       return;
     }
 
@@ -1183,7 +1691,10 @@ router.patch("/api/teleconsultations/:id", async (ctx) => {
         `SELECT t.*,
           dp.id AS patient_user_id, dp.full_name AS patient_full_name, dp.email AS patient_email,
           dd.id AS doctor_user_id, dd.full_name AS doctor_full_name, dd.email AS doctor_email,
-          prof_t.name AS issued_by_workspace_name
+          prof_t.name AS issued_by_workspace_name,
+          prof_t.visit_address_line AS practice_visit_address_line,
+          prof_t.visit_lat AS practice_visit_lat,
+          prof_t.visit_lng AS practice_visit_lng
          FROM public.teleconsultations t
          INNER JOIN auth.users dp ON dp.id = t.patient_id
          INNER JOIN auth.users dd ON dd.id = t.doctor_id
@@ -1206,12 +1717,430 @@ router.patch("/api/teleconsultations/:id", async (ctx) => {
   }
 });
 
+function teleconsultationRescheduleHttpStatus(
+  err: TeleconsultationRescheduleError,
+): number {
+  switch (err.code) {
+    case "NOT_AUTHORIZED":
+      return 403;
+    case "APPOINTMENT_NOT_FOUND":
+    case "NOT_FOUND":
+      return 404;
+    case "legacy_row_not_mutable":
+    case "DOCTOR_DOUBLE_BOOKED":
+    case "RESCHEDULE_REQUEST_PENDING":
+    case "INVALID_STATE":
+      return 409;
+    default:
+      return 400;
+  }
+}
+
+/**
+ * POST /api/teleconsultations/:id/reschedule-requests
+ * Patient or doctor proposes new start/end (same duration); counterparty must approve.
+ */
+router.post("/api/teleconsultations/:id/reschedule-requests", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+  const startRaw = typeof raw.requested_start_time === "string"
+    ? raw.requested_start_time
+    : "";
+  const endRaw = typeof raw.requested_end_time === "string"
+    ? raw.requested_end_time
+    : "";
+  const reason = typeof raw.reason === "string" ? raw.reason : undefined;
+  if (!startRaw || !endRaw) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "requested_start_time and requested_end_time are required",
+    };
+    return;
+  }
+  const requestedStart = new Date(startRaw);
+  const requestedEnd = new Date(endRaw);
+  if (Number.isNaN(requestedStart.getTime()) || Number.isNaN(requestedEnd.getTime())) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid datetime" };
+    return;
+  }
+
+  const role = roleLower(ctx);
+  const requesterRole = role === "doctor"
+    ? "doctor"
+    : role === "patient"
+    ? "patient"
+    : null;
+  if (!requesterRole) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Only patients or doctors may request a reschedule" };
+    return;
+  }
+
+  if (requesterRole === "doctor") {
+    const ac = requireActiveContext(ctx);
+    if (!ac) return;
+    const tcRow = await postgresService.query(
+      `SELECT professional_tenant_id::text AS professional_tenant_id
+       FROM public.teleconsultations WHERE id = $1::uuid LIMIT 1`,
+      [id],
+    );
+    const tid = (tcRow.rows[0] as { professional_tenant_id?: string } | undefined)
+      ?.professional_tenant_id;
+    if (tid !== ac.tenantId) {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "Consultation not in active workspace" };
+      return;
+    }
+  }
+
+  try {
+    const { id: requestId } = await createRescheduleRequest({
+      teleconsultationId: id,
+      requesterUserId: user.id,
+      requesterRole,
+      requestedStart,
+      requestedEnd,
+      reason,
+    });
+
+    const detail = await fetchTeleconsultationDetailRow(id);
+    const patientId = detail
+      ? String((detail as { patient_user_id?: unknown }).patient_user_id ?? "")
+      : "";
+    const doctorId = detail
+      ? String((detail as { doctor_user_id?: unknown }).doctor_user_id ?? "")
+      : "";
+    const patientName = detail
+      ? String(
+        (detail as { patient_full_name?: unknown }).patient_full_name ?? "Patient",
+      )
+      : "Patient";
+    const doctorName = detail
+      ? String(
+        (detail as { doctor_full_name?: unknown }).doctor_full_name ?? "Doctor",
+      )
+      : "Doctor";
+
+    if (requesterRole === "patient" && doctorId) {
+      void notifyConsultationReschedulePending({
+        recipientUserId: doctorId,
+        recipientRole: "doctor",
+        teleconsultationId: id,
+        rescheduleRequestId: requestId,
+        requestedBy: "patient",
+        requestedStartIso: requestedStart.toISOString(),
+        requestedEndIso: requestedEnd.toISOString(),
+        counterpartDisplayName: patientName,
+      });
+    } else if (requesterRole === "doctor" && patientId) {
+      void notifyConsultationReschedulePending({
+        recipientUserId: patientId,
+        recipientRole: "patient",
+        teleconsultationId: id,
+        rescheduleRequestId: requestId,
+        requestedBy: "doctor",
+        requestedStartIso: requestedStart.toISOString(),
+        requestedEndIso: requestedEnd.toISOString(),
+        counterpartDisplayName: doctorName,
+      });
+    }
+
+    ctx.response.status = 201;
+    ctx.response.body = {
+      reschedule_request: {
+        id: requestId,
+        teleconsultation_id: id,
+        status: "pending",
+      },
+    };
+  } catch (e) {
+    if (e instanceof TeleconsultationRescheduleError) {
+      ctx.response.status = teleconsultationRescheduleHttpStatus(e);
+      ctx.response.body = { error: e.code, message: e.message };
+      return;
+    }
+    console.error("[clinical] reschedule-request error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to create reschedule request" };
+  }
+});
+
+router.post(
+  "/api/teleconsultations/:id/reschedule-requests/:requestId/approve",
+  async (ctx) => {
+    const user = ctx.state.user as JwtUser | undefined;
+    if (!user?.id) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Unauthorized" };
+      return;
+    }
+    const tcId = parseUuid(ctx.params.id);
+    const requestId = parseUuid(ctx.params.requestId);
+    if (!tcId || !requestId) {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Invalid id" };
+      return;
+    }
+    const raw = await readJson(ctx);
+    if (raw === null) return;
+    const decisionReason = typeof raw.decision_reason === "string"
+      ? raw.decision_reason
+      : undefined;
+
+    const role = roleLower(ctx);
+    const approverRole = role === "doctor"
+      ? "doctor"
+      : role === "patient"
+      ? "patient"
+      : null;
+    if (!approverRole) {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "Not allowed" };
+      return;
+    }
+
+    let doctorWorkspaceTenantId: string | undefined;
+    if (approverRole === "doctor") {
+      const ac = requireActiveContext(ctx);
+      if (!ac) return;
+      doctorWorkspaceTenantId = ac.tenantId;
+      const tcRow = await postgresService.query(
+        `SELECT professional_tenant_id::text AS professional_tenant_id
+         FROM public.teleconsultations WHERE id = $1::uuid LIMIT 1`,
+        [tcId],
+      );
+      const tid = (tcRow.rows[0] as { professional_tenant_id?: string } | undefined)
+        ?.professional_tenant_id;
+      if (tid !== ac.tenantId) {
+        ctx.response.status = 403;
+        ctx.response.body = { error: "Consultation not in active workspace" };
+        return;
+      }
+    }
+
+    try {
+      await approveRescheduleRequest({
+        teleconsultationId: tcId,
+        requestId,
+        approverUserId: user.id,
+        approverRole,
+        decisionReason,
+      });
+
+      const baseSelect =
+        `SELECT t.*,
+        dp.id AS patient_user_id, dp.full_name AS patient_full_name, dp.email AS patient_email,
+        dd.id AS doctor_user_id, dd.full_name AS doctor_full_name, dd.email AS doctor_email,
+        prof_t.name AS issued_by_workspace_name,
+        prof_t.visit_address_line AS practice_visit_address_line,
+        prof_t.visit_lat AS practice_visit_lat,
+        prof_t.visit_lng AS practice_visit_lng
+       FROM public.teleconsultations t
+       INNER JOIN auth.users dp ON dp.id = t.patient_id
+       INNER JOIN auth.users dd ON dd.id = t.doctor_id
+       LEFT JOIN public.tenants prof_t ON prof_t.id = t.professional_tenant_id`;
+
+      const patched = approverRole === "patient"
+        ? await postgresService.query(
+          `${baseSelect} WHERE t.id = $1::uuid AND t.patient_id = $2::uuid`,
+          [tcId, user.id],
+        )
+        : await postgresService.query(
+          `${baseSelect}
+           WHERE t.id = $1::uuid AND t.doctor_id = $2::uuid
+           ${TENANT_SCOPE("t", 3)}`,
+          [tcId, user.id, doctorWorkspaceTenantId!],
+        );
+
+      const row = patched.rows[0] as Record<string, unknown> | undefined;
+      const patientId = row ? String(row.patient_id) : "";
+      const doctorId = row ? String(row.doctor_id) : "";
+      const deciderName = await fetchUserDisplayName(user.id);
+      const newStartIso = new Date(row?.start_time as string).toISOString();
+      const newEndIso = new Date(row?.end_time as string).toISOString();
+      if (approverRole === "doctor" && patientId) {
+        void notifyConsultationRescheduleApproved({
+          recipientUserId: patientId,
+          recipientRole: "patient",
+          teleconsultationId: tcId,
+          newStartIso,
+          newEndIso,
+          deciderDisplayName: deciderName,
+        });
+      } else if (approverRole === "patient" && doctorId) {
+        void notifyConsultationRescheduleApproved({
+          recipientUserId: doctorId,
+          recipientRole: "doctor",
+          teleconsultationId: tcId,
+          newStartIso,
+          newEndIso,
+          deciderDisplayName: deciderName,
+        });
+      }
+
+      ctx.response.status = 200;
+      ctx.response.body = {
+        consultation: mapTeleconsultationRows(patched.rows, {
+          forPatient: approverRole === "patient",
+        })[0],
+      };
+    } catch (e) {
+      if (e instanceof TeleconsultationRescheduleError) {
+        ctx.response.status = teleconsultationRescheduleHttpStatus(e);
+        ctx.response.body = { error: e.code, message: e.message };
+        return;
+      }
+      console.error("[clinical] reschedule approve error:", e);
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to approve reschedule" };
+    }
+  },
+);
+
+router.post(
+  "/api/teleconsultations/:id/reschedule-requests/:requestId/deny",
+  async (ctx) => {
+    const user = ctx.state.user as JwtUser | undefined;
+    if (!user?.id) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Unauthorized" };
+      return;
+    }
+    const tcId = parseUuid(ctx.params.id);
+    const requestId = parseUuid(ctx.params.requestId);
+    if (!tcId || !requestId) {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Invalid id" };
+      return;
+    }
+    const raw = await readJson(ctx);
+    if (raw === null) return;
+    const decisionReason = typeof raw.decision_reason === "string"
+      ? raw.decision_reason
+      : undefined;
+
+    const role = roleLower(ctx);
+    const denierRole = role === "doctor"
+      ? "doctor"
+      : role === "patient"
+      ? "patient"
+      : null;
+    if (!denierRole) {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "Not allowed" };
+      return;
+    }
+
+    if (denierRole === "doctor") {
+      const ac = requireActiveContext(ctx);
+      if (!ac) return;
+      const tcRow = await postgresService.query(
+        `SELECT professional_tenant_id::text AS professional_tenant_id
+         FROM public.teleconsultations WHERE id = $1::uuid LIMIT 1`,
+        [tcId],
+      );
+      const tid = (tcRow.rows[0] as { professional_tenant_id?: string } | undefined)
+        ?.professional_tenant_id;
+      if (tid !== ac.tenantId) {
+        ctx.response.status = 403;
+        ctx.response.body = { error: "Consultation not in active workspace" };
+        return;
+      }
+    }
+
+    try {
+      const before = await postgresService.query(
+        `SELECT r.requested_by_user_id::text AS requested_by_user_id,
+                r.requested_by_role::text AS requested_by_role
+           FROM public.teleconsultation_reschedule_requests r
+          WHERE r.id = $1::uuid AND r.teleconsultation_id = $2::uuid`,
+        [requestId, tcId],
+      );
+      const meta = before.rows[0] as
+        | { requested_by_user_id?: string; requested_by_role?: string }
+        | undefined;
+
+      await denyRescheduleRequest({
+        teleconsultationId: tcId,
+        requestId,
+        denierUserId: user.id,
+        denierRole,
+        decisionReason,
+      });
+
+      const deciderName = await fetchUserDisplayName(user.id);
+      const requesterId = meta?.requested_by_user_id;
+      const requesterRole = meta?.requested_by_role === "doctor"
+        ? "doctor"
+        : "patient";
+      if (requesterId) {
+        void notifyConsultationRescheduleDenied({
+          recipientUserId: requesterId,
+          recipientRole: requesterRole,
+          teleconsultationId: tcId,
+          deciderDisplayName: deciderName,
+          decisionReason,
+        });
+      }
+
+      ctx.response.status = 200;
+      ctx.response.body = { ok: true };
+    } catch (e) {
+      if (e instanceof TeleconsultationRescheduleError) {
+        ctx.response.status = teleconsultationRescheduleHttpStatus(e);
+        ctx.response.body = { error: e.code, message: e.message };
+        return;
+      }
+      console.error("[clinical] reschedule deny error:", e);
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to deny reschedule" };
+    }
+  },
+);
+
+function practiceVisitFromRow(
+  row: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const line = row.practice_visit_address_line;
+  const lat = row.practice_visit_lat;
+  const lng = row.practice_visit_lng;
+  const lineStr = line != null ? String(line).trim() : "";
+  const hasLine = lineStr.length > 0;
+  const latN = lat != null && lat !== "" ? Number(lat) : NaN;
+  const lngN = lng != null && lng !== "" ? Number(lng) : NaN;
+  const hasCoords = Number.isFinite(latN) && Number.isFinite(lngN);
+  if (!hasLine && !hasCoords) return null;
+  return {
+    address_line: hasLine ? lineStr : null,
+    lat: hasCoords ? latN : null,
+    lng: hasCoords ? lngN : null,
+  };
+}
+
 function mapTeleconsultationRows(
   rows: Record<string, unknown>[],
   options?: { forPatient?: boolean },
 ): Record<string, unknown>[] {
   const iso = (v: unknown) =>
     v == null ? "" : new Date(v as string).toISOString();
+  const isoOpt = (v: unknown): string | null => {
+    if (v == null || v === "") return null;
+    const d = new Date(v as string);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  };
   return rows.map((row) => {
     if (options?.forPatient) {
       return {
@@ -1225,7 +2154,10 @@ function mapTeleconsultationRows(
         room_id: row.room_id,
         created_at: iso(row.created_at),
         updated_at: iso(row.updated_at),
+        video_session_started_at: isoOpt(row.video_session_started_at),
+        video_session_ended_at: isoOpt(row.video_session_ended_at),
         issued_by_workspace_name: row.issued_by_workspace_name ?? null,
+        practice_visit: practiceVisitFromRow(row),
         patient: {
           id: row.patient_user_id != null ? String(row.patient_user_id) : undefined,
           full_name: (row.patient_full_name as string) ?? "Unknown Patient",
@@ -1250,10 +2182,13 @@ function mapTeleconsultationRows(
       room_id: row.room_id,
       created_at: iso(row.created_at),
       updated_at: iso(row.updated_at),
+      video_session_started_at: isoOpt(row.video_session_started_at),
+      video_session_ended_at: isoOpt(row.video_session_ended_at),
       professional_tenant_id: row.professional_tenant_id ?? null,
       created_by_membership_id: row.created_by_membership_id ?? null,
       attribution_status: row.attribution_status ?? null,
       issued_by_workspace_name: row.issued_by_workspace_name ?? null,
+      practice_visit: practiceVisitFromRow(row),
       patient: {
         id: row.patient_user_id != null ? String(row.patient_user_id) : undefined,
         full_name: (row.patient_full_name as string) ?? "Unknown Patient",
@@ -1301,6 +2236,582 @@ router.get("/api/clinical/has-accepted-doctor", async (ctx) => {
   }
 });
 
+/** GET /api/clinical/patient/default-pharmacy — patient: one linked pharmacy or null. */
+router.get("/api/clinical/patient/default-pharmacy", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only" };
+    return;
+  }
+
+  try {
+    const r = await postgresService.query(
+      `SELECT p.id, p.name, p.address, p.city, p.postal_code, p.phone, p.hours,
+              p.email, p.endorsed, p.created_at::text AS created_at
+       FROM public.user_pharmacies up
+       INNER JOIN public.pharmacies p ON p.id = up.pharmacy_id
+       WHERE up.user_id = $1::uuid
+       LIMIT 1`,
+      [user.id],
+    );
+    if (!r.rows.length) {
+      ctx.response.body = { pharmacy: null };
+      return;
+    }
+    const row = r.rows[0] as Record<string, unknown>;
+    ctx.response.body = {
+      pharmacy: {
+        id: String(row.id),
+        name: String(row.name ?? ""),
+        address: String(row.address ?? ""),
+        city: String(row.city ?? ""),
+        postal_code: String(row.postal_code ?? ""),
+        phone: row.phone != null ? String(row.phone) : null,
+        hours: row.hours != null ? String(row.hours) : null,
+        email: row.email != null ? String(row.email) : null,
+        endorsed: Boolean(row.endorsed),
+        created_at: row.created_at != null ? String(row.created_at) : null,
+      },
+    };
+  } catch (e) {
+    console.error("[clinical] patient default pharmacy GET error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load default pharmacy" };
+  }
+});
+
+/**
+ * PUT /api/clinical/patient/default-pharmacy
+ * Body: `{ "pharmacy_id": "<uuid>" | null }` — null clears all links for the patient.
+ */
+router.put("/api/clinical/patient/default-pharmacy", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null || typeof raw !== "object") {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid JSON body" };
+    return;
+  }
+
+  const body = raw as Record<string, unknown>;
+  if (!("pharmacy_id" in body)) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "pharmacy_id is required (use null to clear)" };
+    return;
+  }
+
+  const pidRaw = body.pharmacy_id;
+  if (pidRaw === null) {
+    try {
+      await postgresService.query(
+        `DELETE FROM public.user_pharmacies WHERE user_id = $1::uuid`,
+        [user.id],
+      );
+      ctx.response.body = { ok: true };
+    } catch (e) {
+      console.error("[clinical] patient default pharmacy clear error:", e);
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to clear default pharmacy" };
+    }
+    return;
+  }
+
+  if (typeof pidRaw !== "string") {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "pharmacy_id must be a UUID string or null" };
+    return;
+  }
+
+  const pharmacyId = parseUuid(pidRaw);
+  if (!pharmacyId) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid pharmacy_id" };
+    return;
+  }
+
+  try {
+    const exists = await postgresService.query(
+      `SELECT 1 FROM public.pharmacies WHERE id = $1::uuid LIMIT 1`,
+      [pharmacyId],
+    );
+    if (!exists.rows.length) {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Unknown pharmacy_id" };
+      return;
+    }
+
+    await postgresService.query(
+      `DELETE FROM public.user_pharmacies WHERE user_id = $1::uuid`,
+      [user.id],
+    );
+    await postgresService.query(
+      `INSERT INTO public.user_pharmacies (user_id, pharmacy_id) VALUES ($1::uuid, $2::uuid)`,
+      [user.id, pharmacyId],
+    );
+    ctx.response.body = { ok: true };
+  } catch (e) {
+    console.error("[clinical] patient default pharmacy PUT error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to set default pharmacy" };
+  }
+});
+
+/** GET /api/clinical/patient/addresses — patient: all saved addresses. */
+router.get("/api/clinical/patient/addresses", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only" };
+    return;
+  }
+
+  try {
+    const r = await postgresService.query(
+      `SELECT id, user_id::text AS user_id, street, city, postal_code, country, type,
+              COALESCE(is_default, false) AS is_default
+       FROM public.addresses
+       WHERE user_id = $1::uuid
+       ORDER BY CASE WHEN COALESCE(is_default, false) THEN 0 ELSE 1 END, created_at ASC`,
+      [user.id],
+    );
+    ctx.response.body = {
+      addresses: r.rows.map((row) =>
+        mapPatientAddressRow(row as Record<string, unknown>)
+      ),
+    };
+  } catch (e) {
+    console.error("[clinical] patient addresses GET error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load addresses" };
+  }
+});
+
+/** POST /api/clinical/patient/addresses — patient creates a row. */
+router.post("/api/clinical/patient/addresses", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+
+  const street = typeof raw.street === "string" ? raw.street.trim() : "";
+  const city = typeof raw.city === "string" ? raw.city.trim() : "";
+  const postal_code = typeof raw.postal_code === "string"
+    ? raw.postal_code.trim()
+    : "";
+  const country = typeof raw.country === "string" ? raw.country.trim() : "";
+  if (!street || !city || !postal_code || !country) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "street, city, postal_code, and country are required",
+    };
+    return;
+  }
+
+  const type = parsePatientAddressType(raw.type);
+  if (!type) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "type must be main, secondary, or work" };
+    return;
+  }
+
+  const wantDefault = raw.is_default === true;
+  try {
+    const cnt = await postgresService.query(
+      `SELECT COUNT(*)::int AS n FROM public.addresses WHERE user_id = $1::uuid`,
+      [user.id],
+    );
+    const n = (cnt.rows[0] as { n?: number })?.n ?? 0;
+    const makeDefault = n === 0 || wantDefault;
+
+    if (makeDefault) {
+      await postgresService.query(
+        `UPDATE public.addresses SET is_default = false, updated_at = NOW() WHERE user_id = $1::uuid`,
+        [user.id],
+      );
+    }
+
+    const ins = await postgresService.query(
+      `INSERT INTO public.addresses (user_id, street, city, postal_code, country, type, is_default)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
+       RETURNING id, user_id::text AS user_id, street, city, postal_code, country, type,
+                 COALESCE(is_default, false) AS is_default`,
+      [user.id, street, city, postal_code, country, type, makeDefault],
+    );
+    ctx.response.status = 201;
+    ctx.response.body = {
+      address: mapPatientAddressRow(ins.rows[0] as Record<string, unknown>),
+    };
+  } catch (e) {
+    console.error("[clinical] patient addresses POST error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to create address" };
+  }
+});
+
+/** PATCH /api/clinical/patient/addresses/:id — patient sets this row as default. */
+router.patch("/api/clinical/patient/addresses/:id", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only" };
+    return;
+  }
+
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+
+  if (raw.is_default !== true) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Only is_default: true is supported" };
+    return;
+  }
+
+  try {
+    const own = await postgresService.query(
+      `SELECT id FROM public.addresses WHERE id = $1::uuid AND user_id = $2::uuid LIMIT 1`,
+      [id, user.id],
+    );
+    if (!own.rows.length) {
+      ctx.response.status = 404;
+      ctx.response.body = { error: "Address not found" };
+      return;
+    }
+
+    await postgresService.query(
+      `UPDATE public.addresses SET is_default = false, updated_at = NOW() WHERE user_id = $1::uuid`,
+      [user.id],
+    );
+    await postgresService.query(
+      `UPDATE public.addresses SET is_default = true, updated_at = NOW() WHERE id = $1::uuid AND user_id = $2::uuid`,
+      [id, user.id],
+    );
+
+    const full = await postgresService.query(
+      `SELECT id, user_id::text AS user_id, street, city, postal_code, country, type,
+              COALESCE(is_default, false) AS is_default
+       FROM public.addresses WHERE id = $1::uuid`,
+      [id],
+    );
+    ctx.response.body = {
+      address: mapPatientAddressRow(full.rows[0] as Record<string, unknown>),
+    };
+  } catch (e) {
+    console.error("[clinical] patient addresses PATCH error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to update address" };
+  }
+});
+
+/** DELETE /api/clinical/patient/addresses/:id — patient deletes own row. */
+router.delete("/api/clinical/patient/addresses/:id", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only" };
+    return;
+  }
+
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+
+  try {
+    const sel = await postgresService.query(
+      `SELECT id, COALESCE(is_default, false) AS is_default
+       FROM public.addresses WHERE id = $1::uuid AND user_id = $2::uuid LIMIT 1`,
+      [id, user.id],
+    );
+    if (!sel.rows.length) {
+      ctx.response.status = 404;
+      ctx.response.body = { error: "Address not found" };
+      return;
+    }
+
+    const wasDefault = Boolean(
+      (sel.rows[0] as { is_default?: unknown }).is_default,
+    );
+
+    await postgresService.query(
+      `DELETE FROM public.addresses WHERE id = $1::uuid AND user_id = $2::uuid`,
+      [id, user.id],
+    );
+
+    if (wasDefault) {
+      const pick = await postgresService.query(
+        `SELECT id FROM public.addresses WHERE user_id = $1::uuid ORDER BY created_at ASC LIMIT 1`,
+        [user.id],
+      );
+      if (pick.rows.length) {
+        const nextId = String((pick.rows[0] as { id: unknown }).id);
+        await postgresService.query(
+          `UPDATE public.addresses SET is_default = true, updated_at = NOW() WHERE id = $1::uuid`,
+          [nextId],
+        );
+      }
+    }
+
+    ctx.response.status = 204;
+  } catch (e) {
+    console.error("[clinical] patient addresses DELETE error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to delete address" };
+  }
+});
+
+function randomInviteTokenHex(): string {
+  const buf = new Uint8Array(24);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function escapeHtmlForEmail(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const PRACTICE_INVITES_PER_24H_MAX = 40;
+
+/** POST /api/clinical/patient/practice-invites — invite an externally listed practice to register. */
+router.post("/api/clinical/patient/practice-invites", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+
+  const listing_external_id = typeof raw.listing_external_id === "string"
+    ? raw.listing_external_id.trim()
+    : "";
+  const listing_source = typeof raw.listing_source === "string" &&
+      raw.listing_source.trim()
+    ? raw.listing_source.trim().slice(0, 64)
+    : "overpass";
+  const practice_name = typeof raw.practice_name === "string"
+    ? raw.practice_name.trim()
+    : "";
+  const practice_address = typeof raw.practice_address === "string"
+    ? raw.practice_address.trim()
+    : "";
+  const practice_city = typeof raw.practice_city === "string"
+    ? raw.practice_city.trim()
+    : "";
+  const practice_phone = typeof raw.practice_phone === "string"
+    ? raw.practice_phone.trim()
+    : "";
+  const contact_email = typeof raw.contact_email === "string"
+    ? raw.contact_email.trim().toLowerCase()
+    : "";
+  const contact_phone = typeof raw.contact_phone === "string"
+    ? raw.contact_phone.trim()
+    : "";
+  const message = typeof raw.message === "string" ? raw.message.trim() : "";
+
+  if (!listing_external_id || !practice_name) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "listing_external_id and practice_name are required",
+    };
+    return;
+  }
+
+  const emailOk = contact_email.length > 3 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact_email);
+
+  try {
+    const cnt = await postgresService.query(
+      `SELECT COUNT(*)::int AS n FROM public.practice_invites
+       WHERE patient_user_id = $1::uuid
+         AND created_at > NOW() - INTERVAL '24 hours'`,
+      [user.id],
+    );
+    const n = (cnt.rows[0] as { n?: number })?.n ?? 0;
+    if (n >= PRACTICE_INVITES_PER_24H_MAX) {
+      ctx.response.status = 429;
+      ctx.response.body = {
+        error: "Too many invites in the last 24 hours. Try again tomorrow.",
+      };
+      return;
+    }
+
+    let invite_token = randomInviteTokenHex();
+    let ins;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        ins = await postgresService.query(
+          `INSERT INTO public.practice_invites (
+             patient_user_id, invite_token, listing_source, listing_external_id,
+             practice_name, practice_address, practice_city, practice_phone,
+             contact_email, contact_phone, patient_message
+           ) VALUES (
+             $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+           )
+           RETURNING id, invite_token`,
+          [
+            user.id,
+            invite_token,
+            listing_source,
+            listing_external_id,
+            practice_name,
+            practice_address || null,
+            practice_city || null,
+            practice_phone || null,
+            contact_email || null,
+            contact_phone || null,
+            message || null,
+          ],
+        );
+        break;
+      } catch (e: unknown) {
+        const code =
+          (e as { fields?: { code?: string } })?.fields?.code ??
+          (e as { code?: string })?.code;
+        if (code === "23505" && attempt < 2) {
+          invite_token = randomInviteTokenHex();
+          continue;
+        }
+        throw e;
+      }
+    }
+
+    const firstRow = ins?.rows?.[0] as { id?: string; invite_token?: string } | undefined;
+    if (!firstRow?.id) {
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Could not create invite" };
+      return;
+    }
+    const row = firstRow;
+    const token = String(row.invite_token || invite_token);
+    const signupUrl =
+      `${config.PUBLIC_FRONTEND_URL}/signup?invite=${encodeURIComponent(token)}`;
+
+    let email_sent = false;
+    let email_error: string | null = null;
+
+    if (emailOk && !isOutboundEmailDisabled() && config.RESEND_API_KEY) {
+      const addrParts: string[] = [];
+      if (practice_address) {
+        addrParts.push(escapeHtmlForEmail(practice_address));
+      }
+      if (practice_city) addrParts.push(escapeHtmlForEmail(practice_city));
+      if (practice_phone) {
+        addrParts.push("Phone: " + escapeHtmlForEmail(practice_phone));
+      }
+      const PracticeAddressBlock = addrParts.length
+        ? addrParts.join("<br/>")
+        : "<span style=\"color:#9ca3af\">No address details were included.</span>";
+
+      const PatientMessageBlock = message
+        ? `<p style="margin:0 0 8px;font-size:14px;color:#4b5563"><strong>Message from the patient</strong></p><blockquote style="margin:0;border-left:4px solid #2563eb;padding-left:12px;color:#374151">${
+          escapeHtmlForEmail(message).replace(/\r\n/g, "\n").split("\n").join("<br/>")
+        }</blockquote>`
+        : "";
+
+      const ok = await emailTemplateService.sendTemplatedEmail(
+        "practice-invite-doctor",
+        contact_email,
+        {
+          Subject: "Invitation to join Mediloop",
+          PracticeName: escapeHtmlForEmail(practice_name),
+          PracticeAddressBlock,
+          PatientMessageBlock,
+          SignupURL: signupUrl,
+        },
+        user.id,
+      );
+      email_sent = ok;
+      if (!ok) email_error = "send_failed";
+    } else if (emailOk && isOutboundEmailDisabled()) {
+      email_error = "outbound_disabled";
+    } else if (emailOk && !config.RESEND_API_KEY) {
+      email_error = "email_not_configured";
+    }
+
+    await postgresService.query(
+      `UPDATE public.practice_invites
+       SET email_sent = $2, email_error = $3
+       WHERE id = $1::uuid`,
+      [String(row.id), email_sent, email_error],
+    );
+
+    ctx.response.status = 201;
+    ctx.response.body = {
+      ok: true,
+      invite_token: token,
+      signup_url: signupUrl,
+      email_sent,
+      email_error: email_sent ? null : email_error,
+    };
+  } catch (e) {
+    console.error("[clinical] practice-invites POST error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to create invite" };
+  }
+});
+
 /** GET /api/clinical/doctor-patient-connections — patient or doctor; scoped lists. */
 router.get("/api/clinical/doctor-patient-connections", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
@@ -1341,10 +2852,20 @@ router.get("/api/clinical/doctor-patient-connections", async (ctx) => {
         ctx.response.body = { error: "No active workspace context" };
         return;
       }
+      /** Patient-initiated requests omit `professional_tenant_id` until the doctor accepts. */
       const result = await postgresService.query(
         `${base}
          WHERE c.doctor_id = $1::uuid
-         ${TENANT_SCOPE("c", 2)}
+           AND (
+             (
+               c.professional_tenant_id = $2::uuid
+               AND c.attribution_status = 'attributed'::public.clinical_attribution_status
+             )
+             OR (
+               c.professional_tenant_id IS NULL
+               AND c.status IN ('pending'::connection_status, 'accepted'::connection_status)
+             )
+           )
          ORDER BY c.created_at DESC`,
         [user.id, ac.tenantId],
       );
@@ -1488,6 +3009,23 @@ router.post("/api/clinical/doctor-patient-connections", async (ctx) => {
       ctx.response.body = {
         connection: mapDoctorPatientConnectionRows(full.rows, { forPatient: true })[0],
       };
+
+      const mapped = mapDoctorPatientConnectionRows(full.rows, {
+        forPatient: true,
+      })[0] as {
+        patient?: { full_name?: string };
+      };
+      const patientName =
+        mapped?.patient?.full_name ||
+        (full.rows[0] as { patient_full_name?: string })?.patient_full_name ||
+        "A patient";
+      const connId = String(newId);
+      await notifyDoctorPatientConnectionRequested({
+        doctorId,
+        patientId: user.id,
+        patientName: String(patientName),
+        connectionId: connId,
+      });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes("unique") || msg.includes("duplicate")) {
@@ -1549,13 +3087,28 @@ router.patch("/api/clinical/doctor-patient-connections/:id", async (ctx) => {
         [statusRaw, id, user.id],
       );
     } else if (role === "doctor") {
-      result = await postgresService.query(
-        `UPDATE public.doctor_patient_connections
-         SET status = $1::connection_status, updated_at = NOW()
-         WHERE id = $2::uuid AND doctor_id = $3::uuid AND status = 'pending'::connection_status
-         RETURNING *`,
-        [statusRaw, id, user.id],
-      );
+      const ac = requireActiveContext(ctx);
+      if (!ac) return;
+      if (statusRaw === "accepted") {
+        result = await postgresService.query(
+          `UPDATE public.doctor_patient_connections
+           SET status = 'accepted'::connection_status,
+               updated_at = NOW(),
+               professional_tenant_id = COALESCE(professional_tenant_id, $3::uuid),
+               created_by_membership_id = COALESCE(created_by_membership_id, $4::uuid)
+           WHERE id = $1::uuid AND doctor_id = $2::uuid AND status = 'pending'::connection_status
+           RETURNING *`,
+          [id, user.id, ac.tenantId, ac.membershipId],
+        );
+      } else {
+        result = await postgresService.query(
+          `UPDATE public.doctor_patient_connections
+           SET status = 'rejected'::connection_status, updated_at = NOW()
+           WHERE id = $1::uuid AND doctor_id = $2::uuid AND status = 'pending'::connection_status
+           RETURNING *`,
+          [id, user.id],
+        );
+      }
     } else {
       ctx.response.status = 403;
       ctx.response.body = {
@@ -1589,6 +3142,159 @@ router.patch("/api/clinical/doctor-patient-connections/:id", async (ctx) => {
     console.error("[clinical] doctor-patient connection patch error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to update connection" };
+  }
+});
+
+/**
+ * POST /api/clinical/doctor-patient-connections/:id/primary-gp
+ * Patient only: designate one accepted connection as primary GP (clears others).
+ */
+router.post(
+  "/api/clinical/doctor-patient-connections/:id/primary-gp",
+  async (ctx) => {
+    const user = ctx.state.user as JwtUser | undefined;
+    if (!user?.id) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Unauthorized" };
+      return;
+    }
+    if (roleLower(ctx) !== "patient") {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "Only patients can set a primary GP" };
+      return;
+    }
+
+    const id = parseUuid(ctx.params.id);
+    if (!id) {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Invalid id" };
+      return;
+    }
+
+    try {
+      const check = await postgresService.query(
+        `SELECT id FROM public.doctor_patient_connections
+         WHERE id = $1::uuid AND patient_id = $2::uuid AND status = 'accepted'::connection_status`,
+        [id, user.id],
+      );
+      if (!check.rows.length) {
+        ctx.response.status = 404;
+        ctx.response.body = {
+          error: "Accepted connection not found",
+        };
+        return;
+      }
+
+      await postgresService.query(
+        `UPDATE public.doctor_patient_connections
+         SET is_primary_gp = false, updated_at = NOW()
+         WHERE patient_id = $1::uuid AND status = 'accepted'::connection_status`,
+        [user.id],
+      );
+
+      await postgresService.query(
+        `UPDATE public.doctor_patient_connections
+         SET is_primary_gp = true, updated_at = NOW()
+         WHERE id = $1::uuid AND patient_id = $2::uuid AND status = 'accepted'::connection_status`,
+        [id, user.id],
+      );
+
+      const full = await postgresService.query(
+        `SELECT c.*,
+          doc.full_name AS doctor_full_name, doc.email AS doctor_email,
+          pat.full_name AS patient_full_name, pat.email AS patient_email
+         FROM public.doctor_patient_connections c
+         INNER JOIN auth.users doc ON doc.id = c.doctor_id
+         INNER JOIN auth.users pat ON pat.id = c.patient_id
+         WHERE c.id = $1::uuid`,
+        [id],
+      );
+      const mapped = mapDoctorPatientConnectionRows(full.rows, {
+        forPatient: true,
+      });
+      ctx.response.status = 200;
+      ctx.response.body = { connection: mapped[0] };
+    } catch (e) {
+      console.error("[clinical] primary-gp error:", e);
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to update primary GP" };
+    }
+  },
+);
+
+/** DELETE /api/clinical/doctor-patient-connections/:id — patient (own row) or doctor (workspace-scoped). */
+router.delete("/api/clinical/doctor-patient-connections/:id", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+
+  const role = roleLower(ctx);
+
+  try {
+    if (role === "patient") {
+      const result = await postgresService.query(
+        `DELETE FROM public.doctor_patient_connections
+         WHERE id = $1::uuid AND patient_id = $2::uuid
+         RETURNING id`,
+        [id, user.id],
+      );
+      if (!result.rows.length) {
+        ctx.response.status = 404;
+        ctx.response.body = { error: "Connection not found" };
+        return;
+      }
+      ctx.response.status = 204;
+      return;
+    }
+
+    if (role === "doctor") {
+      const ac = getActiveContext(ctx);
+      if (!ac?.tenantId) {
+        ctx.response.status = 403;
+        ctx.response.body = { error: "No active workspace context" };
+        return;
+      }
+      const result = await postgresService.query(
+        `DELETE FROM public.doctor_patient_connections c
+         WHERE c.id = $1::uuid AND c.doctor_id = $2::uuid
+           AND (
+             (
+               c.professional_tenant_id = $3::uuid
+               AND c.attribution_status = 'attributed'::public.clinical_attribution_status
+             )
+             OR (
+               c.professional_tenant_id IS NULL
+               AND c.status = 'pending'::connection_status
+             )
+           )
+         RETURNING c.id`,
+        [id, user.id, ac.tenantId],
+      );
+      if (!result.rows.length) {
+        ctx.response.status = 404;
+        ctx.response.body = { error: "Connection not found" };
+        return;
+      }
+      ctx.response.status = 204;
+      return;
+    }
+
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Not allowed to delete connections" };
+  } catch (e) {
+    console.error("[clinical] doctor-patient connection delete error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to delete connection" };
   }
 });
 
@@ -1786,6 +3492,90 @@ router.get("/api/clinical/bank-holidays", async (ctx) => {
     console.error("[clinical] bank-holidays list error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to load bank holidays" };
+  }
+});
+
+/**
+ * GET /api/clinical/cabinet-planning/feed?from=ISO&to=ISO
+ * Doctor + active workspace: attributed pending/confirmed consultations overlapping the range
+ * (for cabinet / week calendar UIs such as react-big-calendar).
+ */
+router.get("/api/clinical/cabinet-planning/feed", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "doctor") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Only doctors may load cabinet planning" };
+    return;
+  }
+  const ac = requireActiveContext(ctx);
+  if (!ac) return;
+
+  const fromRaw = ctx.request.url.searchParams.get("from") || "";
+  const toRaw = ctx.request.url.searchParams.get("to") || "";
+  const from = new Date(fromRaw);
+  const to = new Date(toRaw);
+  if (
+    Number.isNaN(from.getTime()) ||
+    Number.isNaN(to.getTime()) ||
+    from.getTime() >= to.getTime()
+  ) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "from and to must be valid ISO-8601 datetimes with from < to",
+    };
+    return;
+  }
+  const maxMs = 120 * 24 * 60 * 60 * 1000;
+  if (to.getTime() - from.getTime() > maxMs) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Range too large (maximum 120 days)" };
+    return;
+  }
+
+  try {
+    const result = await postgresService.query(
+      `SELECT t.id::text AS id,
+              t.start_time, t.end_time, t.status::text AS status, t.reason,
+              dp.full_name AS patient_full_name
+       FROM public.teleconsultations t
+       INNER JOIN auth.users dp ON dp.id = t.patient_id
+       WHERE t.doctor_id = $1::uuid
+         AND t.start_time < $3::timestamptz
+         AND t.end_time > $2::timestamptz
+         AND t.status IN (
+           'pending'::teleconsultation_status,
+           'confirmed'::teleconsultation_status
+         )
+         AND t.professional_tenant_id = $4::uuid
+         AND t.attribution_status = 'attributed'::public.clinical_attribution_status
+       ORDER BY t.start_time ASC`,
+      [user.id, from.toISOString(), to.toISOString(), ac.tenantId],
+    );
+    const events = (result.rows as Record<string, unknown>[]).map((r) => {
+      const kind = appointmentKindFromReason(r.reason);
+      const pn = String(r.patient_full_name ?? "Patient").trim() || "Patient";
+      const kindLabel = kind === "in-person" ? "In-person" : "Teleconsultation";
+      return {
+        id: String(r.id),
+        resource_type: "consultation",
+        title: `${pn} — ${kindLabel}`,
+        start: new Date(r.start_time as string).toISOString(),
+        end: new Date(r.end_time as string).toISOString(),
+        status: String(r.status ?? ""),
+        patient_name: pn,
+        appointment_kind: kind,
+      };
+    });
+    ctx.response.body = { events };
+  } catch (e) {
+    console.error("[clinical] cabinet-planning feed error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load cabinet planning feed" };
   }
 });
 
@@ -2007,6 +3797,37 @@ function doctorAvailabilityTypePredicate(
   return `(${alias}.appointment_type IS NULL OR ${alias}.appointment_type = 'both' OR ${alias}.appointment_type = 'teleconsultation')`;
 }
 
+/** Mirrors frontend `teleconsultationMatchesAppointmentType` for calendar busy-slot filtering. */
+function teleconsultationReasonMatchesAppointmentType(
+  reason: unknown,
+  appointmentType: "teleconsultation" | "in-person",
+): boolean {
+  const r = typeof reason === "string" ? reason.trim() : "";
+  const m = r.match(/^\[appointment:(teleconsultation|in-person)\]\s*/i);
+  if (m) {
+    const tag = m[1]?.toLowerCase();
+    if (appointmentType === "teleconsultation") return tag === "teleconsultation";
+    return tag === "in-person";
+  }
+  if (appointmentType === "teleconsultation") return true;
+  return /in.person|in-person/i.test(r);
+}
+
+function appointmentKindFromReason(reason: unknown): "teleconsultation" | "in-person" {
+  const r = typeof reason === "string" ? reason.trim() : "";
+  const m = r.match(/^\[appointment:(teleconsultation|in-person)\]\s*/i);
+  if (m) {
+    return m[1]?.toLowerCase() === "in-person" ? "in-person" : "teleconsultation";
+  }
+  if (/in.person|in-person/i.test(r)) return "in-person";
+  return "teleconsultation";
+}
+
+/** Reject bookings only after the selected 15-minute cell has fully ended. */
+function assertConsultationBookingLeadTime(start: Date): string | null {
+  return consultationBookingLeadTimeError(start);
+}
+
 function mapDoctorAvailabilityRow(
   row: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -2026,6 +3847,47 @@ function mapDoctorAvailabilityRow(
       ? new Date(row.updated_at as string).toISOString()
       : new Date().toISOString(),
   };
+}
+
+function isMissingDoctorAvailabilityTable(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const fields = (error as { fields?: { code?: unknown; message?: unknown } }).fields;
+  const code = typeof fields?.code === "string" ? fields.code : "";
+  const message = typeof fields?.message === "string" ? fields.message : "";
+  return (
+    code === "42P01" &&
+    message.toLowerCase().includes("doctor_availability")
+  );
+}
+
+let ensureDoctorAvailabilitySchemaPromise: Promise<void> | null = null;
+async function ensureDoctorAvailabilitySchema(): Promise<void> {
+  if (!ensureDoctorAvailabilitySchemaPromise) {
+    ensureDoctorAvailabilitySchemaPromise = (async () => {
+      await postgresService.query(
+        `CREATE TABLE IF NOT EXISTS public.doctor_availability (
+           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+           doctor_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+           day_of_week INTEGER NOT NULL CHECK (day_of_week >= 0 AND day_of_week <= 6),
+           start_time TEXT,
+           end_time TEXT,
+           additional_time_slots JSONB,
+           is_available BOOLEAN NOT NULL DEFAULT false,
+           appointment_type TEXT,
+           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+         )`,
+      );
+      await postgresService.query(
+        `CREATE INDEX IF NOT EXISTS doctor_availability_doctor_id_idx
+         ON public.doctor_availability (doctor_id)`,
+      );
+    })().catch((e) => {
+      ensureDoctorAvailabilitySchemaPromise = null;
+      throw e;
+    });
+  }
+  await ensureDoctorAvailabilitySchemaPromise;
 }
 
 /**
@@ -2051,10 +3913,15 @@ router.get("/api/clinical/doctor-availability", async (ctx: Context) => {
 
   const aptRaw = (ctx.request.url.searchParams.get("appointment_type") ||
     "teleconsultation").toLowerCase();
-  const filterType = aptRaw === "in-person" ? "in-person" : "teleconsultation";
 
   try {
-    const pred = doctorAvailabilityTypePredicate("a", filterType);
+    await ensureDoctorAvailabilitySchema();
+    const pred = aptRaw === "both"
+      ? `(a.appointment_type IS NULL OR a.appointment_type = 'both' OR a.appointment_type = 'in-person' OR a.appointment_type = 'teleconsultation')`
+      : doctorAvailabilityTypePredicate(
+        "a",
+        aptRaw === "in-person" ? "in-person" : "teleconsultation",
+      );
     const result = await postgresService.query(
       `SELECT a.* FROM public.doctor_availability a
        WHERE a.doctor_id = $1::uuid AND ${pred}
@@ -2067,9 +3934,335 @@ router.get("/api/clinical/doctor-availability", async (ctx: Context) => {
       ),
     };
   } catch (e) {
+    if (isMissingDoctorAvailabilityTable(e)) {
+      console.warn(
+        "[clinical] doctor-availability table missing; returning empty availability list",
+      );
+      ctx.response.status = 200;
+      ctx.response.body = { availability: [] };
+      return;
+    }
     console.error("[clinical] doctor-availability list error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to load availability" };
+  }
+});
+
+/**
+ * GET /api/clinical/patient/doctor-busy-slots?doctor_id=&appointment_type=
+ * Patient-only: booked/pending intervals for a connected doctor in the same workspace
+ * as the accepted connection (no patient-identifying fields).
+ */
+router.get("/api/clinical/patient/doctor-busy-slots", async (ctx: Context) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Only patients can use this endpoint" };
+    return;
+  }
+
+  const doctorId = parseUuid(ctx.request.url.searchParams.get("doctor_id"));
+  if (!doctorId) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "doctor_id is required" };
+    return;
+  }
+
+  const aptRaw = (ctx.request.url.searchParams.get("appointment_type") ||
+    "teleconsultation").toLowerCase();
+  const isCombined = aptRaw === "both";
+  const filterType: "teleconsultation" | "in-person" = aptRaw === "in-person"
+    ? "in-person"
+    : "teleconsultation";
+
+  try {
+    const conn = await postgresService.query(
+      `SELECT professional_tenant_id
+       FROM public.doctor_patient_connections
+       WHERE patient_id = $1::uuid AND doctor_id = $2::uuid
+         AND status = 'accepted'::connection_status
+       LIMIT 1`,
+      [user.id, doctorId],
+    );
+    if (!conn.rows.length) {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "No accepted connection with this doctor" };
+      return;
+    }
+    const tenantId = (conn.rows[0] as { professional_tenant_id?: unknown })
+      .professional_tenant_id as string | null;
+
+    const result = await postgresService.query(
+      `SELECT t.id, t.start_time, t.end_time, t.reason
+       FROM public.teleconsultations t
+       WHERE t.doctor_id = $1::uuid
+         AND t.status IN (
+           'pending'::teleconsultation_status,
+           'confirmed'::teleconsultation_status
+         )
+         AND (
+           ($2::uuid IS NULL AND t.professional_tenant_id IS NULL)
+           OR (
+             t.professional_tenant_id = $2::uuid
+             AND t.attribution_status = 'attributed'::public.clinical_attribution_status
+           )
+         )
+       ORDER BY t.start_time ASC`,
+      [doctorId, tenantId],
+    );
+
+    const slots = (result.rows as Record<string, unknown>[])
+      .filter((row) =>
+        isCombined ||
+        teleconsultationReasonMatchesAppointmentType(row.reason, filterType)
+      )
+      .map((row) => ({
+        id: String(row.id),
+        start_time: new Date(row.start_time as string).toISOString(),
+        end_time: new Date(row.end_time as string).toISOString(),
+        appointment_kind: appointmentKindFromReason(row.reason),
+      }));
+
+    ctx.response.body = { slots };
+  } catch (e) {
+    console.error("[clinical] patient doctor-busy-slots error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load calendar" };
+  }
+});
+
+/**
+ * POST /api/clinical/patient/consultation-bookings
+ * Patient requests a teleconsultation or in-person visit (pending until the practice confirms).
+ */
+router.post("/api/clinical/patient/consultation-bookings", async (ctx: Context) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (roleLower(ctx) !== "patient") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Only patients can use this endpoint" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+
+  const doctorId = parseUuid(raw.doctor_id);
+  const startRaw = typeof raw.start_time === "string" ? raw.start_time : "";
+  const endRaw = typeof raw.end_time === "string" ? raw.end_time : "";
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const detail = typeof raw.reason === "string" ? raw.reason.trim() : "";
+  const durationNum = typeof raw.duration_minutes === "number"
+    ? raw.duration_minutes
+    : Number(raw.duration_minutes);
+  const duration = Number.isFinite(durationNum)
+    ? Math.min(120, Math.max(10, Math.floor(durationNum)))
+    : 30;
+  const reminderRaw = typeof raw.reminder === "string" ? raw.reminder.trim() : "none";
+  const aptRaw = typeof raw.appointment_type === "string"
+    ? raw.appointment_type.toLowerCase()
+    : "teleconsultation";
+  const appointmentType: "teleconsultation" | "in-person" = aptRaw === "in-person"
+    ? "in-person"
+    : "teleconsultation";
+
+  if (!doctorId || !startRaw || !endRaw) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error:
+        "doctor_id, start_time, and end_time (ISO 8601) are required",
+    };
+    return;
+  }
+  if (title.length < 3) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "title must be at least 3 characters" };
+    return;
+  }
+  if (detail.length < 5) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "reason must be at least 5 characters" };
+    return;
+  }
+
+  const start = new Date(startRaw);
+  const end = new Date(endRaw);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid start_time or end_time" };
+    return;
+  }
+  if (end <= start) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "end_time must be after start_time" };
+    return;
+  }
+
+  const leadErrPatient = assertConsultationBookingLeadTime(start);
+  if (leadErrPatient) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: leadErrPatient };
+    return;
+  }
+
+  const reminderLabel =
+    reminderRaw === "at_time"
+      ? "At time of event"
+      : reminderRaw === "5min"
+      ? "5 minutes before"
+      : reminderRaw === "15min"
+      ? "15 minutes before"
+      : reminderRaw === "30min"
+      ? "30 minutes before"
+      : reminderRaw === "1hour"
+      ? "1 hour before"
+      : reminderRaw === "2hours"
+      ? "2 hours before"
+      : reminderRaw === "12hours"
+      ? "12 hours before"
+      : reminderRaw === "1day"
+      ? "1 day before"
+      : reminderRaw === "1week"
+      ? "1 week before"
+      : "Don't remind me";
+
+  const reasonText =
+    `[appointment:${appointmentType}] ${title}\n\n${detail}\n\n— ${duration} min · reminder: ${reminderLabel}`;
+
+  try {
+    const existingFuture = await postgresService.query(
+      `SELECT 1 FROM public.teleconsultations t
+       WHERE t.patient_id = $1::uuid
+         AND t.status IN (
+           'pending'::teleconsultation_status,
+           'confirmed'::teleconsultation_status
+         )
+         AND t.end_time > NOW()
+       LIMIT 1`,
+      [user.id],
+    );
+    if (existingFuture.rows.length > 0) {
+      ctx.response.status = 409;
+      ctx.response.body = {
+        error:
+          "You already have an upcoming consultation. Cancel it or wait until it ends before booking another.",
+      };
+      return;
+    }
+
+    const conn = await postgresService.query(
+      `SELECT professional_tenant_id
+       FROM public.doctor_patient_connections
+       WHERE patient_id = $1::uuid AND doctor_id = $2::uuid
+         AND status = 'accepted'::connection_status
+       LIMIT 1`,
+      [user.id, doctorId],
+    );
+    if (!conn.rows.length) {
+      ctx.response.status = 403;
+      ctx.response.body = { error: "No accepted connection with this doctor" };
+      return;
+    }
+    const tenantId = (conn.rows[0] as { professional_tenant_id?: unknown })
+      .professional_tenant_id as string | null;
+
+    const overlap = await postgresService.query(
+      `SELECT 1 FROM public.teleconsultations t
+       WHERE t.doctor_id = $1::uuid
+         AND t.status IN (
+           'pending'::teleconsultation_status,
+           'confirmed'::teleconsultation_status
+         )
+         AND t.start_time < $3::timestamptz AND t.end_time > $2::timestamptz
+         AND (
+           ($4::uuid IS NULL AND t.professional_tenant_id IS NULL)
+           OR (
+             t.professional_tenant_id = $4::uuid
+             AND t.attribution_status = 'attributed'::public.clinical_attribution_status
+           )
+         )
+       LIMIT 1`,
+      [doctorId, start.toISOString(), end.toISOString(), tenantId],
+    );
+    if (overlap.rows.length > 0) {
+      ctx.response.status = 409;
+      ctx.response.body = { error: "That time slot is no longer available" };
+      return;
+    }
+
+    const insert = await postgresService.query(
+      `INSERT INTO public.teleconsultations
+        (patient_id, doctor_id, start_time, end_time, status, reason, room_id,
+         professional_tenant_id, created_by_membership_id, attribution_status)
+       VALUES ($1::uuid, $2::uuid, $3::timestamptz, $4::timestamptz,
+         'pending'::teleconsultation_status, $5, NULL, $6::uuid, NULL,
+         CASE WHEN $6::uuid IS NOT NULL
+           THEN 'attributed'::public.clinical_attribution_status
+           ELSE 'legacy_pending'::public.clinical_attribution_status
+         END)
+       RETURNING *`,
+      [
+        user.id,
+        doctorId,
+        start.toISOString(),
+        end.toISOString(),
+        reasonText,
+        tenantId,
+      ],
+    );
+
+    const row = insert.rows[0] as Record<string, unknown>;
+    const issued = await postgresService.query(
+      `SELECT t.*,
+        dp.id AS patient_user_id, dp.full_name AS patient_full_name, dp.email AS patient_email,
+        dd.id AS doctor_user_id, dd.full_name AS doctor_full_name, dd.email AS doctor_email,
+        prof_t.name AS issued_by_workspace_name,
+        prof_t.visit_address_line AS practice_visit_address_line,
+        prof_t.visit_lat AS practice_visit_lat,
+        prof_t.visit_lng AS practice_visit_lng
+       FROM public.teleconsultations t
+       INNER JOIN auth.users dp ON dp.id = t.patient_id
+       INNER JOIN auth.users dd ON dd.id = t.doctor_id
+       LEFT JOIN public.tenants prof_t ON prof_t.id = t.professional_tenant_id
+       WHERE t.id = $1::uuid`,
+      [row.id],
+    );
+
+    const mappedPatient = mapTeleconsultationRows(issued.rows, {
+      forPatient: true,
+    })[0] as Record<string, unknown>;
+    const patientName =
+      typeof issued.rows[0] === "object" && issued.rows[0] != null
+        ? String(
+          (issued.rows[0] as Record<string, unknown>).patient_full_name ??
+            "Patient",
+        )
+        : "Patient";
+    void notifyDoctorConsultationRequestPending({
+      doctorId,
+      patientId: user.id,
+      patientName,
+      teleconsultationId: String(row.id),
+      appointmentKind: appointmentType,
+    });
+
+    ctx.response.status = 201;
+    ctx.response.body = {
+      consultation: mappedPatient,
+    };
+  } catch (e) {
+    console.error("[clinical] patient consultation-bookings error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to create booking request" };
   }
 });
 
@@ -2124,6 +4317,7 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
   const existingId = UUID_RE.test(idRaw) ? idRaw : null;
 
   try {
+    await ensureDoctorAvailabilitySchema();
     if (existingId) {
       const upd = await postgresService.query(
         `UPDATE public.doctor_availability
@@ -2255,6 +4449,7 @@ router.post("/api/clinical/doctor-availability/bulk-replace", async (ctx: Contex
   }
 
   try {
+    await ensureDoctorAvailabilitySchema();
     await postgresService.query(
       `DELETE FROM public.doctor_availability
        WHERE doctor_id = $1::uuid

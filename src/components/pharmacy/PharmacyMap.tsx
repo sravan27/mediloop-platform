@@ -65,21 +65,16 @@ const PharmacyMap: React.FC<PharmacyMapProps> = ({ pharmacy }) => {
         const token = await getMapboxToken();
         
         if (token) {
-          console.log('Received token:', token ? 'Valid token' : 'No token');
           setMapboxToken(token);
           mapboxgl.accessToken = token;
         } else {
-          throw new Error('Invalid token received');
+          setMapError(
+            'Map requires a Mapbox token (VITE_MAPBOX_ACCESS_TOKEN or server MAPBOX_ACCESS_TOKEN).',
+          );
         }
       } catch (error) {
         console.error('Error setting Mapbox token:', error);
         setMapError('Failed to load map resources');
-        
-        // Always set a fallback token
-        const fallbackToken = 'pk.eyJ1Ijoic2Jlbm91IiwiYSI6ImNtODNzbWIyZzBwenQyaXM3MG53b2w0a2sifQ.HJnB_hJ0GtKEudKAGO3GtA';
-        console.log('Using fallback token');
-        setMapboxToken(fallbackToken);
-        mapboxgl.accessToken = fallbackToken;
       }
     };
     

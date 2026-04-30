@@ -30,8 +30,8 @@ export function PlatformSection() {
         icon: ShoppingCart,
       },
       {
-        title: "Teleconsultations",
-        href: "/teleconsultations",
+        title: "Consultations",
+        href: "/dashboard?view=consultations",
         icon: MessageSquare,
       },
       {

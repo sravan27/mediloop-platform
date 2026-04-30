@@ -29,7 +29,9 @@ export const getAuthToggleConfig = (): AuthToggleConfig => {
 export const setAuthSystemToggle = (useNew: boolean) => {
   if (typeof window !== "undefined") {
     localStorage.setItem("auth-system-toggle", useNew ? "new" : "legacy");
-    console.log(`Auth system switched to: ${useNew ? "new" : "legacy"}`);
+    if (import.meta.env.DEV) {
+      console.debug(`Auth system switched to: ${useNew ? "new" : "legacy"}`);
+    }
     // Trigger storage event to update other components
     window.dispatchEvent(new Event("storage"));
   }
@@ -39,11 +41,18 @@ export const setAuthSystemToggle = (useNew: boolean) => {
 const setupGlobalFunctions = () => {
   if (typeof window === "undefined") return;
 
+  const w = window as unknown as { __mediloopAuthToggleSetup?: boolean };
+  if (w.__mediloopAuthToggleSetup) return;
+  w.__mediloopAuthToggleSetup = true;
+
   // Define the toggle function
   const toggleAuthSystem = (useNew: boolean) => {
-    console.log(`Toggling auth system to: ${useNew ? "new (V2)" : "legacy"}`);
+    if (import.meta.env.DEV) {
+      console.debug(
+        `toggleAuthSystem(${useNew}) — refresh the page to apply`,
+      );
+    }
     setAuthSystemToggle(useNew);
-    console.log("Please refresh the page to see the changes");
   };
 
   // Define the config getter
@@ -56,24 +65,15 @@ const setupGlobalFunctions = () => {
     (window as any).toggleAuthSystem = toggleAuthSystem;
     (window as any).getAuthConfig = getAuthConfig;
 
-    console.log("Auth toggle functions available:");
-    console.log("- toggleAuthSystem(true) - Switch to V2");
-    console.log("- toggleAuthSystem(false) - Switch to legacy");
-    console.log("- getAuthConfig() - Check current config");
+    if (import.meta.env.DEV) {
+      console.debug(
+        "Auth console helpers: toggleAuthSystem(true|false), getAuthConfig()",
+      );
+    }
   } catch (error) {
     console.error("Error setting up global auth functions:", error);
   }
 };
 
-// Set up global functions immediately
+// Set up global functions once (guard inside avoids duplicate logs in dev)
 setupGlobalFunctions();
-
-// Also set up on DOMContentLoaded as a fallback
-if (typeof window !== "undefined") {
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", setupGlobalFunctions);
-  } else {
-    // DOM is already loaded
-    setupGlobalFunctions();
-  }
-}

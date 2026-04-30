@@ -1,7 +1,6 @@
-
-import React from "react";
+import React, { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { Home, Users, FileText, HeartPulse, ShoppingBag, CreditCard, Video, Calendar, Share } from "lucide-react";
+import { Home, Users, FileText, HeartPulse, ShoppingBag, CreditCard, Video, Calendar, Share, Mails, ImageIcon } from "lucide-react";
 import SidebarItem from "../SidebarItem";
 import SidebarCollapsibleItem from "../SidebarCollapsibleItem";
 import SidebarSubItem from "../SidebarSubItem";
@@ -33,6 +32,12 @@ const DoctorPlatformSection = ({
     navigateToLink,
     isSectionActive
   } = useSidebarNavigation("doctor");
+
+  useEffect(() => {
+    if (section === "profile") {
+      setIsProfileOpen(true);
+    }
+  }, [section, setIsProfileOpen]);
   
   return (
     <div className="flex flex-col space-y-1">
@@ -66,13 +71,19 @@ const DoctorPlatformSection = ({
             icon={<Users className="w-4 h-4 mr-3" />}
             label="Personal Details"
             isActive={section === "profile" && searchParams.get("profileTab") === "personal"}
-            onClick={() => navigateToLink("?section=profile&profileTab=personal")}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=personal");
+            }}
           />
           <SidebarSubItem
             icon={<Users className="w-4 h-4 mr-3" />}
             label="Addresses"
             isActive={section === "profile" && searchParams.get("profileTab") === "addresses"}
-            onClick={() => navigateToLink("?section=profile&profileTab=addresses")}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=addresses");
+            }}
           />
         </SidebarCollapsibleItem>
         
@@ -120,10 +131,21 @@ const DoctorPlatformSection = ({
           />
         </SidebarCollapsibleItem>
         
-        {/* Referral Link */}
+        <SidebarItem
+          icon={<Mails className="w-5 h-5 mr-3" />}
+          label="Referral letters"
+          isActive={section === "referral-letters"}
+          onClick={() => navigateToLink("?section=referral-letters")}
+        />
+        <SidebarItem
+          icon={<ImageIcon className="w-5 h-5 mr-3" />}
+          label="Medical imaging"
+          isActive={section === "medical-imaging"}
+          onClick={() => navigateToLink("?section=medical-imaging")}
+        />
         <SidebarItem
           icon={<Share className="w-5 h-5 mr-3" />}
-          label="Referral"
+          label="Loyalty / referral"
           isActive={location.pathname === "/referral"}
           onClick={() => navigateToLink("/referral")}
         />

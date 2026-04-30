@@ -6,7 +6,7 @@ import {
   Home, ShoppingBag, Settings, 
   FileText, UserCircle, MapPin, 
   Pill, Video, Heart, Users, CreditCard,
-  Share
+  Share, ImageIcon, Mails
 } from "lucide-react";
 import SidebarBrand from "./SidebarBrand";
 import SidebarSection from "./SidebarSection";
@@ -129,14 +129,25 @@ const PatientSidebar = () => {
           
           <SidebarItem
             icon={<Video className={`${iconSize} mr-4`} />}
-            label="Teleconsultations"
-            isActive={view === "teleconsultations"}
-            onClick={() => navigateToPatientView("teleconsultations")}
+            label="Consultations"
+            isActive={view === "consultations" || view === "teleconsultations"}
+            onClick={() => navigateToPatientView("consultations")}
           />
-          
+          <SidebarItem
+            icon={<ImageIcon className={`${iconSize} mr-4`} />}
+            label="Medical imaging"
+            isActive={view === "medical-imaging"}
+            onClick={() => navigateToPatientView("medical-imaging")}
+          />
+          <SidebarItem
+            icon={<Mails className={`${iconSize} mr-4`} />}
+            label="Referral letters"
+            isActive={view === "referral-letters"}
+            onClick={() => navigateToPatientView("referral-letters")}
+          />
           <SidebarItem
             icon={<Share className={`${iconSize} mr-4`} />}
-            label="Referral"
+            label="Loyalty / referral"
             isActive={location.pathname === "/referral"}
             onClick={() => navigate('/referral')}
           />

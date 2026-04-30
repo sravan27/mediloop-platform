@@ -192,9 +192,10 @@ router.put("/api/pharmacy/workspace", async (ctx) => {
 
     ctx.response.body = { ok: true };
   } catch (e) {
-    console.error("[pharmacy/workspace] PUT error:", e);
+    const detail = e instanceof Error ? e.message : String(e);
+    console.error("[pharmacy/workspace] PUT error:", detail, e);
     ctx.response.status = 500;
-    ctx.response.body = { error: "Failed to update pharmacy" };
+    ctx.response.body = { error: "Failed to update pharmacy", detail };
   }
 });
 
@@ -481,9 +482,13 @@ router.put("/api/doctor/workspace", async (ctx) => {
 
     ctx.response.body = { ok: true };
   } catch (e) {
-    console.error("[doctor/workspace] PUT error:", e);
+    const detail = e instanceof Error ? e.message : String(e);
+    console.error("[doctor/workspace] PUT error:", detail, e);
     ctx.response.status = 500;
-    ctx.response.body = { error: "Failed to update doctor workspace" };
+    ctx.response.body = {
+      error: "Failed to update doctor workspace",
+      detail,
+    };
   }
 });
 

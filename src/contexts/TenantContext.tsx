@@ -1,8 +1,7 @@
 
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { Tenant, getTenantFromHostname, fetchTenantInfo, fetchUserTenant } from '@/utils/tenancy';
-import { useAuth } from '@/hooks/auth/useAuth';
-import { toast } from '@/components/ui/use-toast';
+import { useAuth } from "@/hooks/auth/useAuth";
 
 interface TenantContextType {
   currentTenant: Tenant | null;
@@ -44,13 +43,13 @@ export const TenantProvider: React.FC<TenantProviderProps> = ({ children }) => {
       const tenantDomain = getTenantFromHostname(window.location.hostname);
       
       if (tenantDomain) {
-        console.log('Detected tenant domain from hostname:', tenantDomain);
+        console.debug("Detected tenant domain from hostname:", tenantDomain);
         
         // Fetch tenant information by domain
         const tenant = await fetchTenantInfo(tenantDomain);
         
         if (tenant) {
-          console.log('Setting current tenant from domain:', tenant);
+          console.debug("Setting current tenant from domain:", tenant);
           setCurrentTenant(tenant);
           
           // If user is authenticated, set tenant in profile
@@ -65,24 +64,24 @@ export const TenantProvider: React.FC<TenantProviderProps> = ({ children }) => {
       
       // If no domain-based tenant found and user is authenticated, try user-based tenant
       if (isAuthenticated && user?.id) {
-        console.log('Looking for user-specific tenant for user:', user.id);
+        console.debug("Resolving user tenant for:", user.id);
         
         const userTenant = await fetchUserTenant(user.id);
         
         if (userTenant) {
-          console.log('Setting current tenant from user:', userTenant);
+          console.debug("Setting current tenant from user:", userTenant);
           setCurrentTenant(userTenant);
           await setTenantInSession(userTenant.id, userTenant.schema);
         } else {
-          console.log('No tenant found for user, continuing without tenant context');
+          console.debug("No tenant found for user, continuing without tenant context");
         }
       } else {
-        console.log('No authenticated user, continuing without tenant context');
+        console.debug("No authenticated user, continuing without tenant context");
       }
       
     } catch (err) {
       console.error('Error initializing tenant:', err);
-      console.warn('Continuing without tenant context');
+      console.debug("Continuing without tenant context after error");
     } finally {
       setIsLoading(false);
     }
@@ -98,8 +97,11 @@ export const TenantProvider: React.FC<TenantProviderProps> = ({ children }) => {
     try {
       if (user?.id) {
         // For now, just log until API endpoints are implemented
-        console.log('Setting tenant in session:', { tenantId, tenantSchema, userId: user.id });
-        console.warn('setTenantInSession: API endpoint not implemented yet');
+        console.debug("setTenantInSession (stub):", {
+          tenantId,
+          tenantSchema,
+          userId: user.id,
+        });
       }
       
       return true;

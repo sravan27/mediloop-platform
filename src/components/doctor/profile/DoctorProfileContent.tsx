@@ -64,6 +64,7 @@ const DoctorProfileContent: React.FC<DoctorProfileContentProps> = ({
             entityType="doctor"
             logoUrl={doctorData.logo_url} 
             onImageUpdate={onLogoUpdate}
+            onUploadSuccess={onSaved}
             userId={userId}
           />
         </CardContent>

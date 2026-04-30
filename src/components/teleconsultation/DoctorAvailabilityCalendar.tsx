@@ -507,13 +507,22 @@ const DoctorAvailabilityCalendar = ({
     );
   }
 
+  const isEditingOwnAvailability =
+    isManagementMode || profile?.id === doctorId;
+  const calendarHeading = isEditingOwnAvailability
+    ? "Your Availability Calendar"
+    : `Doctor ${doctorName} — availability settings`;
+  const calendarSubtext = isEditingOwnAvailability
+    ? "Set your availability for teleconsultations. Patients will only be able to book appointments during your available times."
+    : "This view is for the doctor to configure weekly hours. Patients see the weekly calendar when booking.";
+
   return (
     <div className="space-y-6">
       <Card className="mb-6">
         <CardHeader>
-          <CardTitle>Your Availability Calendar</CardTitle>
+          <CardTitle>{calendarHeading}</CardTitle>
           <CardDescription>
-            Set your availability for teleconsultations. Patients will only be able to book appointments during your available times.
+            {calendarSubtext}
           </CardDescription>
         </CardHeader>
         <CardContent>

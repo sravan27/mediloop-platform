@@ -1,0 +1,39 @@
+# Local S3-compatible API for dev when HTTPS to Cloudflare R2 fails on your machine.
+# From repo root:  docker compose -f infra/minio/docker-compose.yml up -d
+# Console UI:      http://localhost:9001  (minioadmin / minioadmin)
+# API:             http://127.0.0.1:9000
+#
+# Browser CORS: community MinIO does not support bucket-level `mc cors set` (AIStor-only).
+# Use MINIO_API_CORS_ALLOW_ORIGIN (cluster-wide) instead — see minio service env below.
+#
+# Backend: backend/.env.development → S3_COMPAT_ENDPOINT=http://127.0.0.1:9000
+#          R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY = minioadmin
+
+services:
+  minio:
+    image: quay.io/minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+      # Required for browser PUT/fetch from localhost dev origins (community MinIO).
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+
+  minio-init:
+    image: quay.io/minio/mc:latest
+    depends_on:
+      - minio
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        set -e
+        sleep 10
+        mc alias set local http://minio:9000 minioadmin minioadmin
+        mc mb local/mediloop-assets --ignore-existing
+
+volumes:
+  minio_dev_data:

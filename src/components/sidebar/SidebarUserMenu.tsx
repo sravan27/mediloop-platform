@@ -12,6 +12,18 @@ import {
 import { ChevronDown, User, Settings, LogOut, CreditCard, Rocket, Home, Gift } from "lucide-react";
 import { UserProfile } from "@/types/user";
 
+/** Footer avatar: practice branding (cabinet / pharmacy), not personal headshot — see UserAvatar isSquare. */
+function sidebarFooterAvatarSrc(
+  profile: UserProfile | null | undefined,
+  userRole?: string | null,
+): string {
+  if (!profile) return "";
+  const r = (userRole ?? profile.role ?? "").toLowerCase();
+  if (r === "doctor") return profile.doctor_logo_url || "";
+  if (r === "pharmacist") return profile.pharmacy_logo_url || "";
+  return profile.avatar_url || "";
+}
+
 interface SidebarUserMenuProps {
   profile?: UserProfile | null;
   userRole?: string | null;
@@ -27,6 +39,7 @@ interface SidebarUserMenuProps {
   navigateToPharmacyProfile?: () => void;
   navigateToDoctorProfile?: () => void;
   navigateToPharmacyDashboard?: () => void;
+  navigateToReferral?: () => void;
 }
 
 const SidebarUserMenu: React.FC<SidebarUserMenuProps> = ({
@@ -47,6 +60,7 @@ const SidebarUserMenu: React.FC<SidebarUserMenuProps> = ({
   navigateToReferral,
 }) => {
   const initials = getUserInitials(profile);
+  const footerAvatarSrc = sidebarFooterAvatarSrc(profile, userRole);
 
   return (
     <div className="mt-auto border-t p-4">
@@ -58,7 +72,11 @@ const SidebarUserMenu: React.FC<SidebarUserMenuProps> = ({
                 e.stopPropagation();
                 handleAvatarClick();
               } : undefined}>
-                <AvatarImage src={profile?.avatar_url || ""} />
+                <AvatarImage
+                  key={footerAvatarSrc || "sidebar-avatar"}
+                  src={footerAvatarSrc}
+                  alt=""
+                />
                 <AvatarFallback className="bg-primary text-primary-foreground text-sm">
                   {initials}
                 </AvatarFallback>

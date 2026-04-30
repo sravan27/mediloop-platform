@@ -10,14 +10,21 @@ import type {
   SupportedCountry,
   AppointmentType,
 } from "@/types/domain";
-import { useAvailabilityData } from "./useAvailabilityData";
+import {
+  useAvailabilityData,
+  type CalendarBusySlotMergeOptions,
+} from "./useAvailabilityData";
 import { useAvailabilityHelpers } from "./useAvailabilityHelpers";
+
+export type { CalendarBusySlotMergeOptions };
 
 export const useAvailabilityCalendar = (
   doctorId?: string,
   selectedCountry: SupportedCountry = "Luxembourg",
   showBankHolidays: boolean = true,
-  appointmentType: AppointmentType = 'teleconsultation'
+  appointmentType: AppointmentType = 'teleconsultation',
+  patientCalendarForDoctor = false,
+  calendarBusySlotMerge?: CalendarBusySlotMergeOptions,
 ) => {
   const [currentWeek, setCurrentWeek] = useState<Date>(startOfWeek(new Date(), { weekStartsOn: 1 }));
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | undefined>(doctorId);
@@ -34,7 +41,14 @@ export const useAvailabilityCalendar = (
     fetchDoctorAvailability,
     fetchTeleconsultations,
     fetchBankHolidays
-  } = useAvailabilityData(selectedDoctorId, selectedCountry, showBankHolidays, appointmentType);
+  } = useAvailabilityData(
+    selectedDoctorId,
+    selectedCountry,
+    showBankHolidays,
+    appointmentType,
+    patientCalendarForDoctor,
+    calendarBusySlotMerge,
+  );
   
   const {
     getDayAvailability,
@@ -43,13 +57,25 @@ export const useAvailabilityCalendar = (
     getTeleconsultationAtTime
   } = useAvailabilityHelpers(doctorAvailability, teleconsultations, bankHolidays, appointmentType);
 
+  useEffect(() => {
+    if (doctorId) {
+      setSelectedDoctorId(doctorId);
+    }
+  }, [doctorId]);
+
   // Initial load when selectedDoctorId changes
   useEffect(() => {
     if (selectedDoctorId) {
       fetchDoctorAvailability();
       fetchTeleconsultations();
     }
-  }, [selectedDoctorId, appointmentType]);
+  }, [
+    selectedDoctorId,
+    appointmentType,
+    patientCalendarForDoctor,
+    calendarBusySlotMerge?.patientMergeUserId,
+    calendarBusySlotMerge?.enrichMaskedConsultation?.id,
+  ]);
 
   // Load bank holidays when country changes
   useEffect(() => {

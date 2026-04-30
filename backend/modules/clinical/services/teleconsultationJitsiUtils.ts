@@ -16,39 +16,50 @@ export function buildPermissions(role: TeleconsultJitsiRole): TeleconsultationJi
       canStart: true,
       canModerate: true,
       canJoinBeforeHost: true,
+      canUseChat: true,
+      canViewPatientContext: true,
+      canWriteClinicalNotes: true,
+      canUseDoctorActions: true,
     };
   }
   return {
     canStart: false,
     canModerate: false,
     canJoinBeforeHost: false,
+    canUseChat: true,
+    canViewPatientContext: false,
+    canWriteClinicalNotes: false,
+    canUseDoctorActions: false,
   };
 }
 
-/** JWT exp: doctor end+90m, patient end+60m (wall-clock validity ceiling). */
+/**
+ * JWT exp: doctor end+15m (short wrap-up), patient end+2m (scheduled end + small clock skew).
+ * The app also hangs up at scheduled end; short patient tail avoids abrupt token cut mid-second.
+ */
 export function jwtExpiresAt(
   endTime: Date,
   role: TeleconsultJitsiRole,
 ): Date {
   const endMs = endTime.getTime();
   if (role === "doctor") {
-    return new Date(endMs + 90 * 60 * 1000);
+    return new Date(endMs + 15 * 60 * 1000);
   }
-  return new Date(endMs + 60 * 60 * 1000);
+  return new Date(endMs + 2 * 60 * 1000);
 }
 
-/** JWT nbf: doctor start-10m, patient start-5m */
+/** JWT nbf: doctor start-10m (prep), patient start-60s (join on time, not early). */
 export function jwtNotBefore(startTime: Date, role: TeleconsultJitsiRole): Date {
   const startMs = startTime.getTime();
   if (role === "doctor") {
     return new Date(startMs - 10 * 60 * 1000);
   }
-  return new Date(startMs - 5 * 60 * 1000);
+  return new Date(startMs - 60 * 1000);
 }
 
 /**
  * Whether a token may be issued now (join window for this actor).
- * Doctor: now in [start-10m, end+90m]. Patient: now in [start-5m, end+60m].
+ * Doctor: now in [start-10m, end+15m]. Patient: now in [start-60s, end+2m].
  */
 export function assertIssueWindow(
   startTime: Date,

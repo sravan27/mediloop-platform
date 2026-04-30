@@ -67,7 +67,8 @@ function profileFromApiPayload(
     city: (p.city as string | null) ?? null,
     auth_method: (p.auth_method as string | null) ?? null,
     is_blocked: (p.is_blocked as boolean | null) ?? false,
-    doctor_stamp_url: (p.doctor_stamp_url as string | null) ?? null,
+    doctor_logo_url:
+      ((p.doctor_logo_url ?? p.doctor_stamp_url) as string | null) ?? null,
     doctor_signature_url: (p.doctor_signature_url as string | null) ?? null,
     pharmacist_stamp_url: (p.pharmacist_stamp_url as string | null) ?? null,
     pharmacist_signature_url: (p.pharmacist_signature_url as string | null) ?? null,
@@ -153,7 +154,7 @@ function minimalProfile(userId: string): UserProfile {
     city: null,
     auth_method: 'password',
     is_blocked: false,
-    doctor_stamp_url: null,
+    doctor_logo_url: null,
     doctor_signature_url: null,
     pharmacist_stamp_url: null,
     pharmacist_signature_url: null,
@@ -283,7 +284,7 @@ export const useProfileFetch = () => {
           .select(`
             id, role, role_id, full_name, email, avatar_url, auth_method,
             is_blocked, city, date_of_birth, license_number, cns_card_front,
-            cns_card_back, cns_number, doctor_stamp_url, doctor_signature_url,
+            cns_card_back, cns_number, doctor_logo_url, doctor_signature_url,
             pharmacist_stamp_url, pharmacist_signature_url, deleted_at,
             created_at, updated_at, pharmacy_name, pharmacy_logo_url
           `)

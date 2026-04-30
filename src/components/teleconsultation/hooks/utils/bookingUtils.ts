@@ -58,7 +58,7 @@ export const createBookingNotifications = async (
     type: "new_teleconsultation",
     title: "New Teleconsultation Booked",
     message: `You have scheduled a teleconsultation with ${patientName} on ${format(startDateTime, 'MMMM d, yyyy')} at ${format(startDateTime, 'h:mm a')}`,
-    link: `/dashboard?view=teleconsultations`,
+    link: `/dashboard?view=consultations`,
     meta: {
       consultationId: consultationData.id,
       reminder: reminder
@@ -71,7 +71,7 @@ export const createBookingNotifications = async (
     type: "new_teleconsultation",
     title: "New Teleconsultation Scheduled",
     message: `A doctor has scheduled a teleconsultation for you on ${format(startDateTime, 'MMMM d, yyyy')} at ${format(startDateTime, 'h:mm a')}`,
-    link: `/dashboard?view=teleconsultations`,
+    link: `/dashboard?view=consultations`,
     meta: {
       consultationId: consultationData.id,
       reminder: reminder

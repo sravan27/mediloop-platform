@@ -81,7 +81,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const clearWatchdog = () => window.clearTimeout(watchdog);
 
       try {
-        console.log("[AuthProvider] Starting auth initialization", {
+        console.debug("[AuthProvider] Starting auth initialization", {
           timestamp: new Date().toISOString(),
         });
 
@@ -105,7 +105,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           async (event, session) => {
             if (!mounted) return;
 
-            console.log("[AuthProvider] Auth state changed:", {
+            console.debug("[AuthProvider] Auth state changed:", {
               event,
               userId: session?.user?.id,
               timestamp: new Date().toISOString(),
@@ -113,15 +113,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
             if (event === "SIGNED_IN") {
               if (hasV2SessionStorage()) {
-                console.log(
+                console.debug(
                   "[AuthProvider] Skipping Supabase SIGNED_IN; V2 JWT session is authoritative",
                 );
                 return;
               }
-              console.log("[AuthProvider] Processing SIGNED_IN event");
+              console.debug("[AuthProvider] Processing SIGNED_IN event");
               await updateAuthState(session);
             } else if (event === "SIGNED_OUT") {
-              console.log("[AuthProvider] Processing SIGNED_OUT event");
+              console.debug("[AuthProvider] Processing SIGNED_OUT event");
               setAuth({
                 user: null,
                 profile: null,
@@ -130,12 +130,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
               });
             } else if (event === "TOKEN_REFRESHED") {
               if (hasV2SessionStorage()) {
-                console.log(
+                console.debug(
                   "[AuthProvider] Skipping Supabase TOKEN_REFRESHED; V2 JWT session is authoritative",
                 );
                 return;
               }
-              console.log("[AuthProvider] Processing TOKEN_REFRESHED event");
+              console.debug("[AuthProvider] Processing TOKEN_REFRESHED event");
               await updateAuthState(session);
             }
           },
@@ -145,7 +145,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const storedSession = getSessionFromStorage();
 
         if (storedSession && mounted && !hasV2SessionStorage()) {
-          console.log("[AuthProvider] Found stored session:", {
+          console.debug("[AuthProvider] Found stored session:", {
             userId: storedSession.user?.id,
             timestamp: new Date().toISOString(),
           });
@@ -161,7 +161,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const v2Hydrated = await hydrateV2FromStorage();
         if (!mounted) return;
         if (v2Hydrated) {
-          console.log(
+          console.debug(
             "[AuthProvider] Session restored from V2 JWT (backend profile loaded)",
           );
           clearWatchdog();
@@ -182,7 +182,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
 
         // Get fresh session from API
-        console.log("[AuthProvider] Fetching fresh session from API");
+        console.debug("[AuthProvider] Fetching fresh session from API");
         const {
           data: { session },
           error,
@@ -202,13 +202,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (!mounted) return;
 
         if (session) {
-          console.log("[AuthProvider] Using API session for user:", {
+          console.debug("[AuthProvider] Using API session for user:", {
             userId: session.user.id,
             timestamp: new Date().toISOString(),
           });
           await updateAuthState(session);
         } else if (storedSession?.user?.id) {
-          console.log(
+          console.debug(
             "[AuthProvider] API returned no session but found one in storage",
           );
           // Try to refresh the session
@@ -216,7 +216,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             const { data: refreshData, error: refreshError } =
               await refreshSupabaseSessionBounded();
             if (refreshError || !refreshData.session) {
-              console.log(
+              console.debug(
                 "[AuthProvider] Session refresh failed, clearing stored session",
               );
               setAuth({
@@ -226,7 +226,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 isLoading: false,
               });
             } else {
-              console.log("[AuthProvider] Session refreshed successfully");
+              console.debug("[AuthProvider] Session refreshed successfully");
               await updateAuthState(refreshData.session);
             }
           } catch (refreshError) {
@@ -242,7 +242,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             });
           }
         } else {
-          console.log(
+          console.debug(
             "[AuthProvider] No session found, user is not authenticated",
           );
           setAuth({
@@ -274,7 +274,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     // Cleanup function
     return () => {
-      console.log("[AuthProvider] Cleaning up auth provider");
+      console.debug("[AuthProvider] Cleaning up auth provider");
       mounted = false;
       if (authSubscription?.subscription) {
         authSubscription.subscription.unsubscribe();

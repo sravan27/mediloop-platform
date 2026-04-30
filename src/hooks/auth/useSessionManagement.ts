@@ -191,7 +191,7 @@ export const useSessionManagement = () => {
       permissions: outcome.permissions,
       isLoading: false,
     });
-    console.log("[SessionManagement] Hydrated Recoil from V2 JWT storage");
+    console.debug("[SessionManagement] Hydrated Recoil from V2 JWT storage");
     return true;
   }, [setAuth]);
 

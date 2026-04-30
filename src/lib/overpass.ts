@@ -198,38 +198,46 @@ export const searchDoctors = async (
 
   let query;
   
+  const doctorSelectors = (aroundOrArea: string) => `
+        node["healthcare"="doctor"]${aroundOrArea};
+        way["healthcare"="doctor"]${aroundOrArea};
+        relation["healthcare"="doctor"]${aroundOrArea};
+        node["amenity"="doctors"]${aroundOrArea};
+        way["amenity"="doctors"]${aroundOrArea};
+        relation["amenity"="doctors"]${aroundOrArea};
+        node["healthcare"="clinic"]${aroundOrArea};
+        way["healthcare"="clinic"]${aroundOrArea};
+        relation["healthcare"="clinic"]${aroundOrArea};
+        node["amenity"="clinic"]${aroundOrArea};
+        way["amenity"="clinic"]${aroundOrArea};
+        relation["amenity"="clinic"]${aroundOrArea};
+        node["amenity"="hospital"]${aroundOrArea};
+        way["amenity"="hospital"]${aroundOrArea};
+        relation["amenity"="hospital"]${aroundOrArea};
+        node["healthcare"="centre"]${aroundOrArea};
+        way["healthcare"="centre"]${aroundOrArea};
+        relation["healthcare"="centre"]${aroundOrArea};
+        node["healthcare"~"physician|general_practitioner|specialist"]${aroundOrArea};
+        way["healthcare"~"physician|general_practitioner|specialist"]${aroundOrArea};
+        relation["healthcare"~"physician|general_practitioner|specialist"]${aroundOrArea};
+  `;
+
   if (lat && lon) {
     query = `
-      [out:json][timeout:60];
+      [out:json][timeout:90];
       (
-        node["healthcare"="doctor"](around:${radius},${lat},${lon});
-        node["amenity"="doctors"](around:${radius},${lat},${lon});
-        node["healthcare"="clinic"](around:${radius},${lat},${lon});
-        node["amenity"="clinic"](around:${radius},${lat},${lon});
-        node["amenity"="hospital"](around:${radius},${lat},${lon});
-        node["healthcare"="centre"](around:${radius},${lat},${lon});
-        node["healthcare"~"physician|general_practitioner|specialist"](around:${radius},${lat},${lon});
+        ${doctorSelectors(`(around:${radius},${lat},${lon})`)}
       );
-      out body;
-      >;
-      out skel qt;
+      out tags center;
     `;
   } else {
     query = `
-      [out:json][timeout:60];
+      [out:json][timeout:90];
       area["ISO3166-1"="${countryCode}"][admin_level=2]->.country;
       (
-        node["healthcare"="doctor"](area.country);
-        node["amenity"="doctors"](area.country);
-        node["healthcare"="clinic"](area.country);
-        node["amenity"="clinic"](area.country);
-        node["amenity"="hospital"](area.country);
-        node["healthcare"="centre"](area.country);
-        node["healthcare"~"physician|general_practitioner|specialist"](area.country);
+        ${doctorSelectors(`(area.country)`)}
       );
-      out body;
-      >;
-      out skel qt;
+      out tags center;
     `;
   }
 
@@ -252,8 +260,18 @@ export const searchDoctors = async (
       .forEach(element => {
         if (doctorMap.has(String(element.id))) return;
         
-        const elementLat = typeof element.lat === 'number' ? element.lat : null;
-        const elementLon = typeof element.lon === 'number' ? element.lon : null;
+        const elementLat =
+          typeof element.lat === 'number'
+            ? element.lat
+            : typeof element.center?.lat === 'number'
+              ? element.center.lat
+              : null;
+        const elementLon =
+          typeof element.lon === 'number'
+            ? element.lon
+            : typeof element.center?.lon === 'number'
+              ? element.center.lon
+              : null;
         const tags = element.tags || {};
         
         const isMedicalFacility = 

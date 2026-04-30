@@ -35,8 +35,13 @@ export async function getCoordinates(query: string): Promise<{ lat: string; lon:
   
   try {
     const mapboxToken = await getMapboxToken();
+    if (!mapboxToken) {
+      const result = DEFAULT_COORDINATES.luxembourg;
+      LocalCache.set(cacheKey, result);
+      return result;
+    }
     console.log('Got mapbox token, fetching coordinates for:', normalizedQuery);
-    
+
     const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(normalizedQuery)}.json?access_token=${mapboxToken}&limit=1`;
     
     const response = await fetch(url);
@@ -86,6 +91,7 @@ export async function searchCity(query: string): Promise<Array<{ display_name: s
   
   try {
     const mapboxToken = await getMapboxToken();
+    if (!mapboxToken) return [];
     const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${mapboxToken}&types=place&limit=5`;
     
     const response = await fetch(url);
@@ -122,6 +128,7 @@ export async function searchAddress(query: string): Promise<Array<{
   
   try {
     const mapboxToken = await getMapboxToken();
+    if (!mapboxToken) return [];
     const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${mapboxToken}&types=address&limit=5`;
     
     const response = await fetch(url);

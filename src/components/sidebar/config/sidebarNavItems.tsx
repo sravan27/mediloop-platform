@@ -81,7 +81,7 @@ export const consultationsSubItems = [
   {
     label: 'Teleconsultations',
     icon: <Video className="w-4 h-4 mr-3" />,
-    path: '/dashboard?view=teleconsultations',
+    path: '/dashboard?view=consultations',
   },
   {
     label: 'Appointments',

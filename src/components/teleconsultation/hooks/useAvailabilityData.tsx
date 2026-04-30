@@ -7,17 +7,22 @@ import type {
   SupportedCountry,
   AppointmentType,
 } from "@/types/domain";
-import { 
-  fetchDoctorAvailability, 
-  fetchTeleconsultations, 
-  fetchBankHolidays 
+import {
+  fetchDoctorAvailability,
+  fetchTeleconsultations,
+  fetchBankHolidays,
+  type CalendarBusySlotMergeOptions,
 } from "./useAvailabilityDataUtils";
+
+export type { CalendarBusySlotMergeOptions };
 
 export const useAvailabilityData = (
   selectedDoctorId?: string,
   selectedCountry: SupportedCountry = "Luxembourg",
   showBankHolidays: boolean = true,
-  appointmentType: AppointmentType = 'teleconsultation'
+  appointmentType: AppointmentType = 'teleconsultation',
+  patientCalendarForDoctor = false,
+  calendarBusySlotMerge?: CalendarBusySlotMergeOptions,
 ) => {
   const [isLoading, setIsLoading] = useState(true);
   const [doctorAvailability, setDoctorAvailability] = useState<DoctorAvailability[]>([]);
@@ -49,7 +54,12 @@ export const useAvailabilityData = (
     }
     
     try {
-      const teleconsultationsData = await fetchTeleconsultations(selectedDoctorId, appointmentType);
+      const teleconsultationsData = await fetchTeleconsultations(
+        selectedDoctorId,
+        appointmentType,
+        patientCalendarForDoctor,
+        calendarBusySlotMerge,
+      );
       setTeleconsultations(teleconsultationsData);
     } catch (error) {
       console.error('Error in handleFetchTeleconsultations:', error);

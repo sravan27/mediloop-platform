@@ -5,8 +5,8 @@ import { useCanvasManager } from './useCanvasManager';
 import CanvasControls from './CanvasControls';
 import CanvasContainer from './components/CanvasContainer';
 import { useFileUpload } from './hooks/useFileUpload';
-import { useSaveCanvas } from './hooks/useSaveCanvas';
-import QuickToolbar from './components/quicktoolbar';
+import { useR2SaveCanvas } from './hooks/useR2SaveCanvas';
+import QuickToolbar from "./components/quicktoolbar/QuickToolbar";
 import UnsavedChangesModal from './components/UnsavedChangesModal';
 import useUnsavedNavigationWarning from './hooks/useUnsavedNavigationWarning';
 import { Button } from "@/components/ui/button";
@@ -17,8 +17,10 @@ interface CanvasSectionProps {
   title: string;
   description: string;
   imageUrl: string | null;
-  type: 'stamp' | 'signature';
-  userId: string;
+  type: "stamp" | "signature";
+  userRole: "doctor" | "pharmacist";
+  /** Renders a compact block without the outer shadcn Card (for embedding in settings). */
+  embedded?: boolean;
 }
 
 const CanvasSection: React.FC<CanvasSectionProps> = ({
@@ -26,10 +28,10 @@ const CanvasSection: React.FC<CanvasSectionProps> = ({
   description,
   imageUrl,
   type,
-  userId
+  userRole,
+  embedded = false,
 }) => {
   const [doctorName, setDoctorName] = useState("");
-  const [nextRoute, setNextRoute] = useState<string | null>(null);
   
   // Initialize canvas and get canvas functionality
   const {
@@ -86,37 +88,39 @@ const CanvasSection: React.FC<CanvasSectionProps> = ({
   // File upload functionality
   const { fileInputRef, triggerUpload, handleFileChange } = useFileUpload(canvas);
 
-  // Save canvas functionality
-  const { saveCanvas: saveCanvasToServer, isLoading, deleteCanvasImage } = useSaveCanvas(type, userId);
+  // Save to Mediloop R2 (same API as file upload in settings)
+  const { saveCanvas: saveCanvasToServer, isLoading, deleteCanvasImage } =
+    useR2SaveCanvas(type, userRole);
 
-  // Save canvas wrapper function
   const saveCanvas = () => {
-    if (canvas) {
-      // Force white background before saving
-      canvas.backgroundColor = '#ffffff';
-      canvas.renderAll();
-      saveCanvasToServer(canvas);
-      
-      // Reset history and dirty state after saving
-      resetHistory();
-    }
+    if (!canvas) return;
+    canvas.backgroundColor = "#ffffff";
+    canvas.renderAll();
+    void (async () => {
+      const ok = await saveCanvasToServer(canvas);
+      if (ok !== null) {
+        resetHistory();
+      }
+    })();
   };
 
-  // Handle delete canvas image
   const handleDeleteCanvasImage = async () => {
     try {
       await deleteCanvasImage();
-      
-      // Clear the canvas after deleting the image
+
       if (canvas) {
         clearCanvas();
         resetHistory();
       }
-      
-      toast.success(`Your ${type} has been deleted successfully.`);
+
+      toast.success(
+        `Your ${type === "stamp" ? "stamp" : "signature"} has been removed.`,
+      );
     } catch (error) {
-      console.error('Error deleting canvas image:', error);
-      toast.error(`Failed to delete your ${type}. Please try again.`);
+      console.error("Error deleting professional asset:", error);
+      toast.error(
+        `Failed to remove your ${type === "stamp" ? "stamp" : "signature"}. Please try again.`,
+      );
     }
   };
 
@@ -200,129 +204,154 @@ const CanvasSection: React.FC<CanvasSectionProps> = ({
     }
   }, [canvas]);
 
+  const body = (
+    <div className="space-y-4">
+      <input
+        type="file"
+        ref={fileInputRef}
+        className="hidden"
+        accept="image/*"
+        onChange={handleFileChange}
+      />
+
+      <CanvasControls
+        isDrawMode={isDrawMode}
+        toggleDrawMode={toggleDrawMode}
+        clearCanvas={clearCanvas}
+        triggerUpload={triggerUpload}
+        saveCanvas={saveCanvas}
+        isLoading={isLoading}
+        penColor={penColor}
+        brushSize={brushSize}
+        handleColorChange={handleColorChange}
+        handleBrushSizeChange={handleBrushSizeChange}
+        type={type}
+        handleUndo={handleUndo}
+        handleRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        handleToggleGrid={handleToggleGrid}
+        showGrid={showGrid}
+        handleAddShape={handleAddShape}
+        handleAddText={handleAddText}
+        handleRotate={handleRotate}
+        selectedTool={selectedTool}
+        selectedShape={selectedShape}
+        availableTemplates={availableTemplates}
+        handleApplyTemplate={handleApplyTemplate}
+        canvasWidth={canvasWidth}
+        canvasHeight={canvasHeight}
+        handleResizeCanvas={handleResizeCanvas}
+        selectedImage={selectedImage}
+        filterOptions={filterOptions}
+        handleApplyFilter={handleApplyFilter}
+        handleBringForward={handleBringForward}
+        handleSendBackward={handleSendBackward}
+        handleBringToFront={handleBringToFront}
+        handleSendToBack={handleSendToBack}
+        handleExport={handleExport}
+        handleAddDateField={handleAddDateField}
+        handleAddCheckbox={handleAddCheckbox}
+      />
+
+      <CanvasContainer canvasRef={canvasContainerRef} />
+
+      <QuickToolbar
+        isDrawMode={isDrawMode}
+        toggleDrawMode={toggleDrawMode}
+        clearCanvas={clearCanvas}
+        handleUndo={handleUndo}
+        handleRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        handleAddShape={handleAddShape}
+        handleAddText={handleAddText}
+        penColor={penColor}
+        handleColorChange={handleColorChange}
+        brushSize={brushSize}
+        handleBrushSizeChange={handleBrushSizeChange}
+        triggerUpload={triggerUpload}
+        saveCanvas={saveCanvas}
+        isLoading={isLoading}
+        type={type}
+        availableTemplates={availableTemplates}
+        handleApplyTemplate={handleApplyTemplate}
+        doctorName={doctorName}
+        setDoctorName={setDoctorName}
+        handleAddDateField={handleAddDateField}
+        handleAddCheckbox={handleAddCheckbox}
+        handleExport={handleExport}
+        selectedTool={selectedTool}
+        selectedShape={selectedShape}
+        setSelectedTool={setSelectedTool}
+        setSelectedShape={setSelectedShape}
+        setIsDrawMode={setIsDrawMode}
+      />
+    </div>
+  );
+
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-col space-y-2">
-          <div>
-            <CardTitle>{title}</CardTitle>
-            <CardDescription>
+    <>
+      {embedded ? (
+        <div
+          className="space-y-4 overflow-x-auto rounded-lg border border-border/80 bg-white p-2 sm:p-3"
+          aria-label={title}
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <p className="text-sm text-muted-foreground">
               {description}
-            </CardDescription>
-          </div>
-          <div className="flex justify-end">
+            </p>
             {imageUrl && (
-              <Button 
-                variant="destructive" 
-                size="sm" 
+              <Button
+                variant="destructive"
+                size="sm"
+                className="shrink-0"
                 onClick={handleDeleteCanvasImage}
                 disabled={isLoading}
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete {type === 'stamp' ? 'Stamp' : 'Signature'}
+                Remove
               </Button>
             )}
           </div>
+          {body}
         </div>
-      </CardHeader>
-      <CardContent className="bg-white">
-        <div className="space-y-4">
-          <input
-            type="file"
-            ref={fileInputRef}
-            className="hidden"
-            accept="image/*"
-            onChange={handleFileChange}
-          />
-          
-          {/* Menu bar appears above the canvas */}
-          <CanvasControls 
-            isDrawMode={isDrawMode}
-            toggleDrawMode={toggleDrawMode}
-            clearCanvas={clearCanvas}
-            triggerUpload={triggerUpload}
-            saveCanvas={saveCanvas}
-            isLoading={isLoading}
-            penColor={penColor}
-            brushSize={brushSize}
-            handleColorChange={handleColorChange}
-            handleBrushSizeChange={handleBrushSizeChange}
-            type={type}
-            handleUndo={handleUndo}
-            handleRedo={handleRedo}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            handleToggleGrid={handleToggleGrid}
-            showGrid={showGrid}
-            handleAddShape={handleAddShape}
-            handleAddText={handleAddText}
-            handleRotate={handleRotate}
-            selectedTool={selectedTool}
-            selectedShape={selectedShape}
-            // New functionality
-            availableTemplates={availableTemplates}
-            handleApplyTemplate={handleApplyTemplate}
-            canvasWidth={canvasWidth}
-            canvasHeight={canvasHeight}
-            handleResizeCanvas={handleResizeCanvas}
-            selectedImage={selectedImage}
-            filterOptions={filterOptions}
-            handleApplyFilter={handleApplyFilter}
-            handleBringForward={handleBringForward}
-            handleSendBackward={handleSendBackward}
-            handleBringToFront={handleBringToFront}
-            handleSendToBack={handleSendToBack}
-            handleExport={handleExport}
-            handleAddDateField={handleAddDateField}
-            handleAddCheckbox={handleAddCheckbox}
-          />
-          
-          <CanvasContainer canvasRef={canvasContainerRef} />
-          
-          {/* Quick access toolbar below the canvas */}
-          <QuickToolbar
-            isDrawMode={isDrawMode}
-            toggleDrawMode={toggleDrawMode}
-            clearCanvas={clearCanvas}
-            handleUndo={handleUndo}
-            handleRedo={handleRedo}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            handleAddShape={handleAddShape}
-            handleAddText={handleAddText}
-            penColor={penColor}
-            handleColorChange={handleColorChange}
-            brushSize={brushSize}
-            handleBrushSizeChange={handleBrushSizeChange}
-            triggerUpload={triggerUpload}
-            saveCanvas={saveCanvas}
-            isLoading={isLoading}
-            // Template props
-            type={type}
-            availableTemplates={availableTemplates}
-            handleApplyTemplate={handleApplyTemplate}
-            doctorName={doctorName}
-            setDoctorName={setDoctorName}
-            handleAddDateField={handleAddDateField}
-            handleAddCheckbox={handleAddCheckbox}
-            handleExport={handleExport}
-            selectedTool={selectedTool}
-            selectedShape={selectedShape}
-            setSelectedTool={setSelectedTool}
-            setSelectedShape={setSelectedShape}
-            setIsDrawMode={setIsDrawMode}
-          />
-        </div>
-      </CardContent>
-      
-      {/* Unsaved Changes Modal */}
+      ) : (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-col space-y-2">
+              <div>
+                <CardTitle>{title}</CardTitle>
+                <CardDescription>{description}</CardDescription>
+              </div>
+              <div className="flex justify-end">
+                {imageUrl && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleDeleteCanvasImage}
+                    disabled={isLoading}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete {type === "stamp" ? "Stamp" : "Signature"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="bg-white">
+            {body}
+          </CardContent>
+        </Card>
+      )}
+
       <UnsavedChangesModal
         open={showModal || showNavigationModal}
         onSaveAndLeave={handleSaveAndContinue}
         onDiscardAndLeave={handleDismissAndContinue}
         onCancel={cancelNavigation}
       />
-    </Card>
+    </>
   );
 };
 

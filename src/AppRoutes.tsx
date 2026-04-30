@@ -1,5 +1,6 @@
 import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
+import FindDoctor from "@/pages/FindDoctor";
 import Home from "./pages/Home";
 import Products from "./pages/Products";
 import ProductDetail from "./pages/ProductDetail";
@@ -15,6 +16,8 @@ import Profile from "./pages/Profile";
 // import Privacy from './pages/Privacy';
 import NotFound from "./pages/NotFound";
 import Dashboard from "./pages/Dashboard";
+import AuthenticatedTeleconsultationShellLayout from "@/components/layout/AuthenticatedTeleconsultationShellLayout";
+import TeleconsultationWorkspacePage from "@/pages/TeleconsultationWorkspacePage";
 import Settings from "./pages/Settings";
 // import Logout from './pages/Logout';
 // import Pricing from './pages/Pricing';
@@ -37,7 +40,6 @@ import DoctorDashboardPage from "@/pages/doctor-dashboard";
 import ProtectedDoctorProfilePage from "@/router/roles/ProtectedDoctorProfilePage";
 import ProtectedPharmacyDashboard from "@/router/roles/ProtectedPharmacyDashboard";
 import ProtectedPharmacyProfilePage from "@/router/roles/ProtectedPharmacyProfilePage";
-import Notifications from "@/pages/Notifications";
 import ProtectedReferral from "@/router/roles/ProtectedReferral";
 import ProtectedBillingDetails from "@/router/roles/ProtectedBillingDetails";
 import ProtectedUpgradePage from "@/router/roles/ProtectedUpgradePage";
@@ -49,6 +51,20 @@ import CreatePrescription from "@/pages/CreatePrescription";
 import EditPrescription from "@/pages/EditPrescription";
 import PrescriptionDetail from "@/pages/PrescriptionDetail";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
+import { useAuth } from "@/hooks/auth/useAuth";
+
+const NotificationsDashboardRedirect = () => {
+  const { userRole, isLoading, isPharmacist } = useAuth();
+
+  if (isLoading) return null;
+  if (userRole === "doctor") {
+    return <Navigate to="/dashboard?section=notifications" replace />;
+  }
+  if (userRole === "pharmacist" || isPharmacist) {
+    return <Navigate to="/dashboard?view=pharmacy&section=notifications" replace />;
+  }
+  return <Navigate to="/dashboard?view=notifications" replace />;
+};
 
 const AppRoutes = () => {
   return (
@@ -63,13 +79,35 @@ const AppRoutes = () => {
       <Route path="/profile" element={<Profile />} />
       {/* <Route path="/pharmacies" element={<Pharmacies />} /> */}
       {/* <Route path="/pharmacies/:id" element={<PharmacyDetailsPage />} /> */}
-      {/* <Route path="/doctors" element={<Doctors />} /> */}
+      <Route path="/find-doctor" element={<FindDoctor />} />
+      <Route path="/doctors" element={<Navigate to="/find-doctor" replace />} />
       {/* <Route path="/doctors/:id" element={<DoctorDetailsPage />} /> */}
       {/* <Route path="/contact" element={<Contact />} /> */}
       {/* <Route path="/about" element={<About />} /> */}
       {/* <Route path="/terms" element={<Terms />} /> */}
       {/* <Route path="/privacy" element={<Privacy />} /> */}
-      <Route path="/dashboard" element={<Dashboard />} />
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={["patient", "doctor", "pharmacist", "superadmin"]}>
+            <AuthenticatedTeleconsultationShellLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/doctor/doctor-dashboard" element={<DoctorDashboardPage />} />
+        <Route path="/teleconsultation/workspace/:id" element={<TeleconsultationWorkspacePage />} />
+        <Route
+          path="/create-prescription"
+          element={
+            <ProtectedRoute allowedRoles={["doctor", "superadmin"]}>
+              <CreatePrescription />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/edit-prescription/:id" element={<EditPrescription />} />
+        <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
+        <Route path="/pharmacy/prescriptions/:id" element={<PrescriptionDetail />} />
+      </Route>
       {/* Friendly paths → unified dashboard (role-specific sections resolved in DashboardRouter) */}
       <Route
         path="/patients"
@@ -102,7 +140,6 @@ const AppRoutes = () => {
 
       {/* Doctor Routes */}
       <Route path="/doctor/dashboard" element={<ProtectedDoctorDashboard />} />
-      <Route path="/doctor/doctor-dashboard" element={<DoctorDashboardPage />} />
       <Route path="/doctor/profile" element={<ProtectedDoctorProfilePage />} />
       <Route path="/pharmacy/dashboard" element={<ProtectedPharmacyDashboard />} />
       <Route path="/pharmacy/profile" element={<ProtectedPharmacyProfilePage />} />
@@ -126,23 +163,15 @@ const AppRoutes = () => {
           <Navigate to="/dashboard?view=pharmacy&section=prescriptions" replace />
         }
       />
+      {/* Additional Routes */}
       <Route
-        path="/create-prescription"
+        path="/notifications"
         element={
-          <ProtectedRoute allowedRoles={["doctor", "superadmin"]}>
-            <CreatePrescription />
+          <ProtectedRoute allowedRoles={["patient", "doctor", "pharmacist", "superadmin"]}>
+            <NotificationsDashboardRedirect />
           </ProtectedRoute>
         }
       />
-      <Route path="/edit-prescription/:id" element={<EditPrescription />} />
-      <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
-      <Route
-        path="/pharmacy/prescriptions/:id"
-        element={<PrescriptionDetail />}
-      />
-
-      {/* Additional Routes */}
-      <Route path="/notifications" element={<Notifications />} />
       <Route path="/referral" element={<ProtectedReferral />} />
       <Route path="/account" element={<Account />} />
       <Route path="/billing-details" element={<ProtectedBillingDetails />} />

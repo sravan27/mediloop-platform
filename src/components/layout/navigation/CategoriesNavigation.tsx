@@ -23,7 +23,6 @@ export const CategoriesNavigation = () => {
     queryFn: async () => {
       try {
         const tree = await fetchCatalogTree();
-        console.log('Categories with subcategories (Neon):', tree);
         return tree;
       } catch (e) {
         console.warn(

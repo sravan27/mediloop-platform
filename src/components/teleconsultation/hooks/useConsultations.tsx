@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import type { Teleconsultation } from "@/types/clinical";
-import { isPast, isFuture, isToday } from "date-fns";
+import { isPast, isToday, startOfDay, isAfter } from "date-fns";
 import {
   fetchTeleconsultationsApi,
   fetchHasAcceptedDoctorApi,
@@ -14,19 +14,35 @@ export const useConsultations = (
   const [isLoading, setIsLoading] = useState(true);
   const [hasConnections, setHasConnections] = useState(true);
 
-  const upcomingConsultations = consultations.filter(
-    (c) => c.status === "confirmed" && isFuture(new Date(c.start_time)),
-  );
+  /** Pending or confirmed visits that have not ended yet (still “on the calendar”). */
+  const isActiveScheduled = (c: Teleconsultation) => {
+    if (c.status === "cancelled") return false;
+    if (c.status !== "pending" && c.status !== "confirmed") return false;
+    return !isPast(new Date(c.end_time));
+  };
 
-  const todayConsultations = consultations.filter(
-    (c) => c.status === "confirmed" && isToday(new Date(c.start_time)),
-  );
+  const todayConsultations = consultations.filter((c) => {
+    if (!isActiveScheduled(c)) return false;
+    return isToday(new Date(c.start_time));
+  });
 
-  const pastConsultations = consultations.filter(
-    (c) =>
-      (c.status === "completed" || c.status === "confirmed") &&
-      isPast(new Date(c.end_time)),
-  );
+  /** Future calendar days (not “today”), so items don’t duplicate Today vs Upcoming. */
+  const upcomingConsultations = consultations.filter((c) => {
+    if (!isActiveScheduled(c)) return false;
+    const start = new Date(c.start_time);
+    if (isToday(start)) return false;
+    return isAfter(startOfDay(start), startOfDay(new Date()));
+  });
+
+  const pastConsultations = consultations.filter((c) => {
+    if (c.status === "cancelled") return false;
+    if (!isPast(new Date(c.end_time))) return false;
+    return (
+      c.status === "completed" ||
+      c.status === "confirmed" ||
+      c.status === "pending"
+    );
+  });
 
   const pendingConsultations = consultations.filter(
     (c) => c.status === "pending",

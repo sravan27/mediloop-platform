@@ -22,8 +22,9 @@ docker ps | findstr vault-dev >nul 2>&1
 if %errorlevel% neq 0 (
     echo 🚀 Starting Vault container...
     docker-compose -f docker-compose.vault.yml up -d
+    REM Same delay as setup-vault.bat — avoid timeout.exe when cmd has no console (Deno spawn).
     echo ⏳ Waiting for Vault to be ready...
-    timeout /t 5 /nobreak >nul
+    ping 127.0.0.1 -n 6 >nul 2>&1
 )
 
 REM Check if Vault is healthy

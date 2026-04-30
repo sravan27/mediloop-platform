@@ -1,6 +1,8 @@
 /**
- * Test Server Management Utility
- * Start and stop a test-specific server instance
+ * Spawns `backend/test-server.ts` for integration tests that need the real API stack
+ * against `TEST_DATABASE_URL` (same idea as production, isolated port). Callers of
+ * `TestServer` are expected to be scenario tests: keep them reliable and in sync
+ * with real behavior—see `emailVerification` and other suites under `tests/backend/`.
  */
 
 import { dirname, fromFileUrl, join } from "https://deno.land/std@0.224.0/path/mod.ts";
@@ -18,7 +20,9 @@ export class TestServer {
 
   constructor(port = 8001) {
     this.port = port;
-    this.baseUrl = `http://localhost:${port}`;
+    // Use loopback IP: on some Windows setups Deno fetch to `localhost` with a port can
+    // be mishandled (bad URL in errors, connection refused). 127.0.0.1 is reliable.
+    this.baseUrl = `http://127.0.0.1:${port}`;
   }
 
   /**

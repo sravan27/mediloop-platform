@@ -6,6 +6,7 @@ import { tokenRoutes } from "./modules/auth/routes/tokenManagement.ts";
 import { tokenRotationRoutes } from "./modules/auth/routes/tokenRotation.ts";
 import { domainVerificationRoutes } from "./modules/auth/routes/domainVerification.ts";
 import { config } from "./shared/config/env.ts";
+import { logJitsiStartup } from "./shared/config/logJitsiStartup.ts";
 import { authMiddleware } from "./modules/auth/middleware/authMiddleware.ts";
 import { activeContextMiddleware } from "./modules/auth/middleware/activeContextMiddleware.ts";
 import { tokenBlacklistMiddleware } from "./shared/middleware/tokenBlacklistMiddleware.ts";
@@ -18,16 +19,24 @@ import { tokenRotationService } from "./modules/auth/services/tokenRotationServi
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
-import { createWebSocketHandler } from "./modules/notifications/websocket/notificationHandler.ts";
+import {
+  createWebSocketHandler,
+  sendNotificationToUser,
+} from "./modules/notifications/websocket/notificationHandler.ts";
 import { wearablesRoutes } from "./modules/wearables/routes/wearables.ts";
 import {
   clinicalRoutes,
   servePlatformClinicalStats,
 } from "./modules/clinical/routes/clinical.ts";
+import { referralLetterRoutes } from "./modules/clinical/routes/referralLetters.ts";
+import { medicalImagingRoutes } from "./modules/clinical/routes/medicalImaging.ts";
 import { legacyClinicalAdminRoutes } from "./modules/admin/routes/legacyClinicalReview.ts";
 import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatform.ts";
 import { professionalWorkspaceRoutes } from "./modules/professional/routes/professionalWorkspace.ts";
+import { professionalAssetsRoutes } from "./modules/auth/routes/professionalAssets.ts";
+import { avatarAssetRoutes } from "./modules/auth/routes/avatarAsset.ts";
 import { catalogPublicRouter } from "./modules/catalog/routes/catalogPublic.ts";
+import { publicDiscoverRouter } from "./modules/catalog/routes/publicDiscover.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
 import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 
@@ -113,6 +122,63 @@ app.use(publicClinicalRouter.allowedMethods());
 app.use(catalogPublicRouter.routes());
 app.use(catalogPublicRouter.allowedMethods());
 
+// Public map token + doctor directory (Neon) — no Supabase
+app.use(publicDiscoverRouter.routes());
+app.use(publicDiscoverRouter.allowedMethods());
+
+/** Worker → Deno: fan-out to in-memory WebSocket connections (BullMQ worker HTTP call). */
+app.use(async (ctx, next) => {
+  if (
+    ctx.request.url.pathname !== "/internal/websocket/send" ||
+    ctx.request.method !== "POST"
+  ) {
+    await next();
+    return;
+  }
+  const secret = ctx.request.headers.get("X-Internal-Secret");
+  const expected =
+    Deno.env.get("INTERNAL_API_SECRET") || "dev_secret";
+  if (!secret || secret !== expected) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Forbidden" };
+    return;
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = await ctx.request.body({ type: "json" }).value as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid JSON" };
+    return;
+  }
+  const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+  const n = body.notification as Record<string, unknown> | undefined;
+  if (!userId || !n || typeof n.title !== "string" || typeof n.body !== "string") {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "userId and notification.title / notification.body are required",
+    };
+    return;
+  }
+  const result = sendNotificationToUser(userId, {
+    id: typeof n.id === "string" ? n.id : undefined,
+    title: n.title,
+    body: n.body,
+    imageUrl: typeof n.imageUrl === "string" ? n.imageUrl : undefined,
+    data: typeof n.data === "object" && n.data !== null && !Array.isArray(n.data)
+      ? n.data as Record<string, unknown>
+      : undefined,
+    actions: Array.isArray(n.actions) ? n.actions as Array<{ id: string; title: string }> : undefined,
+    priority: typeof n.priority === "string" ? n.priority : undefined,
+    sentAt: typeof n.sentAt === "string" ? n.sentAt : undefined,
+  });
+  ctx.response.type = "json";
+  ctx.response.body = result;
+});
+
 // Authentication + Option C acting context (membership revalidation per request)
 app.use(authMiddleware);
 app.use(activeContextMiddleware);
@@ -161,6 +227,12 @@ app.use(wearablesRoutes.allowedMethods());
 app.use(clinicalRoutes.routes());
 app.use(clinicalRoutes.allowedMethods());
 
+app.use(referralLetterRoutes.routes());
+app.use(referralLetterRoutes.allowedMethods());
+
+app.use(medicalImagingRoutes.routes());
+app.use(medicalImagingRoutes.allowedMethods());
+
 app.use(legacyClinicalAdminRoutes.routes());
 app.use(legacyClinicalAdminRoutes.allowedMethods());
 
@@ -169,6 +241,12 @@ app.use(superadminPlatformRoutes.allowedMethods());
 
 app.use(professionalWorkspaceRoutes.routes());
 app.use(professionalWorkspaceRoutes.allowedMethods());
+
+app.use(professionalAssetsRoutes.routes());
+app.use(professionalAssetsRoutes.allowedMethods());
+
+app.use(avatarAssetRoutes.routes());
+app.use(avatarAssetRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();
@@ -197,11 +275,14 @@ app.use((ctx) => {
 
 const port = Number(config.PORT || Deno.env.get("PORT") || "8000");
 
-console.log(`🚀 Mediloop Backend running on http://localhost:${port}`);
 console.log(
-  `🔔 WebSocket server ready on ws://localhost:${port}/ws/notifications`,
+  `⏰ Automatic token rotation enabled (runs every 5 minutes)`,
 );
-console.log(`⏰ Automatic token rotation enabled (runs every 5 minutes)`);
+console.log(
+  `Binding HTTP + WebSocket on port ${port} (http://localhost:${port} , ws://localhost:${port}/ws/notifications)…`,
+);
+
+await logJitsiStartup();
 
 // Start automatic token rotation cron job
 console.log("[TokenRotation] Starting automatic token rotation service");
@@ -210,5 +291,17 @@ Deno.cron("Token Rotation", "*/5 * * * *", async () => {
   await tokenRotationService.processScheduledRotations();
 });
 
-// ✅ Start server (single listen call)
-await app.listen({ port });
+// Single listen — logs above run before the socket is bound; success means we own this port.
+try {
+  await app.listen({ port });
+} catch (e) {
+  if (e instanceof Deno.errors.AddrInUse) {
+    console.error(
+      `\nPort ${port} is already in use (Windows: error 10048). ` +
+        `Stop the other backend (another terminal, or an old deno run / watch), ` +
+        `or use a different port, e.g. PORT=8001 in .env\n` +
+        `Find the PID:  netstat -ano | findstr :${port}`,
+    );
+  }
+  throw e;
+}

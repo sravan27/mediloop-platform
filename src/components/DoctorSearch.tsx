@@ -66,12 +66,6 @@ const DoctorSearch = () => {
     }
   }, [doctors?.length, searchRadius]);
 
-  // Convert to numbers for DoctorListSection
-  const displayCoordinates = {
-    lat: searchCoordinates.lat,
-    lon: searchCoordinates.lon
-  };
-
   const handleDoctorConnect = (doctorId: string, source: 'database' | 'overpass') => {
     // This function is now handled directly in DoctorList component
     // No need to do anything here as the logic is moved to the component
@@ -128,8 +122,6 @@ const DoctorSearch = () => {
         <DoctorListSection
           doctors={doctors}
           isLoading={isDoctorsLoading || isSearching}
-          coordinates={displayCoordinates}
-          showUserLocation={isUsingLocation}
           onConnect={handleDoctorConnect}
         />
       </main>

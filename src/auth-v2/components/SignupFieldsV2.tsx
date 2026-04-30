@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader, Eye, EyeOff, AlertCircle } from "lucide-react";
 import { usePasswordSignupV2 } from "../hooks/usePasswordSignupV2";
+import { useIsOnline } from "@/providers/OnlineProvider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface SignupFieldsV2Props {
@@ -21,6 +22,7 @@ export const SignupFieldsV2 = ({ email, onSuccess, onBack }: SignupFieldsV2Props
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { isLoading, error, signup } = usePasswordSignupV2();
+  const isOnline = useIsOnline();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +39,14 @@ export const SignupFieldsV2 = ({ email, onSuccess, onBack }: SignupFieldsV2Props
   };
 
   const passwordsMatch = password === confirmPassword;
-  const canSubmit = email && password && confirmPassword && fullName && passwordsMatch && !isLoading;
+  const canSubmit =
+    Boolean(email) &&
+    Boolean(password) &&
+    Boolean(confirmPassword) &&
+    Boolean(fullName) &&
+    passwordsMatch &&
+    !isLoading &&
+    isOnline;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">

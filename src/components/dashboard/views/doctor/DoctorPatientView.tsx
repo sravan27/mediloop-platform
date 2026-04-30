@@ -1,5 +1,6 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
   fetchDoctorPatientConnectionsApi,
@@ -10,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/use-toast";
-import { UserCircle, Mail } from "lucide-react";
+import { UserCircle, Mail, ImageIcon, ExternalLink } from "lucide-react";
+import MedicalImagingWebPage from "@/components/clinical/imaging/MedicalImagingWebPage";
 
 interface Patient {
   id: string;
@@ -24,9 +26,36 @@ interface Patient {
 
 const DoctorPatientView = () => {
   const { profile } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const highlightPatientId = searchParams.get("patientId");
+  const didScrollPatient = useRef<string | null>(null);
   const [patients, setPatients] = useState<Patient[]>([]);
+
+  useEffect(() => {
+    if (!highlightPatientId) didScrollPatient.current = null;
+  }, [highlightPatientId]);
   const [activeTab, setActiveTab] = useState<string>("active");
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!highlightPatientId || loading) return;
+    const p = patients.find((x) => x.id === highlightPatientId);
+    if (!p) return;
+    if (p.connection_status === "pending") {
+      setActiveTab("pending");
+    } else {
+      setActiveTab("active");
+    }
+    if (didScrollPatient.current === highlightPatientId) return;
+    didScrollPatient.current = highlightPatientId;
+    const t = window.setTimeout(() => {
+      document
+        .getElementById(`doctor-patient-row-${highlightPatientId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+    return () => window.clearTimeout(t);
+  }, [highlightPatientId, loading, patients]);
 
   useEffect(() => {
     if (!profile?.id) return;
@@ -109,7 +138,13 @@ const DoctorPatientView = () => {
   };
 
   const renderPatientCard = (patient: Patient) => (
-    <Card key={patient.id} className="mb-4">
+    <Card
+      key={patient.id}
+      id={`doctor-patient-row-${patient.id}`}
+      className={`mb-4 ${
+        highlightPatientId === patient.id ? "ring-2 ring-primary" : ""
+      }`}
+    >
       <CardContent className="pt-6">
         <div className="flex items-center gap-4">
           <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
@@ -144,11 +179,19 @@ const DoctorPatientView = () => {
                   variant="outline"
                   onClick={() => handleRejectPatient(patient.connection_id)}
                 >
-                  Reject
+                  Deny
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="outline">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  navigate(
+                    `/dashboard?section=patients&patientId=${encodeURIComponent(patient.id)}`,
+                  )
+                }
+              >
                 View Details
               </Button>
             )}
@@ -203,6 +246,14 @@ const DoctorPatientView = () => {
     return filteredPatients.map(renderPatientCard);
   };
 
+  const recordPatient =
+    highlightPatientId
+      ? patients.find(
+        (p) =>
+          p.id === highlightPatientId && p.connection_status === "accepted",
+      )
+      : null;
+
   return (
     <div className="space-y-6">
       <div>
@@ -228,6 +279,45 @@ const DoctorPatientView = () => {
           {renderContent()}
         </TabsContent>
       </Tabs>
+
+      {recordPatient && (
+        <Card className="border-primary/20">
+          <CardContent className="pt-6 space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-5 w-5 text-primary" />
+                <div>
+                  <h2 className="text-lg font-semibold tracking-tight">
+                    Medical imaging
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    {recordPatient.full_name} — studies on the chart
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() =>
+                  navigate(
+                    `/dashboard?section=medical-imaging&patientId=${encodeURIComponent(recordPatient.id)}`,
+                  )
+                }
+              >
+                <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+                Open full page
+              </Button>
+            </div>
+            <MedicalImagingWebPage
+              mode="doctor"
+              initialPatientId={recordPatient.id}
+              embedInPatientRecord
+            />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 };

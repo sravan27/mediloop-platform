@@ -2,8 +2,10 @@ import { toast } from "@/components/ui/use-toast";
 import {
   fetchBankHolidaysApi,
   fetchDoctorAvailabilityApi,
+  fetchPatientDoctorBusySlotsApi,
   fetchTeleconsultationsApi,
 } from "@/services/clinicalApi";
+import { appointmentKindFromReason } from "@/components/teleconsultation/consultationReasonDisplay";
 import type { Teleconsultation } from "@/types/clinical";
 import type {
   BankHoliday,
@@ -13,6 +15,12 @@ import type {
   AppointmentType,
 } from "@/types/domain";
 import { isTimeSlot } from "@/types/domain";
+
+/** Optional merge when loading patient-safe busy slots (anonymous) + own row details / doctor reschedule enrichment. */
+export type CalendarBusySlotMergeOptions = {
+  patientMergeUserId?: string;
+  enrichMaskedConsultation?: Teleconsultation;
+};
 
 function teleconsultationMatchesAppointmentType(
   t: Teleconsultation,
@@ -143,12 +151,107 @@ export const fetchDoctorAvailability = async (
 export const fetchTeleconsultations = async (
   doctorId: string | undefined,
   appointmentType: AppointmentType = "teleconsultation",
+  patientCalendarForDoctor = false,
+  merge?: CalendarBusySlotMergeOptions,
 ): Promise<Teleconsultation[]> => {
   if (!doctorId) {
     return [];
   }
 
   try {
+    if (patientCalendarForDoctor) {
+      const apt: "teleconsultation" | "in-person" | "both" = appointmentType === "in-person"
+        ? "in-person"
+        : appointmentType === "both"
+        ? "both"
+        : "teleconsultation";
+      try {
+        const busy = await fetchPatientDoctorBusySlotsApi(doctorId, apt);
+        const now = new Date().toISOString();
+        let masked: Teleconsultation[] = busy.map((slot) => ({
+          id: slot.id,
+          doctor_id: doctorId,
+          patient_id: "",
+          start_time: slot.start_time,
+          end_time: slot.end_time,
+          status: "confirmed" as const,
+          reason: "Booked",
+          room_id: undefined,
+          created_at: now,
+          updated_at: now,
+          patient: { full_name: "", email: null },
+          doctor: { full_name: "", email: null },
+          meta: {
+            patientCalendarMask: true,
+            calendarKind: slot.appointment_kind ?? "teleconsultation",
+          },
+        }));
+
+        if (merge?.patientMergeUserId) {
+          try {
+            const mine = await fetchTeleconsultationsApi();
+            const mineForDoctor = mine.filter(
+              (t) =>
+                t.doctor_id === doctorId &&
+                (t.status === "pending" || t.status === "confirmed") &&
+                teleconsultationMatchesAppointmentType(t, appointmentType),
+            );
+            const byId = new Map(mineForDoctor.map((t) => [t.id, t]));
+            masked = masked.map((m) => {
+              const full = byId.get(m.id);
+              if (full && full.patient_id === merge.patientMergeUserId) {
+                const patientData = extractEntityData(full.patient, "Unknown Patient");
+                const doctorData = extractEntityData(full.doctor, "Unknown Doctor");
+                const slotKind = (m.meta as Record<string, unknown> | undefined)?.calendarKind;
+                return {
+                  ...full,
+                  patient: patientData,
+                  doctor: doctorData,
+                  meta: {
+                    ...(full.meta && typeof full.meta === "object" ? full.meta : {}),
+                    calendarKind: slotKind ?? appointmentKindFromReason(full.reason),
+                  },
+                };
+              }
+              return m;
+            });
+          } catch (e) {
+            console.warn("[fetchTeleconsultations] patient merge failed", e);
+          }
+        }
+
+        if (merge?.enrichMaskedConsultation) {
+          const c = merge.enrichMaskedConsultation;
+          const patientData = extractEntityData(c.patient, "Unknown Patient");
+          const doctorData = extractEntityData(c.doctor, "Unknown Doctor");
+          masked = masked.map((m) => {
+            if (m.id !== c.id) return m;
+            const slotKind = (m.meta as Record<string, unknown> | undefined)?.calendarKind;
+            return {
+              ...c,
+              patient: patientData,
+              doctor: doctorData,
+              meta: {
+                ...(c.meta && typeof c.meta === "object" ? c.meta : {}),
+                calendarKind: slotKind ?? appointmentKindFromReason(c.reason),
+              },
+            };
+          });
+        }
+
+        return masked;
+      } catch (error) {
+        console.error("Error loading anonymous busy slots:", error);
+        toast({
+          variant: "destructive",
+          title: "Could not load booked slots",
+          description:
+            "You may need an accepted connection with this doctor in the same practice workspace.",
+        });
+        return [];
+      }
+    }
+
     const data = await fetchTeleconsultationsApi(doctorId);
     let rows = data.filter(
       (t) => t.doctor_id === doctorId && t.status === "confirmed",

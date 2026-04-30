@@ -9,9 +9,13 @@ import { toast } from '@/components/ui/use-toast';
 import Webcam from 'react-webcam';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/auth/useAuth';
+import { hasV2SessionStorage } from "@/lib/auth/bootstrapV2Profile";
+import { uploadUserAvatarApi } from "@/services/avatarApi";
+import { faceAwareHeadshotCrop } from "@/lib/image/faceAwareHeadshotCrop";
+import { optimizeImageForWeb } from "@/lib/image/optimizeImageForWeb";
 import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
 import { userAvatarState } from '@/store/user/atoms';
-import { doctorStampUrlState, doctorSignatureUrlState, pharmacyLogoUrlState } from '@/store/images/atoms';
+import { doctorLogoUrlState, doctorSignatureUrlState, pharmacyLogoUrlState } from '@/store/images/atoms';
 
 interface AvatarUploadProps {
   currentAvatarUrl: string | null;
@@ -25,11 +29,11 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
   const webcamRef = useRef<Webcam>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
-  const { userRole, user } = useAuth();
+  const { userRole, user, profile: authProfile } = useAuth();
   
   // Use Recoil state for image URLs
   const [avatarUrl, setAvatarUrl] = useRecoilState(userAvatarState);
-  const setDoctorStampUrl = useSetRecoilState(doctorStampUrlState);
+  const setDoctorLogoUrl = useSetRecoilState(doctorLogoUrlState);
   const setDoctorSignatureUrl = useSetRecoilState(doctorSignatureUrlState);
   const setPharmacyLogoUrl = useSetRecoilState(pharmacyLogoUrlState);
   
@@ -40,7 +44,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
   useEffect(() => {
     if (currentAvatarUrl) {
       if (label.toLowerCase().includes('stamp')) {
-        setDoctorStampUrl(currentAvatarUrl);
+        setDoctorLogoUrl(currentAvatarUrl);
       } else if (label.toLowerCase().includes('signature')) {
         setDoctorSignatureUrl(currentAvatarUrl);
       } else if (userRole === 'pharmacist' && label.toLowerCase().includes('logo')) {
@@ -56,16 +60,46 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
       setIsUploading(true);
       console.log('Starting avatar upload process...');
       
-      const optimizedFile = await optimizeImage(file);
-      console.log('Image optimized, file size:', optimizedFile.size);
-      
-      const userId = (await supabase.auth.getUser()).data.user?.id;
+      const isPharmacyLogo =
+        userRole === "pharmacist" && label.toLowerCase().includes("logo");
+      const isStamp = label.toLowerCase().includes("stamp");
+      const isSignature = label.toLowerCase().includes("signature");
+      const isHeadshot = !isStamp && !isSignature && !isPharmacyLogo;
+
+      const optimizedFile = isHeadshot
+        ? await optimizeHeadshot(file)
+        : await optimizeImageForWeb(file, {
+            maxBytes: 2 * 1024 * 1024,
+            maxSide: 1600,
+          });
+      console.log("Image optimized, file size:", optimizedFile.size);
+
+      const userId =
+        authProfile?.id ??
+        user?.id ??
+        (await supabase.auth.getUser()).data.user?.id;
       if (!userId) {
         console.error('No user ID found');
         throw new Error('User not authenticated');
       }
       
       console.log('Uploading avatar for user:', userId);
+
+      if (hasV2SessionStorage() && isHeadshot) {
+        const headshotFile = new File([optimizedFile], "avatar.jpg", {
+          type: "image/jpeg",
+        });
+        const { url } = await uploadUserAvatarApi(headshotFile);
+        const publicUrlWithCacheBust = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+        // Parent React Query cache updates first so ProfileDisplay gets new avatar_url immediately.
+        onAvatarUpdate(publicUrlWithCacheBust);
+        setAvatarUrl(publicUrlWithCacheBust);
+        setLocalAvatarUrl(null);
+        await queryClient.invalidateQueries({ queryKey: ["profile"] });
+        await queryClient.invalidateQueries({ queryKey: ["userProfile", userId] });
+        toast({ title: "Success", description: `${label} updated successfully` });
+        return;
+      }
 
       // Determine correct bucket and path based on role and asset type
       let bucketName = 'avatars';
@@ -90,8 +124,10 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
       console.log('File type:', optimizedFile.type);
       console.log('File size:', optimizedFile.size);
       
-      // Make sure the file is treated as an image
-      const contentType = 'image/jpeg';
+      const contentType =
+        (optimizedFile.type && optimizedFile.type.startsWith("image/")
+          ? optimizedFile.type
+          : "image/jpeg") || "image/jpeg";
       
       try {
         console.log('Uploading file to storage...');
@@ -125,7 +161,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
           fieldToUpdate = 'pharmacy_logo_url';
         } else if (userRole === 'doctor') {
           if (label.toLowerCase().includes('stamp')) {
-            fieldToUpdate = 'doctor_stamp_url';
+            fieldToUpdate = 'doctor_logo_url';
           } else if (label.toLowerCase().includes('signature')) {
             fieldToUpdate = 'doctor_signature_url';
           }
@@ -142,15 +178,15 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
           throw updateError;
         }
 
-        // Set the local avatar URL for immediate display
-        setLocalAvatarUrl(publicUrlWithCacheBust);
-        
+        onAvatarUpdate(publicUrlWithCacheBust);
+        setLocalAvatarUrl(null);
+
         // Update the appropriate Recoil state
         if (userRole === 'pharmacist' && label.toLowerCase().includes('logo')) {
           setPharmacyLogoUrl(publicUrlWithCacheBust);
         } else if (userRole === 'doctor') {
           if (label.toLowerCase().includes('stamp')) {
-            setDoctorStampUrl(publicUrlWithCacheBust);
+            setDoctorLogoUrl(publicUrlWithCacheBust);
           } else if (label.toLowerCase().includes('signature')) {
             setDoctorSignatureUrl(publicUrlWithCacheBust);
           } else {
@@ -159,11 +195,7 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
         } else {
           setAvatarUrl(publicUrlWithCacheBust);
         }
-        
-        // Update the UI through the parent component
-        onAvatarUpdate(publicUrlWithCacheBust);
-        
-        // Invalidate the profile queries to refresh the data
+
         await queryClient.invalidateQueries({ queryKey: ['profile'] });
         if (userId) {
           await queryClient.invalidateQueries({ queryKey: ['userProfile', userId] });
@@ -189,58 +221,21 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
     }
   };
 
-  const optimizeImage = async (file: File): Promise<Blob> => {
-    console.log('Optimizing image:', file.name, file.type, file.size);
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 400;
-        const MAX_HEIGHT = 400;
-        let width = img.width;
-        let height = img.height;
-
-        console.log('Original dimensions:', width, 'x', height);
-        
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height *= MAX_WIDTH / width;
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
-            height = MAX_HEIGHT;
-          }
-        }
-        
-        console.log('Resized dimensions:', width, 'x', height);
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(img, 0, 0, width, height);
-
-        canvas.toBlob(
-          (blob) => {
-            if (blob) {
-              console.log('Optimized blob size:', blob.size);
-              resolve(blob);
-            } else {
-              console.error('Failed to convert canvas to blob');
-              reject(new Error('Failed to convert canvas to blob'));
-            }
-          },
-          'image/jpeg',
-          0.8
-        );
+  const optimizeHeadshot = async (file: File): Promise<Blob> => {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      const url = URL.createObjectURL(file);
+      el.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(el);
       };
-      img.onerror = (e) => {
-        console.error('Error loading image:', e);
-        reject(new Error('Failed to load image'));
+      el.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Failed to load image"));
       };
-      img.src = URL.createObjectURL(file);
+      el.src = url;
     });
+    return faceAwareHeadshotCrop(img, { outputSize: 640, jpegQuality: 0.86 });
   };
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -279,7 +274,12 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
     <div className="space-y-4">
       <div className="flex items-center gap-4">
         <Avatar className="h-24 w-24">
-          <AvatarImage src={displayAvatarUrl || undefined} alt="Profile" crossOrigin="anonymous" />
+          <AvatarImage
+            key={displayAvatarUrl ?? "avatar-empty"}
+            src={displayAvatarUrl || undefined}
+            alt="Profile"
+            crossOrigin="anonymous"
+          />
           <AvatarFallback className="bg-primary/10">
             <User className="h-12 w-12 text-primary" />
           </AvatarFallback>

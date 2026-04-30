@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { useNotifications } from "@/hooks/useNotifications";
 import NotificationItem from "@/components/notifications/NotificationItem";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Loader2, Filter, SortDesc, Search, Calendar, CheckSquare, X, ChevronDown } from "lucide-react";
+import { Loader2, Filter, SortDesc, Search, CheckSquare, X, ChevronDown, LayoutGrid, List } from "lucide-react";
 import { seedUserNotifications } from "@/utils/seedNotifications";
 import { toast } from "@/components/ui/use-toast";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,9 @@ const PAGE_SIZE = 10;
 
 const Notifications = () => {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const deepLinkFiltersRef = useRef<string | null>(null);
+  const deepLinkMarkRef = useRef<string | null>(null);
   const {
     notifications,
     unreadCount,
@@ -179,6 +183,48 @@ const Notifications = () => {
 
   // Process notifications with filters and sorting
   const processedNotifications = sortNotifications(filterNotifications(notifications));
+
+  const targetNotificationId = searchParams.get("notificationId");
+
+  useEffect(() => {
+    if (!targetNotificationId) return;
+    if (deepLinkFiltersRef.current === targetNotificationId) return;
+    deepLinkFiltersRef.current = targetNotificationId;
+    setActiveTab("all");
+    setFilters({
+      type: null,
+      readStatus: "all",
+      dateRange: null,
+      searchTerm: "",
+    });
+  }, [targetNotificationId]);
+
+  useEffect(() => {
+    if (!targetNotificationId || isLoading) return;
+    if (!notifications.some((n) => n.id === targetNotificationId)) return;
+    if (deepLinkMarkRef.current === targetNotificationId) return;
+    deepLinkMarkRef.current = targetNotificationId;
+    void markAsRead(targetNotificationId);
+  }, [targetNotificationId, isLoading, notifications, markAsRead]);
+
+  useEffect(() => {
+    if (!targetNotificationId) return;
+    const idx = processedNotifications.findIndex((n) => n.id === targetNotificationId);
+    if (idx < 0) return;
+    const page = Math.floor(idx / PAGE_SIZE) + 1;
+    setCurrentPage(page);
+    const t = window.setTimeout(() => {
+      document
+        .getElementById(`notification-row-${targetNotificationId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 200);
+    const sp = new URLSearchParams(searchParams);
+    sp.delete("notificationId");
+    setSearchParams(sp, { replace: true });
+    deepLinkMarkRef.current = null;
+    deepLinkFiltersRef.current = null;
+    return () => window.clearTimeout(t);
+  }, [targetNotificationId, processedNotifications, searchParams, setSearchParams]);
   
   // Calculate pagination
   const totalItems = processedNotifications.length;
@@ -236,7 +282,8 @@ const Notifications = () => {
             ) : (
               currentNotifications.map((notification) => (
                 <TableRow 
-                  key={notification.id} 
+                  key={notification.id}
+                  id={`notification-row-${notification.id}`}
                   className={notification.read ? "opacity-70" : ""}
                   onClick={() => !notification.read && markAsRead(notification.id)}
                 >
@@ -278,6 +325,7 @@ const Notifications = () => {
         key={notification.id}
         notification={notification}
         onMarkRead={markAsRead}
+        onConsultationActionComplete={() => void fetchNotifications()}
       />
     ));
   };
@@ -339,7 +387,7 @@ const Notifications = () => {
   };
 
   return (
-    <div className="container py-8">
+    <div className="w-full max-w-none py-4 md:py-6">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-3xl font-bold">Notifications</h1>
         <div className="flex space-x-2">
@@ -496,33 +544,40 @@ const Notifications = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline">
-                    View as {viewMode === "card" ? "Cards" : "Table"}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <DropdownMenuItem onClick={() => setViewMode("card")}>
-                    Cards
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setViewMode("table")}>
-                    Table
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
 
-            {(filters.type || filters.readStatus !== "all" || filters.dateRange || filters.searchTerm) && (
-              <div className="flex items-center">
-                <Badge variant="secondary" className="mr-2">
-                  {totalItems} results
-                </Badge>
-                <Button variant="ghost" size="sm" onClick={resetFilters}>
-                  Clear filters
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {(filters.type || filters.readStatus !== "all" || filters.dateRange || filters.searchTerm) && (
+                <>
+                  <Badge variant="secondary">
+                    {totalItems} results
+                  </Badge>
+                  <Button variant="ghost" size="sm" onClick={resetFilters}>
+                    Clear filters
+                  </Button>
+                </>
+              )}
+              <div className="flex items-center gap-2 border-l pl-2">
+                <Button
+                  type="button"
+                  variant={viewMode === "table" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setViewMode("table")}
+                >
+                  <List className="h-4 w-4 mr-1" />
+                  List
+                </Button>
+                <Button
+                  type="button"
+                  variant={viewMode === "card" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setViewMode("card")}
+                >
+                  <LayoutGrid className="h-4 w-4 mr-1" />
+                  Card
                 </Button>
               </div>
-            )}
+            </div>
           </div>
         </CardHeader>
 

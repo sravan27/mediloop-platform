@@ -9,7 +9,7 @@ import ProfessionalStampSignature from "@/components/settings/profile/Profession
 import { UserRole } from "@/types/role";
 import { useRecoilValue } from "recoil";
 import { 
-  doctorStampUrlState, 
+  doctorLogoUrlState,
   doctorSignatureUrlState,
   pharmacistStampUrlState,
   pharmacistSignatureUrlState 
@@ -34,7 +34,7 @@ const UniversalProfessionalProfile: React.FC<UniversalProfessionalProfileProps> 
   
   // Get appropriate stamp and signature URLs based on role
   const stampUrl = userRole === "doctor" 
-    ? useRecoilValue(doctorStampUrlState) 
+    ? useRecoilValue(doctorLogoUrlState) 
     : useRecoilValue(pharmacistStampUrlState);
     
   const signatureUrl = userRole === "doctor"
@@ -107,7 +107,7 @@ const UniversalProfessionalProfile: React.FC<UniversalProfessionalProfileProps> 
             <h2 className="text-xl font-semibold mb-4">Stamp & Signature</h2>
             <ProfessionalStampSignature 
               userRole={userRole === "doctor" ? UserRole.Doctor : UserRole.Pharmacist}
-              stampUrl={stampUrl || profile?.[userRole === "doctor" ? "doctor_stamp_url" : "pharmacist_stamp_url"] || null} 
+              stampUrl={stampUrl || profile?.[userRole === "doctor" ? "doctor_logo_url" : "pharmacist_stamp_url"] || null} 
               signatureUrl={signatureUrl || profile?.[userRole === "doctor" ? "doctor_signature_url" : "pharmacist_signature_url"] || null} 
             />
           </div>

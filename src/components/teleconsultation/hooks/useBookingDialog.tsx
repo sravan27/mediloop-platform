@@ -1,40 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { setMinutes, setHours, addMinutes } from "date-fns";
 import { toast } from "@/components/ui/use-toast";
-import { createTeleconsultationApi } from "@/services/clinicalApi";
+import {
+  createPatientConsultationBookingApi,
+  createTeleconsultationApi,
+} from "@/services/clinicalApi";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { z } from "zod";
+import type { Teleconsultation } from "@/types/clinical";
+import { isBookingCellStillOpen } from "../calendar/bookingCellWindow";
 
-// Define validation schema
-export const bookingSchema = z.object({
-  title: z.string({
-    required_error: "A title is required",
-  }).min(3, {
-    message: "Title must be at least 3 characters long",
-  }),
-  date: z.date({
-    required_error: "A date is required",
-  }),
-  time: z.string({
-    required_error: "A time is required",
-  }),
-  patientId: z.string({
-    required_error: "A patient is required",
-  }),
-  reason: z.string().min(5, {
-    message: "Reason must be at least 5 characters",
-  }).max(500, {
-    message: "Reason must not be more than 500 characters",
-  }),
-  duration: z.number().min(10, {
-    message: "Duration must be at least 10 minutes",
-  }).max(120, {
-    message: "Duration must not be more than 120 minutes",
-  }),
-  reminder: z.string(),
-});
-
-// Define reminder options
 export const REMINDER_OPTIONS = [
   { value: "none", label: "Don't remind me" },
   { value: "at_time", label: "At time of event" },
@@ -45,16 +19,15 @@ export const REMINDER_OPTIONS = [
   { value: "2hours", label: "2 hours before" },
   { value: "12hours", label: "12 hours before" },
   { value: "1day", label: "1 day before" },
-  { value: "1week", label: "1 week before" }
+  { value: "1week", label: "1 week before" },
 ];
 
-// Generate time options
 export const generateTimeOptions = () => {
   const times = [];
-  for (let hour = 8; hour < 20; hour++) {
+  for (let hour = 0; hour < 24; hour++) {
     for (let minute = 0; minute < 60; minute += 15) {
-      const formattedHour = hour.toString().padStart(2, '0');
-      const formattedMinute = minute.toString().padStart(2, '0');
+      const formattedHour = hour.toString().padStart(2, "0");
+      const formattedMinute = minute.toString().padStart(2, "0");
       times.push(`${formattedHour}:${formattedMinute}`);
     }
   }
@@ -69,9 +42,14 @@ interface UseBookingDialogProps {
   selectedDate?: Date;
   selectedTime?: string;
   doctorId: string;
-  patients?: Array<{ id: string, name: string, email?: string }>;
-  onBookingCreated?: () => void;
-  appointmentType?: 'teleconsultation' | 'in-person';
+  /** Shown in the success toast when the patient sends a booking request. */
+  doctorDisplayName?: string;
+  patients?: Array<{ id: string; name: string; email?: string }>;
+  /** Receives the created consultation for patient self-booking when available. */
+  onBookingCreated?: (consultation?: Teleconsultation) => void;
+  appointmentType?: "teleconsultation" | "in-person";
+  isPatientSelfBooking?: boolean;
+  allowPatientChooseAppointmentType?: boolean;
 }
 
 export const useBookingDialog = ({
@@ -80,9 +58,12 @@ export const useBookingDialog = ({
   selectedDate,
   selectedTime,
   doctorId,
+  doctorDisplayName,
   patients = [],
   onBookingCreated,
-  appointmentType = 'teleconsultation'
+  appointmentType = "teleconsultation",
+  isPatientSelfBooking = false,
+  allowPatientChooseAppointmentType = false,
 }: UseBookingDialogProps) => {
   const { profile } = useAuth();
   const [title, setTitle] = useState<string>("");
@@ -94,8 +75,15 @@ export const useBookingDialog = ({
   const [reminder, setReminder] = useState<string>("none");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("details");
+  const [patientAppointmentKind, setPatientAppointmentKind] = useState<
+    "teleconsultation" | "in-person"
+  >(appointmentType === "in-person" ? "in-person" : "teleconsultation");
 
-  // Populate fields if values are provided
+  useEffect(() => {
+    if (!isOpen) return;
+    setPatientAppointmentKind(appointmentType === "in-person" ? "in-person" : "teleconsultation");
+  }, [isOpen, appointmentType]);
+
   useEffect(() => {
     if (selectedDate) {
       setDate(selectedDate);
@@ -103,11 +91,24 @@ export const useBookingDialog = ({
     if (selectedTime) {
       setTime(selectedTime);
     }
-    // Set first patient as default if available
-    if (patients.length > 0 && !patientId) {
+    if (isPatientSelfBooking && profile?.id) {
+      setPatientId(profile.id);
+    } else if (patients.length > 0 && !patientId) {
       setPatientId(patients[0].id);
     }
-  }, [selectedDate, selectedTime, patients, patientId]);
+  }, [selectedDate, selectedTime, patients, patientId, isPatientSelfBooking, profile?.id]);
+
+  const effectiveAppointmentType = useMemo(() => {
+    if (isPatientSelfBooking && allowPatientChooseAppointmentType) {
+      return patientAppointmentKind;
+    }
+    return appointmentType;
+  }, [
+    isPatientSelfBooking,
+    allowPatientChooseAppointmentType,
+    patientAppointmentKind,
+    appointmentType,
+  ]);
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);
@@ -115,59 +116,118 @@ export const useBookingDialog = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
-      // Validate form data
-      if (!title || !date || !time || !patientId || !reason) {
+      if (!title || !date || !time || !reason) {
         toast({
           variant: "destructive",
           title: "Missing information",
-          description: "Please fill in all required fields."
+          description: "Please fill in all required fields.",
         });
         return;
       }
-      
+      if (!isPatientSelfBooking && !patientId) {
+        toast({
+          variant: "destructive",
+          title: "Missing information",
+          description: "Please fill in all required fields.",
+        });
+        return;
+      }
+
       setIsSubmitting(true);
-      
-      // Create start and end time by combining date and time
-      const [hours, minutes] = time.split(':').map(Number);
+
+      const [hours, minutes] = time.split(":").map(Number);
       const startDateTime = setMinutes(setHours(date, hours), minutes);
       const endDateTime = addMinutes(startDateTime, duration);
+      if (!isBookingCellStillOpen(startDateTime)) {
+        toast({
+          variant: "destructive",
+          title: "Time passed",
+          description: "Choose a time cell that has not already ended.",
+        });
+        setIsSubmitting(false);
+        return;
+      }
+
       const reminderLabel =
         REMINDER_OPTIONS.find((o) => o.value === reminder)?.label ?? reminder;
-      const reasonText = `[appointment:${appointmentType}] ${title}\n\n${reason}\n\n— ${duration} min · reminder: ${reminderLabel}`;
 
-      await createTeleconsultationApi({
-        patient_id: patientId,
-        start_time: startDateTime.toISOString(),
-        end_time: endDateTime.toISOString(),
-        status: "confirmed",
-        reason: reasonText,
-        room_id: null,
-        ...(profile?.role === "pharmacist" && doctorId
-          ? { doctor_id: doctorId }
-          : {}),
-      });
-      
-      toast({
-        title: "Appointment created",
-        description: `Your ${appointmentType} appointment has been successfully scheduled.`
-      });
-      
-      // Call the callback if provided
-      if (onBookingCreated) {
-        onBookingCreated();
+      if (isPatientSelfBooking) {
+        if (!profile?.id) {
+          toast({
+            variant: "destructive",
+            title: "Not signed in",
+            description: "Please sign in again to request a consultation.",
+          });
+          setIsSubmitting(false);
+          return;
+        }
+        const booked = await createPatientConsultationBookingApi({
+          doctor_id: doctorId,
+          start_time: startDateTime.toISOString(),
+          end_time: endDateTime.toISOString(),
+          appointment_type: effectiveAppointmentType,
+          title,
+          reason,
+          duration_minutes: duration,
+          reminder,
+        });
+        const docLabel =
+          doctorDisplayName && doctorDisplayName.trim().length > 0
+            ? doctorDisplayName.trim()
+            : null;
+        toast({
+          title: "Request sent",
+          description: docLabel
+            ? `Your booking request was sent to ${docLabel}. They will confirm or decline soon.`
+            : "Your consultation request is pending confirmation by the practice.",
+        });
+        onBookingCreated?.(booked);
+      } else {
+        const reasonText =
+          `[appointment:${appointmentType}] ${title}\n\n${reason}\n\n— ${duration} min · reminder: ${reminderLabel}`;
+
+        const created = await createTeleconsultationApi({
+          patient_id: patientId,
+          start_time: startDateTime.toISOString(),
+          end_time: endDateTime.toISOString(),
+          status: "confirmed",
+          reason: reasonText,
+          room_id: null,
+          ...(profile?.role === "pharmacist" && doctorId ? { doctor_id: doctorId } : {}),
+        });
+
+        toast({
+          title: "Appointment created",
+          description: `Your ${appointmentType} appointment has been successfully scheduled.`,
+        });
+        onBookingCreated?.(created);
       }
-      
-      // Close the dialog
+
       onClose();
-      
     } catch (error) {
-      console.error('Error creating teleconsultation:', error);
+      console.error("Error creating teleconsultation:", error);
+      const msg = error instanceof Error ? error.message.trim() : "";
+      const slotConflict =
+        /no longer available|time slot|slot.*unavailable|overlap|409/i.test(
+          msg,
+        );
+      const bookingLimit =
+        /already have an upcoming|one upcoming consultation at a time/i.test(
+          msg,
+        );
       toast({
         variant: "destructive",
-        title: "Failed to create appointment",
-        description: "There was an error scheduling your appointment. Please try again."
+        title: bookingLimit
+          ? "Another consultation is already scheduled"
+          : slotConflict
+            ? "That time is no longer available"
+            : "Failed to create appointment",
+        description:
+          msg.length > 0
+            ? msg
+            : "There was an error scheduling your appointment. Please try again.",
       });
     } finally {
       setIsSubmitting(false);
@@ -175,9 +235,17 @@ export const useBookingDialog = ({
   };
 
   const getAppointmentTypeTitle = () => {
-    return appointmentType === 'teleconsultation' 
-      ? 'Schedule Teleconsultation'
-      : 'Schedule In-Person Appointment';
+    if (isPatientSelfBooking && allowPatientChooseAppointmentType) {
+      return "Request consultation";
+    }
+    if (isPatientSelfBooking) {
+      return effectiveAppointmentType === "teleconsultation"
+        ? "Request a teleconsultation"
+        : "Request an in-person visit";
+    }
+    return appointmentType === "teleconsultation"
+      ? "Schedule Teleconsultation"
+      : "Schedule In-Person Appointment";
   };
 
   return {
@@ -199,6 +267,9 @@ export const useBookingDialog = ({
     activeTab,
     handleTabChange,
     handleSubmit,
-    getAppointmentTypeTitle
+    getAppointmentTypeTitle,
+    patientAppointmentKind,
+    setPatientAppointmentKind,
+    effectiveAppointmentType,
   };
 };

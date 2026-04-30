@@ -3,6 +3,14 @@ import {
   persistV2SessionFromBackendLogin,
 } from "@/lib/auth/v2SessionStorage";
 import { buildAuthHeaders, clearStoredActiveContext } from "@/lib/activeContext";
+import {
+  ConnectivityError,
+  assertInternetReachable,
+  assertNavigatorOnline,
+  isLikelyConnectivityFailure,
+  isUnreachableHttpStatus,
+  toConnectivityError,
+} from "@/lib/network/connectivity";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL ||
@@ -24,7 +32,16 @@ interface LoginResponse {
   };
 }
 
-interface RegisterResponse extends LoginResponse {}
+/** Registration often returns no JWT until email is verified. */
+interface RegisterResponse {
+  success?: boolean;
+  message?: string;
+  user?: { id: string; email: string };
+  requiresVerification?: boolean;
+  invitations_accepted?: number;
+  access_token?: string;
+  refresh_token?: string;
+}
 
 interface TokenVerification {
   valid: boolean;
@@ -34,6 +51,32 @@ interface TokenVerification {
     role: string;
     tenant_id?: string;
   };
+}
+
+async function throwFromAuthErrorResponse(
+  response: Response,
+  fallbackMessage: string,
+): Promise<never> {
+  if (isUnreachableHttpStatus(response.status)) {
+    throw new ConnectivityError(
+      "Can't reach the server right now. Check your connection and try again.",
+    );
+  }
+
+  try {
+    const raw = await response.text();
+    const payload = raw.trim()
+      ? (JSON.parse(raw) as { error?: string })
+      : {};
+    throw new Error(payload.error || fallbackMessage);
+  } catch (e) {
+    if (e instanceof ConnectivityError) throw e;
+    if (e instanceof Error && !(e instanceof SyntaxError)) throw e;
+    throw new ConnectivityError(
+      "Can't reach the server or the response was invalid. Check your connection.",
+      e instanceof Error ? { cause: e } : undefined,
+    );
+  }
 }
 
 class AuthClient {
@@ -48,44 +91,66 @@ class AuthClient {
    * Store tokens in BOTH legacy and V2 formats for compatibility
    */
   private storeTokens(data: LoginResponse | RegisterResponse): void {
-    this.token = data.access_token;
+    const access = "access_token" in data ? data.access_token : undefined;
+    if (!access || typeof access !== "string") {
+      this.token = null;
+      // Never persist literal "undefined" — `localStorage.setItem` stringifies undefined.
+      localStorage.removeItem("auth_token");
+      clearV2SessionStorageKeys();
+      localStorage.removeItem("mediloop_session_sync");
+      localStorage.removeItem("mediloop_v2_user");
+      console.log(
+        "ℹ️ No access_token in response — session not stored (e.g. verify email first)",
+      );
+      return;
+    }
+
+    this.token = access;
 
     // ✅ Store in LEGACY format (for backward compatibility)
     localStorage.setItem("auth_token", this.token);
 
-    // ✅ Store in V2 format (for new auth system)
-    const v2Session = {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token || data.access_token, // Use refresh_token if available
-      userId: data.user.id,
-      timestamp: Date.now(),
-    };
-    localStorage.setItem("mediloop_session_sync", JSON.stringify(v2Session));
-
-    // ✅ Also store user data separately for V2 system
-    localStorage.setItem("mediloop_v2_user", JSON.stringify(data.user));
-
-    persistV2SessionFromBackendLogin({
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      userId: data.user.id,
-    });
+    const user = "user" in data && data.user ? data.user : null;
+    if (user?.id) {
+      const v2Session = {
+        accessToken: access,
+        refreshToken:
+          ("refresh_token" in data && data.refresh_token) || access,
+        userId: user.id,
+        timestamp: Date.now(),
+      };
+      localStorage.setItem("mediloop_session_sync", JSON.stringify(v2Session));
+      localStorage.setItem("mediloop_v2_user", JSON.stringify(user));
+      persistV2SessionFromBackendLogin({
+        accessToken: access,
+        refreshToken:
+          "refresh_token" in data ? data.refresh_token : undefined,
+        userId: user.id,
+      });
+    }
 
     console.log("✅ Tokens stored in both legacy and V2 format");
   }
 
   async login(email: string, password: string): Promise<LoginResponse> {
-    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ email, password }),
-    });
+    assertNavigatorOnline();
+    await assertInternetReachable();
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password }),
+      });
+    } catch (e) {
+      if (isLikelyConnectivityFailure(e)) throw toConnectivityError(e);
+      throw e;
+    }
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Login failed");
+      await throwFromAuthErrorResponse(response, "Login failed");
     }
 
     const data: LoginResponse = await response.json();
@@ -99,21 +164,28 @@ class AuthClient {
     fullName: string,
     role: string = "patient",
   ): Promise<RegisterResponse> {
-    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ email, password, fullName, role }),
-    });
+    assertNavigatorOnline();
+    await assertInternetReachable();
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password, fullName, role }),
+      });
+    } catch (e) {
+      if (isLikelyConnectivityFailure(e)) throw toConnectivityError(e);
+      throw e;
+    }
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Registration failed");
+      await throwFromAuthErrorResponse(response, "Registration failed");
     }
 
     const data: RegisterResponse = await response.json();
-    this.storeTokens(data); // ✅ Use new storage method
+    this.storeTokens(data);
     return data;
   }
 

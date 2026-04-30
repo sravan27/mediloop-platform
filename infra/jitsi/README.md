@@ -2,6 +2,8 @@
 
 This folder vendors a **self-hosted Jitsi Meet** stack compatible with Mediloop’s **JWT** flow (`JITSI_DOMAIN`, `JITSI_APP_ID`, `JITSI_APP_SECRET` on the Deno API). It is **not** merged into the repo root `docker-compose.yml` because Jitsi’s default **HTTP 8000** would clash with the Mediloop API; ports are shifted in **`jitsi.docker.env.example`** (Docker Compose reads `.env` **here**, not your Mediloop root `.env.dev`).
 
+From **`backend/`**, **`deno task start-app`** starts Vault, seeds Vault, then runs **`docker compose up -d`** in this directory (requires a local **`infra/jitsi/.env`**), waits up to ~2.5 minutes for the Meet HTTPS port from **`PUBLIC_URL`**, then starts the Deno API. You can still run **`docker compose up -d`** manually if you prefer.
+
 ## Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows is fine)
@@ -37,8 +39,15 @@ This folder vendors a **self-hosted Jitsi Meet** stack compatible with Mediloop�
    - `JITSI_APP_ID` = same as `JWT_APP_ID` in `.env`
    - `JITSI_APP_SECRET` = same as `JWT_APP_SECRET` in `.env`
    - `JITSI_DOMAIN` = **host only** of your Jitsi URL (no `https://`), e.g. `127.0.0.1` if `PUBLIC_URL` is `https://127.0.0.1:8443`
+   - Optional: set **`JITSI_PUBLIC_URL`** on the API to the same value as **`PUBLIC_URL`** here (e.g. `https://127.0.0.1:8443`). On startup, `main.ts` opens a TCP socket to that host/port and logs whether Meet’s web port is listening (TLS is not validated).
 
 7. Restart the Deno API so it picks up the new env.
+
+## Lobby (patient waits for doctor)
+
+For teleconsultations, Mediloop’s JWT marks **doctors as moderators** with **`lobby_bypass`**, and **patients** without bypass, so when the **lobby** feature is enabled in this stack, patients typically wait in the lobby until a doctor is present and can **admit** them. That matches a product rule of not treating the visit as “live” until the clinician is in the room, without hard-blocking join at the app layer.
+
+In **`infra/jitsi/.env`**, set **`ENABLE_LOBBY=1`** (see **`jitsi.docker.env.example`**) and recreate the containers (`docker compose up -d`). If lobby is off, `lobby_bypass` in the token has no effect. Implementation detail: `backend/modules/clinical/services/jitsiJwtService.ts`.
 
 ## Mediloop env vs this folder’s `.env`
 
@@ -58,9 +67,13 @@ To **seed** Vault **`secret/data/jitsi`**, run **`deno task setup-vault`** from 
 
 Values in **`backend/.env.development`** win over **`infra/jitsi/.env`** when the same key exists in both.
 
+## Troubleshooting (Windows)
+
+If **`docker compose up`** fails with **`127.0.0.1:8080`** and **“forbidden by its access permissions”**, Windows (often **Hyper-V**) has reserved that port. This stack maps **JVB Colibri** to **`JVB_COLIBRI_PORT`** (compose default **`18081`**, not 8080). Set **`JVB_COLIBRI_PORT=18081`** in **`infra/jitsi/.env`** (or another free port), then **`docker compose up -d`** again. To inspect exclusions: **`netsh interface ipv4 show excludedportrange protocol=tcp`** (elevated shell).
+
 ## Updating the vendored compose
 
-`docker-compose.yml` and `gen-passwords.sh` are copied from [jitsi/docker-jitsi-meet](https://github.com/jitsi/docker-jitsi-meet) (see `NOTICE`). To refresh:
+`docker-compose.yml` and `gen-passwords.sh` are copied from [jitsi/docker-jitsi-meet](https://github.com/jitsi/docker-jitsi-meet) (see `NOTICE`). Mediloop changes the **default `JVB_COLIBRI_PORT` host mapping** (8080 → 18081) for Windows; re-apply that line after a raw upstream download. To refresh:
 
 ```bash
 curl -fsSL -o docker-compose.yml "https://raw.githubusercontent.com/jitsi/docker-jitsi-meet/master/docker-compose.yml"

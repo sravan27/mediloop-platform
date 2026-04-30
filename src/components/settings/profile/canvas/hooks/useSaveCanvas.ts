@@ -4,7 +4,7 @@ import { Canvas } from 'fabric';
 import { useToast } from '@/components/ui/use-toast';
 import { useRecoilState } from 'recoil';
 import { 
-  doctorStampUrlState,
+  doctorLogoUrlState,
   doctorSignatureUrlState,
   pharmacistStampUrlState,
   pharmacistSignatureUrlState
@@ -17,13 +17,13 @@ export const useSaveCanvas = (type: 'stamp' | 'signature', userId: string) => {
   const { toast } = useToast();
   
   // Get appropriate Recoil state based on type
-  const [doctorStampUrl, setDoctorStampUrl] = useRecoilState(doctorStampUrlState);
+  const [doctorLogoUrl, setDoctorLogoUrl] = useRecoilState(doctorLogoUrlState);
   const [doctorSignatureUrl, setDoctorSignatureUrl] = useRecoilState(doctorSignatureUrlState);
   const [pharmacistStampUrl, setPharmacistStampUrl] = useRecoilState(pharmacistStampUrlState);
   const [pharmacistSignatureUrl, setPharmacistSignatureUrl] = useRecoilState(pharmacistSignatureUrlState);
 
   const getUrlAtom = (type: 'stamp' | 'signature', role: 'doctor' | 'pharmacist') => {
-    if (role === 'doctor' && type === 'stamp') return [doctorStampUrl, setDoctorStampUrl] as const;
+    if (role === 'doctor' && type === 'stamp') return [doctorLogoUrl, setDoctorLogoUrl] as const;
     if (role === 'doctor' && type === 'signature') return [doctorSignatureUrl, setDoctorSignatureUrl] as const;
     if (role === 'pharmacist' && type === 'stamp') return [pharmacistStampUrl, setPharmacistStampUrl] as const;
     return [pharmacistSignatureUrl, setPharmacistSignatureUrl] as const;
@@ -104,7 +104,7 @@ export const useSaveCanvas = (type: 'stamp' | 'signature', userId: string) => {
       
       // Update the profile in the database
       const updateField = userRole === 'doctor' 
-        ? (type === 'stamp' ? 'doctor_stamp_url' : 'doctor_signature_url')
+        ? (type === 'stamp' ? 'doctor_logo_url' : 'doctor_signature_url')
         : (type === 'stamp' ? 'pharmacist_stamp_url' : 'pharmacist_signature_url');
         
       const { error: updateError } = await supabase
@@ -172,7 +172,7 @@ export const useSaveCanvas = (type: 'stamp' | 'signature', userId: string) => {
       
       // Determine which field to update based on type and role
       const updateField = userRole === 'doctor' 
-        ? (type === 'stamp' ? 'doctor_stamp_url' : 'doctor_signature_url')
+        ? (type === 'stamp' ? 'doctor_logo_url' : 'doctor_signature_url')
         : (type === 'stamp' ? 'pharmacist_stamp_url' : 'pharmacist_signature_url');
       
       // Update the profile in the database to set the URL to null

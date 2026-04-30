@@ -1,47 +1,67 @@
-
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { Address } from "../types";
 import { Card, CardContent } from "@/components/ui/card";
 import { MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { getAccessToken } from "@/lib/activeContext";
+import { fetchPatientAddressesApi } from "@/services/clinicalApi";
 
 export const DefaultAddress = () => {
-  const navigate = useNavigate();
   const [, setSearchParams] = useSearchParams();
-  
+  const { user, isLoading: authLoading } = useAuth();
+
   const { data: defaultAddress, isLoading } = useQuery({
-    queryKey: ['default-address'],
-    queryFn: async () => {
-      console.log('Fetching default address...');
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        console.log('No user found');
-        return null;
+    queryKey: ["default-address", user?.id],
+    queryFn: async (): Promise<Address | null> => {
+      if (!user?.id) return null;
+
+      if (getAccessToken()) {
+        const rows = await fetchPatientAddressesApi();
+        const def = rows.find((r) => r.is_default);
+        return (def ?? null) as Address | null;
       }
-      
-      console.log('Fetching address for user:', user.id);
+
+      const {
+        data: { user: sbUser },
+      } = await supabase.auth.getUser();
+      if (!sbUser) return null;
+
       const { data, error } = await supabase
-        .from('addresses')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('is_default', true)
-        .single();
-      
+        .from("addresses")
+        .select("*")
+        .eq("user_id", sbUser.id)
+        .eq("is_default", true)
+        .maybeSingle();
+
       if (error) {
-        console.error('Error fetching default address:', error);
+        console.error("Error fetching default address:", error);
         throw error;
       }
-      console.log('Default address fetched:', data);
-      return data as Address;
+      return (data ?? null) as Address | null;
     },
-    retry: false, // Don't retry on error
+    enabled: Boolean(user?.id),
+    retry: false,
   });
 
   const handleManageAddresses = () => {
-    setSearchParams({ tab: 'addresses' });
+    setSearchParams({ tab: "addresses" });
   };
+
+  if (authLoading) {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center space-x-2">
+            <MapPin className="h-5 w-5 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Loading address...</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -65,11 +85,7 @@ export const DefaultAddress = () => {
               <MapPin className="h-5 w-5 text-primary" />
               <h3 className="text-lg font-semibold">Default Address</h3>
             </div>
-            <Button 
-              variant="outline" 
-              size="sm"
-              onClick={handleManageAddresses}
-            >
+            <Button variant="outline" size="sm" onClick={handleManageAddresses}>
               Manage Addresses
             </Button>
           </div>
@@ -88,7 +104,8 @@ export const DefaultAddress = () => {
           ) : (
             <div className="pl-7 py-4">
               <p className="text-sm text-muted-foreground">
-                No default address set. Please add an address in the Addresses tab.
+                No default address set. Please add an address in the Addresses
+                tab.
               </p>
             </div>
           )}

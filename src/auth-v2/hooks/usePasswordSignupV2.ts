@@ -2,6 +2,11 @@
 import { useState } from 'react';
 import { authClient } from '@/services/authClient';
 import { toast } from '@/components/ui/use-toast';
+import {
+  isConnectivityError,
+  isLikelyConnectivityFailure,
+  isNavigatorOffline,
+} from '@/lib/network/connectivity';
 
 interface SignupState {
   isLoading: boolean;
@@ -22,26 +27,67 @@ export const usePasswordSignupV2 = () => {
     try {
       console.log('V2 Signup: Attempting registration with JWT auth service');
       const response = await authClient.register(email, password, fullName, role);
-      
-      console.log('V2 Signup: Registration successful', { 
+
+      console.log("V2 Signup: Registration successful", {
         user: response.user,
-        tokenExists: !!response.access_token 
+        tokenExists: Boolean(response.access_token),
+        requiresVerification: response.requiresVerification,
       });
-      
+
       setState({ isLoading: false, error: null, isSuccess: true });
-      
-      // Show success message
+
       toast({
-        title: 'Registration successful',
-        description: 'Welcome! Your account has been created.'
+        title: "Registration successful",
+        description:
+          response.requiresVerification !== false
+            ? "Check your email to verify your account, then sign in."
+            : "Welcome! Your account has been created.",
       });
-      
-      // Redirect to dashboard or trigger app-wide auth state update
-      window.location.href = '/dashboard';
+
+      if (response.requiresVerification !== false) {
+        window.location.href = `/verify-email?email=${encodeURIComponent(email)}`;
+      } else {
+        window.location.href = "/dashboard";
+      }
       
       return { success: true, user: response.user };
     } catch (error) {
       console.error('V2 Signup: Registration failed', error);
+
+      if (isConnectivityError(error) || isLikelyConnectivityFailure(error)) {
+        const msg =
+          error instanceof Error
+            ? error.message
+            : "Check your internet connection and try again.";
+        toast({
+          variant: "destructive",
+          title: "Connection problem",
+          description: msg,
+        });
+        setState({
+          isLoading: false,
+          error: msg,
+          isSuccess: false,
+        });
+        return { success: false, error: msg };
+      }
+
+      if (isNavigatorOffline()) {
+        const msg =
+          "You appear to be offline. Check your internet connection and try again.";
+        toast({
+          variant: "destructive",
+          title: "Connection problem",
+          description: msg,
+        });
+        setState({
+          isLoading: false,
+          error: msg,
+          isSuccess: false,
+        });
+        return { success: false, error: msg };
+      }
+
       const errorMessage = error instanceof Error ? error.message : 'Registration failed';
       
       // Show more helpful error messages

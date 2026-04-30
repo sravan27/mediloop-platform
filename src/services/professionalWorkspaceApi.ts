@@ -57,8 +57,11 @@ export async function updatePharmacyWorkspaceApi(
     headers: await authHeaders(),
     body: JSON.stringify(body),
   });
-  const data = await parseJson<{ error?: string }>(res);
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  const data = await parseJson<{ error?: string; detail?: string }>(res);
+  if (!res.ok) {
+    const msg = [data.error, data.detail].filter(Boolean).join(": ");
+    throw new Error(msg || res.statusText);
+  }
 }
 
 export interface PharmacyTeamMemberRow {
@@ -140,6 +143,9 @@ export async function updateDoctorWorkspaceApi(
     headers: await authHeaders(),
     body: JSON.stringify(body),
   });
-  const data = await parseJson<{ error?: string }>(res);
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  const data = await parseJson<{ error?: string; detail?: string }>(res);
+  if (!res.ok) {
+    const msg = [data.error, data.detail].filter(Boolean).join(": ");
+    throw new Error(msg || res.statusText);
+  }
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { ProfileForm } from "./profile/ProfileForm";
@@ -6,6 +6,9 @@ import { ProfileDisplay } from "./profile/ProfileDisplay";
 import { DefaultAddress } from "./profile/DefaultAddress";
 import { toast } from "@/components/ui/use-toast";
 import CNSCardScanner from "./CNSCardScanner";
+import { fetchProfileForV2Jwt } from "@/hooks/auth/useProfileFetch";
+import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
+import type { UserProfile } from "@/types/user";
 // We're keeping the import but will conditionally render it only in specific views
 
 const PersonalDetails = () => {
@@ -14,26 +17,57 @@ const PersonalDetails = () => {
   const queryClient = useQueryClient();
 
   const { data: profile, isLoading, error } = useQuery({
-    queryKey: ['profile'],
-    queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('No user found');
-      
+    queryKey: ["profile"],
+    queryFn: async (): Promise<UserProfile> => {
+      const v2UserId = localStorage.getItem(V2_SESSION_STORAGE_KEYS.USER_ID);
+      const v2Token =
+        localStorage.getItem(V2_SESSION_STORAGE_KEYS.ACCESS_TOKEN) ||
+        localStorage.getItem("auth_token");
+      if (v2UserId && v2Token) {
+        const r = await fetchProfileForV2Jwt(v2UserId, v2Token);
+        if (r.status === "ok") {
+          console.log("Profile data (V2 API):", r.profile);
+          return r.profile;
+        }
+        if (r.status === "unauthorized") {
+          throw new Error("Session expired — please sign in again.");
+        }
+        throw new Error("Failed to load profile from the server.");
+      }
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("No user found");
+
       const { data: profileData, error: profileError } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
         .single();
-        
+
       if (profileError) throw profileError;
-      console.log('Profile data:', profileData);
-      return profileData;
-    }
+      console.log("Profile data:", profileData);
+      return profileData as UserProfile;
+    },
   });
 
+  useEffect(() => {
+    if (!error) return;
+    console.error("Profile error:", error);
+    toast({
+      variant: "destructive",
+      title: "Error",
+      description:
+        error instanceof Error ? error.message : "Failed to load profile data",
+    });
+  }, [error]);
+
   const handleScanComplete = async (frontImage: string, backImage: string, cardNumber: string) => {
+    const v2UserId = localStorage.getItem(V2_SESSION_STORAGE_KEYS.USER_ID);
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
+    const userId = v2UserId || user?.id;
+    if (!userId) {
       toast({
         variant: "destructive",
         title: "Error",
@@ -51,7 +85,7 @@ const PersonalDetails = () => {
         cns_card_back: backImage,
         cns_number: cardNumber,
       })
-      .eq('id', user.id);
+      .eq('id', userId);
 
     if (updateError) {
       console.error('Update error:', updateError);
@@ -73,13 +107,11 @@ const PersonalDetails = () => {
   };
 
   if (error) {
-    console.error('Profile error:', error);
-    toast({
-      variant: "destructive",
-      title: "Error",
-      description: "Failed to load profile data",
-    });
-    return null;
+    return (
+      <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+        {error instanceof Error ? error.message : "Failed to load profile data"}
+      </div>
+    );
   }
 
   if (isLoading) {
@@ -98,19 +130,12 @@ const PersonalDetails = () => {
 
   // When image is updated, we need to invalidate the profile query
   const handleAvatarUpdate = async (url: string) => {
-    // Immediately update the cached profile data to avoid UI lag
-    queryClient.setQueryData(['profile'], (oldData: any) => {
-      if (oldData) {
-        return {
-          ...oldData,
-          avatar_url: url
-        };
-      }
-      return oldData;
+    queryClient.setQueryData(["profile"], (oldData: UserProfile | undefined) => {
+      if (!oldData) return oldData;
+      return { ...oldData, avatar_url: url };
     });
-    
-    // Then invalidate the query to get fresh data
-    await queryClient.invalidateQueries({ queryKey: ['profile'] });
+
+    await queryClient.invalidateQueries({ queryKey: ["profile"] });
   };
 
   return (

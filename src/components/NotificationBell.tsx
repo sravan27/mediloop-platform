@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useRef } from "react";
 import { Bell } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -8,75 +7,62 @@ import NotificationTabs from "./notifications/NotificationTabs";
 import { useNavigate } from "react-router-dom";
 import { useFirebaseNotificationContext } from "@/providers/FirebaseNotificationProvider";
 import { registerFCMToken } from "@/utils/firebaseNotificationUtils";
+import type { Notification } from "@/types/notifications";
 
 const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false);
   const navigate = useNavigate();
   const { isAuthenticated, user, userRole, isPharmacist } = useAuth();
-  const { 
-    notifications, 
-    unreadCount, 
+  const {
+    notifications,
+    unreadCount,
     isLoading,
-    fetchNotifications, 
-    markAsRead, 
+    fetchNotifications,
+    markAsRead,
     markAllAsRead,
-    setupRealtimeSubscription 
+    setupRealtimeSubscription,
   } = useNotifications();
-  
+
   const { fcmToken } = useFirebaseNotificationContext();
-  
-  // Use refs to track initialization and prevent multiple setups
-  const hasInitializedData = useRef(false);
+
   const fcmTokenRegistered = useRef(false);
   const subscriptionCleanup = useRef<(() => void) | null>(null);
-  const dataInitTimeout = useRef<NodeJS.Timeout | null>(null);
-  const tokenRegTimeout = useRef<NodeJS.Timeout | null>(null);
+  const tokenRegTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Fetch notifications and set up realtime subscription when authenticated - only once
+  /**
+   * Initial load + WS: must tolerate React Strict Mode (effect re-run clears the
+   * prior timeout). Do not gate on a sticky "initialized" ref set before the timeout fires.
+   */
   useEffect(() => {
-    console.log('NotificationBell effect triggered:', { isAuthenticated, user: user?.id, hasInitialized: hasInitializedData.current });
-    
-    // Clear any pending initialization
-    if (dataInitTimeout.current) {
-      clearTimeout(dataInitTimeout.current);
-      dataInitTimeout.current = null;
-    }
-    
-    if (isAuthenticated && user?.id && !hasInitializedData.current) {
-      console.log("NotificationBell: Initial data fetch and subscription setup for user:", user.id);
-      hasInitializedData.current = true;
-      
-      // Add delay to ensure auth is fully settled
-      dataInitTimeout.current = setTimeout(async () => {
-        try {
-          console.log("NotificationBell: Fetching initial notifications");
-          await fetchNotifications();
-          console.log("NotificationBell: Setting up realtime subscription");
-          subscriptionCleanup.current = setupRealtimeSubscription();
-        } catch (err) {
-          console.error("NotificationBell: Error fetching initial data", err);
-          hasInitializedData.current = false; // Allow retry
-        }
-      }, 1000);
-    }
-    
-    // Reset when user logs out
+    let cancelled = false;
+
     if (!isAuthenticated || !user?.id) {
-      console.log("NotificationBell: Resetting state due to logout");
-      hasInitializedData.current = false;
       fcmTokenRegistered.current = false;
       if (subscriptionCleanup.current) {
         subscriptionCleanup.current();
         subscriptionCleanup.current = null;
       }
-      if (dataInitTimeout.current) {
-        clearTimeout(dataInitTimeout.current);
-        dataInitTimeout.current = null;
-      }
+      return;
     }
-    
+
+    const t = setTimeout(() => {
+      if (cancelled) return;
+      void (async () => {
+        try {
+          await fetchNotifications();
+          if (cancelled) return;
+          subscriptionCleanup.current?.();
+          subscriptionCleanup.current = setupRealtimeSubscription();
+        } catch (err) {
+          console.error("NotificationBell: initial fetch failed", err);
+        }
+      })();
+    }, 400);
+
     return () => {
-      if (!isAuthenticated && subscriptionCleanup.current) {
+      cancelled = true;
+      clearTimeout(t);
+      if (subscriptionCleanup.current) {
         subscriptionCleanup.current();
         subscriptionCleanup.current = null;
       }
@@ -127,35 +113,42 @@ const NotificationBell = () => {
     };
   }, [isAuthenticated, user?.id, fcmToken]);
 
-  // Navigate to notifications view
-  const handleViewAllClick = () => {
-    setIsOpen(false);
+  const notificationsBasePath = () => {
     if (userRole === "pharmacist" || isPharmacist) {
-      navigate("/dashboard?view=pharmacy&section=notifications");
-      return;
+      return "/dashboard?view=pharmacy&section=notifications";
     }
     if (userRole === "doctor") {
-      navigate("/dashboard?section=notifications");
-      return;
+      return "/dashboard?section=notifications";
     }
-    navigate("/notifications", {
+    return "/dashboard?view=notifications";
+  };
+
+  const handleOpenNotification = (n: Notification) => {
+    setIsOpen(false);
+    const base = notificationsBasePath();
+    const sep = base.includes("?") ? "&" : "?";
+    navigate(`${base}${sep}notificationId=${encodeURIComponent(n.id)}`, {
       state: { preserveAuth: true, keepSidebar: true },
     });
   };
 
-  // Debug logging
-  useEffect(() => {
-    console.log('NotificationBell state:', {
-      isAuthenticated,
-      userId: user?.id,
-      unreadCount,
-      notificationsLength: notifications.length,
-      isLoading
+  // Navigate to notifications view
+  const handleViewAllClick = () => {
+    setIsOpen(false);
+    navigate(notificationsBasePath(), {
+      state: { preserveAuth: true, keepSidebar: true },
     });
-  }, [isAuthenticated, user?.id, unreadCount, notifications.length, isLoading]);
+  };
+
+  const handlePopoverOpenChange = (open: boolean) => {
+    setIsOpen(open);
+    if (open && isAuthenticated && user?.id) {
+      void fetchNotifications();
+    }
+  };
 
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={handlePopoverOpenChange}>
       <PopoverTrigger asChild>
         <button className="relative p-2 text-primary hover:text-primary/80 transition-colors">
           <Bell className="h-5 w-5" />
@@ -166,7 +159,11 @@ const NotificationBell = () => {
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} className="w-[360px] p-0 bg-white z-[9999]">
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="z-[9999] w-[360px] overflow-hidden p-0"
+      >
         <NotificationTabs
           notifications={notifications}
           unreadCount={unreadCount}
@@ -174,6 +171,8 @@ const NotificationBell = () => {
           onMarkRead={markAsRead}
           onMarkAllRead={markAllAsRead}
           onViewAll={handleViewAllClick}
+          onOpenNotification={handleOpenNotification}
+          onConsultationActionComplete={() => void fetchNotifications()}
         />
       </PopoverContent>
     </Popover>

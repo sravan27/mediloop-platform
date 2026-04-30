@@ -12,6 +12,7 @@ import { Profile } from "../types/tenant.ts";
 
 // Import email verification service (you'll need to add this file)
 import { EmailVerificationService } from "../../modules/auth/services/emailVerificationService.ts";
+import { r2UrlForKey } from "./r2StorageService.ts";
 
 export class DatabaseService {
   private postgresService: PostgresService;
@@ -238,7 +239,7 @@ export class DatabaseService {
         cns_card_front: null,
         cns_card_back: null,
         cns_number: null,
-        doctor_stamp_url: null,
+        doctor_logo_url: null,
         doctor_signature_url: null,
         pharmacist_stamp_url: null,
         pharmacist_signature_url: null,
@@ -292,6 +293,39 @@ export class DatabaseService {
         }
       } catch {
         // ignore
+      }
+
+      // R2: avatar + stamp/signature preview URLs (signed GETs) from object keys
+      try {
+        const kr = await client.queryObject<{
+          avatar_r2_key: string | null;
+          doctor_logo_r2_key: string | null;
+          doctor_signature_r2_key: string | null;
+          pharmacist_stamp_r2_key: string | null;
+          pharmacist_signature_r2_key: string | null;
+        }>(
+          `SELECT avatar_r2_key, doctor_logo_r2_key, doctor_signature_r2_key,
+                  pharmacist_stamp_r2_key, pharmacist_signature_r2_key
+             FROM auth.users WHERE id = $1 LIMIT 1`,
+          [userId],
+        );
+        const k0 = kr.rows[0];
+        if (k0) {
+          row.avatar_url = await r2UrlForKey(k0.avatar_r2_key);
+          row.doctor_logo_url = await r2UrlForKey(k0.doctor_logo_r2_key);
+          row.doctor_signature_url = await r2UrlForKey(k0.doctor_signature_r2_key);
+          row.pharmacist_stamp_url = await r2UrlForKey(
+            k0.pharmacist_stamp_r2_key,
+          );
+          row.pharmacist_signature_url = await r2UrlForKey(
+            k0.pharmacist_signature_r2_key,
+          );
+        }
+      } catch (e) {
+        console.warn(
+          "[fetchAppSessionProfile] R2 user asset keys skipped:",
+          e,
+        );
       }
 
       return {

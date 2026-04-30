@@ -2,6 +2,10 @@
 import React from "react";
 import { Notification } from "@/types/domain";
 import { Check, BellRing, AlertTriangle } from "lucide-react";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { ConsultationRequestNotificationActions } from "./ConsultationRequestNotificationActions";
+import { RescheduleNotificationActions } from "./RescheduleNotificationActions";
+import { teleconsultationIdFromNotificationMeta } from "@/lib/notifications/notificationInbox";
 import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -50,17 +54,46 @@ const formatNotificationType = (type: string): string => {
 interface NotificationItemProps {
   notification: Notification;
   onMarkRead: (id: string) => void;
+  onConsultationActionComplete?: () => void;
 }
 
-const NotificationItem = ({ notification, onMarkRead }: NotificationItemProps) => {
+const NotificationItem = ({
+  notification,
+  onMarkRead,
+  onConsultationActionComplete,
+}: NotificationItemProps) => {
+  const { userRole } = useAuth();
   const variant = getVariantFromType(notification.type);
   const isAlert = isAlertNotification(notification.type);
+  const meta = notification.meta;
+  const tcId = teleconsultationIdFromNotificationMeta(meta);
+  const rescheduleRid =
+    typeof meta?.reschedule_request_id === "string"
+      ? meta.reschedule_request_id.trim()
+      : "";
+  const requestedBy =
+    typeof meta?.requested_by === "string" ? meta.requested_by : "";
+  const showConsultActions =
+    !notification.read &&
+    userRole === "doctor" &&
+    notification.type === "consultation_request_pending" &&
+    tcId.length > 0;
+  const showRescheduleActions =
+    !notification.read &&
+    notification.type === "consultation_reschedule_pending" &&
+    tcId.length > 0 &&
+    rescheduleRid.length > 0 &&
+    ((userRole === "doctor" && requestedBy === "patient") ||
+      (userRole === "patient" && requestedBy === "doctor"));
   
   return (
     <div
+      id={`notification-row-${notification.id}`}
       className={cn(
         notificationVariants({ variant }),
-        notification.read ? "opacity-70" : "",
+        notification.read
+          ? "opacity-70"
+          : "border-primary/25 bg-primary/5",
         "mb-2 relative"
       )}
       onClick={() => !notification.read && onMarkRead(notification.id)}
@@ -87,6 +120,23 @@ const NotificationItem = ({ notification, onMarkRead }: NotificationItemProps) =
           </time>
         </div>
         <p className="text-sm text-muted-foreground mt-1">{notification.message}</p>
+        {showConsultActions && (
+          <ConsultationRequestNotificationActions
+            notificationId={notification.id}
+            teleconsultationId={tcId}
+            onMarkRead={onMarkRead}
+            onComplete={() => onConsultationActionComplete?.()}
+          />
+        )}
+        {showRescheduleActions && (
+          <RescheduleNotificationActions
+            notificationId={notification.id}
+            teleconsultationId={tcId}
+            rescheduleRequestId={rescheduleRid}
+            onMarkRead={onMarkRead}
+            onComplete={() => onConsultationActionComplete?.()}
+          />
+        )}
         <div className="flex items-center justify-between mt-2">
           <span className="text-xs bg-secondary px-2 py-0.5 rounded">
             {formatNotificationType(notification.type)}

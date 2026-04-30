@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Calendar, Users, ArrowLeft, ArrowRight } from "lucide-react";
 import { addDays, format, startOfWeek, isSameDay } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -24,15 +24,7 @@ const DoctorAppointmentsView = () => {
     nextWeek,
     resetToCurrentWeek,
     isLoading,
-    refreshTeleconsultations,
   } = useAvailabilityCalendar(doctorId, "Luxembourg", true, "in-person");
-
-  // Fetch appointments initially and whenever the date range changes
-  useEffect(() => {
-    if (doctorId) {
-      refreshTeleconsultations();
-    }
-  }, [doctorId, currentWeek, refreshTeleconsultations]);
 
   // Filter to show only in-person appointments
   const inPersonAppointments = teleconsultations.filter(appointment => {

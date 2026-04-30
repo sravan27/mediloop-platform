@@ -2,106 +2,95 @@
 import { calculateDistance } from '@/lib/utils/distance';
 import { LocalCache } from '@/lib/cache';
 
-// This is a reliable Mapbox public token that can be used for development
-const MAPBOX_PUBLIC_TOKEN = 'pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4NXVycTA2emYycXBndHRqcmZ3N3gifQ.rJcFIG214AriISLbB6B5aw';
+/**
+ * Legacy public-demo token bundled in old tutorials — Mapbox no longer serves tiles with it (403).
+ * Never use as a fallback; purge if found in cache.
+ */
+const REVOKED_MAPBOX_DEMO_TOKEN =
+  'pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4NXVycTA2emYycXBndHRqcmZ3N3gifQ.rJcFIG214AriISLbB6B5aw';
+
+function purgeRevokedDemoFromCache(): void {
+  try {
+    const cached = LocalCache.get<string>('mapbox-token');
+    if (cached === REVOKED_MAPBOX_DEMO_TOKEN) {
+      LocalCache.delete('mapbox-token');
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 /**
- * Get Mapbox public token with improved error handling
+ * Resolve Mapbox **public** access token (starts with pk.).
+ *
+ * Priority:
+ * 1. `VITE_MAPBOX_ACCESS_TOKEN` — create one at https://account.mapbox.com/access-tokens/
+ * 2. Cached token (if not the revoked demo token)
+ * 3. Backend `GET /api/public/mapbox-token` — set `MAPBOX_ACCESS_TOKEN` on the Deno server
+ *
+ * Returns `null` when nothing valid is available — callers must fall back (e.g. list UI, static map).
  */
-export const getMapboxToken = async (): Promise<string> => {
-  // Always try to use the cached token first
-  try {
-    const cachedToken = LocalCache.get<string>('mapbox-token');
-    if (cachedToken) {
-      console.log('Using cached Mapbox token');
-      return cachedToken;
+export const getMapboxToken = async (): Promise<string | null> => {
+  purgeRevokedDemoFromCache();
+
+  const envTok =
+    typeof import.meta !== 'undefined'
+      ? import.meta.env?.VITE_MAPBOX_ACCESS_TOKEN?.trim()
+      : '';
+  if (envTok) {
+    try {
+      LocalCache.set('mapbox-token', envTok, 86400);
+    } catch {
+      /* ignore */
     }
-  } catch (error) {
-    console.warn('Error accessing token cache:', error);
+    return envTok;
   }
 
   try {
-    // Use absolute URL for Supabase functions
-    const baseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-    
-    // Fall back to public token if we don't have a valid Supabase URL
-    if (!baseUrl || baseUrl.includes('undefined')) {
-      console.warn('Invalid Supabase URL, falling back to public token');
-      try {
-        LocalCache.set('mapbox-token', MAPBOX_PUBLIC_TOKEN);
-      } catch (e) {
-        console.warn('Failed to cache token:', e);
-      }
-      return MAPBOX_PUBLIC_TOKEN;
+    const cachedToken = LocalCache.get<string>('mapbox-token');
+    if (cachedToken && cachedToken !== REVOKED_MAPBOX_DEMO_TOKEN) {
+      return cachedToken;
     }
-    
-    // Construct the function URL carefully
-    const functionsUrl = baseUrl.endsWith('/') 
-      ? `${baseUrl}functions/v1/get-mapbox-token`
-      : `${baseUrl}/functions/v1/get-mapbox-token`;
-    
-    // Try to get token from Supabase function with a short timeout
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-    
+  } catch {
+    /* ignore */
+  }
+
+  const apiBase = (
+    import.meta.env.VITE_API_URL ||
+    import.meta.env.VITE_API_BASE_URL ||
+    "http://localhost:8000"
+  ).replace(/\/$/, "");
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const response = await fetch(`${apiBase}/api/public/mapbox-token`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as { token?: string | null };
+    const token = data?.token?.trim();
+    if (!token || token === REVOKED_MAPBOX_DEMO_TOKEN) {
+      return null;
+    }
+
     try {
-      const response = await fetch(functionsUrl, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY || ''}`
-        },
-        signal: controller.signal
-      });
-      
-      clearTimeout(timeoutId);
-      
-      if (!response.ok) {
-        throw new Error(`API returned status ${response.status}`);
-      }
-      
-      // Safely parse the response
-      const text = await response.text();
-      
-      try {
-        const data = JSON.parse(text);
-        
-        if (data?.token) {
-          console.log('Retrieved Mapbox token from API');
-          try {
-            // Cache the token for future use
-            LocalCache.set('mapbox-token', data.token, 86400); // Cache for 24 hours
-          } catch (e) {
-            console.warn('Failed to cache token:', e);
-          }
-          return data.token;
-        } else {
-          throw new Error('Invalid token in response');
-        }
-      } catch (parseError) {
-        console.error('Error parsing response:', parseError, 'Raw response:', text);
-        try {
-          // Cache and return the public token as fallback
-          LocalCache.set('mapbox-token', MAPBOX_PUBLIC_TOKEN);
-        } catch (e) {
-          console.warn('Failed to cache token:', e);
-        }
-        return MAPBOX_PUBLIC_TOKEN;
-      }
-    } catch (fetchError) {
-      clearTimeout(timeoutId);
-      throw fetchError;
+      LocalCache.set("mapbox-token", token, 86400);
+    } catch {
+      /* ignore */
     }
-  } catch (error) {
-    console.error('getMapboxToken: Error fetching Mapbox token:', error);
-    
-    try {
-      // Cache and return the public token as fallback
-      LocalCache.set('mapbox-token', MAPBOX_PUBLIC_TOKEN);
-    } catch (e) {
-      console.warn('Failed to cache token:', e);
-    }
-    return MAPBOX_PUBLIC_TOKEN;
+    return token;
+  } catch {
+    clearTimeout(timeoutId);
+    return null;
   }
 };
 
@@ -110,20 +99,19 @@ export const getMapboxToken = async (): Promise<string> => {
  * This version doesn't actually call the Mapbox API
  */
 export const getCoordinatesWithMapbox = async (
-  query: string, 
-  fallbackCoordinates?: { lat: number; lng: number }
+  query: string,
+  fallbackCoordinates?: { lat: number; lng: number },
 ): Promise<{ lat: number; lng: number } | null> => {
   if (!query) return fallbackCoordinates || null;
-  
+
   try {
     console.log('getCoordinatesWithMapbox: Looking up:', query);
-    
-    // Check cache first - use normalized query for better cache hits
+
     const normalizedQuery = query.toLowerCase().trim().replace(/\s+/g, ' ');
     const cacheKey = `mapbox-coords-${normalizedQuery}`;
-    
+
     try {
-      const cachedCoords = LocalCache.get<{lat: number; lng: number}>(cacheKey);
+      const cachedCoords = LocalCache.get<{ lat: number; lng: number }>(cacheKey);
       if (cachedCoords) {
         console.log('getCoordinatesWithMapbox: Using cached coordinates');
         return cachedCoords;
@@ -132,40 +120,37 @@ export const getCoordinatesWithMapbox = async (
       console.warn('Error accessing coordinates cache:', cacheError);
     }
 
-    // Default coordinates for common locations
     const DEFAULT_COORDINATES: Record<string, { lat: number; lng: number }> = {
-      'luxembourg': { lat: 49.8153, lng: 6.1296 },
+      luxembourg: { lat: 49.8153, lng: 6.1296 },
       'luxembourg city': { lat: 49.6116, lng: 6.1319 },
       'esch-sur-alzette': { lat: 49.4941, lng: 5.9806 },
-      'differdange': { lat: 49.5242, lng: 5.8903 },
-      'dudelange': { lat: 49.4783, lng: 6.0844 },
+      differdange: { lat: 49.5242, lng: 5.8903 },
+      dudelange: { lat: 49.4783, lng: 6.0844 },
     };
-    
-    // Check if we can use default coordinates for this query
+
     for (const [key, coords] of Object.entries(DEFAULT_COORDINATES)) {
       if (normalizedQuery.includes(key)) {
         console.log(`Using default coordinates for location: ${key}`);
         try {
           LocalCache.set(cacheKey, coords);
-        } catch (e) {
-          console.warn('Failed to cache coordinates:', e);
+        } catch {
+          /* ignore */
         }
         return coords;
       }
     }
-    
-    // Use Luxembourg as fallback if no match
+
     console.log('Using default Luxembourg coordinates');
     const luxembourgCoords = { lat: 49.8153, lng: 6.1296 };
     try {
       LocalCache.set(cacheKey, luxembourgCoords);
-    } catch (e) {
-      console.warn('Failed to cache coordinates:', e);
+    } catch {
+      /* ignore */
     }
     return luxembourgCoords;
   } catch (error) {
     console.error('getCoordinatesWithMapbox: Error:', error);
-    return fallbackCoordinates || { lat: 49.8153, lng: 6.1296 }; // Luxembourg fallback
+    return fallbackCoordinates || { lat: 49.8153, lng: 6.1296 };
   }
 };
 
@@ -174,14 +159,14 @@ export const getCoordinatesWithMapbox = async (
  */
 export const getDistanceFromUserToPharmacy = (
   userLocation: { lat: number; lon: number } | null,
-  pharmacyCoordinates: { lat: number; lng: number } | null
+  pharmacyCoordinates: { lat: number; lng: number } | null,
 ): string | number | null => {
   if (!userLocation || !pharmacyCoordinates) return null;
-  
+
   return calculateDistance(
     userLocation.lat,
     userLocation.lon,
     pharmacyCoordinates.lat,
-    pharmacyCoordinates.lng
+    pharmacyCoordinates.lng,
   );
 };

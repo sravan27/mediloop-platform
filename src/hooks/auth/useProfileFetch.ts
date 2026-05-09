@@ -1,7 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
-import { supabase } from '@/lib/supabase';
 import { UserProfile } from '@/types/user';
-import { fetchUserPermissions } from '@/lib/auth/sessionUtils';
 import { buildAuthHeaders } from "@/lib/activeContext";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 
@@ -99,6 +97,27 @@ export type V2JwtProfileResult =
   | { status: "failed" };
 
 /**
+ * Module-level in-flight map for `fetchProfileForV2Jwt`.
+ *
+ * Several call sites (AuthProvider cold start under Strict Mode,
+ * `useStorageEvents`, `useVisibilityChange`, `useSessionPolling`,
+ * `useProfileFetch.fetchAndSetProfile`) can all kick off a profile fetch in
+ * the same tick after login. Without dedupe each one issues its own
+ * `GET /api/auth/profile`, and the backend's `fetchAppSessionProfile` does
+ * ~5 Postgres queries per call — on Neon free-tier that meant 2–3
+ * simultaneous slow round-trips with `useDashboardAccess` queued behind
+ * them, manifesting as the dashboard "spinning then freezing".
+ *
+ * Keying by `userId|accessToken` means a token refresh / different user
+ * naturally invalidates the cache; we drop the entry as soon as the promise
+ * settles so the next caller observes fresh data.
+ */
+const fetchProfileForV2JwtInFlight = new Map<
+  string,
+  Promise<V2JwtProfileResult>
+>();
+
+/**
  * Load profile using only the backend JWT — used on cold start after V2 login.
  * Does not fall back to Supabase (V2-only accounts have no Supabase row).
  */
@@ -107,39 +126,50 @@ export async function fetchProfileForV2Jwt(
   accessToken: string,
   signal?: AbortSignal,
 ): Promise<V2JwtProfileResult> {
-  try {
-    const res = await fetchWithOptionalDeadline(
-      `${API_BASE}/api/auth/profile`,
-      {
-        method: "GET",
-        headers: buildAuthHeaders({
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        }),
-      },
-      signal,
-    );
-    if (res.status === 401 || res.status === 403) {
-      return { status: "unauthorized" };
-    }
-    if (!res.ok) {
+  const key = `${userId}|${accessToken}`;
+  const existing = fetchProfileForV2JwtInFlight.get(key);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<V2JwtProfileResult> => {
+    try {
+      const res = await fetchWithOptionalDeadline(
+        `${API_BASE}/api/auth/profile`,
+        {
+          method: "GET",
+          headers: buildAuthHeaders({
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          }),
+        },
+        signal,
+      );
+      if (res.status === 401 || res.status === 403) {
+        return { status: "unauthorized" };
+      }
+      if (!res.ok) {
+        return { status: "failed" };
+      }
+      const data = (await res.json()) as {
+        profile?: Record<string, unknown>;
+        permissions?: string[];
+      };
+      if (!data.profile) {
+        return { status: "failed" };
+      }
+      return {
+        status: "ok",
+        profile: profileFromApiPayload(data.profile, userId),
+        permissions: Array.isArray(data.permissions) ? data.permissions : [],
+      };
+    } catch {
       return { status: "failed" };
+    } finally {
+      fetchProfileForV2JwtInFlight.delete(key);
     }
-    const data = (await res.json()) as {
-      profile?: Record<string, unknown>;
-      permissions?: string[];
-    };
-    if (!data.profile) {
-      return { status: "failed" };
-    }
-    return {
-      status: "ok",
-      profile: profileFromApiPayload(data.profile, userId),
-      permissions: Array.isArray(data.permissions) ? data.permissions : [],
-    };
-  } catch {
-    return { status: "failed" };
-  }
+  })();
+
+  fetchProfileForV2JwtInFlight.set(key, promise);
+  return promise;
 }
 
 function minimalProfile(userId: string): UserProfile {
@@ -251,7 +281,7 @@ export const useProfileFetch = () => {
               }
             } else {
               console.warn(
-                'API profile fetch failed, falling back to Supabase:',
+                'API profile fetch failed:',
                 res.status,
               );
             }
@@ -259,7 +289,7 @@ export const useProfileFetch = () => {
             if (abortController.signal.aborted) {
               throw new Error('Fetch aborted');
             }
-            console.warn('API profile error, falling back to Supabase:', apiErr);
+            console.warn('API profile error:', apiErr);
           }
         }
 
@@ -273,80 +303,13 @@ export const useProfileFetch = () => {
             return { profile: v2.profile, permissions: v2.permissions };
           }
           console.warn(
-            '[fetchAndSetProfile] V2 JWT session active but profile not loaded; skipping legacy Supabase (often absent on Neon)',
+            '[fetchAndSetProfile] V2 JWT present but profile API did not return usable data',
           );
           return { profile: null, permissions: [] };
         }
 
-        console.log('Fetching profile from Supabase (legacy)...');
-        const { data: profile, error } = await supabase
-          .from('profiles')
-          .select(`
-            id, role, role_id, full_name, email, avatar_url, auth_method,
-            is_blocked, city, date_of_birth, license_number, cns_card_front,
-            cns_card_back, cns_number, doctor_logo_url, doctor_signature_url,
-            pharmacist_stamp_url, pharmacist_signature_url, deleted_at,
-            created_at, updated_at, pharmacy_name, pharmacy_logo_url
-          `)
-          .eq('id', userId)
-          .abortSignal(abortController.signal)
-          .maybeSingle();
-
-        if (abortController.signal.aborted) {
-          throw new Error('Fetch aborted');
-        }
-
-        if (error) {
-          console.error('Profile fetch error:', error);
-          throw error;
-        }
-
-        if (!profile) {
-          console.log('No profile found for user:', userId);
-          return { profile: minimalProfile(userId), permissions: [] };
-        }
-
-        let pharmacyId = null;
-        try {
-          if (!abortController.signal.aborted) {
-            const { data: pharmacyData } = await supabase
-              .from('user_pharmacies')
-              .select('pharmacy_id')
-              .eq('user_id', userId)
-              .abortSignal(abortController.signal)
-              .maybeSingle();
-
-            pharmacyId = pharmacyData?.pharmacy_id || null;
-          }
-        } catch (pharmacyError) {
-          console.warn('Error fetching pharmacy_id:', pharmacyError);
-        }
-
-        const completeProfile: UserProfile = {
-          ...(profile as unknown as UserProfile),
-          pharmacist_stamp_url: profile?.pharmacist_stamp_url || null,
-          pharmacist_signature_url: profile?.pharmacist_signature_url || null,
-          pharmacy_id: pharmacyId || null,
-          pharmacy_name: profile?.pharmacy_name || null,
-          pharmacy_logo_url: profile?.pharmacy_logo_url || null,
-        };
-
-        let userPermissions: string[] = [];
-        try {
-          if (completeProfile.role_id && !abortController.signal.aborted) {
-            userPermissions = await fetchUserPermissions(completeProfile.role_id);
-          }
-        } catch (permError) {
-          console.warn('Error fetching permissions:', permError);
-        }
-
-        console.log('Profile and permissions fetched successfully (Supabase):', {
-          profileId: completeProfile.id,
-          role: completeProfile.role,
-          permissionsCount: userPermissions.length,
-        });
-
-        return { profile: completeProfile, permissions: userPermissions };
+        console.warn('[fetchAndSetProfile] No API session for user:', userId);
+        return { profile: minimalProfile(userId), permissions: [] };
       } catch (error) {
         if (abortController.signal.aborted) {
           console.log('Profile fetch was aborted for user:', userId);

@@ -90,9 +90,39 @@ export interface TeleconsultationChatMessage {
   sender_role: "patient" | "doctor" | "unknown";
   sender_display_name: string;
   body: string;
-  message_kind?: "text" | "audio";
+  message_kind?: "text" | "audio" | "attachment";
   audio_url?: string | null;
   audio_duration_ms?: number | null;
   audio_content_type?: string | null;
+  audio_waveform?: number[] | null;
+  attachment_url?: string | null;
+  attachment_filename?: string | null;
+  attachment_content_type?: string | null;
+  attachment_byte_length?: number | null;
+  created_at: string;
+}
+
+/** 1:1 clinical direct messages (GET/POST …/api/clinical/conversations). */
+export type ClinicalConversationContext = "doctor_patient" | "pharmacist_patient";
+
+export interface ClinicalDirectConversation {
+  id: string;
+  tenant_id: string;
+  context: ClinicalConversationContext;
+  professional_user_id: string;
+  patient_user_id: string;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  created_at: string;
+  updated_at: string;
+  other_party_name: string | null;
+  other_party_email: string | null;
+  unread: boolean;
+}
+
+export interface ClinicalDirectMessage {
+  id: string;
+  sender_id: string;
+  body: string;
   created_at: string;
 }

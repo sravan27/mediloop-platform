@@ -1,21 +1,26 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Upload, X } from 'lucide-react';
+import { Camera, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { User } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import { toast } from '@/components/ui/use-toast';
 import Webcam from 'react-webcam';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/auth/useAuth';
-import { hasV2SessionStorage } from "@/lib/auth/bootstrapV2Profile";
 import { uploadUserAvatarApi } from "@/services/avatarApi";
+import { uploadProfessionalAssetApi } from "@/services/professionalAssetsApi";
 import { faceAwareHeadshotCrop } from "@/lib/image/faceAwareHeadshotCrop";
 import { optimizeImageForWeb } from "@/lib/image/optimizeImageForWeb";
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
+import { useRecoilState, useSetRecoilState } from 'recoil';
 import { userAvatarState } from '@/store/user/atoms';
 import { doctorLogoUrlState, doctorSignatureUrlState, pharmacyLogoUrlState } from '@/store/images/atoms';
+
+/**
+ * Slice 7b — Pharmacy storefront logo uses the same Neon professional-asset
+ * slot as the pharmacist stamp (`pharmacist_stamp_r2_key`), consistent with how
+ * the doctor cabinet image maps to `doctor_logo_r2_key`.
+ */
 
 interface AvatarUploadProps {
   currentAvatarUrl: string | null;
@@ -58,163 +63,84 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
   const uploadAvatar = async (file: File) => {
     try {
       setIsUploading(true);
-      console.log('Starting avatar upload process...');
-      
+
       const isPharmacyLogo =
         userRole === "pharmacist" && label.toLowerCase().includes("logo");
       const isStamp = label.toLowerCase().includes("stamp");
       const isSignature = label.toLowerCase().includes("signature");
       const isHeadshot = !isStamp && !isSignature && !isPharmacyLogo;
 
-      const optimizedFile = isHeadshot
+      const optimizedBlob = isHeadshot
         ? await optimizeHeadshot(file)
         : await optimizeImageForWeb(file, {
             maxBytes: 2 * 1024 * 1024,
             maxSide: 1600,
           });
-      console.log("Image optimized, file size:", optimizedFile.size);
 
-      const userId =
-        authProfile?.id ??
-        user?.id ??
-        (await supabase.auth.getUser()).data.user?.id;
-      if (!userId) {
-        console.error('No user ID found');
-        throw new Error('User not authenticated');
-      }
-      
-      console.log('Uploading avatar for user:', userId);
+      const userId = authProfile?.id ?? user?.id ?? null;
 
-      if (hasV2SessionStorage() && isHeadshot) {
-        const headshotFile = new File([optimizedFile], "avatar.jpg", {
+      const finalizeAfterUpload = async (publicUrlWithCacheBust: string) => {
+        onAvatarUpdate(publicUrlWithCacheBust);
+        setLocalAvatarUrl(null);
+        await queryClient.invalidateQueries({ queryKey: ["profile"] });
+        if (userId) {
+          await queryClient.invalidateQueries({
+            queryKey: ["userProfile", userId],
+          });
+        }
+        toast({ title: "Success", description: `${label} updated successfully` });
+      };
+
+      if (isHeadshot) {
+        const headshotFile = new File([optimizedBlob], "avatar.jpg", {
           type: "image/jpeg",
         });
         const { url } = await uploadUserAvatarApi(headshotFile);
         const publicUrlWithCacheBust = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
-        // Parent React Query cache updates first so ProfileDisplay gets new avatar_url immediately.
-        onAvatarUpdate(publicUrlWithCacheBust);
         setAvatarUrl(publicUrlWithCacheBust);
-        setLocalAvatarUrl(null);
-        await queryClient.invalidateQueries({ queryKey: ["profile"] });
-        await queryClient.invalidateQueries({ queryKey: ["userProfile", userId] });
-        toast({ title: "Success", description: `${label} updated successfully` });
+        await finalizeAfterUpload(publicUrlWithCacheBust);
         return;
       }
 
-      // Determine correct bucket and path based on role and asset type
-      let bucketName = 'avatars';
-      let filePath = `${userId}/${Date.now()}`;
-      
-      if (userRole === 'pharmacist') {
-        bucketName = label.toLowerCase().includes('logo') ? 'pharmacy-logos' : 'avatars';
-      } else if (userRole === 'doctor') {
-        if (label.toLowerCase().includes('stamp')) {
-          bucketName = 'doctor-images';
-          filePath = `stamps/${userId}/${Date.now()}`;
-        } else if (label.toLowerCase().includes('signature')) {
-          bucketName = 'doctor-images';
-          filePath = `signatures/${userId}/${Date.now()}`;
+      if (isStamp || isSignature) {
+        const assetFile =
+          optimizedBlob instanceof File
+            ? optimizedBlob
+            : new File([optimizedBlob], file.name || "asset.png", {
+                type: file.type || "image/png",
+              });
+        const assetType: "stamp" | "signature" = isStamp ? "stamp" : "signature";
+        const { url } = await uploadProfessionalAssetApi(assetType, assetFile);
+        const publicUrlWithCacheBust = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+        if (isStamp) {
+          setDoctorLogoUrl(publicUrlWithCacheBust);
         } else {
-          bucketName = 'doctor-images';
-          filePath = `avatars/${userId}/${Date.now()}`;
+          setDoctorSignatureUrl(publicUrlWithCacheBust);
         }
+        await finalizeAfterUpload(publicUrlWithCacheBust);
+        return;
       }
-      
-      console.log(`Uploading to ${bucketName} bucket:`, filePath);
-      console.log('File type:', optimizedFile.type);
-      console.log('File size:', optimizedFile.size);
-      
-      const contentType =
-        (optimizedFile.type && optimizedFile.type.startsWith("image/")
-          ? optimizedFile.type
-          : "image/jpeg") || "image/jpeg";
-      
-      try {
-        console.log('Uploading file to storage...');
-        const { error: uploadError, data: uploadData } = await supabase.storage
-          .from(bucketName)
-          .upload(filePath, optimizedFile, {
-            upsert: true,
-            contentType: contentType
-          });
 
-        if (uploadError) {
-          console.error('Upload error:', uploadError);
-          throw uploadError;
-        }
-        
-        console.log('Upload successful, getting public URL');
-
-        const { data: urlData } = supabase.storage
-          .from(bucketName)
-          .getPublicUrl(filePath);
-
-        console.log('Public URL:', urlData.publicUrl);
-        
-        // Add cache-busting query parameter to force reload
-        const publicUrlWithCacheBust = `${urlData.publicUrl}?t=${Date.now()}`;
-        
-        // Determine the correct field to update based on label and role
-        let fieldToUpdate = 'avatar_url';
-        
-        if (userRole === 'pharmacist' && label.toLowerCase().includes('logo')) {
-          fieldToUpdate = 'pharmacy_logo_url';
-        } else if (userRole === 'doctor') {
-          if (label.toLowerCase().includes('stamp')) {
-            fieldToUpdate = 'doctor_logo_url';
-          } else if (label.toLowerCase().includes('signature')) {
-            fieldToUpdate = 'doctor_signature_url';
-          }
-        }
-        
-        console.log(`Updating profile with ${fieldToUpdate}:`, publicUrlWithCacheBust);
-        const { error: updateError } = await supabase
-          .from('profiles')
-          .update({ [fieldToUpdate]: publicUrlWithCacheBust })
-          .eq('id', userId);
-
-        if (updateError) {
-          console.error('Error updating profile:', updateError);
-          throw updateError;
-        }
-
-        onAvatarUpdate(publicUrlWithCacheBust);
-        setLocalAvatarUrl(null);
-
-        // Update the appropriate Recoil state
-        if (userRole === 'pharmacist' && label.toLowerCase().includes('logo')) {
-          setPharmacyLogoUrl(publicUrlWithCacheBust);
-        } else if (userRole === 'doctor') {
-          if (label.toLowerCase().includes('stamp')) {
-            setDoctorLogoUrl(publicUrlWithCacheBust);
-          } else if (label.toLowerCase().includes('signature')) {
-            setDoctorSignatureUrl(publicUrlWithCacheBust);
-          } else {
-            setAvatarUrl(publicUrlWithCacheBust);
-          }
-        } else {
-          setAvatarUrl(publicUrlWithCacheBust);
-        }
-
-        await queryClient.invalidateQueries({ queryKey: ['profile'] });
-        if (userId) {
-          await queryClient.invalidateQueries({ queryKey: ['userProfile', userId] });
-        }
-
-        toast({
-          title: "Success",
-          description: `${label} updated successfully`,
-        });
-      } catch (uploadErr) {
-        console.error('File upload error:', uploadErr);
-        throw new Error(`Error uploading file: ${uploadErr.message}`);
+      if (isPharmacyLogo) {
+        const assetFile =
+          optimizedBlob instanceof File
+            ? optimizedBlob
+            : new File([optimizedBlob], file.name || "logo.png", {
+                type: file.type || "image/png",
+              });
+        const { url } = await uploadProfessionalAssetApi("stamp", assetFile);
+        const publicUrlWithCacheBust = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+        setPharmacyLogoUrl(publicUrlWithCacheBust);
+        await finalizeAfterUpload(publicUrlWithCacheBust);
+        return;
       }
-    } catch (error: any) {
-      console.error('Error uploading image:', error);
+    } catch (error: unknown) {
+      console.error("Error uploading image:", error);
+      const message = error instanceof Error ? error.message : "unknown error";
       toast({
         variant: "destructive",
         title: "Error",
-        description: `Failed to upload ${label}: ${error.message}`,
+        description: `Failed to upload ${label}: ${message}`,
       });
     } finally {
       setIsUploading(false);

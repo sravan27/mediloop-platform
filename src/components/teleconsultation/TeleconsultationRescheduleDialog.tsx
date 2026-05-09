@@ -1,10 +1,9 @@
 import React, { useCallback, useMemo, useState } from "react";
 import {
   DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
+  DragOverlay,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import {
   addMinutes,
@@ -33,6 +32,7 @@ import TimeSlotGrid, { type BusyCellLabels } from "./calendar/TimeSlotGrid";
 import CalendarLegend from "./calendar/CalendarLegend";
 import { buildVisibleCalendarSlots } from "./calendar/visibleHours";
 import { isBookingCellStillOpen } from "./calendar/bookingCellWindow";
+import { useWeeklyCalendarDndSensors } from "./calendar/useWeeklyCalendarDndSensors";
 
 import {
   RESCHEDULE_DRAG_ID,
@@ -56,6 +56,7 @@ const TeleconsultationRescheduleDialog: React.FC<
   TeleconsultationRescheduleDialogProps
 > = ({ open, onOpenChange, consultation, requesterRole, onSuccess }) => {
   const [submitting, setSubmitting] = useState(false);
+  const [rescheduleDragActive, setRescheduleDragActive] = useState(false);
   const doctorId = consultation?.doctor_id;
   const appointmentKind = useMemo(
     () => (consultation ? appointmentKindFromReason(consultation.reason) : "teleconsultation"),
@@ -110,9 +111,7 @@ const TeleconsultationRescheduleDialog: React.FC<
     [doctorAvailability],
   );
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-  );
+  const sensors = useWeeklyCalendarDndSensors();
 
   const cutoffOk = useMemo(() => {
     if (!consultation) return false;
@@ -215,6 +214,20 @@ const TeleconsultationRescheduleDialog: React.FC<
     }
   };
 
+  const onRescheduleDragStart = (event: DragStartEvent) => {
+    setRescheduleDragActive(event.active.id === RESCHEDULE_DRAG_ID);
+  };
+
+  const onRescheduleDragEnd = (event: DragEndEvent) => {
+    void handleDragEnd(event).finally(() => {
+      setRescheduleDragActive(false);
+    });
+  };
+
+  const onRescheduleDragCancel = () => {
+    setRescheduleDragActive(false);
+  };
+
   if (!consultation) return null;
 
   const counterpartLabel =
@@ -251,7 +264,12 @@ const TeleconsultationRescheduleDialog: React.FC<
           </Alert>
         )}
 
-        <DndContext sensors={sensors} onDragEnd={(e) => void handleDragEnd(e)}>
+        <DndContext
+          sensors={sensors}
+          onDragStart={onRescheduleDragStart}
+          onDragEnd={onRescheduleDragEnd}
+          onDragCancel={onRescheduleDragCancel}
+        >
           <div className="space-y-4">
             <RescheduleDragHandle
               disabled={!cutoffOk || submitting}
@@ -300,6 +318,15 @@ const TeleconsultationRescheduleDialog: React.FC<
               />
             )}
           </div>
+          <DragOverlay dropAnimation={null} zIndex={200}>
+            {rescheduleDragActive ? (
+              <div className="pointer-events-none max-w-[280px] rounded-md border border-dashed border-primary bg-primary/10 p-3 text-left text-sm text-foreground shadow-lg">
+                {requesterRole === "doctor"
+                  ? "Drop on a free green slot to propose a new time."
+                  : "Drop on a free green slot to request a new time."}
+              </div>
+            ) : null}
+          </DragOverlay>
         </DndContext>
 
         <div className="flex justify-end gap-2 pt-2">

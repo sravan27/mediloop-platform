@@ -16,10 +16,8 @@ import DoctorAppointmentsView from "@/components/dashboard/views/doctor/DoctorAp
 import DoctorLayout from "@/components/layout/DoctorLayout";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import DashboardRouter from "@/components/dashboard/DashboardRouter";
-import { setPreferredDashboardMode } from "@/utils/dashboard/dashboardMode";
+import MessagesWorkspace from "@/components/messages/MessagesWorkspace";
 
 interface DoctorDashboardProps {
   initialParams?: URLSearchParams;
@@ -85,27 +83,14 @@ const DoctorDashboard = ({ initialParams }: DoctorDashboardProps = {}) => {
         return <WorkplacesView />;
       case "orders":
         return <OrdersView activeTab={ordersTab} userRole={userRole || "doctor"} />;
+      case "messages":
+        return <MessagesWorkspace />;
       case "dashboard":
       default:
         return <HomeView userRole="doctor" />;
     }
   };
 
-  const togglePatientDashboardMode = () => {
-    const next = new URLSearchParams(searchParams);
-    const nextMode = patientModeParam ? "role" : "patient";
-    if (patientModeParam) {
-      next.delete("mode");
-    } else {
-      next.set("mode", "patient");
-      if (!next.get("view")) {
-        next.set("view", "home");
-      }
-    }
-    setPreferredDashboardMode("doctor", nextMode);
-    setSearchParams(next, { replace: true });
-  };
-  
   // Show loading skeleton only on initial load, not during navigation
   if (isInitialLoad && isLoading) {
     return (
@@ -128,14 +113,6 @@ const DoctorDashboard = ({ initialParams }: DoctorDashboardProps = {}) => {
   return (
     <DoctorLayout>
       <div className="container px-4 py-4 md:py-8 mx-auto max-w-7xl h-full">
-        <div className="mb-3 flex items-center gap-2">
-          <Badge variant={patientModeParam ? "default" : "outline"}>
-            {patientModeParam ? "Patient Dashboard View" : "Doctor Dashboard View"}
-          </Badge>
-          <Button size="sm" variant="outline" onClick={togglePatientDashboardMode}>
-            {patientModeParam ? "Back to doctor dashboard" : "Open patient dashboard"}
-          </Button>
-        </div>
         <ScrollArea className="h-full w-full hover-scroll main-content-scroll">
           {getContent()}
         </ScrollArea>

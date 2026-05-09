@@ -6,11 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import StaffMemberStatus from './StaffMemberStatus';
 import StaffMemberActions from './StaffMemberActions';
 import { StaffMember } from './types';
+import { cn } from "@/lib/utils";
+import { avatarToneClassForUserId } from "@/lib/avatarTone";
+import { SelfPresenceStatusDot } from "@/components/user-menu/SelfPresenceStatusDot";
+import { useCurrentUserHeadshotUrl } from "@/hooks/user/useCurrentUserHeadshotUrl";
 
 interface StaffMemberListProps {
   staff: StaffMember[];
   currentUserId?: string;
-  userAvatar?: string;
   onViewMember: (memberId: string) => void;
   onEditMember: (memberId: string) => void;
   onTerminateMember: (memberId: string) => void;
@@ -20,12 +23,13 @@ interface StaffMemberListProps {
 const StaffMemberList: React.FC<StaffMemberListProps> = ({ 
   staff, 
   currentUserId,
-  userAvatar,
   onViewMember, 
   onEditMember, 
   onTerminateMember,
   onToggleActive
 }) => {
+  const selfHeadshot = useCurrentUserHeadshotUrl();
+
   return (
     <Table>
       <TableHeader>
@@ -39,10 +43,10 @@ const StaffMemberList: React.FC<StaffMemberListProps> = ({
       </TableHeader>
       <TableBody>
         {staff.map((member) => {
-          // Check if this is the current user to use the correct avatar
-          const avatarUrl = userAvatar && 
-            currentUserId === member.id ? 
-            userAvatar : member.avatar_url;
+          const avatarUrl =
+            currentUserId != null && currentUserId === member.id
+              ? (selfHeadshot ?? member.avatar_url)
+              : member.avatar_url;
             
           // Use the ID from the member object for action callbacks
           const memberId = member.user_id || member.id;
@@ -51,10 +55,19 @@ const StaffMemberList: React.FC<StaffMemberListProps> = ({
             <TableRow key={member.id}>
               <TableCell>
                 <div className="flex items-center">
-                  <Avatar className="h-8 w-8 mr-2">
-                    <AvatarImage src={avatarUrl} />
-                    <AvatarFallback>{member.full_name.charAt(0)}</AvatarFallback>
-                  </Avatar>
+                  <div className="relative mr-2 inline-flex">
+                    <Avatar className="h-8 w-8">
+                      <AvatarImage src={avatarUrl} />
+                      <AvatarFallback
+                        className={cn("text-xs font-semibold", avatarToneClassForUserId(memberId))}
+                      >
+                        {member.full_name.charAt(0)}
+                      </AvatarFallback>
+                    </Avatar>
+                    {currentUserId != null && currentUserId === member.id ? (
+                      <SelfPresenceStatusDot size="sm" />
+                    ) : null}
+                  </div>
                   <div className="flex flex-col">
                     <span className="font-medium">{member.full_name}</span>
                     {currentUserId === member.id && (

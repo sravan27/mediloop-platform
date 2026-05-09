@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 import UserAvatar from "../user-menu/UserAvatar";
 import { 
   DropdownMenu, 
@@ -53,8 +54,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
-import { useRecoilState } from "recoil";
+import { useRecoilState, useResetRecoilState } from "recoil";
 import { authState } from "@/store/auth/atoms";
+import {
+  userAvatarState,
+  userSelfPresenceAvailableAtom,
+} from "@/store/user/atoms";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface MenuItem {
@@ -122,7 +127,10 @@ const DashboardSidebarContent = () => {
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
-      
+
+      resetAvatar();
+      resetPresence();
+
       setAuth({
         user: null,
         profile: null,
@@ -322,6 +330,7 @@ const DashboardSidebarContent = () => {
         ].filter(item => item.icon !== null);
         
       case 'pharmacist':
+      case 'pharmacy_owner':
         return [
           ...commonItems,
           {

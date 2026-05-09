@@ -20,6 +20,8 @@ interface NotificationTabsProps {
   /** Taller list area for embedded dashboard page vs bell popover. */
   embedded?: boolean;
   onConsultationActionComplete?: () => void;
+  /** e.g. close the header bell popover before opening a full-screen dialog on top. */
+  onRequestCloseSurroundingUi?: () => void;
 }
 
 const NotificationTabs = ({
@@ -34,6 +36,7 @@ const NotificationTabs = ({
   expandedNotificationId,
   embedded = false,
   onConsultationActionComplete,
+  onRequestCloseSurroundingUi,
 }: NotificationTabsProps) => {
   const unreadNotifications = notifications.filter(notification => !notification.read);
   const alertNotifications = notifications.filter(notification => 
@@ -80,6 +83,7 @@ const NotificationTabs = ({
               expandedId={expandedNotificationId}
               variant={embedded ? "page" : "popover"}
               onConsultationActionComplete={onConsultationActionComplete}
+              onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
             />
           )}
         </TabsContent>
@@ -98,6 +102,7 @@ const NotificationTabs = ({
               expandedId={expandedNotificationId}
               variant={embedded ? "page" : "popover"}
               onConsultationActionComplete={onConsultationActionComplete}
+              onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
             />
           )}
         </TabsContent>
@@ -116,6 +121,7 @@ const NotificationTabs = ({
               expandedId={expandedNotificationId}
               variant={embedded ? "page" : "popover"}
               onConsultationActionComplete={onConsultationActionComplete}
+              onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
             />
           )}
         </TabsContent>

@@ -26,6 +26,7 @@ import {
 import { legacyClinicalAdminRoutes } from "./modules/admin/routes/legacyClinicalReview.ts";
 import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatform.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
+import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
@@ -162,6 +163,9 @@ app.use(legacyClinicalAdminRoutes.allowedMethods());
 
 app.use(superadminPlatformRoutes.routes());
 app.use(superadminPlatformRoutes.allowedMethods());
+
+app.use(meActivitiesRoutes.routes());
+app.use(meActivitiesRoutes.allowedMethods());
 
 app.use(notificationRouter.routes());
 app.use(notificationRouter.allowedMethods());

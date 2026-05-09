@@ -1,58 +1,59 @@
+import { useState, useEffect } from "react";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { getAccessToken } from "@/lib/activeContext";
+import { fetchPatientAddressesApi } from "@/services/clinicalApi";
+import type { LocationPreference } from "@/types/luxembourg";
 
-import { useState, useEffect } from 'react';
-import { useAuth } from '@/hooks/auth/useAuth';
-import { supabase } from '@/lib/supabase';
-import type { LocationPreference } from '@/types/luxembourg';
-
+/**
+ * Detect a sensible location preference from the user's default saved address.
+ *
+ * Slice 6 of the Supabase → Neon migration replaced the direct
+ * `supabase.from('addresses')` read with `fetchPatientAddressesApi`, the
+ * canonical Neon endpoint shared by patients, doctors and pharmacists.
+ */
 export const useLocationDetection = () => {
   const { profile } = useAuth();
-  const [locationPreference, setLocationPreference] = useState<LocationPreference>({
-    country: 'LU',
-    isLuxembourg: true,
-    detectedFromAddress: false
-  });
+  const [locationPreference, setLocationPreference] =
+    useState<LocationPreference>({
+      country: "LU",
+      isLuxembourg: true,
+      detectedFromAddress: false,
+    });
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const detectLocation = async () => {
-      if (!profile?.id) {
+      if (!profile?.id || !getAccessToken()) {
         setIsLoading(false);
         return;
       }
 
       try {
         setIsLoading(true);
-        
-        // Check user's address to detect location
-        const { data: addresses } = await supabase
-          .from('addresses')
-          .select('country')
-          .eq('user_id', profile.id)
-          .eq('is_default', true)
-          .limit(1);
 
-        if (addresses && addresses.length > 0) {
-          const addressCountry = addresses[0].country;
+        const rows = await fetchPatientAddressesApi();
+        const defaultRow = rows.find((r) => r.is_default);
+
+        if (defaultRow?.country) {
+          const addressCountry = defaultRow.country;
           setLocationPreference({
             country: addressCountry,
-            isLuxembourg: addressCountry === 'LU',
-            detectedFromAddress: true
+            isLuxembourg: addressCountry === "LU",
+            detectedFromAddress: true,
           });
         } else {
-          // Default to Luxembourg if no address found
           setLocationPreference({
-            country: 'LU',
+            country: "LU",
             isLuxembourg: true,
-            detectedFromAddress: false
+            detectedFromAddress: false,
           });
         }
       } catch (error) {
-        console.error('Error detecting location:', error);
-        // Default to Luxembourg on error
+        console.error("Error detecting location:", error);
         setLocationPreference({
-          country: 'LU',
+          country: "LU",
           isLuxembourg: true,
-          detectedFromAddress: false
+          detectedFromAddress: false,
         });
       } finally {
         setIsLoading(false);
@@ -66,16 +67,15 @@ export const useLocationDetection = () => {
     if (!profile?.id) return;
 
     try {
-      // Store the country preference in localStorage for now
       localStorage.setItem(`country_preference_${profile.id}`, country);
 
       setLocationPreference({
         country,
-        isLuxembourg: country === 'LU',
-        detectedFromAddress: false
+        isLuxembourg: country === "LU",
+        detectedFromAddress: false,
       });
     } catch (error) {
-      console.error('Error updating country preference:', error);
+      console.error("Error updating country preference:", error);
     }
   };
 
@@ -83,6 +83,6 @@ export const useLocationDetection = () => {
     locationPreference,
     isLoading,
     updateCountryPreference,
-    isLuxembourg: locationPreference.isLuxembourg
+    isLuxembourg: locationPreference.isLuxembourg,
   };
 };

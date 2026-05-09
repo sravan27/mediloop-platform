@@ -1,10 +1,11 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRecoilState } from "recoil";
 import { userLocationState } from "@/store/location/atoms";
-import { supabase } from "@/lib/supabase";
 import { Address } from "@/types/domain";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { getAccessToken } from "@/lib/activeContext";
+import { fetchPatientAddressesApi } from "@/services/clinicalApi";
 
 type Country = {
   code: string;
@@ -34,13 +35,24 @@ export const useCountrySelection = () => {
   const [initialCheckDone, setInitialCheckDone] = useState(false);
   const [selectionComplete, setSelectionComplete] = useState(false);
 
-  // Handle checking for existing country selection and user address
+  // Tracks the user identity we've already done the initial address check for.
+  // The previous version listed `user`, `userLocation`, and `setUserLocation` in
+  // the effect deps and re-fired the check 5x on the home page (React Strict
+  // Mode double-invoke + parent re-renders propagating a fresh `user` reference
+  // even though the user.id hadn't changed). The ref dedupes by user identity
+  // so the check runs exactly once per logged-in user.
+  const hasCheckedForUserIdRef = useRef<string | null | undefined>(undefined);
+
   useEffect(() => {
-    let shouldShowDialog = false; // Default to not showing dialog
-    
+    const currentUserId = user?.id ?? null;
+    if (hasCheckedForUserIdRef.current === currentUserId) return;
+    hasCheckedForUserIdRef.current = currentUserId;
+
+    let shouldShowDialog = false;
+
     const checkUserAddress = async () => {
       console.log("CountrySelector: Checking user address and country selection");
-      
+
       // First check localStorage for a saved country selection
       try {
         const savedCountry = localStorage.getItem('selectedCountry');
@@ -55,26 +67,24 @@ export const useCountrySelection = () => {
           }
         } else {
           // Only check user address if no country in localStorage
-          if (isAuthenticated && user) {
+          if (isAuthenticated && user && getAccessToken()) {
             console.log("CountrySelector: User is authenticated, checking for default address");
             try {
-              const { data, error } = await supabase
-                .from('addresses')
-                .select('*')
-                .eq('user_id', user.id)
-                .eq('is_default', true)
-                .single();
-              
-              if (!error && data) {
-                console.log("CountrySelector: Found default address:", data);
-                setMainAddress(data);
-                
-                if (data.country === "Luxembourg" || data.country === "LU") {
-                  setUserLocation(AVAILABLE_COUNTRIES.find(c => c.code === "LU")?.coordinates || userLocation);
+              const rows = await fetchPatientAddressesApi();
+              const defaultRow = rows.find((r) => r.is_default) ?? null;
+
+              if (defaultRow) {
+                console.log("CountrySelector: Found default address:", defaultRow);
+                setMainAddress(defaultRow as unknown as Address);
+
+                if (defaultRow.country === "Luxembourg" || defaultRow.country === "LU") {
+                  const luCoords = AVAILABLE_COUNTRIES.find(c => c.code === "LU")?.coordinates;
+                  if (luCoords) setUserLocation(luCoords);
                   shouldShowDialog = false;
                   setSelectionComplete(true);
-                } else if (data.country === "France" || data.country === "FR") {
-                  setUserLocation(AVAILABLE_COUNTRIES.find(c => c.code === "FR")?.coordinates || userLocation);
+                } else if (defaultRow.country === "France" || defaultRow.country === "FR") {
+                  const frCoords = AVAILABLE_COUNTRIES.find(c => c.code === "FR")?.coordinates;
+                  if (frCoords) setUserLocation(frCoords);
                   shouldShowDialog = false;
                   setSelectionComplete(true);
                 } else {
@@ -83,7 +93,7 @@ export const useCountrySelection = () => {
                   setSelectionComplete(false);
                 }
               } else {
-                console.log("CountrySelector: No default address found or error:", error);
+                console.log("CountrySelector: No default address found");
                 shouldShowDialog = true;
                 setSelectionComplete(false);
               }
@@ -104,14 +114,19 @@ export const useCountrySelection = () => {
         shouldShowDialog = true;
         setSelectionComplete(false);
       }
-      
+
       console.log("CountrySelector: Setting dialog open state to:", shouldShowDialog);
       setOpen(shouldShowDialog);
       setInitialCheckDone(true);
     };
-    
+
     checkUserAddress();
-    
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, user?.id]);
+
+  // Cross-tab storage listener — attached once on mount so it isn't torn down
+  // and re-attached every time auth state changes.
+  useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
       console.log("CountrySelector: Storage event detected", e);
       if (e.key === null || e.key === 'selectedCountry') {
@@ -125,13 +140,13 @@ export const useCountrySelection = () => {
         }
       }
     };
-    
+
     window.addEventListener('storage', handleStorageChange);
-    
+
     return () => {
       window.removeEventListener('storage', handleStorageChange);
     };
-  }, [isAuthenticated, user, setUserLocation, userLocation]);
+  }, []);
   
   // Apply style changes when dialog is open
   useEffect(() => {

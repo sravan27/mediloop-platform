@@ -5,7 +5,6 @@ import DoctorSidebar from "./DoctorSidebar";
 import PharmacistSidebar from "./PharmacistSidebar";
 import SuperAdminSidebar from "./SuperAdminSidebar";
 import { PERMISSIONS } from "@/config/permissions";
-import UnifiedSidebar from "./UnifiedSidebar";
 
 const Sidebar = () => {
   const { userRole, hasPermission, isLoading } = useAuth();
@@ -15,6 +14,8 @@ const Sidebar = () => {
   // Render the appropriate sidebar based on user role
   switch (userRole) {
     case "doctor":
+    case "cabinet_owner":
+    case "doctor_owner":
       return (
         <DoctorSidebar 
           canPrescribe={hasPermission(PERMISSIONS.PRESCRIPTIONS.MANAGE)}
@@ -23,6 +24,7 @@ const Sidebar = () => {
         />
       );
     case "pharmacist":
+    case "pharmacy_owner":
       return (
         <PharmacistSidebar
           canViewProducts={hasPermission(PERMISSIONS.PRODUCTS.VIEW)}

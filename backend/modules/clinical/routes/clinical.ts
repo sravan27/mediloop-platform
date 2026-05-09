@@ -29,6 +29,11 @@ import {
   r2PresignedGetUrl,
   r2PresignedPutUrl,
 } from "../../../shared/services/r2StorageService.ts";
+import { rejectForbiddenCredentialKeysInRequestBody } from "../../../shared/utils/authUsersRequestBodyGuard.ts";
+import {
+  assertNoAvailabilityConflict,
+  assertNoBookingConflict,
+} from "../services/crossTenantAvailabilityGuard.ts";
 
 const router = new Router();
 
@@ -53,6 +58,31 @@ function parseUuid(value: unknown): string | null {
 function roleLower(ctx: Context): string {
   const user = ctx.state.user as JwtUser | undefined;
   return (user?.role || "").toLowerCase();
+}
+
+/** Saved profile addresses (Profile → Addresses): own-user CRUD for patients and clinical roles. */
+function canManageOwnSavedAddresses(ctx: Context): boolean {
+  const r = roleLower(ctx);
+  return (
+    r === "patient" ||
+    r === "doctor" ||
+    r === "pharmacist" ||
+    r === "pharmacy_owner" ||
+    r === "cabinet_owner" ||
+    r === "doctor_owner"
+  );
+}
+
+function isPharmacyProfessionalRole(role: string): boolean {
+  return role === "pharmacist" || role === "pharmacy_owner";
+}
+
+function isDoctorProfessionalRole(role: string): boolean {
+  return (
+    role === "doctor" ||
+    role === "cabinet_owner" ||
+    role === "doctor_owner"
+  );
 }
 
 /** Option C Phase 4: workspace lists only see rows attributed to that tenant. */
@@ -203,7 +233,9 @@ async function readJson(
   try {
     const body = await ctx.request.body({ type: "json" }).value;
     if (body != null && typeof body === "object" && !Array.isArray(body)) {
-      return body as Record<string, unknown>;
+      const raw = body as Record<string, unknown>;
+      if (!rejectForbiddenCredentialKeysInRequestBody(ctx, raw)) return null;
+      return raw;
     }
     return {};
   } catch {
@@ -233,6 +265,37 @@ function mapPatientAddressRow(row: Record<string, unknown>) {
     country: String(row.country ?? ""),
     type: String(row.type ?? "secondary"),
     is_default: Boolean(row.is_default),
+  };
+}
+
+const NEXT_OF_KIN_RELATIONS = new Set([
+  "parent",
+  "child",
+  "spouse",
+  "sibling",
+  "friend",
+  "other",
+]);
+
+function parseNextOfKinRelation(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const r = value.trim().toLowerCase();
+  return NEXT_OF_KIN_RELATIONS.has(r) ? r : null;
+}
+
+function mapNextOfKinRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    full_name: String(row.full_name ?? ""),
+    phone_number: String(row.phone_number ?? ""),
+    relation: String(row.relation ?? "other"),
+    street: String(row.street ?? ""),
+    city: String(row.city ?? ""),
+    postal_code: String(row.postal_code ?? ""),
+    country: String(row.country ?? ""),
+    created_at: row.created_at != null ? String(row.created_at) : "",
+    updated_at: row.updated_at != null ? String(row.updated_at) : "",
   };
 }
 
@@ -408,7 +471,7 @@ router.get("/api/prescriptions", async (ctx) => {
       return;
     }
 
-    if (role === "pharmacist") {
+    if (isPharmacyProfessionalRole(role)) {
       if (!activeContext?.tenantId) {
         ctx.response.status = 403;
         ctx.response.body = { error: "No active workspace context" };
@@ -743,7 +806,7 @@ router.get("/api/prescriptions/:id", async (ctx) => {
       return;
     }
 
-    if (role === "pharmacist") {
+    if (isPharmacyProfessionalRole(role)) {
       if (!activeContext?.tenantId) {
         ctx.response.status = 403;
         ctx.response.body = { error: "No active workspace context" };
@@ -904,7 +967,7 @@ router.get("/api/teleconsultations", async (ctx) => {
       return;
     }
 
-    if (role === "pharmacist") {
+    if (isPharmacyProfessionalRole(role)) {
       if (!activeContext?.tenantId) {
         ctx.response.status = 403;
         ctx.response.body = { error: "No active workspace context" };
@@ -1189,28 +1252,50 @@ const CHAT_AUDIO_MAX_BYTES = 10 * 1024 * 1024;
 
 function parseChatAudioBody(
   body: string,
-): { key: string; contentType: string; durationMs: number } | null {
+): {
+  key: string;
+  contentType: string;
+  durationMs: number;
+  waveform: number[] | null;
+} | null {
   if (!body.startsWith(CHAT_AUDIO_PREFIX)) return null;
   const payload = body.slice(CHAT_AUDIO_PREFIX.length);
-  const [keyRaw, contentTypeRaw, durationRaw] = payload.split("|");
+  const [keyRaw, contentTypeRaw, durationRaw, waveformRaw] = payload.split("|");
   const key = String(keyRaw ?? "").trim();
   const contentType = String(contentTypeRaw ?? "").trim() || "audio/webm";
   const durationNum = Number(durationRaw ?? 0);
   const durationMs =
     Number.isFinite(durationNum) && durationNum > 0 ? Math.floor(durationNum) : 0;
+  let waveform: number[] | null = null;
+  if (typeof waveformRaw === "string" && waveformRaw.trim().length > 0) {
+    const vals = waveformRaw.split(",")
+      .map((part) => Number(part))
+      .filter((n) => Number.isFinite(n))
+      .map((n) => Math.max(0, Math.min(1, n)));
+    waveform = vals.length > 0 ? vals : null;
+  }
   if (!key) return null;
-  return { key, contentType, durationMs };
+  return { key, contentType, durationMs, waveform };
 }
 
 function buildChatAudioBody(params: {
   key: string;
   contentType: string;
   durationMs: number;
+  waveform?: number[] | null;
 }): string {
   const duration = Number.isFinite(params.durationMs) && params.durationMs > 0
     ? Math.floor(params.durationMs)
     : 0;
-  return `${CHAT_AUDIO_PREFIX}${params.key}|${params.contentType}|${duration}`;
+  const waveform = Array.isArray(params.waveform)
+    ? params.waveform
+      .map((n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null))
+      .filter((n): n is number => n !== null)
+      .slice(0, 96)
+      .map((n) => n.toFixed(3))
+      .join(",")
+    : "";
+  return `${CHAT_AUDIO_PREFIX}${params.key}|${params.contentType}|${duration}|${waveform}`;
 }
 
 function inferAudioExt(contentType: string): string {
@@ -1229,6 +1314,83 @@ function buildTeleconsultationChatAudioKey(
 ): string {
   const ext = inferAudioExt(contentType);
   return `teleconsultation-chat-audio/${teleconsultationId}/${messageId}.${ext}`;
+}
+
+const CHAT_FILE_PREFIX = "[[tcfile]]";
+const CHAT_FILE_MAX_BYTES = 12 * 1024 * 1024;
+
+function chatFileContentTypeAllowed(contentType: string): boolean {
+  const c = contentType.toLowerCase().split(";")[0]?.trim() ?? "";
+  return (
+    c === "application/pdf" ||
+    c === "image/jpeg" ||
+    c === "image/png" ||
+    c === "image/gif" ||
+    c === "image/webp"
+  );
+}
+
+function sanitizeChatAttachmentFilename(name: string): string {
+  const trimmed = String(name ?? "").trim().slice(0, 200);
+  const base = trimmed.replace(/^.*[/\\]/, "") || "attachment";
+  const cleaned = base.replace(/[^\w.\s()\-]/gi, "_").replace(/\s+/g, " ").trim();
+  return cleaned.length > 0 ? cleaned : "attachment";
+}
+
+function inferChatFileExt(contentType: string): string {
+  const c = contentType.toLowerCase();
+  if (c.includes("pdf")) return "pdf";
+  if (c.includes("jpeg") || c.includes("jpg")) return "jpg";
+  if (c.includes("png")) return "png";
+  if (c.includes("gif")) return "gif";
+  if (c.includes("webp")) return "webp";
+  return "bin";
+}
+
+function buildTeleconsultationChatFileKey(
+  teleconsultationId: string,
+  messageId: string,
+  contentType: string,
+): string {
+  const ext = inferChatFileExt(contentType);
+  return `teleconsultation-chat-files/${teleconsultationId}/${messageId}.${ext}`;
+}
+
+function parseChatFileBody(body: string): {
+  key: string;
+  content_type: string;
+  filename: string;
+  byte_length: number;
+} | null {
+  if (!body.startsWith(CHAT_FILE_PREFIX)) return null;
+  try {
+    const raw = JSON.parse(body.slice(CHAT_FILE_PREFIX.length)) as Record<string, unknown>;
+    const key = String(raw?.key ?? "").trim();
+    const content_type = String(raw?.content_type ?? "").trim() || "application/octet-stream";
+    const filename = sanitizeChatAttachmentFilename(String(raw?.filename ?? "file"));
+    const bl = Number(raw?.byte_length ?? 0);
+    const byte_length = Number.isFinite(bl) && bl > 0 ? Math.floor(bl) : 0;
+    if (!key) return null;
+    if (!chatFileContentTypeAllowed(content_type)) return null;
+    return { key, content_type, filename, byte_length };
+  } catch {
+    return null;
+  }
+}
+
+function buildChatFileBody(meta: {
+  key: string;
+  content_type: string;
+  filename: string;
+  byte_length: number;
+}): string {
+  const payload = {
+    key: meta.key,
+    content_type: meta.content_type,
+    filename: meta.filename,
+    byte_length: Math.max(0, Math.floor(meta.byte_length)),
+  };
+  return `${CHAT_FILE_PREFIX}${JSON.stringify(payload)}`;
 }
 
 /**
@@ -1273,7 +1435,12 @@ router.get("/api/teleconsultations/:id/chat/messages", async (ctx) => {
         : "unknown";
       const rawBody = String(r.body ?? "");
       const audio = parseChatAudioBody(rawBody);
+      const fileMeta = !audio ? parseChatFileBody(rawBody) : null;
       const audioUrl = audio ? await r2PresignedGetUrl(audio.key).catch(() => null) : null;
+      const attachmentUrl = fileMeta
+        ? await r2PresignedGetUrl(fileMeta.key).catch(() => null)
+        : null;
+      const messageKind = audio ? "audio" : fileMeta ? "attachment" : "text";
       return {
         id: String(r.id),
         teleconsultation_id: String(r.teleconsultation_id),
@@ -1281,11 +1448,16 @@ router.get("/api/teleconsultations/:id/chat/messages", async (ctx) => {
         sender_role: senderRole,
         sender_display_name: String(r.sender_full_name ?? "").trim() ||
           (senderRole === "patient" ? "Patient" : "Doctor"),
-        body: audio ? "" : rawBody,
-        message_kind: audio ? "audio" : "text",
+        body: audio || fileMeta ? "" : rawBody,
+        message_kind: messageKind,
         audio_url: audioUrl,
         audio_duration_ms: audio?.durationMs ?? null,
         audio_content_type: audio?.contentType ?? null,
+        audio_waveform: audio?.waveform ?? null,
+        attachment_url: attachmentUrl,
+        attachment_filename: fileMeta?.filename ?? null,
+        attachment_content_type: fileMeta?.content_type ?? null,
+        attachment_byte_length: fileMeta?.byte_length ?? null,
         created_at: new Date(r.created_at as string).toISOString(),
       };
     }));
@@ -1372,6 +1544,7 @@ router.post("/api/teleconsultations/:id/chat/messages", async (ctx) => {
         sender_role: senderRole,
         sender_display_name: displayName,
         body: String(r.body ?? ""),
+        message_kind: "text",
         created_at: new Date(r.created_at as string).toISOString(),
       },
     };
@@ -1467,6 +1640,13 @@ router.post("/api/teleconsultations/:id/chat/audio/complete", async (ctx) => {
   const durationMs = Number.isFinite(durationMsRaw) && durationMsRaw > 0
     ? Math.floor(durationMsRaw)
     : 0;
+  const waveform = Array.isArray(raw.waveform)
+    ? raw.waveform
+      .map((x) => Number(x))
+      .filter((x) => Number.isFinite(x))
+      .map((x) => Math.max(0, Math.min(1, x)))
+      .slice(0, 96)
+    : null;
   if (!key) {
     ctx.response.status = 400;
     ctx.response.body = { error: "key is required" };
@@ -1479,7 +1659,7 @@ router.post("/api/teleconsultations/:id/chat/audio/complete", async (ctx) => {
   }
 
   try {
-    const body = buildChatAudioBody({ key, contentType, durationMs });
+    const body = buildChatAudioBody({ key, contentType, durationMs, waveform });
     const ins = await postgresService.query(
       `INSERT INTO public.teleconsultation_chat_messages
         (teleconsultation_id, sender_id, body)
@@ -1516,6 +1696,7 @@ router.post("/api/teleconsultations/:id/chat/audio/complete", async (ctx) => {
         audio_url: audioUrl,
         audio_duration_ms: durationMs || null,
         audio_content_type: contentType,
+        audio_waveform: waveform,
         created_at: new Date(r.created_at as string).toISOString(),
       },
     };
@@ -1523,6 +1704,211 @@ router.post("/api/teleconsultations/:id/chat/audio/complete", async (ctx) => {
     console.error("[clinical] teleconsultation chat audio complete error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to send audio message" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/chat/file/presign
+ * Body: { content_type, filename, byte_length? } — presigned PUT for image/PDF uploads.
+ */
+router.post("/api/teleconsultations/:id/chat/file/presign", async (ctx) => {
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const access = await authorizeTeleconsultationChatAccess(ctx, id);
+  if (!access.ok) return;
+  if (!r2IsConfigured()) {
+    ctx.response.status = 503;
+    ctx.response.body = { error: "File upload storage is not configured" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+  const contentType = typeof raw.content_type === "string" && raw.content_type.trim()
+    ? raw.content_type.trim()
+    : "";
+  const filename = sanitizeChatAttachmentFilename(
+    typeof raw.filename === "string" ? raw.filename : "",
+  );
+  const byteLenRaw = Number(raw.byte_length ?? 0);
+  const byteLength = Number.isFinite(byteLenRaw) && byteLenRaw > 0 ? Math.floor(byteLenRaw) : 0;
+  if (!contentType || !chatFileContentTypeAllowed(contentType)) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "Unsupported file type (use PDF, JPEG, PNG, GIF, or WebP)",
+    };
+    return;
+  }
+  if (!filename.length) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "filename is required" };
+    return;
+  }
+  if (byteLength <= 0) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "byte_length is required" };
+    return;
+  }
+  if (byteLength > CHAT_FILE_MAX_BYTES) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: `File exceeds maximum size (${CHAT_FILE_MAX_BYTES} bytes)` };
+    return;
+  }
+
+  const messageId = crypto.randomUUID();
+  const key = buildTeleconsultationChatFileKey(id, messageId, contentType);
+
+  try {
+    const putUrl = await r2PresignedPutUrl(key, contentType, 600);
+    ctx.response.status = 200;
+    ctx.response.body = {
+      message_id: messageId,
+      key,
+      put_url: putUrl,
+      content_type: contentType,
+      max_bytes: CHAT_FILE_MAX_BYTES,
+      filename,
+    };
+  } catch (e) {
+    console.error("[clinical] chat file presign error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to create file upload URL" };
+  }
+});
+
+/**
+ * POST /api/teleconsultations/:id/chat/file/complete
+ * Body: { key, content_type, filename, byte_length } — inserts chat row referencing uploaded file.
+ */
+router.post("/api/teleconsultations/:id/chat/file/complete", async (ctx) => {
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  const access = await authorizeTeleconsultationChatAccess(ctx, id);
+  if (!access.ok) return;
+  if (!r2IsConfigured()) {
+    ctx.response.status = 503;
+    ctx.response.body = { error: "File upload storage is not configured" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+  const key = typeof raw.key === "string" ? raw.key.trim() : "";
+  const contentType = typeof raw.content_type === "string" && raw.content_type.trim()
+    ? raw.content_type.trim()
+    : "";
+  const filename = sanitizeChatAttachmentFilename(
+    typeof raw.filename === "string" ? raw.filename : "",
+  );
+  const blRaw = Number(raw.byte_length ?? 0);
+  const byteLength = Number.isFinite(blRaw) && blRaw > 0 ? Math.floor(blRaw) : 0;
+  if (!key) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "key is required" };
+    return;
+  }
+  if (!key.startsWith(`teleconsultation-chat-files/${id}/`)) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid file key for this consultation" };
+    return;
+  }
+  if (!contentType || !chatFileContentTypeAllowed(contentType)) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Unsupported file type" };
+    return;
+  }
+  if (!filename.length) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "filename is required" };
+    return;
+  }
+  if (byteLength <= 0) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "byte_length is required" };
+    return;
+  }
+  if (byteLength > CHAT_FILE_MAX_BYTES) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "File exceeds maximum size" };
+    return;
+  }
+
+  try {
+    const stored = buildChatFileBody({
+      key,
+      content_type: contentType,
+      filename,
+      byte_length: byteLength,
+    });
+    if (stored.length > 8000) {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Attachment metadata too large" };
+      return;
+    }
+    const ins = await postgresService.query(
+      `INSERT INTO public.teleconsultation_chat_messages
+        (teleconsultation_id, sender_id, body)
+       VALUES ($1::uuid, $2::uuid, $3)
+       RETURNING id, teleconsultation_id, sender_id, body, created_at`,
+      [id, user.id, stored],
+    );
+    if (!ins.rows.length) {
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to save attachment message" };
+      return;
+    }
+    const r = ins.rows[0] as Record<string, unknown>;
+    const nameRes = await postgresService.query(
+      `SELECT full_name FROM auth.users WHERE id = $1::uuid LIMIT 1`,
+      [user.id],
+    );
+    const displayName = String(
+      (nameRes.rows[0] as { full_name?: string } | undefined)?.full_name ?? "",
+    ).trim() || (access.viewerIsDoctor ? "Doctor" : "Patient");
+    const senderRole = user.id === access.patientId ? "patient" : "doctor";
+    const attachmentUrl = await r2PresignedGetUrl(key).catch(() => null);
+
+    ctx.response.status = 201;
+    ctx.response.body = {
+      message: {
+        id: String(r.id),
+        teleconsultation_id: String(r.teleconsultation_id),
+        sender_id: String(r.sender_id),
+        sender_role: senderRole,
+        sender_display_name: displayName,
+        body: "",
+        message_kind: "attachment",
+        attachment_url: attachmentUrl,
+        attachment_filename: filename,
+        attachment_content_type: contentType,
+        attachment_byte_length: byteLength,
+        created_at: new Date(r.created_at as string).toISOString(),
+      },
+    };
+  } catch (e) {
+    console.error("[clinical] teleconsultation chat file complete error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to send attachment" };
   }
 });
 
@@ -1577,10 +1963,11 @@ router.post("/api/teleconsultations", async (ctx) => {
     return;
   }
   const role = roleLower(ctx);
-  if (role !== "doctor" && role !== "pharmacist") {
+  if (!isDoctorProfessionalRole(role) && !isPharmacyProfessionalRole(role)) {
     ctx.response.status = 403;
     ctx.response.body = {
-      error: "Only doctors or pharmacists can create teleconsultations",
+      error:
+        "Only doctors or pharmacy professionals can create teleconsultations",
     };
     return;
   }
@@ -1602,12 +1989,13 @@ router.post("/api/teleconsultations", async (ctx) => {
   const status = allowed.has(statusRaw) ? statusRaw : "pending";
 
   let actingDoctorId = user.id;
-  if (role === "pharmacist") {
+  if (isPharmacyProfessionalRole(role)) {
     const bodyDoctorId = parseUuid(raw.doctor_id);
     if (!bodyDoctorId) {
       ctx.response.status = 400;
       ctx.response.body = {
-        error: "doctor_id is required when creating a teleconsultation as a pharmacist",
+        error:
+          "doctor_id is required when creating a teleconsultation as pharmacy staff",
       };
       return;
     }
@@ -1660,6 +2048,25 @@ router.post("/api/teleconsultations", async (ctx) => {
     ctx.response.status = 400;
     ctx.response.body = { error: "Unknown patient_id" };
     return;
+  }
+
+  // Slice 9c — refuse the booking if the doctor already has an
+  // active teleconsultation overlapping this window in any workplace.
+  if (status !== "cancelled") {
+    const bookingConflict = await assertNoBookingConflict({
+      doctorId: actingDoctorId,
+      proposedStart: start.toISOString(),
+      proposedEnd: end.toISOString(),
+    });
+    if (bookingConflict) {
+      ctx.response.status = 409;
+      ctx.response.body = {
+        error:
+          "The doctor already has an appointment that overlaps this time slot",
+        conflict: bookingConflict,
+      };
+      return;
+    }
   }
 
   try {
@@ -2576,7 +2983,7 @@ router.put("/api/clinical/patient/default-pharmacy", async (ctx) => {
   }
 });
 
-/** GET /api/clinical/patient/addresses — patient: all saved addresses. */
+/** GET /api/clinical/patient/addresses — current user’s saved addresses (patient/doctor/pharmacist). */
 router.get("/api/clinical/patient/addresses", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
@@ -2584,9 +2991,9 @@ router.get("/api/clinical/patient/addresses", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "patient") {
+  if (!canManageOwnSavedAddresses(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Patients only" };
+    ctx.response.body = { error: "Not allowed for this role" };
     return;
   }
 
@@ -2611,7 +3018,7 @@ router.get("/api/clinical/patient/addresses", async (ctx) => {
   }
 });
 
-/** POST /api/clinical/patient/addresses — patient creates a row. */
+/** POST /api/clinical/patient/addresses — create a saved address for the current user. */
 router.post("/api/clinical/patient/addresses", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
@@ -2619,9 +3026,9 @@ router.post("/api/clinical/patient/addresses", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "patient") {
+  if (!canManageOwnSavedAddresses(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Patients only" };
+    ctx.response.body = { error: "Not allowed for this role" };
     return;
   }
 
@@ -2683,7 +3090,7 @@ router.post("/api/clinical/patient/addresses", async (ctx) => {
   }
 });
 
-/** PATCH /api/clinical/patient/addresses/:id — patient sets this row as default. */
+/** PATCH /api/clinical/patient/addresses/:id — set this row as default for the current user. */
 router.patch("/api/clinical/patient/addresses/:id", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
@@ -2691,9 +3098,9 @@ router.patch("/api/clinical/patient/addresses/:id", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "patient") {
+  if (!canManageOwnSavedAddresses(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Patients only" };
+    ctx.response.body = { error: "Not allowed for this role" };
     return;
   }
 
@@ -2749,7 +3156,7 @@ router.patch("/api/clinical/patient/addresses/:id", async (ctx) => {
   }
 });
 
-/** DELETE /api/clinical/patient/addresses/:id — patient deletes own row. */
+/** DELETE /api/clinical/patient/addresses/:id — delete own saved address row. */
 router.delete("/api/clinical/patient/addresses/:id", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
@@ -2757,9 +3164,9 @@ router.delete("/api/clinical/patient/addresses/:id", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "patient") {
+  if (!canManageOwnSavedAddresses(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Patients only" };
+    ctx.response.body = { error: "Not allowed for this role" };
     return;
   }
 
@@ -2810,6 +3217,242 @@ router.delete("/api/clinical/patient/addresses/:id", async (ctx) => {
     console.error("[clinical] patient addresses DELETE error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to delete address" };
+  }
+});
+
+/** GET /api/clinical/patient/next-of-kin — current user’s next-of-kin rows (patient/doctor/pharmacist). */
+router.get("/api/clinical/patient/next-of-kin", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (!canManageOwnSavedAddresses(ctx)) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Not allowed for this role" };
+    return;
+  }
+
+  try {
+    const r = await postgresService.query(
+      `SELECT id, user_id::text AS user_id, full_name, phone_number, relation,
+              street, city, postal_code, country, created_at, updated_at
+       FROM public.next_of_kin
+       WHERE user_id = $1::uuid
+       ORDER BY created_at ASC`,
+      [user.id],
+    );
+    ctx.response.body = {
+      contacts: r.rows.map((row) =>
+        mapNextOfKinRow(row as Record<string, unknown>)
+      ),
+    };
+  } catch (e) {
+    console.error("[clinical] next-of-kin GET error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load next of kin" };
+  }
+});
+
+/** POST /api/clinical/patient/next-of-kin — create next-of-kin row for the current user. */
+router.post("/api/clinical/patient/next-of-kin", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (!canManageOwnSavedAddresses(ctx)) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Not allowed for this role" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+
+  const full_name = typeof raw.full_name === "string" ? raw.full_name.trim() : "";
+  const phone_number = typeof raw.phone_number === "string"
+    ? raw.phone_number.trim()
+    : "";
+  const street = typeof raw.street === "string" ? raw.street.trim() : "";
+  const city = typeof raw.city === "string" ? raw.city.trim() : "";
+  const postal_code = typeof raw.postal_code === "string"
+    ? raw.postal_code.trim()
+    : "";
+  const country = typeof raw.country === "string" ? raw.country.trim() : "";
+  const relation = parseNextOfKinRelation(raw.relation);
+  if (
+    !full_name || !phone_number || !street || !city || !postal_code || !country ||
+    !relation
+  ) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error:
+        "full_name, phone_number, relation, street, city, postal_code, and country are required",
+    };
+    return;
+  }
+
+  try {
+    const ins = await postgresService.query(
+      `INSERT INTO public.next_of_kin
+         (user_id, full_name, phone_number, relation, street, city, postal_code, country)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, user_id::text AS user_id, full_name, phone_number, relation,
+                 street, city, postal_code, country, created_at, updated_at`,
+      [
+        user.id,
+        full_name,
+        phone_number,
+        relation,
+        street,
+        city,
+        postal_code,
+        country,
+      ],
+    );
+    ctx.response.status = 201;
+    ctx.response.body = {
+      contact: mapNextOfKinRow(ins.rows[0] as Record<string, unknown>),
+    };
+  } catch (e) {
+    console.error("[clinical] next-of-kin POST error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to create next of kin" };
+  }
+});
+
+/** PATCH /api/clinical/patient/next-of-kin/:id — update own next-of-kin row. */
+router.patch("/api/clinical/patient/next-of-kin/:id", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (!canManageOwnSavedAddresses(ctx)) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Not allowed for this role" };
+    return;
+  }
+
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+
+  const full_name = typeof raw.full_name === "string" ? raw.full_name.trim() : "";
+  const phone_number = typeof raw.phone_number === "string"
+    ? raw.phone_number.trim()
+    : "";
+  const street = typeof raw.street === "string" ? raw.street.trim() : "";
+  const city = typeof raw.city === "string" ? raw.city.trim() : "";
+  const postal_code = typeof raw.postal_code === "string"
+    ? raw.postal_code.trim()
+    : "";
+  const country = typeof raw.country === "string" ? raw.country.trim() : "";
+  const relation = parseNextOfKinRelation(raw.relation);
+  if (
+    !full_name || !phone_number || !street || !city || !postal_code || !country ||
+    !relation
+  ) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error:
+        "full_name, phone_number, relation, street, city, postal_code, and country are required",
+    };
+    return;
+  }
+
+  try {
+    const own = await postgresService.query(
+      `SELECT id FROM public.next_of_kin WHERE id = $1::uuid AND user_id = $2::uuid LIMIT 1`,
+      [id, user.id],
+    );
+    if (!own.rows.length) {
+      ctx.response.status = 404;
+      ctx.response.body = { error: "Contact not found" };
+      return;
+    }
+
+    const upd = await postgresService.query(
+      `UPDATE public.next_of_kin SET
+         full_name = $3,
+         phone_number = $4,
+         relation = $5,
+         street = $6,
+         city = $7,
+         postal_code = $8,
+         country = $9,
+         updated_at = NOW()
+       WHERE id = $1::uuid AND user_id = $2::uuid
+       RETURNING id, user_id::text AS user_id, full_name, phone_number, relation,
+                 street, city, postal_code, country, created_at, updated_at`,
+      [
+        id,
+        user.id,
+        full_name,
+        phone_number,
+        relation,
+        street,
+        city,
+        postal_code,
+        country,
+      ],
+    );
+    ctx.response.body = {
+      contact: mapNextOfKinRow(upd.rows[0] as Record<string, unknown>),
+    };
+  } catch (e) {
+    console.error("[clinical] next-of-kin PATCH error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to update next of kin" };
+  }
+});
+
+/** DELETE /api/clinical/patient/next-of-kin/:id — delete own next-of-kin row. */
+router.delete("/api/clinical/patient/next-of-kin/:id", async (ctx) => {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (!canManageOwnSavedAddresses(ctx)) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Not allowed for this role" };
+    return;
+  }
+
+  const id = parseUuid(ctx.params.id);
+  if (!id) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid id" };
+    return;
+  }
+
+  try {
+    const del = await postgresService.query(
+      `DELETE FROM public.next_of_kin WHERE id = $1::uuid AND user_id = $2::uuid`,
+      [id, user.id],
+    );
+    if ((del.rowCount ?? 0) === 0) {
+      ctx.response.status = 404;
+      ctx.response.body = { error: "Contact not found" };
+      return;
+    }
+    ctx.response.status = 204;
+  } catch (e) {
+    console.error("[clinical] next-of-kin DELETE error:", e);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to delete next of kin" };
   }
 });
 
@@ -3078,7 +3721,7 @@ router.get("/api/clinical/doctor-patient-connections", async (ctx) => {
       return;
     }
 
-    if (role === "pharmacist") {
+    if (isPharmacyProfessionalRole(role)) {
       if (!ac?.tenantId) {
         ctx.response.status = 403;
         ctx.response.body = { error: "No active workspace context" };
@@ -3509,9 +4152,11 @@ router.get("/api/clinical/pharmacy-dashboard-stats", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "pharmacist") {
+  if (!isPharmacyProfessionalRole(roleLower(ctx))) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only pharmacists can load pharmacy dashboard stats" };
+    ctx.response.body = {
+      error: "Only pharmacy staff can load pharmacy dashboard stats",
+    };
     return;
   }
   const ac = requireActiveContext(ctx);
@@ -3576,9 +4221,11 @@ router.get("/api/clinical/pharmacy-patients", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "pharmacist") {
+  if (!isPharmacyProfessionalRole(roleLower(ctx))) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only pharmacists can list pharmacy patients" };
+    ctx.response.body = {
+      error: "Only pharmacy staff can list pharmacy patients",
+    };
     return;
   }
   const ac = requireActiveContext(ctx);
@@ -3617,9 +4264,11 @@ router.get("/api/clinical/pharmacy-patients/:patientId", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "pharmacist") {
+  if (!isPharmacyProfessionalRole(roleLower(ctx))) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only pharmacists can view pharmacy patient details" };
+    ctx.response.body = {
+      error: "Only pharmacy staff can view pharmacy patient details",
+    };
     return;
   }
   const ac = requireActiveContext(ctx);
@@ -3794,7 +4443,7 @@ router.get("/api/clinical/workspace-doctors", async (ctx) => {
     return;
   }
   const role = roleLower(ctx);
-  if (role !== "doctor" && role !== "pharmacist") {
+  if (!isDoctorProfessionalRole(role) && !isPharmacyProfessionalRole(role)) {
     ctx.response.status = 403;
     ctx.response.body = { error: "Not allowed to list workspace doctors" };
     return;
@@ -4037,6 +4686,11 @@ function mapDoctorAvailabilityRow(
   return {
     id: String(row.id),
     doctor_id: String(row.doctor_id),
+    // Slice 9g — surface the workplace this row belongs to so the
+    // Workplaces UI can scope its weekly schedule per workplace.
+    // Legacy rows have tenant_id = NULL until a backfill assigns
+    // them; we send `null` through faithfully.
+    tenant_id: row.tenant_id ? String(row.tenant_id) : null,
     day_of_week: Number(row.day_of_week),
     start_time: row.start_time ?? null,
     end_time: row.end_time ?? null,
@@ -4049,6 +4703,37 @@ function mapDoctorAvailabilityRow(
     updated_at: row.updated_at
       ? new Date(row.updated_at as string).toISOString()
       : new Date().toISOString(),
+  };
+}
+
+/**
+ * Slice 9g — confirm the doctor is an active member of `tenantId`
+ * before letting them write availability against that workplace.
+ * Returns null when the membership exists, otherwise an HTTP-style
+ * `{ status, message }` the caller can echo to the client.
+ *
+ * `personal_health` tenants are always allowed (every authenticated
+ * user owns one) so the helper is robust against legacy callers that
+ * may pass the personal tenant id explicitly.
+ */
+async function assertDoctorMemberOfTenant(
+  doctorId: string,
+  tenantId: string,
+): Promise<{ status: number; message: string } | null> {
+  const r = await postgresService.query(
+    `SELECT 1
+     FROM public.user_tenants
+     WHERE user_id = $1::uuid
+       AND tenant_id = $2::uuid
+       AND is_active = true
+       AND status = 'active'
+     LIMIT 1`,
+    [doctorId, tenantId],
+  );
+  if (r.rows.length) return null;
+  return {
+    status: 403,
+    message: "You are not a member of that workplace",
   };
 }
 
@@ -4085,6 +4770,23 @@ async function ensureDoctorAvailabilitySchema(): Promise<void> {
         `CREATE INDEX IF NOT EXISTS doctor_availability_doctor_id_idx
          ON public.doctor_availability (doctor_id)`,
       );
+      // Slice 9g — mirror migration_050 so fresh test/dev databases
+      // pick up the tenant_id column without needing the migration
+      // runner. Production goes through `migration_050_doctor_availability_tenant_id.sql`
+      // — this is a safety net, idempotent.
+      await postgresService.query(
+        `ALTER TABLE public.doctor_availability
+           ADD COLUMN IF NOT EXISTS tenant_id UUID NULL
+             REFERENCES public.tenants(id) ON DELETE CASCADE`,
+      );
+      await postgresService.query(
+        `CREATE INDEX IF NOT EXISTS doctor_availability_tenant_id_idx
+           ON public.doctor_availability (tenant_id)`,
+      );
+      await postgresService.query(
+        `CREATE INDEX IF NOT EXISTS doctor_availability_doctor_tenant_idx
+           ON public.doctor_availability (doctor_id, tenant_id)`,
+      );
     })().catch((e) => {
       ensureDoctorAvailabilitySchemaPromise = null;
       throw e;
@@ -4116,6 +4818,12 @@ router.get("/api/clinical/doctor-availability", async (ctx: Context) => {
 
   const aptRaw = (ctx.request.url.searchParams.get("appointment_type") ||
     "teleconsultation").toLowerCase();
+  // Slice 9g — optional `tenant_id` filter scopes the response to a
+  // single workplace. Omitting it preserves the legacy behavior the
+  // booking surface relies on (returns rows from every workplace,
+  // including legacy tenant_id=NULL ones).
+  const qpTenant = ctx.request.url.searchParams.get("tenant_id");
+  const tenantFilter = parseUuid(qpTenant);
 
   try {
     await ensureDoctorAvailabilitySchema();
@@ -4128,8 +4836,9 @@ router.get("/api/clinical/doctor-availability", async (ctx: Context) => {
     const result = await postgresService.query(
       `SELECT a.* FROM public.doctor_availability a
        WHERE a.doctor_id = $1::uuid AND ${pred}
+         AND ($2::uuid IS NULL OR a.tenant_id = $2::uuid)
        ORDER BY a.day_of_week ASC`,
-      [targetDoctorId],
+      [targetDoctorId, tenantFilter],
     );
     ctx.response.body = {
       availability: result.rows.map((r) =>
@@ -4342,22 +5051,44 @@ router.post("/api/clinical/patient/consultation-bookings", async (ctx: Context) 
     `[appointment:${appointmentType}] ${title}\n\n${detail}\n\n— ${duration} min · reminder: ${reminderLabel}`;
 
   try {
-    const existingFuture = await postgresService.query(
+    const sameDoctorActive = await postgresService.query(
       `SELECT 1 FROM public.teleconsultations t
        WHERE t.patient_id = $1::uuid
+         AND t.doctor_id = $2::uuid
          AND t.status IN (
            'pending'::teleconsultation_status,
            'confirmed'::teleconsultation_status
          )
          AND t.end_time > NOW()
        LIMIT 1`,
-      [user.id],
+      [user.id, doctorId],
     );
-    if (existingFuture.rows.length > 0) {
+    if (sameDoctorActive.rows.length > 0) {
       ctx.response.status = 409;
       ctx.response.body = {
         error:
-          "You already have an upcoming consultation. Cancel it or wait until it ends before booking another.",
+          "You already have an active or upcoming consultation with this doctor. Finish or cancel it before booking another visit with them.",
+      };
+      return;
+    }
+
+    const patientSlotOverlap = await postgresService.query(
+      `SELECT 1 FROM public.teleconsultations t
+       WHERE t.patient_id = $1::uuid
+         AND t.status IN (
+           'pending'::teleconsultation_status,
+           'confirmed'::teleconsultation_status
+         )
+         AND t.start_time < $3::timestamptz
+         AND t.end_time > $2::timestamptz
+       LIMIT 1`,
+      [user.id, start.toISOString(), end.toISOString()],
+    );
+    if (patientSlotOverlap.rows.length > 0) {
+      ctx.response.status = 409;
+      ctx.response.body = {
+        error:
+          "That time overlaps another consultation you already have scheduled (including with another doctor).",
       };
       return;
     }
@@ -4399,6 +5130,26 @@ router.post("/api/clinical/patient/consultation-bookings", async (ctx: Context) 
     if (overlap.rows.length > 0) {
       ctx.response.status = 409;
       ctx.response.body = { error: "That time slot is no longer available" };
+      return;
+    }
+
+    // Slice 9c — cross-tenant booking guard: refuse the booking if the
+    // doctor already has an active teleconsultation overlapping this
+    // window in any *other* workplace too. The same-tenant check above
+    // catches conflicts inside the active workspace; this catches the
+    // multi-workplace case the legacy query intentionally excluded.
+    const crossConflict = await assertNoBookingConflict({
+      doctorId,
+      proposedStart: start.toISOString(),
+      proposedEnd: end.toISOString(),
+    });
+    if (crossConflict) {
+      ctx.response.status = 409;
+      ctx.response.body = {
+        error:
+          "The doctor already has an appointment that overlaps this time slot",
+        conflict: crossConflict,
+      };
       return;
     }
 
@@ -4519,9 +5270,54 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
   const idRaw = typeof raw.id === "string" ? raw.id.trim() : "";
   const existingId = UUID_RE.test(idRaw) ? idRaw : null;
 
+  // Slice 9g — `tenant_id` is the workplace this row belongs to. It's
+  // optional for backward compat (legacy callers that don't yet know
+  // about workplaces), but when supplied we verify the doctor is an
+  // active member of that tenant before writing — a doctor must not
+  // be able to publish availability against a workplace they don't
+  // belong to.
+  const tenantIdRaw = typeof raw.tenant_id === "string"
+    ? raw.tenant_id.trim()
+    : "";
+  const tenantId = UUID_RE.test(tenantIdRaw) ? tenantIdRaw : null;
+
+  if (tenantId) {
+    const guard = await assertDoctorMemberOfTenant(user.id, tenantId);
+    if (guard) {
+      ctx.response.status = guard.status;
+      ctx.response.body = { error: guard.message };
+      return;
+    }
+  }
+
   try {
     await ensureDoctorAvailabilitySchema();
+
+    // Slice 9c — refuse cross-tenant overlap when publishing an active
+    // availability slot. We skip the guard for is_available=false rows
+    // because they don't claim any of the doctor's time.
+    if (isAvailable) {
+      const conflict = await assertNoAvailabilityConflict({
+        doctorId: user.id,
+        slot: { dayOfWeek, startTime, endTime },
+        excludeRowId: existingId,
+      });
+      if (conflict) {
+        ctx.response.status = 409;
+        ctx.response.body = {
+          error:
+            "This availability overlaps with another workplace's slot for the same day",
+          conflict,
+        };
+        return;
+      }
+    }
+
     if (existingId) {
+      // When tenant_id is provided we keep it on the row; otherwise we
+      // leave the existing tenant_id alone (COALESCE on the existing
+      // column value), so callers that don't pass tenant_id don't
+      // accidentally NULL it out.
       const upd = await postgresService.query(
         `UPDATE public.doctor_availability
          SET is_available = $3,
@@ -4529,6 +5325,7 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
              end_time = $5,
              additional_time_slots = $6::jsonb,
              appointment_type = $7,
+             tenant_id = COALESCE($8::uuid, tenant_id),
              updated_at = now()
          WHERE id = $1::uuid AND doctor_id = $2::uuid
          RETURNING *`,
@@ -4540,6 +5337,7 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
           endTime,
           additionalJson,
           appointmentType,
+          tenantId,
         ],
       );
       if (!upd.rows.length) {
@@ -4555,12 +5353,19 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
       return;
     }
 
+    // Find an existing row scoped to (doctor, day, type, tenant). The
+    // tenant_id IS NOT DISTINCT FROM trick lets the same query handle
+    // both the "no tenant_id" legacy case and the tenant-scoped case
+    // without two code paths.
     const pred = doctorAvailabilityTypePredicate("a", appointmentType);
     const find = await postgresService.query(
       `SELECT a.id FROM public.doctor_availability a
-       WHERE a.doctor_id = $1::uuid AND a.day_of_week = $2::int AND ${pred}
+       WHERE a.doctor_id = $1::uuid
+         AND a.day_of_week = $2::int
+         AND ${pred}
+         AND a.tenant_id IS NOT DISTINCT FROM $3::uuid
        LIMIT 1`,
-      [user.id, dayOfWeek],
+      [user.id, dayOfWeek, tenantId],
     );
 
     if (find.rows.length) {
@@ -4572,6 +5377,7 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
              end_time = $5,
              additional_time_slots = $6::jsonb,
              appointment_type = $7,
+             tenant_id = COALESCE($8::uuid, tenant_id),
              updated_at = now()
          WHERE id = $1::uuid AND doctor_id = $2::uuid
          RETURNING *`,
@@ -4583,6 +5389,7 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
           endTime,
           additionalJson,
           appointmentType,
+          tenantId,
         ],
       );
       ctx.response.body = {
@@ -4596,8 +5403,8 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
     const ins = await postgresService.query(
       `INSERT INTO public.doctor_availability (
          doctor_id, day_of_week, start_time, end_time,
-         additional_time_slots, is_available, appointment_type
-       ) VALUES ($1::uuid, $2::int, $3, $4, $5::jsonb, $6, $7)
+         additional_time_slots, is_available, appointment_type, tenant_id
+       ) VALUES ($1::uuid, $2::int, $3, $4, $5::jsonb, $6, $7, $8::uuid)
        RETURNING *`,
       [
         user.id,
@@ -4607,6 +5414,7 @@ router.put("/api/clinical/doctor-availability", async (ctx: Context) => {
         additionalJson,
         isAvailable,
         appointmentType,
+        tenantId,
       ],
     );
     ctx.response.body = {
@@ -4651,13 +5459,92 @@ router.post("/api/clinical/doctor-availability/bulk-replace", async (ctx: Contex
     return;
   }
 
+  // Slice 9g — when `tenant_id` is supplied the bulk replace is scoped
+  // to ONE workplace: only that workplace's rows are deleted before
+  // re-insert. Other workplaces' schedules + legacy tenant_id=NULL
+  // rows are untouched. Required for the new Workplaces UI which
+  // saves a per-workplace weekly schedule.
+  const tenantIdRaw = typeof raw.tenant_id === "string"
+    ? raw.tenant_id.trim()
+    : "";
+  const tenantId = UUID_RE.test(tenantIdRaw) ? tenantIdRaw : null;
+
+  if (tenantId) {
+    const guard = await assertDoctorMemberOfTenant(user.id, tenantId);
+    if (guard) {
+      ctx.response.status = guard.status;
+      ctx.response.body = { error: guard.message };
+      return;
+    }
+  }
+
   try {
     await ensureDoctorAvailabilitySchema();
+
+    // Slice 9g — also block bulk-replace if any row would conflict
+    // with the doctor's existing availability in another workplace.
+    // We only need to check rows the doctor wants to PUBLISH
+    // (`is_available = true`) — non-published placeholders don't
+    // claim any of the doctor's time. Self-conflicts within the
+    // workplace being replaced are ignored because those rows are
+    // about to be deleted anyway (cross-tenant guard scans by
+    // doctor_id, but we don't actually have the row ids yet so
+    // tenant_id-based exclusion is what we need).
+    for (const r of rows as Record<string, unknown>[]) {
+      const dow = typeof r.day_of_week === "number"
+        ? r.day_of_week
+        : Number(r.day_of_week);
+      if (!Number.isInteger(dow) || dow < 0 || dow > 6) continue;
+      if (!r.is_available) continue;
+      const st = typeof r.start_time === "string" ? r.start_time : "09:00";
+      const en = typeof r.end_time === "string" ? r.end_time : "17:00";
+      const conflictRow = await postgresService.query(
+        `SELECT a.id::text AS id, a.tenant_id::text AS tenant_id,
+                a.day_of_week, a.start_time, a.end_time,
+                t.name AS tenant_name
+         FROM public.doctor_availability a
+         LEFT JOIN public.tenants t ON t.id = a.tenant_id
+         WHERE a.doctor_id = $1::uuid
+           AND a.is_available = true
+           AND a.day_of_week = $2::int
+           AND a.tenant_id IS DISTINCT FROM $3::uuid
+           AND a.start_time < $5::text
+           AND a.end_time   > $4::text
+         LIMIT 1`,
+        [user.id, dow, tenantId, st, en],
+      );
+      if (conflictRow.rows.length) {
+        const c = conflictRow.rows[0] as {
+          id: string;
+          tenant_id: string | null;
+          day_of_week: number;
+          start_time: string;
+          end_time: string;
+          tenant_name: string | null;
+        };
+        ctx.response.status = 409;
+        ctx.response.body = {
+          error:
+            "This schedule overlaps with another workplace's availability for the same day",
+          conflict: {
+            rowId: c.id,
+            tenantId: c.tenant_id,
+            tenantName: c.tenant_name,
+            dayOfWeek: c.day_of_week,
+            startTime: c.start_time,
+            endTime: c.end_time,
+          },
+        };
+        return;
+      }
+    }
+
     await postgresService.query(
       `DELETE FROM public.doctor_availability
        WHERE doctor_id = $1::uuid
-         AND (appointment_type IS NULL OR appointment_type = $2::text)`,
-      [user.id, appointmentType],
+         AND (appointment_type IS NULL OR appointment_type = $2::text)
+         AND tenant_id IS NOT DISTINCT FROM $3::uuid`,
+      [user.id, appointmentType, tenantId],
     );
 
     const out: Record<string, unknown>[] = [];
@@ -4676,10 +5563,10 @@ router.post("/api/clinical/doctor-availability/bulk-replace", async (ctx: Contex
       const ins = await postgresService.query(
         `INSERT INTO public.doctor_availability (
            doctor_id, day_of_week, start_time, end_time,
-           additional_time_slots, is_available, appointment_type
-         ) VALUES ($1::uuid, $2::int, $3, $4, $5::jsonb, $6, $7)
+           additional_time_slots, is_available, appointment_type, tenant_id
+         ) VALUES ($1::uuid, $2::int, $3, $4, $5::jsonb, $6, $7, $8::uuid)
          RETURNING *`,
-        [user.id, dow, st, en, addJson, avail, appointmentType],
+        [user.id, dow, st, en, addJson, avail, appointmentType, tenantId],
       );
       if (ins.rows[0]) {
         out.push(mapDoctorAvailabilityRow(ins.rows[0] as Record<string, unknown>));

@@ -2,10 +2,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
+  DragOverlay,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +27,7 @@ import { useDoctorPatients } from "@/hooks/teleconsultation/useDoctorPatients";
 import { useAvailabilityCalendar } from "./hooks/useAvailabilityCalendar";
 import WeekNavigation from "./calendar/WeekNavigation";
 import TimeSlotGrid, { type BusyCellLabels } from "./calendar/TimeSlotGrid";
+import { useWeeklyCalendarDndSensors } from "./calendar/useWeeklyCalendarDndSensors";
 import CalendarLegend from "./calendar/CalendarLegend";
 import DoctorSelector from "./calendar/DoctorSelector";
 import { buildVisibleCalendarSlots } from "./calendar/visibleHours";
@@ -37,7 +37,14 @@ import {
   buildCalendarRescheduleDragId,
   parseRescheduleSlotId,
 } from "./rescheduleDndShared";
-import { canRequesterRescheduleAtTime } from "./rescheduleEligibility";
+import {
+  canRequesterRescheduleAtTime,
+  teleconsultationStatusAllowsDoctorCalendarReschedule,
+} from "./rescheduleEligibility";
+import {
+  dispatchTeleconsultationScheduleChanged,
+  TELECONSULTATION_SCHEDULE_CHANGED_EVENT,
+} from "@/lib/teleconsultationScheduleRefresh";
 
 interface AvailabilityWeeklyCalendarProps {
   doctorId?: string;
@@ -79,7 +86,9 @@ const AvailabilityWeeklyCalendar = ({
     "You already have an upcoming consultation. Open My Consultations to cancel it, or wait until it has finished before requesting another.",
   onJoinTeleconsultation,
 }: AvailabilityWeeklyCalendarProps) => {
-  const { profile } = useAuth();
+  const { profile, userRole } = useAuth();
+  /** Prefer profile role; fall back to Recoil userRole (some sessions populate one but not the other). */
+  const accountRole = (profile?.role || userRole || "").toLowerCase();
   const [selectedCountry] = useState<SupportedCountry>("Luxembourg");
 
   const [isBookingDialogOpen, setIsBookingDialogOpen] = useState(false);
@@ -90,6 +99,12 @@ const AvailabilityWeeklyCalendar = ({
     useState<Teleconsultation | null>(null);
   const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false);
   const [pendingRescheduleIds, setPendingRescheduleIds] = useState<string[]>([]);
+  /** Follows pointer above scroll containers (nested ScrollArea clips transformed drag nodes). */
+  const [scheduleDragOverlay, setScheduleDragOverlay] = useState<
+    | { kind: "consultation"; consultation: Teleconsultation }
+    | { kind: "reschedule-handle" }
+    | null
+  >(null);
 
   const calendarBusySlotMerge = useMemo(
     () =>
@@ -141,15 +156,14 @@ const AvailabilityWeeklyCalendar = ({
         doctorNameFallback: name,
       };
     }
-    const r = (profile?.role || "").toLowerCase();
-    if (!patientBookingMode && (r === "doctor" || r === "pharmacist")) {
+    if (!patientBookingMode && (accountRole === "doctor" || accountRole === "pharmacist")) {
       return { role: "doctor" };
     }
     return undefined;
   }, [
     patientBookingMode,
     profile?.id,
-    profile?.role,
+    accountRole,
     doctors,
     selectedDoctorId,
     doctorId,
@@ -164,6 +178,25 @@ const AvailabilityWeeklyCalendar = ({
     if (!isManagementMode) return;
     fetchDoctors();
   }, [isManagementMode]);
+
+  useEffect(() => {
+    const onScheduleChanged = (ev: Event) => {
+      const ce = ev as CustomEvent<{ teleconsultationId?: string }>;
+      const id = typeof ce.detail?.teleconsultationId === "string"
+        ? ce.detail.teleconsultationId.trim()
+        : "";
+      if (id) {
+        setPendingRescheduleIds((prev) => prev.filter((x) => x !== id));
+      } else {
+        setPendingRescheduleIds([]);
+      }
+      void refreshTeleconsultations();
+      window.setTimeout(() => void refreshTeleconsultations(), 700);
+    };
+    window.addEventListener(TELECONSULTATION_SCHEDULE_CHANGED_EVENT, onScheduleChanged);
+    return () =>
+      window.removeEventListener(TELECONSULTATION_SCHEDULE_CHANGED_EVENT, onScheduleChanged);
+  }, [refreshTeleconsultations]);
 
   useEffect(() => {
     const did = selectedDoctorId || doctorId;
@@ -206,6 +239,7 @@ const AvailabilityWeeklyCalendar = ({
   };
 
   const handleBookingCreated = (consultation?: Teleconsultation) => {
+    dispatchTeleconsultationScheduleChanged(consultation?.id);
     void refreshTeleconsultations();
     setTimeout(() => {
       void refreshTeleconsultations();
@@ -216,12 +250,13 @@ const AvailabilityWeeklyCalendar = ({
     onPatientBookingSuccess?.(consultation);
   };
 
-  const rescheduleSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-  );
+  const patientRescheduleSensors = useWeeklyCalendarDndSensors();
+  const doctorRescheduleSensors = useWeeklyCalendarDndSensors();
 
+  /** Doctor + pharmacist both use the staff weekly calendar with draggable busy blocks. */
   const isDoctorCalendarRescheduleEnabled =
-    !patientBookingMode && (profile?.role || "").toLowerCase() === "doctor";
+    !patientBookingMode &&
+    (accountRole === "doctor" || accountRole === "pharmacist");
 
   const rescheduleCutoffOk = useMemo(() => {
     if (!calendarRescheduleTarget) return false;
@@ -263,9 +298,15 @@ const AvailabilityWeeklyCalendar = ({
   const isCalendarBusyDraggable = useCallback(
     (consultation: Teleconsultation) => {
       if (!isDoctorCalendarRescheduleEnabled) return false;
-      const status = String(consultation.status || "").toLowerCase();
-      if (status !== "pending" && status !== "confirmed") return false;
       if (String(consultation.attribution_status ?? "attributed") !== "attributed") return false;
+      if (
+        !teleconsultationStatusAllowsDoctorCalendarReschedule(
+          consultation.status,
+          new Date(consultation.end_time),
+        )
+      ) {
+        return false;
+      }
       return canRequesterRescheduleAtTime({
         requesterRole: "doctor",
         startsAt: new Date(consultation.start_time),
@@ -372,6 +413,47 @@ const AvailabilityWeeklyCalendar = ({
     }
   };
 
+  const onScheduleDragStart = (event: DragStartEvent) => {
+    const tc = event.active.data.current?.teleconsultation as Teleconsultation | undefined;
+    if (tc) {
+      setScheduleDragOverlay({ kind: "consultation", consultation: tc });
+      return;
+    }
+    if (event.active.id === RESCHEDULE_DRAG_ID) {
+      setScheduleDragOverlay({ kind: "reschedule-handle" });
+      return;
+    }
+    setScheduleDragOverlay(null);
+  };
+
+  const onScheduleDragEnd = (event: DragEndEvent) => {
+    void handleRescheduleDragEnd(event).finally(() => {
+      setScheduleDragOverlay(null);
+    });
+  };
+
+  const onScheduleDragCancel = () => {
+    setScheduleDragOverlay(null);
+  };
+
+  const scheduleDragOverlayNode =
+    scheduleDragOverlay?.kind === "consultation" ? (
+      <div className="pointer-events-none max-w-[240px] rounded-md border bg-red-200/95 p-2 text-xs text-foreground shadow-lg">
+        <div className="font-semibold">Moving visit</div>
+        <div className="truncate text-muted-foreground">
+          {scheduleDragOverlay.consultation.patient?.full_name?.trim() || "Patient"}
+        </div>
+      </div>
+    ) : scheduleDragOverlay?.kind === "reschedule-handle" && calendarRescheduleTarget ? (
+      <div className="pointer-events-none max-w-[280px] rounded-md border border-dashed border-primary bg-primary/10 p-3 text-left text-sm text-foreground shadow-lg">
+        Drop on a free green slot to propose a new time.
+      </div>
+    ) : scheduleDragOverlay?.kind === "reschedule-handle" ? (
+      <div className="pointer-events-none rounded-md border border-dashed border-primary bg-primary/10 px-3 py-2 text-sm shadow-lg">
+        Reschedule
+      </div>
+    ) : null;
+
   const showBookingControls =
     profile?.role === "doctor" ||
     profile?.role === "pharmacist" ||
@@ -413,7 +495,7 @@ const AvailabilityWeeklyCalendar = ({
             </CardDescription>
             {patientBookingMode && patientSelfBookingDisabled && (
               <Alert variant="destructive" className="mb-4 text-left">
-                <AlertTitle>One upcoming consultation at a time</AlertTitle>
+                <AlertTitle>Already active with this doctor</AlertTitle>
                 <AlertDescription>{patientSelfBookingDisabledMessage}</AlertDescription>
               </Alert>
             )}
@@ -492,8 +574,10 @@ const AvailabilityWeeklyCalendar = ({
           </div>
         ) : patientBookingMode && calendarRescheduleTarget ? (
           <DndContext
-            sensors={rescheduleSensors}
-            onDragEnd={(e) => void handleRescheduleDragEnd(e)}
+            sensors={patientRescheduleSensors}
+            onDragStart={onScheduleDragStart}
+            onDragEnd={onScheduleDragEnd}
+            onDragCancel={onScheduleDragCancel}
           >
             <div className="space-y-3">
               {!rescheduleCutoffOk && (
@@ -534,11 +618,16 @@ const AvailabilityWeeklyCalendar = ({
                 }}
               />
             </div>
+            <DragOverlay dropAnimation={null} zIndex={200}>
+              {scheduleDragOverlayNode}
+            </DragOverlay>
           </DndContext>
         ) : doctorCalendarRescheduleDnd ? (
           <DndContext
-            sensors={rescheduleSensors}
-            onDragEnd={(e) => void handleRescheduleDragEnd(e)}
+            sensors={doctorRescheduleSensors}
+            onDragStart={onScheduleDragStart}
+            onDragEnd={onScheduleDragEnd}
+            onDragCancel={onScheduleDragCancel}
           >
             <TimeSlotGrid
               weekDays={weekDays}
@@ -556,6 +645,9 @@ const AvailabilityWeeklyCalendar = ({
               pendingRescheduleIds={new Set(pendingRescheduleIds)}
               rescheduleDnd={doctorCalendarRescheduleDnd}
             />
+            <DragOverlay dropAnimation={null} zIndex={200}>
+              {scheduleDragOverlayNode}
+            </DragOverlay>
           </DndContext>
         ) : (
           <TimeSlotGrid

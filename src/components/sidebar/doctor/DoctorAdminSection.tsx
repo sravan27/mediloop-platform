@@ -22,6 +22,7 @@ const DoctorAdminSection: React.FC = () => {
 
   const activeSection = searchParams.get("section");
   return (
+    <div className="mt-8">
     <SidebarSection title="ADMIN">
       <div className="mb-2" /> {/* Added consistent space between ADMIN header and Settings */}
       <SidebarItem
@@ -31,6 +32,7 @@ const DoctorAdminSection: React.FC = () => {
         onClick={() => navigateToDoctorView("settings")}
       />
     </SidebarSection>
+    </div>
   );
 };
 

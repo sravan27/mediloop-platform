@@ -3,7 +3,9 @@ import ProtectedRoute from '@/components/routing/ProtectedRoute';
 import DoctorProfilePage from '@/pages/doctor/DoctorProfilePage';
 
 const ProtectedDoctorProfilePage = () => (
-  <ProtectedRoute allowedRoles={['doctor', 'superadmin']}>
+  <ProtectedRoute
+    allowedRoles={["doctor", "cabinet_owner", "doctor_owner", "superadmin"]}
+  >
     <DoctorProfilePage />
   </ProtectedRoute>
 );

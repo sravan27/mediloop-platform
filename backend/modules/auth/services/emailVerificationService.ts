@@ -4,7 +4,7 @@
  * Part of Mediloop V2 Authentication System
  */
 
-import { Client } from "https://deno.land/x/postgres@v0.17.0/mod.ts";
+import { Client } from "https://deno.land/x/postgres@v0.19.3/mod.ts";
 
 export interface EmailVerification {
   id: string;

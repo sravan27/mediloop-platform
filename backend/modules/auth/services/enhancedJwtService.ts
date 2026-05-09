@@ -2,6 +2,7 @@ import * as jose from "https://deno.land/x/jose@v4.15.5/index.ts";
 import { config } from "../../../shared/config/env.ts";
 import { sessionService } from "./sessionService.ts";
 import { postgresService } from "../../../shared//services/postgresService.ts";
+import { compareJwtClaimsToAuthUsersRow } from "./authClaimsComparison.ts";
 
 export interface TokenPayload {
   sub: string;
@@ -22,6 +23,15 @@ export interface TokenValidationResult {
   session_id?: string;
   error?: string;
 }
+
+// Re-export the pure comparator + verdict so existing callers / tests that
+// imported from this module keep working. The actual implementation lives in
+// `authClaimsComparison.ts` (a zero-dependency leaf so tests don't drag the
+// full auth service graph through type-check).
+export {
+  compareJwtClaimsToAuthUsersRow,
+} from "./authClaimsComparison.ts";
+export type { AuthUsersClaimComparison } from "./authClaimsComparison.ts";
 
 function isJwtExpiredLike(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -62,10 +72,13 @@ export class EnhancedJWTService {
    */
   private async getTenantIdForUser(userId: string): Promise<string | null> {
     try {
-      const result = await postgresService.query(
+      // Slice 8.5: type the row so `result.rows[0].tenant_id` is `string`
+      // instead of the `unknown` we got from `postgresService.query`'s
+      // `Record<string, unknown>` shape.
+      const result = (await postgresService.query(
         "SELECT tenant_id FROM public.user_tenants WHERE user_id = $1 AND is_primary = true AND is_active = true LIMIT 1",
         [userId],
-      );
+      )) as unknown as { rows: { tenant_id: string }[]; rowCount?: number };
 
       if (result.rows.length > 0) {
         console.log(
@@ -169,6 +182,82 @@ export class EnhancedJWTService {
     return { token, sessionId, expiresAt, tenantId };
   }
 
+  /**
+   * Cross-check JWT claims against the current `auth.users` row.
+   *
+   * The blacklist / `auth.jwt_sessions` checks alone are not enough: a JWT can
+   * outlive a user record (deletion / re-registration with a different role /
+   * promotion-demotion). Without this re-fetch we trust whatever role + email
+   * were stamped into the token at login time, which means an old browser tab
+   * with a stale localStorage token keeps the original role for the full TTL.
+   *
+   * Failure modes:
+   * - User row missing for `payload.sub` → reject ("STALE_TOKEN_USER_MISSING").
+   * - DB role / email differs from JWT claim → reject ("STALE_TOKEN_CLAIM_MISMATCH").
+   * - DB error → fail OPEN (return null), so a transient outage cannot
+   *   stampede every authenticated user out at once. The blacklist + session
+   *   checks above remain the primary defenses; this one is defense-in-depth.
+   *
+   * @returns null on success (claims match), otherwise the error string.
+   */
+  private async verifyClaimsMatchAuthUsers(
+    payload: TokenPayload,
+    ipAddress?: string,
+  ): Promise<string | null> {
+    let dbUser: { email: string | null; role: string | null } | null = null;
+    try {
+      const result = await postgresService.query(
+        "SELECT id, email, role FROM auth.users WHERE id = $1 LIMIT 1",
+        [payload.sub],
+      );
+      if (result.rows.length > 0) {
+        const row = result.rows[0] as {
+          id: string;
+          email: string | null;
+          role: string | null;
+        };
+        dbUser = {
+          email: row.email == null ? null : String(row.email),
+          role: row.role == null ? null : String(row.role),
+        };
+      }
+    } catch (error) {
+      // Fail open: never lock everyone out because Postgres hiccupped.
+      // The blacklist + active-session checks above are still authoritative.
+      console.warn(
+        "[verifyToken] auth.users cross-check skipped (DB error):",
+        error instanceof Error ? error.message : String(error),
+      );
+      return null;
+    }
+
+    const verdict = compareJwtClaimsToAuthUsersRow(payload, dbUser);
+    if (verdict === "match") return null;
+
+    if (payload.tenant_id) {
+      const action =
+        verdict === "missing"
+          ? "STALE_TOKEN_USER_MISSING"
+          : "STALE_TOKEN_CLAIM_MISMATCH";
+      await sessionService.logSecurityEvent(
+        payload.sub,
+        payload.tenant_id,
+        action,
+        ipAddress,
+        undefined,
+        {
+          jwt_email: payload.email,
+          jwt_role: payload.role,
+          db_email: dbUser?.email ?? null,
+          db_role: dbUser?.role ?? null,
+        },
+      );
+    }
+    return verdict === "missing"
+      ? "User no longer exists"
+      : "Token claims do not match current user";
+  }
+
   async verifyToken(
     token: string,
     ipAddress?: string,
@@ -180,7 +269,13 @@ export class EnhancedJWTService {
       });
 
       const tokenHash = await this.hashToken(token);
-      const tenantId = (payload as TokenPayload).tenant_id;
+      // Slice 8.5: djwt/jose's `JWTPayload` only declares the standard
+      // registered claims (sub/iss/aud/exp/...). Our app-level claims
+      // (`email`, `role`, `tenant_id`, ...) live on `TokenPayload`. The two
+      // types don't structurally overlap on those fields, so we cast through
+      // `unknown` to make the intent explicit.
+      const claims = payload as unknown as TokenPayload;
+      const tenantId = claims.tenant_id;
 
       const isBlacklisted = await sessionService.isTokenBlacklisted(
         tokenHash,
@@ -198,6 +293,17 @@ export class EnhancedJWTService {
         return { valid: false, error: "Session not found or expired" };
       }
 
+      // Defense in depth: confirm the JWT's role/email still match auth.users.
+      // Without this, a JWT issued before a role change keeps the old role for
+      // its full TTL even though the DB row has been updated underneath.
+      const claimError = await this.verifyClaimsMatchAuthUsers(
+        claims,
+        ipAddress,
+      );
+      if (claimError) {
+        return { valid: false, error: claimError };
+      }
+
       if (session.session_id) {
         await sessionService.updateSessionLastUsed(
           session.session_id,
@@ -207,7 +313,7 @@ export class EnhancedJWTService {
 
       return {
         valid: true,
-        payload: payload as TokenPayload,
+        payload: claims,
         session_id: session.session_id,
       };
     } catch (error) {

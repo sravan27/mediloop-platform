@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import DoctorSidebar from "@/components/sidebar/DoctorSidebar";
 import { Button } from "@/components/ui/button";
 import { Menu, X } from "lucide-react";
@@ -8,6 +9,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import UnifiedHeader from "./UnifiedHeader";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { PERMISSIONS } from "@/config/permissions";
+import { cn } from "@/lib/utils";
+import { isMessagesSection } from "@/utils/dashboard/messagesRoute";
 
 interface DoctorLayoutProps {
   children: React.ReactNode;
@@ -15,6 +18,8 @@ interface DoctorLayoutProps {
 }
 
 const DoctorLayout = ({ children, hideHeader = false }: DoctorLayoutProps) => {
+  const [searchParams] = useSearchParams();
+  const messagesShell = isMessagesSection(searchParams);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const { hasPermission } = useAuth();
@@ -29,8 +34,8 @@ const DoctorLayout = ({ children, hideHeader = false }: DoctorLayoutProps) => {
   }, []);
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
-      <div className="flex flex-1">
+    <div className="flex min-h-screen flex-col bg-gray-50">
+      <div className="flex min-h-0 flex-1">
         {/* Desktop Sidebar */}
         <div className="hidden md:block">
           <DoctorSidebar 
@@ -57,12 +62,21 @@ const DoctorLayout = ({ children, hideHeader = false }: DoctorLayoutProps) => {
         </Sheet>
 
         {/* Main Content */}
-        <div className="flex-1 flex flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           {!hideHeader && <UnifiedHeader />}
-          <main className="flex-1 p-4 md:p-6 overflow-auto">
-            <ScrollArea className="h-full w-full">
-              {children}
-            </ScrollArea>
+          <main
+            className={cn(
+              "flex min-h-0 flex-1 flex-col",
+              messagesShell ? "overflow-hidden py-0 md:py-0 px-0" : "overflow-auto py-4 md:py-6 px-4 md:px-0",
+            )}
+          >
+            {messagesShell ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+            ) : (
+              <ScrollArea className="h-full w-full">
+                {children}
+              </ScrollArea>
+            )}
           </main>
         </div>
       </div>

@@ -15,6 +15,7 @@ import {
   mergeNotificationHistoryById,
   resolveMarkInboxForNotification,
 } from "@/lib/notifications/notificationInbox";
+import { dispatchTeleconsultationScheduleChanged } from "@/lib/teleconsultationScheduleRefresh";
 
 function apiWsBase(): string {
   return MEDILOOP_API_BASE.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
@@ -183,6 +184,18 @@ export const useNotifications = (inbox?: NotificationInboxScope): NotificationHo
           typeof raw.sentAt === "string" ? raw.sentAt : new Date().toISOString(),
         meta: data,
       };
+      const dtype =
+        typeof data.type === "string" && data.type.length > 0 ? data.type : "";
+      if (
+        dtype === "consultation_reschedule_approved" ||
+        dtype === "consultation_reschedule_denied"
+      ) {
+        const tcId =
+          typeof data.teleconsultation_id === "string"
+            ? data.teleconsultation_id.trim()
+            : undefined;
+        dispatchTeleconsultationScheduleChanged(tcId);
+      }
       setNotifications((prev) => {
         if (prev.some((p) => p.id === n.id)) return prev;
         return [n, ...prev];

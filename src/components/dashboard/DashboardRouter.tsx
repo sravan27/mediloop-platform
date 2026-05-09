@@ -21,6 +21,11 @@ import NotificationsView from "@/components/dashboard/views/NotificationsView";
 import ReferralLetterWebWizard from "@/components/clinical/referral/ReferralLetterWebWizard";
 import MedicalImagingWebPage from "@/components/clinical/imaging/MedicalImagingWebPage";
 import ReferralLettersPatientList from "@/components/clinical/referral/ReferralLettersPatientList";
+import MessagesWorkspace from "@/components/messages/MessagesWorkspace";
+import {
+  isDoctorLikeRole,
+  isPharmacistLikeRole,
+} from "@/utils/auth/professionalRoles";
 
 /** Sidebar / deep links that must stay on workspace UI even if `mode=patient` (marketplace). */
 const PHARMACY_PROFESSIONAL_SECTIONS = new Set([
@@ -30,6 +35,7 @@ const PHARMACY_PROFESSIONAL_SECTIONS = new Set([
   "settings",
   "profile",
   "notifications",
+  "messages",
 ]);
 
 interface DashboardRouterProps {
@@ -51,7 +57,7 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
   const patientBrowseMode = searchParams.get("mode") === "patient";
 
   useEffect(() => {
-    if (!(userRole === "pharmacist" || isPharmacist)) return;
+    if (!(isPharmacistLikeRole(userRole) || isPharmacist)) return;
     // Browsing marketplace as patient: don't inject pharmacy query params.
     if (
       patientBrowseMode &&
@@ -88,7 +94,7 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
     setSearchParams,
   ]);
 
-  if (userRole === "pharmacist" || isPharmacist) {
+  if (isPharmacistLikeRole(userRole) || isPharmacist) {
     const wantsProfessionalSurface =
       Boolean(sectionInUrl && PHARMACY_PROFESSIONAL_SECTIONS.has(sectionInUrl));
     if (wantsProfessionalSurface || !forcePatientView) {
@@ -100,11 +106,14 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
     }
   }
   
-  // For doctors, handle special views based on section parameter
-  if (!forcePatientView && userRole === "doctor") {
-    // Check for section parameter first (doctor specific routing)
-    if (section) {
-      switch (section) {
+  // Doctor / cabinet owner — section-based dashboard (messages, patients, …)
+  if (!forcePatientView && isDoctorLikeRole(userRole)) {
+    // Only branch on `section` when it is present in the URL. `useDashboardParams`
+    // defaults missing section to "dashboard", which would hide `?view=profile` deep links.
+    const doctorSectionInUrl =
+      sectionInUrl != null && sectionInUrl !== "" ? sectionInUrl : null;
+    if (doctorSectionInUrl) {
+      switch (doctorSectionInUrl) {
         case "profile":
           return <ProfileView activeTab={profileTab} userRole="doctor" />;
         case "settings":
@@ -138,6 +147,8 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
           return <WorkplacesView />;
         case "notifications":
           return <NotificationsView userRole="doctor" />;
+        case "messages":
+          return <MessagesWorkspace />;
         case "orders":
           return <OrdersView activeTab={ordersTab || "orders"} userRole="doctor" />;
         case "dashboard":
@@ -198,6 +209,8 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
           <ReferralLettersPatientList />
         </div>
       );
+    case "messages":
+      return <MessagesWorkspace />;
     case "home":
     default:
       return <HomeView userRole={patientViewRole} />;

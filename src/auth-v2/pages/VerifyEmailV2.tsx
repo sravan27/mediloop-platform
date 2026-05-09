@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { supabase } from "@/lib/supabase";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "@/components/ui/use-toast";
 import {
   Card,
@@ -20,6 +19,7 @@ const API_BASE_URL =
 
 const VerifyEmailV2 = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [isProcessing, setIsProcessing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resendEmail, setResendEmail] = useState("");
@@ -27,16 +27,17 @@ const VerifyEmailV2 = () => {
   const [resendSent, setResendSent] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [alreadyVerified, setAlreadyVerified] = useState(false);
+  /** Post-signup: `/verify-email?email=` — no token until user opens email link */
+  const [inboxHintEmail, setInboxHintEmail] = useState<string | null>(null);
 
   useEffect(() => {
     const handleEmailConfirmation = async () => {
       try {
-        const params = new URLSearchParams(window.location.search);
-        const code = params.get("code");
-        const token = params.get("token");
-        const errorParam = params.get("error");
-        const errorCode = params.get("error_code");
-        const errorDescription = params.get("error_description");
+        const code = searchParams.get("code");
+        const token = searchParams.get("token");
+        const errorParam = searchParams.get("error");
+        const errorCode = searchParams.get("error_code");
+        const errorDescription = searchParams.get("error_description");
 
         if (errorParam || errorCode || errorDescription) {
           let errorMessage = "There was a problem verifying your email.";
@@ -102,29 +103,33 @@ const VerifyEmailV2 = () => {
           return;
         }
 
-        // Legacy query format compatibility
-        if (!code) {
-          setError("No confirmation code or token found in URL");
+        const emailHint = searchParams.get("email");
+        if (!code && emailHint) {
+          setInboxHintEmail(emailHint);
+          setResendEmail(emailHint);
           setIsProcessing(false);
           return;
         }
 
-        const { error: verifyError } = await supabase.auth.verifyOtp({
-          token_hash: code,
-          type: "signup",
-        });
-
-        if (verifyError) {
-          setError(verifyError.message || "Failed to verify email");
+        if (code && !token) {
+          if (emailHint) {
+            setResendEmail(emailHint);
+          }
+          setError(
+            "This verification link uses an old format. Please use the latest email from Mediloop (link with token=…) or resend verification below.",
+          );
           setIsProcessing(false);
           return;
         }
 
-        toast({
-          title: "Email Confirmed",
-          description: "Your email has been confirmed. You can now log in.",
-        });
-        navigate("/login");
+        if (emailHint) {
+          setResendEmail(emailHint);
+        }
+        setError(
+          "No confirmation token found in this link. Open the link from your email or request a new one below.",
+        );
+        setIsProcessing(false);
+        return;
       } catch (err) {
         console.error("Email confirmation error:", err);
         setError("An unexpected error occurred during verification");
@@ -133,7 +138,8 @@ const VerifyEmailV2 = () => {
     };
 
     void handleEmailConfirmation();
-  }, [navigate]);
+    // Stringify to avoid effect re-running on every URLSearchParams identity change.
+  }, [navigate, searchParams.toString()]);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
@@ -212,12 +218,62 @@ const VerifyEmailV2 = () => {
               ? "We are verifying your email address..."
               : error
                 ? "There was a problem verifying your email"
-                : "Your email has been verified successfully!"}
+                : inboxHintEmail
+                  ? "Check your inbox to finish verifying your account."
+                  : "Your email has been verified successfully!"}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center space-y-4 pt-4">
           {isProcessing ? (
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          ) : inboxHintEmail && !error ? (
+            <>
+              <p className="text-center text-sm text-muted-foreground" data-testid="verify-email-inbox-hint">
+                We sent a verification link to{" "}
+                <span className="font-medium text-foreground">{inboxHintEmail}</span>.
+                Open that link on this device (or paste the URL into the address bar) to
+                activate your account. If the link points to a different host or port than
+                your app, set the same URL in{" "}
+                <code className="rounded bg-muted px-1">VITE_PUBLIC_APP_URL</code> and{" "}
+                <code className="rounded bg-muted px-1">PUBLIC_FRONTEND_URL</code> on the
+                backend.
+              </p>
+              <div className="w-full max-w-sm space-y-2">
+                <label
+                  htmlFor="resend-email-inbox"
+                  className="block text-left text-sm font-medium"
+                >
+                  Didn&apos;t get the email?
+                </label>
+                <input
+                  id="resend-email-inbox"
+                  type="email"
+                  value={resendEmail}
+                  onChange={(e) => setResendEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
+                />
+                <Button
+                  className="w-full"
+                  onClick={handleResend}
+                  disabled={isResending || cooldownSeconds > 0}
+                >
+                  {isResending
+                    ? "Sending..."
+                    : cooldownSeconds > 0
+                      ? `Resend in ${cooldownSeconds}s`
+                      : "Resend verification email"}
+                </Button>
+                {resendSent && (
+                  <p className="text-left text-xs text-muted-foreground">
+                    If an account exists and is unverified, we sent a new link.
+                  </p>
+                )}
+              </div>
+              <Button variant="outline" onClick={handleGoToLogin}>
+                Go to Login
+              </Button>
+            </>
           ) : error ? (
             <>
               <p className="text-destructive">{error}</p>

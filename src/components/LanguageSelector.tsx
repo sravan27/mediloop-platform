@@ -7,6 +7,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Button } from "./ui/button";
 import ReactCountryFlag from "react-country-flag";
+import { cn } from "@/lib/utils";
 
 const LanguageSelector = () => {
   const { i18n } = useTranslation();
@@ -22,10 +23,12 @@ const LanguageSelector = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          className="flex items-center gap-2 h-9 px-3"
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(
+            "flex h-12 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 font-normal text-slate-900 shadow-sm hover:bg-slate-50",
+          )}
         >
           <span className="flex items-center justify-center w-4 h-4">
             <ReactCountryFlag 

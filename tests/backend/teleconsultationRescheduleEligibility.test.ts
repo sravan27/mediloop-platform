@@ -1,7 +1,10 @@
 import {
   assertEquals,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { canRequesterRescheduleAtTime } from "../../backend/modules/clinical/services/teleconsultationRescheduleEligibility.ts";
+import {
+  canRequesterRescheduleAtTime,
+  consultationStatusAllowsNewRescheduleRequest,
+} from "../../backend/modules/clinical/services/teleconsultationRescheduleEligibility.ts";
 
 Deno.test("doctor can reschedule an in-progress consultation", () => {
   assertEquals(
@@ -59,6 +62,30 @@ Deno.test("patient cannot reschedule after the consultation has started", () => 
       endsAt: new Date("2035-01-01T10:45:00.000Z"),
       now: new Date("2035-01-01T10:20:00.000Z"),
     }),
+    false,
+  );
+});
+
+Deno.test("completed status still allows new reschedule request before scheduled end", () => {
+  const end = new Date("2035-01-01T14:30:00.000Z");
+  assertEquals(
+    consultationStatusAllowsNewRescheduleRequest(
+      "completed",
+      end,
+      new Date("2035-01-01T14:22:00.000Z"),
+    ),
+    true,
+  );
+});
+
+Deno.test("completed status disallows new reschedule request at or after scheduled end", () => {
+  const end = new Date("2035-01-01T14:30:00.000Z");
+  assertEquals(
+    consultationStatusAllowsNewRescheduleRequest(
+      "completed",
+      end,
+      new Date("2035-01-01T14:30:00.000Z"),
+    ),
     false,
   );
 });

@@ -14,6 +14,7 @@ import PharmacyProfileContent from "@/components/pharmacy/profile/PharmacyProfil
 import DoctorProfileContent from "@/components/doctor/profile/DoctorProfileContent";
 import ProfessionalTeamContent from "./profile/ProfessionalTeamContent";
 import ProfessionalStaffContent from "./profile/ProfessionalStaffContent";
+import { ProfessionalVerificationSettings } from "@/components/settings/profile/ProfessionalVerificationSettings";
 
 interface EntityData {
   id: string;
@@ -132,11 +133,7 @@ const ProfessionalProfile: React.FC<ProfessionalProfileProps> = ({ role }) => {
         onValueChange={handleTabChange}
         className="w-full"
       >
-        <ProfessionalTabs
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          role={role}
-        />
+        <ProfessionalTabs activeTab={activeTab} onTabChange={handleTabChange} />
 
         <TabsContent value="profile" className="mt-6 space-y-6">
           {role === "pharmacy" ? (
@@ -162,6 +159,12 @@ const ProfessionalProfile: React.FC<ProfessionalProfileProps> = ({ role }) => {
 
         <TabsContent value="staff" className="mt-6">
           <ProfessionalStaffContent entityId={entityData.id} entityType={role} />
+        </TabsContent>
+
+        <TabsContent value="verification" className="mt-6">
+          <ProfessionalVerificationSettings
+            role={role === "doctor" ? "doctor" : "pharmacist"}
+          />
         </TabsContent>
       </Tabs>
     </div>

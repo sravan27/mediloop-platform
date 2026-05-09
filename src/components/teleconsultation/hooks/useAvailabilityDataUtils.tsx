@@ -255,10 +255,13 @@ export const fetchTeleconsultations = async (
     }
 
     const data = await fetchTeleconsultationsApi(doctorId);
+    // Include pending so incoming requests appear on the weekly grid (same as planning copy: pending + confirmed).
     let rows = data.filter(
       (t) =>
         t.doctor_id === doctorId &&
-        (t.status === "confirmed" || t.status === "completed"),
+        (t.status === "pending" ||
+          t.status === "confirmed" ||
+          t.status === "completed"),
     );
 
     rows = rows.filter((t) =>

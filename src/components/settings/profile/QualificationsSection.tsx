@@ -1,10 +1,16 @@
 import React, { useId, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { FileCheck, GraduationCap, Info } from "lucide-react";
+import {
+  buildProfessionalSettingsHref,
+  PROFESSIONAL_SETTINGS_SECTION_IDS,
+} from "@/utils/dashboard/professionalStampSettingsPath";
 
 export type QualificationsRole = "doctor" | "pharmacist";
 
@@ -56,14 +62,29 @@ const PHARMACIST_SLOTS: { id: string; label: string; description: string }[] = [
 
 type SlotState = Record<string, { fileName: string | null; updatedAt: string | null }>;
 
+export type QualificationsSectionVariant = "manage" | "summary";
+
 /**
  * Register of qualification documents for LuxTrust / platform verification.
- * File persistence will follow the same secure storage path as other verified assets; keep copies here for your records.
+ * `summary`: read-only overview + link to Settings → Professional (uploads live there).
+ * `manage`: full upload UI (used under Settings → Professional settings).
  */
-export function QualificationsSection({ role }: { role: QualificationsRole }) {
+export function QualificationsSection({
+  role,
+  variant = "manage",
+}: {
+  role: QualificationsRole;
+  variant?: QualificationsSectionVariant;
+}) {
   const slots = role === "doctor" ? DOCTOR_SLOTS : PHARMACIST_SLOTS;
   const formId = useId();
   const [slotState, setSlotState] = useState<SlotState>({});
+  const location = useLocation();
+
+  const manageQualificationsHref = buildProfessionalSettingsHref(
+    `${location.pathname}${location.search}`,
+    PROFESSIONAL_SETTINGS_SECTION_IDS.qualifications,
+  );
 
   const onPick = (id: string, files: FileList | null) => {
     const f = files?.[0];
@@ -73,6 +94,54 @@ export function QualificationsSection({ role }: { role: QualificationsRole }) {
       [id]: { fileName: f.name, updatedAt: new Date().toISOString() },
     }));
   };
+
+  if (variant === "summary") {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-xl font-semibold flex items-center gap-2">
+            <GraduationCap className="h-5 w-5" />
+            Qualifications
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+            Overview of the documents used for professional verification. Uploads and updates are done
+            under <strong>Settings → Professional settings</strong>.
+          </p>
+        </div>
+
+        <Alert>
+          <Info className="h-4 w-4" />
+          <AlertTitle>Read-only overview</AlertTitle>
+          <AlertDescription>
+            This tab is for reference. Add or change files in Settings → Professional settings (same
+            place as stamp and signature).
+          </AlertDescription>
+        </Alert>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" asChild>
+            <a href={manageQualificationsHref}>Manage qualifications</a>
+          </Button>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {slots.map((slot) => (
+            <Card key={slot.id} className="overflow-hidden">
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between gap-2">
+                  <CardTitle className="text-base leading-snug">{slot.label}</CardTitle>
+                  <Badge variant="outline" className="shrink-0 text-muted-foreground">
+                    Manage in settings
+                  </Badge>
+                </div>
+                <CardDescription>{slot.description}</CardDescription>
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

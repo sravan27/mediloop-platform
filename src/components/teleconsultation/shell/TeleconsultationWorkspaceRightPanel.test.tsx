@@ -44,6 +44,8 @@ vi.mock("@/components/teleconsultation/TeleconsultationShellContext", () => ({
 vi.mock("@/services/clinicalApi", () => ({
   fetchTeleconsultationChatMessagesApi: vi.fn().mockResolvedValue([]),
   postTeleconsultationChatMessageApi: vi.fn(),
+  postTeleconsultationChatFilePresignApi: vi.fn(),
+  postTeleconsultationChatFileCompleteApi: vi.fn(),
 }));
 
 vi.mock("@/components/ui/use-toast", () => ({

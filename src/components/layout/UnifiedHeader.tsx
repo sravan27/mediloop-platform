@@ -1,7 +1,6 @@
 
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from "@/components/ui/button";
 import CartButton from './navigation/CartButton';
 import { MainNavigation } from './navigation/MainNavigation';
 import MobileMenu from './navigation/MobileMenu';
@@ -9,7 +8,6 @@ import { useAuth } from '@/hooks/auth/useAuth';
 import { CurrencySelector } from '@/components/CurrencySelector';
 import LanguageSelector from '@/components/LanguageSelector';
 import NotificationBell from '@/components/NotificationBell';
-import { TenantDisplay } from '@/components/tenant/TenantDisplay';
 import WorkspaceSwitcher from '@/components/tenant/WorkspaceSwitcher';
 import { useIsMobile } from '@/hooks/use-mobile';
 import UserMenu from '@/components/UserMenu';
@@ -21,40 +19,38 @@ const UnifiedHeader = () => {
   const isMobile = useIsMobile();
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background">
-      <div className="container flex h-16 items-center justify-between px-4 md:px-6">
-        <div className="flex items-center gap-2">
-          {isMobile && (
-            <MobileMenu 
-              isOpen={isMobileMenuOpen} 
-              onOpenChange={setIsMobileMenuOpen} 
+    <header className="sticky top-0 z-50 w-full shrink-0 border-b border-slate-200 bg-white">
+      <div className="container flex min-h-[104px] items-center justify-between gap-3 px-5 py-2 lg:px-8">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {isMobile ? (
+            <MobileMenu
+              isOpen={isMobileMenuOpen}
+              onOpenChange={setIsMobileMenuOpen}
             />
-          )}
-          <Link to="/" className="flex items-center space-x-2">
+          ) : null}
+          <Link
+            to="/dashboard"
+            className="flex shrink-0 items-center justify-center rounded-xl px-3 py-5"
+            aria-label="Mediloop home"
+          >
             <img
-              src="/lovable-uploads/187ef6ec-1e9e-4364-af00-215ade5361d3.png"
-              alt="Mediloop"
-              className="h-10 w-auto max-w-[220px] object-contain" 
+              src="/images/mediloop-lockup.svg"
+              alt=""
+              className="h-8 w-auto max-w-[min(100%,220px)] object-contain"
             />
           </Link>
-          <TenantDisplay />
           <WorkspaceSwitcher />
         </div>
-        <div className="flex items-center gap-2">
-          <div className="hidden md:flex">
-            <MainNavigation />
-          </div>
+        <div className="hidden min-w-0 flex-[1.2] justify-center md:flex">
+          <MainNavigation />
         </div>
-        <div className="flex items-center gap-4">
-          <div className="hidden md:flex md:items-center md:gap-4">
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="hidden items-center gap-3 md:flex">
             <LanguageSelector />
             <CurrencySelector />
-            {isAuthenticated && <NotificationBell />}
+            {isAuthenticated ? <NotificationBell /> : null}
           </div>
-          <CartButton 
-            isOpen={isCartOpen} 
-            onOpenChange={setIsCartOpen} 
-          />
+          <CartButton isOpen={isCartOpen} onOpenChange={setIsCartOpen} />
           <UserMenu />
         </div>
       </div>

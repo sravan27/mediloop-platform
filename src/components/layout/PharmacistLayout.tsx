@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from "react";
+import { OPEN_RIGHT_DRAWER_EVENT } from "@/lib/rightDrawerEvents";
 import PharmacistSidebar from "@/components/sidebar/PharmacistSidebar";
 import { Button } from "@/components/ui/button";
 import { Menu, X, AlertTriangle, SidebarClose, SidebarOpen } from "lucide-react";
@@ -56,6 +57,12 @@ const PharmacistLayout = ({ children }: PharmacistLayoutProps) => {
   useEffect(() => {
     window.dispatchEvent(new Event('resize'));
   }, [isDrawerOpen]);
+
+  useEffect(() => {
+    const open = () => setIsDrawerOpen(true);
+    window.addEventListener(OPEN_RIGHT_DRAWER_EVENT, open);
+    return () => window.removeEventListener(OPEN_RIGHT_DRAWER_EVENT, open);
+  }, []);
 
   // Log current location to help with debugging
   useEffect(() => {
@@ -127,9 +134,9 @@ const PharmacistLayout = ({ children }: PharmacistLayoutProps) => {
           <UnifiedHeader />
           
           {/* Main content area with right drawer */}
-          <div className="flex flex-1 overflow-hidden relative">
+          <div className="flex min-h-0 flex-1 overflow-hidden relative">
             {/* Main content */}
-            <main className={`flex-1 p-4 md:p-6 overflow-auto hover-scroll main-content-scroll transition-all duration-300 ${isDrawerOpen ? 'mr-[300px]' : 'mr-0'}`}>
+            <main className={`flex-1 overflow-auto overflow-x-hidden py-4 md:py-6 px-4 md:px-0 hover-scroll main-content-scroll transition-all duration-300 ${isDrawerOpen ? 'mr-[360px] xl:mr-[380px]' : 'mr-0'}`}>
               {children}
             </main>
             
@@ -145,7 +152,7 @@ const PharmacistLayout = ({ children }: PharmacistLayoutProps) => {
             
             {/* Right drawer */}
             <div 
-              className={`fixed inset-y-0 right-0 mt-16 w-[300px] border-l bg-white shadow-md transition-transform duration-300 z-40 overflow-hidden ${isDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
+              className={`fixed inset-y-0 right-0 mt-16 w-[360px] xl:w-[380px] border-l bg-white shadow-md transition-transform duration-300 z-40 overflow-hidden ${isDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
             >
               <div className="p-4 h-full overflow-y-auto">
                 <Tabs 

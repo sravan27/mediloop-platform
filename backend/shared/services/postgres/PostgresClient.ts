@@ -171,7 +171,27 @@ export class PostgresClient {
     }
   }
 
-  getClient(): Client | null {
+  /**
+   * Returns the underlying Postgres `Client`. Throws if the connection has
+   * not been initialized (or has been torn down by `disconnect()`).
+   *
+   * Slice 8.5 hardening: previously this returned `Client | null`, which
+   * forced 22+ call sites to either ignore the null branch (causing
+   * `'client' is possibly 'null'` TS errors) or sprinkle defensive `if
+   * (!client)` guards that quietly logged and returned. Throwing here means
+   * the failure is loud and singular: callers can assume a non-null client
+   * after `getClient()` resolves, and a missing connection becomes a real
+   * 500 instead of a silent no-op.
+   *
+   * Callers that genuinely need to tolerate "no DB" (very rare in this
+   * codebase) should `try`/`catch` around the call.
+   */
+  getClient(): Client {
+    if (!this.client) {
+      throw new Error(
+        "Postgres client is not initialized. Call ensureConnection() first.",
+      );
+    }
     return this.client;
   }
 }

@@ -1,8 +1,45 @@
-import type { User } from "@supabase/supabase-js";
+import type { AuthUser } from "@/store/auth/atoms";
 import type { UserProfile } from "@/types/user";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 
 const V2_USER_JSON_KEY = "mediloop_v2_user";
+
+/**
+ * Mirror of the backend's role→dashboard mapping in
+ * `databaseService.fetchAppSessionProfile` (the `CASE LOWER(role)` branch).
+ * Keeping it in lockstep here means the Recoil bootstrap profile already
+ * carries `has_dashboard` / `dashboard_route` and `useDashboardAccess` does
+ * not need to fire a fallback `GET /api/auth/me/dashboard-access` while the
+ * full profile fetch is still in flight — that fallback is what was leaving
+ * the dashboard spinner hanging on first paint.
+ *
+ * If you change this table, change the SQL `CASE` in
+ * `backend/shared/services/databaseService.ts#fetchAppSessionProfile` too.
+ */
+const ROLE_TO_DASHBOARD: Record<
+  string,
+  { has_dashboard: boolean; dashboard_route: string | null }
+> = {
+  patient: { has_dashboard: true, dashboard_route: "/dashboard" },
+  doctor: { has_dashboard: true, dashboard_route: "/doctor/dashboard" },
+  pharmacist: { has_dashboard: true, dashboard_route: "/pharmacy/dashboard" },
+  superadmin: { has_dashboard: true, dashboard_route: "/superadmin/dashboard" },
+  cabinet_owner: { has_dashboard: true, dashboard_route: "/doctor/dashboard" },
+  doctor_owner: { has_dashboard: true, dashboard_route: "/doctor/dashboard" },
+  pharmacy_owner: {
+    has_dashboard: true,
+    dashboard_route: "/pharmacy/dashboard",
+  },
+};
+
+function dashboardFlagsForRole(role: string): {
+  has_dashboard: boolean;
+  dashboard_route: string | null;
+} {
+  return (
+    ROLE_TO_DASHBOARD[role] ?? { has_dashboard: false, dashboard_route: null }
+  );
+}
 
 function profileShell(
   userId: string,
@@ -11,6 +48,7 @@ function profileShell(
   email: string | null,
 ): UserProfile {
   const r = role.toLowerCase();
+  const { has_dashboard, dashboard_route } = dashboardFlagsForRole(r);
   return {
     id: userId,
     role: r,
@@ -39,15 +77,17 @@ function profileShell(
     pharmacy_name: null,
     pharmacy_logo_url: null,
     email_verified: null,
+    has_dashboard,
+    dashboard_route,
   };
 }
 
 /**
  * When `/api/auth/profile` is unreachable but login persisted `mediloop_v2_user`,
- * build Recoil-shaped auth so the app does not block on Supabase or a stuck profile fetch.
+ * build Recoil-shaped auth so the app does not block on a stuck profile fetch.
  */
 export function readBootstrapProfileFromV2Storage(userId: string): {
-  user: User;
+  user: AuthUser;
   profile: UserProfile;
   permissions: string[];
 } | null {
@@ -66,7 +106,7 @@ export function readBootstrapProfileFromV2Storage(userId: string): {
     if (u.id && u.id !== userId) return null;
     const role = (u.role || "patient").toLowerCase();
     const profile = profileShell(userId, role, u.full_name ?? null, u.email ?? null);
-    const user = { id: userId, email: u.email } as User;
+    const user: AuthUser = { id: userId, email: u.email };
     return { user, profile, permissions: [] };
   } catch {
     return null;

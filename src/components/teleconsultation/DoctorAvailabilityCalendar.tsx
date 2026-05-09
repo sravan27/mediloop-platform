@@ -27,12 +27,14 @@ const DAYS_OF_WEEK = [
   'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 ];
 
-// Generate 24-hour format time options in 15 min increments
+// 15-minute grid: 00:00 … 23:45. For end time, `24:00` is also allowed (exclusive end of the last
+// 15-minute block 23:45–24:00) so the weekly calendar can show a 23:45 row.
 const TIME_OPTIONS = Array.from({ length: 24 * 4 }, (_, i) => {
   const hour = Math.floor(i / 4);
   const minute = (i % 4) * 15;
-  return `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
+  return `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`;
 });
+const END_TIME_OPTIONS = [...TIME_OPTIONS, "24:00"];
 
 const DoctorAvailabilityCalendar = ({ 
   doctorId, 
@@ -594,7 +596,7 @@ const DoctorAvailabilityCalendar = ({
                           <SelectValue placeholder="End time" />
                         </SelectTrigger>
                         <SelectContent>
-                          {TIME_OPTIONS.map((time) => (
+                          {END_TIME_OPTIONS.map((time) => (
                             <SelectItem key={time} value={time}>
                               {time}
                             </SelectItem>

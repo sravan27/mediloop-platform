@@ -7,7 +7,11 @@ import SidebarUserMenu from "./SidebarUserMenu";
 import { useSidebarLogout } from "./hooks/useSidebarLogout";
 import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import PharmacistNavigation from "./pharmacy/PharmacistNavigation";
+import ProfessionalDashboardModeToggle from "./ProfessionalDashboardModeToggle";
+import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
+import { cn } from "@/lib/utils";
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
+import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 
 interface PharmacistSidebarProps {
   canViewProducts?: boolean;
@@ -24,13 +28,12 @@ const PharmacistSidebar = ({
   canManagePrescriptions = true,
   canViewPrescriptions = true
 }: PharmacistSidebarProps) => {
-  const { profile } = useAuth();
+  const { profile, userRole: authRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   
   const { 
     fileInputRef,
-    getUserInitials,
     handleAvatarClick,
     handleFileChange
   } = useSidebarUserProfile(profile);
@@ -46,10 +49,16 @@ const PharmacistSidebar = ({
   };
 
   const navigateToPharmacyDashboard = () => {
-    navigate(getDashboardRouteByRole("pharmacist"), {
-      state: { preserveAuth: true },
-      replace: false 
-    });
+    const r = profile?.role ?? authRole;
+    const roleForRoute =
+      r && isPharmacistLikeRole(r) ? r : "pharmacist";
+    navigate(
+      getDashboardRouteByRole(roleForRoute, profile?.dashboard_route ?? null),
+      {
+        state: { preserveAuth: true },
+        replace: false,
+      },
+    );
   };
   
   const navigateToBilling = () => {
@@ -84,10 +93,15 @@ const PharmacistSidebar = ({
   const navigateToProfile = navigateToPharmacyProfile;
   
   return (
-    <aside className="w-64 border-r bg-white min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden">
+    <aside
+      className={cn(
+        "w-64 min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden",
+        chatAppSidebarShellClass,
+      )}
+    >
       <SidebarBrand />
       
-      <div className="flex-1 overflow-auto py-4">
+      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
         <PharmacistNavigation 
           canViewProducts={canViewProducts}
           canEditProducts={canEditProducts}
@@ -98,10 +112,9 @@ const PharmacistSidebar = ({
       
       <SidebarUserMenu
         profile={profile}
-        userRole="pharmacist"
+        userRole={profile?.role ?? authRole ?? "pharmacist"}
         fileInputRef={fileInputRef}
         handleAvatarClick={handleAvatarClick}
-        getUserInitials={getUserInitials}
         handleLogout={handleLogout}
         handleFileChange={handleFileChange}
         navigateToProfile={navigateToProfile}
@@ -111,6 +124,9 @@ const PharmacistSidebar = ({
         navigateToUpgrade={navigateToUpgrade}
         navigateToReferral={navigateToReferral}
       />
+      <div className="shrink-0 border-t border-slate-100/80 bg-white px-3 pb-4 pt-2">
+        <ProfessionalDashboardModeToggle />
+      </div>
     </aside>
   );
 };

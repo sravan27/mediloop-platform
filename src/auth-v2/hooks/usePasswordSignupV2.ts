@@ -7,6 +7,7 @@ import {
   isLikelyConnectivityFailure,
   isNavigatorOffline,
 } from '@/lib/network/connectivity';
+import { getPublicAppOrigin } from '@/lib/publicAppUrl';
 
 interface SignupState {
   isLoading: boolean;
@@ -21,12 +22,34 @@ export const usePasswordSignupV2 = () => {
     isSuccess: false,
   });
 
-  const signup = async (email: string, password: string, fullName: string, role: string = 'patient') => {
+  /**
+   * Slice 9a — `workplaceKind` is forwarded to the backend so the new tenant
+   * row gets the right `tenant_type` (doctor_cabinet | clinic | pharmacy).
+   * Doctors choose between cabinet and clinic; pharmacists pass 'pharmacy';
+   * patients can omit it (defaults to personal_health server-side).
+   */
+  const signup = async (
+    email: string,
+    password: string,
+    fullName: string,
+    role: string = 'patient',
+    options?: {
+      workplaceKind?: 'cabinet' | 'clinic' | 'pharmacy' | 'personal_health';
+      workplaceName?: string;
+      pharmacyName?: string;
+    },
+  ) => {
     setState({ isLoading: true, error: null, isSuccess: false });
-    
+
     try {
       console.log('V2 Signup: Attempting registration with JWT auth service');
-      const response = await authClient.register(email, password, fullName, role);
+      const response = await authClient.register(
+        email,
+        password,
+        fullName,
+        role,
+        options,
+      );
 
       console.log("V2 Signup: Registration successful", {
         user: response.user,
@@ -44,10 +67,11 @@ export const usePasswordSignupV2 = () => {
             : "Welcome! Your account has been created.",
       });
 
+      const origin = getPublicAppOrigin();
       if (response.requiresVerification !== false) {
-        window.location.href = `/verify-email?email=${encodeURIComponent(email)}`;
+        window.location.href = `${origin}/verify-email?email=${encodeURIComponent(email)}`;
       } else {
-        window.location.href = "/dashboard";
+        window.location.href = `${origin}/dashboard`;
       }
       
       return { success: true, user: response.user };

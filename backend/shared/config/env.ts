@@ -251,13 +251,14 @@ class EnvironmentConfig {
 
       // Service URLs — read Deno.env after loadEnvironment() (appConfig.urls is
       // evaluated at import time, before dotenv runs).
-      FRONTEND_URL: Deno.env.get("FRONTEND_URL") || "http://localhost:5173",
+      // Default matches root `vite.config.ts` (port 3000 unless VITE_DEV_PORT is set).
+      FRONTEND_URL: Deno.env.get("FRONTEND_URL") || "http://localhost:3000",
       // HTTPS tunnel / public URL for links inside emails (password reset, verify, invites).
       // Falls back to FRONTEND_URL when unset. OAuth redirects still use FRONTEND_URL unless you register the tunnel with the IdP.
       PUBLIC_FRONTEND_URL:
         Deno.env.get("PUBLIC_FRONTEND_URL") ||
         Deno.env.get("FRONTEND_URL") ||
-        "http://localhost:5173",
+        "http://localhost:3000",
       SERVICE_URL: Deno.env.get("SERVICE_URL") || appConfig.urls.service,
 
       // Self-hosted Jitsi (teleconsultation media plane). Optional Vault KV `secret/data/jitsi` + env fallback.

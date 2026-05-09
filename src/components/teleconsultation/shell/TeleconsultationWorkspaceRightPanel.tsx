@@ -6,17 +6,21 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { useTeleconsultationShell } from "@/components/teleconsultation/TeleconsultationShellContext";
 import type { TeleconsultationShellSession } from "@/components/teleconsultation/TeleconsultationShellContext";
 import { cn } from "@/lib/utils";
-import { Loader2, Mic, Square, Stethoscope, Video } from "lucide-react";
+import { avatarToneClassForUserId } from "@/lib/avatarTone";
+import { Loader2, Mic, Paperclip, Smile, Square, Stethoscope, Trash2, Video } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import {
   fetchTeleconsultationChatMessagesApi,
   postTeleconsultationChatAudioCompleteApi,
   postTeleconsultationChatAudioPresignApi,
+  postTeleconsultationChatFileCompleteApi,
+  postTeleconsultationChatFilePresignApi,
   postTeleconsultationChatMessageApi,
 } from "@/services/clinicalApi";
 import type { TeleconsultationChatMessage } from "@/types/clinical";
@@ -29,9 +33,59 @@ interface TeleconsultationWorkspaceRightPanelProps {
   className?: string;
 }
 
+interface PendingAudioDraft {
+  blob: Blob;
+  contentType: string;
+  waveform: number[];
+  durationMs: number;
+}
+
 const CHAT_POLL_MS = 4000;
 const CHAT_MAX_LEN = 8000;
 const TYPING_IDLE_MS = 1600;
+
+/** Must match server `chatFileContentTypeAllowed` in clinical routes. */
+const TELECONSULT_CHAT_FILE_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+
+const CHAT_QUICK_EMOJIS = [
+  "😀",
+  "😊",
+  "🙂",
+  "😂",
+  "🙏",
+  "👍",
+  "👋",
+  "❤️",
+  "✅",
+  "⚠️",
+  "💬",
+  "🩺",
+  "💊",
+  "🏥",
+  "⭐",
+  "✨",
+  "🔥",
+  "😮",
+  "😢",
+  "🎉",
+  "📎",
+  "📋",
+  "☀️",
+  "🌙",
+] as const;
+
+function formatAttachmentBytes(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10_240 ? 1 : 0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(n < 10_485_760 ? 1 : 0)} MB`;
+}
 
 function apiWsBase(): string {
   return MEDILOOP_API_BASE.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
@@ -46,6 +100,13 @@ function initialsFor(name: string, fallback: string): string {
     .map((part) => part[0]?.toUpperCase())
     .join("");
   return initials || fallback.slice(0, 2).toUpperCase();
+}
+
+function formatDurationMs(ms: number | null | undefined): string {
+  const total = Math.max(0, Math.floor((ms ?? 0) / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 /**
@@ -70,13 +131,31 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
   const [remoteTyping, setRemoteTyping] = useState(false);
   const [recordingAudio, setRecordingAudio] = useState(false);
   const [audioSending, setAudioSending] = useState(false);
+  const [pendingAudioDraft, setPendingAudioDraft] = useState<PendingAudioDraft | null>(null);
+  const [pendingAudioPreviewUrl, setPendingAudioPreviewUrl] = useState<string | null>(null);
+  const [liveWaveform, setLiveWaveform] = useState<number[]>([]);
+  const [recordingDurationMs, setRecordingDurationMs] = useState(0);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [attachmentSending, setAttachmentSending] = useState(false);
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const chatDraftRef = useRef("");
+  const chatFileInputRef = useRef<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const typingIdleRef = useRef<number | null>(null);
   const remoteTypingTimerRef = useRef<number | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaChunksRef = useRef<Blob[]>([]);
   const audioStartMsRef = useRef<number>(0);
+  /** True from mic pointerdown until mic pointerup/cancel; used to abort async getUserMedia if user releases early. */
+  const recordingDesiredRef = useRef(false);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const waveformFrameRef = useRef<number | null>(null);
+  const durationTimerRef = useRef<number | null>(null);
+  const liveWaveformRef = useRef<number[]>([]);
+
+  chatDraftRef.current = chatDraft;
 
   const viewerId = profile?.id ?? "";
   const viewerRole = (profile?.role || "").toLowerCase();
@@ -200,56 +279,201 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
     }, TYPING_IDLE_MS);
   };
 
+  const insertEmojiIntoDraft = (emoji: string) => {
+    const prev = chatDraftRef.current;
+    const el = chatInputRef.current;
+    const start =
+      el && typeof el.selectionStart === "number" ? el.selectionStart : prev.length;
+    const end = el && typeof el.selectionEnd === "number" ? el.selectionEnd : prev.length;
+    const next = prev.slice(0, start) + emoji + prev.slice(end);
+    chatDraftRef.current = next;
+    handleChatDraftChange(next);
+    window.requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = start + emoji.length;
+      try {
+        el.setSelectionRange(pos, pos);
+      } catch {
+        // ignore
+      }
+    });
+  };
+
+  const handleChatAttachmentChange = async (ev: React.ChangeEvent<HTMLInputElement>) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file || attachmentSending) return;
+    const ct = (file.type || "").split(";")[0]?.trim() || "";
+    if (!TELECONSULT_CHAT_FILE_TYPES.has(ct)) {
+      toast({
+        variant: "destructive",
+        title: "Unsupported file",
+        description: "Use a PDF or image (JPEG, PNG, GIF, or WebP).",
+      });
+      return;
+    }
+    setAttachmentSending(true);
+    try {
+      const presigned = await postTeleconsultationChatFilePresignApi(session.teleconsultationId, {
+        content_type: ct,
+        filename: file.name,
+        byte_length: file.size,
+      });
+      if (file.size > presigned.max_bytes) {
+        throw new Error(`File exceeds ${formatAttachmentBytes(presigned.max_bytes)} limit`);
+      }
+      const put = await fetch(presigned.put_url, {
+        method: "PUT",
+        headers: { "Content-Type": presigned.content_type },
+        body: file,
+      });
+      if (!put.ok) throw new Error(`Upload failed (${put.status})`);
+      await postTeleconsultationChatFileCompleteApi(session.teleconsultationId, {
+        key: presigned.key,
+        content_type: presigned.content_type,
+        filename: presigned.filename,
+        byte_length: file.size,
+      });
+      await loadChat();
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "Could not attach file",
+        description: e instanceof Error ? e.message : "Try again.",
+      });
+    } finally {
+      setAttachmentSending(false);
+    }
+  };
+
+  const sendPendingAudioDraft = useCallback(async () => {
+    const draftAudio = pendingAudioDraft;
+    if (!draftAudio || audioSending) return;
+    setAudioSending(true);
+    try {
+      const presigned = await postTeleconsultationChatAudioPresignApi(session.teleconsultationId, {
+        content_type: draftAudio.contentType,
+      });
+      if (draftAudio.blob.size > presigned.max_bytes) {
+        throw new Error(`Audio exceeds ${presigned.max_bytes} bytes limit`);
+      }
+      const put = await fetch(presigned.put_url, {
+        method: "PUT",
+        headers: { "Content-Type": presigned.content_type },
+        body: draftAudio.blob,
+      });
+      if (!put.ok) throw new Error(`Upload failed (${put.status})`);
+      await postTeleconsultationChatAudioCompleteApi(session.teleconsultationId, {
+        key: presigned.key,
+        content_type: presigned.content_type,
+        duration_ms: draftAudio.durationMs,
+        waveform: draftAudio.waveform,
+      });
+      setPendingAudioDraft(null);
+      await loadChat();
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "Could not send audio",
+        description: e instanceof Error ? e.message : "Try again.",
+      });
+    } finally {
+      setAudioSending(false);
+    }
+  }, [audioSending, loadChat, pendingAudioDraft, session.teleconsultationId]);
+
+  const stopAudioRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    try {
+      recorder.requestData?.();
+    } catch {
+      // optional API; ignore
+    }
+    recorder.stop();
+  }, []);
+
   const startAudioRecording = async () => {
-    if (recordingAudio || audioSending) return;
+    if (recordingAudio || audioSending || pendingAudioDraft) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!recordingDesiredRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
       mediaChunksRef.current = [];
       audioStartMsRef.current = Date.now();
+      setLiveWaveform([]);
+      setRecordingDurationMs(0);
+      const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      analyserRef.current = analyser;
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        const a = analyserRef.current;
+        if (!a) return;
+        a.getByteTimeDomainData(data);
+        let peak = 0;
+        for (let i = 0; i < data.length; i++) {
+          const centered = Math.abs((data[i] - 128) / 128);
+          if (centered > peak) peak = centered;
+        }
+        setLiveWaveform((prev) => [...prev.slice(-63), peak]);
+        waveformFrameRef.current = window.requestAnimationFrame(tick);
+      };
+      waveformFrameRef.current = window.requestAnimationFrame(tick);
+      durationTimerRef.current = window.setInterval(() => {
+        setRecordingDurationMs(Math.max(0, Date.now() - audioStartMsRef.current));
+      }, 120);
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data.size > 0) mediaChunksRef.current.push(event.data);
       };
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
+        if (waveformFrameRef.current) {
+          window.cancelAnimationFrame(waveformFrameRef.current);
+          waveformFrameRef.current = null;
+        }
+        if (durationTimerRef.current) {
+          window.clearInterval(durationTimerRef.current);
+          durationTimerRef.current = null;
+        }
+        analyserRef.current = null;
+        if (audioContextRef.current) {
+          void audioContextRef.current.close();
+          audioContextRef.current = null;
+        }
         const blob = new Blob(mediaChunksRef.current, { type: recorder.mimeType || "audio/webm" });
         mediaRecorderRef.current = null;
         mediaChunksRef.current = [];
         setRecordingAudio(false);
-        if (blob.size === 0) return;
-        setAudioSending(true);
-        try {
-          const contentType = blob.type || "audio/webm";
-          const presigned = await postTeleconsultationChatAudioPresignApi(session.teleconsultationId, {
-            content_type: contentType,
-          });
-          if (blob.size > presigned.max_bytes) {
-            throw new Error(`Audio exceeds ${presigned.max_bytes} bytes limit`);
-          }
-          const put = await fetch(presigned.put_url, {
-            method: "PUT",
-            headers: { "Content-Type": presigned.content_type },
-            body: blob,
-          });
-          if (!put.ok) throw new Error(`Upload failed (${put.status})`);
-          await postTeleconsultationChatAudioCompleteApi(session.teleconsultationId, {
-            key: presigned.key,
-            content_type: presigned.content_type,
-            duration_ms: Math.max(0, Date.now() - audioStartMsRef.current),
-          });
-          await loadChat();
-        } catch (e) {
+        const waveformSnapshot = liveWaveformRef.current.slice();
+        setLiveWaveform([]);
+        setRecordingDurationMs(0);
+        if (blob.size === 0) {
           toast({
             variant: "destructive",
-            title: "Could not send audio",
-            description: e instanceof Error ? e.message : "Try again.",
+            title: "No audio captured",
+            description: "Hold the mic a little longer, or check that the microphone is allowed for this site.",
           });
-        } finally {
-          setAudioSending(false);
+          return;
         }
+        const durationMs = Math.max(0, Date.now() - audioStartMsRef.current);
+        setPendingAudioDraft({
+          blob,
+          contentType: blob.type || "audio/webm",
+          waveform: waveformSnapshot,
+          durationMs,
+        });
       };
-      recorder.start();
+      recorder.start(200);
       setRecordingAudio(true);
     } catch (e) {
       toast({
@@ -260,11 +484,45 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
     }
   };
 
-  const stopAudioRecording = () => {
-    const recorder = mediaRecorderRef.current;
-    if (!recorder || recorder.state === "inactive") return;
-    recorder.stop();
-  };
+  useEffect(() => {
+    liveWaveformRef.current = liveWaveform;
+  }, [liveWaveform]);
+
+  useEffect(() => {
+    if (!pendingAudioDraft) {
+      setPendingAudioPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(pendingAudioDraft.blob);
+    setPendingAudioPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingAudioDraft]);
+
+  /**
+   * End hold-to-record on any pointer up: clear desired first so late getUserMedia resolves without
+   * starting a stray recorder; then stop (do not gate on React `recordingAudio` — it often lags).
+   */
+  useEffect(() => {
+    const onPointerUp = () => {
+      recordingDesiredRef.current = false;
+      stopAudioRecording();
+    };
+    window.addEventListener("pointerup", onPointerUp);
+    return () => window.removeEventListener("pointerup", onPointerUp);
+  }, [stopAudioRecording]);
+
+  useEffect(() => {
+    return () => {
+      if (durationTimerRef.current) window.clearInterval(durationTimerRef.current);
+      if (waveformFrameRef.current) window.cancelAnimationFrame(waveformFrameRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
+      if (audioContextRef.current) {
+        void audioContextRef.current.close();
+      }
+    };
+  }, []);
 
   const goMini = () => {
     startMiniAndNavigate(
@@ -385,9 +643,7 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
                       <AvatarFallback
                         className={cn(
                           "text-[11px] font-semibold",
-                          isDoctorMessage
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-100",
+                          avatarToneClassForUserId(m.sender_id),
                         )}
                       >
                         {avatarInitials}
@@ -415,9 +671,68 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
                       </span>
                     </p>
                     {m.message_kind === "audio" && m.audio_url ? (
-                      <audio controls preload="none" className="mt-2 w-full">
-                        <source src={m.audio_url} type={m.audio_content_type || "audio/webm"} />
-                      </audio>
+                      <div className="mt-2 space-y-1">
+                        {Array.isArray(m.audio_waveform) && m.audio_waveform.length > 0 && (
+                          <div className="flex h-8 items-end gap-[2px] rounded bg-black/10 px-2 py-1">
+                            {m.audio_waveform.slice(-48).map((v, idx) => (
+                              <span
+                                key={`${m.id}-wf-${idx}`}
+                                className="w-1 rounded-sm bg-current/70"
+                                style={{ height: `${Math.max(12, Math.round(v * 100))}%` }}
+                              />
+                            ))}
+                          </div>
+                        )}
+                        <audio controls preload="none" className="w-full">
+                          <source src={m.audio_url} type={m.audio_content_type || "audio/webm"} />
+                        </audio>
+                        <p className="text-[10px] opacity-75">
+                          {formatDurationMs(m.audio_duration_ms)}
+                        </p>
+                      </div>
+                    ) : m.message_kind === "attachment" && m.attachment_url ? (
+                      <div className="mt-2 space-y-1.5">
+                        {m.attachment_content_type?.startsWith("image/") ? (
+                          <a
+                            href={m.attachment_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <img
+                              src={m.attachment_url}
+                              alt={m.attachment_filename || "Attachment"}
+                              className={cn(
+                                "max-h-52 w-full max-w-full rounded-lg border object-contain",
+                                isDoctorMessage
+                                  ? "border-primary-foreground/25"
+                                  : "border-teal-200/80 dark:border-teal-400/30",
+                              )}
+                              loading="lazy"
+                            />
+                          </a>
+                        ) : (
+                          <a
+                            href={m.attachment_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={cn(
+                              "inline-flex max-w-full items-center gap-2 break-all rounded-md border px-2 py-1.5 text-xs font-medium underline-offset-2 hover:underline",
+                              isDoctorMessage
+                                ? "border-primary-foreground/30 bg-primary-foreground/10"
+                                : "border-teal-200/90 bg-white/60 dark:border-teal-400/40 dark:bg-teal-950/20",
+                            )}
+                          >
+                            <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            <span>{m.attachment_filename || "Download attachment"}</span>
+                          </a>
+                        )}
+                        {m.attachment_byte_length ? (
+                          <p className="text-[10px] opacity-75">
+                            {formatAttachmentBytes(m.attachment_byte_length)}
+                          </p>
+                        ) : null}
+                      </div>
                     ) : (
                       <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
                     )}
@@ -427,9 +742,7 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
                       <AvatarFallback
                         className={cn(
                           "text-[11px] font-semibold",
-                          isDoctorMessage
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-100",
+                          avatarToneClassForUserId(m.sender_id),
                         )}
                       >
                         {avatarInitials}
@@ -451,8 +764,122 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
               </span>
             </div>
           )}
-          <div className="mt-3 flex shrink-0 gap-2 border-t border-border/60 pt-3">
+          <div className="mt-3 shrink-0 border-t border-border/60 pt-3">
+            {recordingAudio && (
+              <div className="w-full rounded-xl border border-border/60 bg-muted/30 px-3 py-2">
+                <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Recording... release to keep as draft</span>
+                  <span>{formatDurationMs(recordingDurationMs)}</span>
+                </div>
+                <div className="flex h-8 items-end gap-[2px]">
+                  {(liveWaveform.length > 0 ? liveWaveform : [0.05, 0.08, 0.04, 0.1]).slice(-48).map((v, idx) => (
+                    <span
+                      key={`live-wf-${idx}`}
+                      className="w-1 rounded-sm bg-primary/80"
+                      style={{ height: `${Math.max(10, Math.round(v * 100))}%` }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {!recordingAudio && pendingAudioDraft && (
+              <div className="w-full rounded-xl border border-border/60 bg-muted/30 px-3 py-2">
+                <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Audio draft ready</span>
+                  <span>{formatDurationMs(pendingAudioDraft.durationMs)}</span>
+                </div>
+                <div className="mb-2 flex h-8 items-end gap-[2px]">
+                  {(pendingAudioDraft.waveform.length > 0
+                    ? pendingAudioDraft.waveform
+                    : [0.05, 0.08, 0.04, 0.1]).slice(-48).map((v, idx) => (
+                    <span
+                      key={`draft-wf-${idx}`}
+                      className="w-1 rounded-sm bg-primary/80"
+                      style={{ height: `${Math.max(10, Math.round(v * 100))}%` }}
+                    />
+                  ))}
+                </div>
+                {pendingAudioPreviewUrl && (
+                  <audio controls preload="none" className="w-full">
+                    <source src={pendingAudioPreviewUrl} type={pendingAudioDraft.contentType} />
+                  </audio>
+                )}
+              </div>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              ref={chatFileInputRef}
+              type="file"
+              className="hidden"
+              accept="application/pdf,image/jpeg,image/png,image/gif,image/webp,.pdf,.jpg,.jpeg,.png,.gif,.webp"
+              onChange={(e) => void handleChatAttachmentChange(e)}
+            />
+            <Popover modal={false} open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="shrink-0 rounded-xl"
+                  disabled={recordingAudio || attachmentSending}
+                  title="Emoji"
+                  aria-label="Insert emoji"
+                >
+                  <Smile className="h-4 w-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="z-[100] w-auto border-border/80 p-2 shadow-lg"
+                align="start"
+                side="top"
+                sideOffset={6}
+                onOpenAutoFocus={(e) => e.preventDefault()}
+              >
+                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Quick emoji
+                </p>
+                <div className="grid max-w-[272px] grid-cols-8 gap-0.5">
+                  {CHAT_QUICK_EMOJIS.map((emo, i) => (
+                    <button
+                      key={`${emo}-${i}`}
+                      type="button"
+                      aria-label={`Insert emoji ${emo}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-md text-lg leading-none transition-colors hover:bg-muted"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        insertEmojiIntoDraft(emo);
+                        setEmojiPickerOpen(false);
+                      }}
+                    >
+                      {emo}
+                    </button>
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className="shrink-0 rounded-xl"
+              disabled={
+                attachmentSending ||
+                audioSending ||
+                !!pendingAudioDraft ||
+                recordingAudio
+              }
+              title="Attach file"
+              aria-label="Attach file"
+              onClick={() => chatFileInputRef.current?.click()}
+            >
+              {attachmentSending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Paperclip className="h-4 w-4" />
+              )}
+            </Button>
             <Input
+              ref={chatInputRef}
               value={chatDraft}
               onChange={(e) => handleChatDraftChange(e.target.value)}
               onKeyDown={(e) => {
@@ -463,20 +890,46 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
               }}
               placeholder="Type a message…"
               maxLength={CHAT_MAX_LEN}
-              disabled={chatSending}
-              className="rounded-xl border-border/80 bg-background"
+              disabled={chatSending || recordingAudio || attachmentSending}
+              className="min-w-[8rem] flex-1 rounded-xl border-border/80 bg-background"
             />
             <Button
               type="button"
               size="icon"
               variant={recordingAudio ? "destructive" : "outline"}
               className="shrink-0 rounded-xl"
-              disabled={audioSending}
-              onClick={() => {
-                if (recordingAudio) stopAudioRecording();
-                else void startAudioRecording();
+              disabled={audioSending || !!pendingAudioDraft || attachmentSending}
+              onPointerDown={(e) => {
+                if (recordingAudio || audioSending || pendingAudioDraft) return;
+                recordingDesiredRef.current = true;
+                try {
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                } catch {
+                  // ignore if capture not supported
+                }
+                void startAudioRecording();
               }}
-              title={recordingAudio ? "Stop recording" : "Record audio message"}
+              onPointerUp={(e) => {
+                try {
+                  const el = e.currentTarget as HTMLElement;
+                  if (el.hasPointerCapture(e.pointerId)) {
+                    el.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // ignore
+                }
+              }}
+              onPointerCancel={(e) => {
+                try {
+                  const el = e.currentTarget as HTMLElement;
+                  if (el.hasPointerCapture(e.pointerId)) {
+                    el.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // ignore
+                }
+              }}
+              title={recordingAudio ? "Release to keep draft audio" : "Hold to record audio"}
             >
               {audioSending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -490,11 +943,40 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
               type="button"
               size="sm"
               className="shrink-0 rounded-xl"
-              disabled={chatSending || !chatDraft.trim()}
+              disabled={chatSending || audioSending || attachmentSending || !chatDraft.trim()}
               onClick={() => void sendChat()}
             >
-              {chatSending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send"}
+              {chatSending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Send"
+              )}
             </Button>
+            {pendingAudioDraft && (
+              <Button
+                type="button"
+                size="icon"
+                variant="destructive"
+                className="shrink-0 rounded-xl"
+                disabled={audioSending}
+                onClick={() => setPendingAudioDraft(null)}
+                title="Delete draft audio"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
+            {pendingAudioDraft && (
+              <Button
+                type="button"
+                size="sm"
+                className="shrink-0 rounded-xl"
+                disabled={audioSending}
+                onClick={() => void sendPendingAudioDraft()}
+              >
+                {audioSending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send audio"}
+              </Button>
+            )}
+            </div>
           </div>
         </TabsContent>
 

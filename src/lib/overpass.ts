@@ -1,7 +1,6 @@
 
 import { LocalCache } from './cache';
 import { calculateDistance } from './utils/distance';
-import { supabase } from './supabase';
 import type { OverpassResult, Pharmacy, Doctor } from './types/overpass.types';
 
 const MAX_RETRIES = 3;
@@ -111,13 +110,6 @@ export const searchPharmacies = async (lat: number, lon: number, radius: number 
           }
         };
 
-        // Store pharmacy hours in metadata table if we have hours data
-        if (tags?.opening_hours && pharmacy.name !== 'Unnamed Pharmacy') {
-          storePharmacyMetadata(pharmacy.name, pharmacy.address, tags.opening_hours).catch(err => {
-            console.error('Error storing pharmacy metadata:', err);
-          });
-        }
-
         return pharmacy;
       })
       .filter(pharmacy => pharmacy.coordinates.lat !== null && pharmacy.coordinates.lon !== null);
@@ -130,53 +122,18 @@ export const searchPharmacies = async (lat: number, lon: number, radius: number 
   }
 };
 
-// Helper function to store pharmacy metadata
-async function storePharmacyMetadata(name: string, address: string, hours: string) {
-  try {
-    // First, try to find an existing pharmacy with this name and address
-    const { data: existingPharmacy } = await supabase
-      .from('pharmacies')
-      .select('id')
-      .eq('name', name)
-      .eq('address', address)
-      .maybeSingle();
-
-    if (existingPharmacy) {
-      // Update or create pharmacy_metadata entry
-      await supabase
-        .from('pharmacy_metadata')
-        .upsert({
-          pharmacy_id: existingPharmacy.id,
-          logo_url: null
-        });
-
-      // Update pharmacy hours in the main table
-      await supabase
-        .from('pharmacies')
-        .update({ hours })
-        .eq('id', existingPharmacy.id);
-    }
-  } catch (error) {
-    console.error('Error in storePharmacyMetadata:', error);
-  }
-}
-
-// Helper function to store doctor metadata
-async function storeDoctorMetadata(doctorId: string, hours: string, address: string, city: string) {
-  try {
-    await supabase
-      .from('doctor_metadata')
-      .upsert({
-        doctor_id: doctorId,
-        hours,
-        address,
-        city,
-        postal_code: ''
-      });
-  } catch (error) {
-    console.error('Error in storeDoctorMetadata:', error);
-  }
-}
+// Note: previous versions of this file had `storePharmacyMetadata` and
+// `storeDoctorMetadata` helpers that wrote OSM-derived rows back to Supabase.
+// They were removed for two reasons:
+//   1. Supabase is no longer the system of record (Mediloop is on Neon now);
+//      the helpers caused console floods of net::ERR_NAME_NOT_RESOLVED.
+//   2. `storeDoctorMetadata` was always broken: it wrote OSM string ids
+//      (e.g. "12345") into a column FK'd to `auth.users(id)` (UUID), so every
+//      upsert silently violated the FK. There is no useful Neon equivalent.
+// Hours and addresses for OSM-discovered doctors/pharmacies are already
+// returned in the same response and rendered directly by the UI, and Overpass
+// responses are deduplicated for 5 min via `LocalCache`, so no server-side
+// cache is needed.
 
 export const searchDoctors = async (
   lat: number | null, 
@@ -320,13 +277,6 @@ export const searchDoctors = async (
             distance,
             source: 'overpass' as const
           };
-          
-          // Store doctor metadata if we have hours data
-          if (hours && doctor.full_name !== 'Medical Facility') {
-            storeDoctorMetadata(doctorId, hours, address, city).catch(err => {
-              console.error('Error storing doctor metadata:', err);
-            });
-          }
           
           doctorMap.set(String(element.id), doctor);
         }

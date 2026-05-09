@@ -1,7 +1,6 @@
 
 import { useState } from "react";
 import { toast } from "@/components/ui/use-toast";
-import { getMapboxToken } from "@/services/address-service";
 import { getCoordinates, searchAddress } from "@/services/geocoding";
 
 export const useLocationSearch = () => {

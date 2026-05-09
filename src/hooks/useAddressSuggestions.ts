@@ -1,5 +1,5 @@
 
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback } from "react";
 import { UseFormReturn } from "react-hook-form";
 import { searchAddressesByQuery } from "@/services/address-service";
 
@@ -7,8 +7,9 @@ export const useAddressSuggestions = (form: UseFormReturn<any>, prefix = "") => 
   const [isSearching, setIsSearching] = useState(false);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const streetInputRef = useRef<HTMLElement | null>(null);
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Wrapper around street field + dropdown (cmdk outside-click + contains check). */
+  const streetInputRef = useRef<HTMLDivElement | null>(null);
 
   // Handle street address input changes with debounce
   const handleStreetInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -64,12 +65,12 @@ export const useAddressSuggestions = (form: UseFormReturn<any>, prefix = "") => 
     setShowSuggestions(false);
   };
 
-  // Handle clicking outside to close suggestions
-  const handleDocumentClick = (e: MouseEvent) => {
-    if (showSuggestions && streetInputRef.current && !streetInputRef.current.contains(e.target as Node)) {
+  const handleDocumentClick = useCallback((e: MouseEvent) => {
+    const root = streetInputRef.current;
+    if (showSuggestions && root && !root.contains(e.target as Node)) {
       setShowSuggestions(false);
     }
-  };
+  }, [showSuggestions]);
 
   return {
     isSearching,

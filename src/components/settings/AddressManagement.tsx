@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
@@ -15,33 +14,16 @@ const AddressManagement = () => {
   const [showAddressForm, setShowAddressForm] = useState(false);
   const { user, isLoading: authLoading } = useAuth();
 
-  const { data: addresses, isLoading } = useQuery({
+  const { data: addresses, isLoading, isError, error } = useQuery({
     queryKey: ["addresses", user?.id],
     queryFn: async (): Promise<Address[]> => {
-      if (!user?.id) return [];
-
-      if (getAccessToken()) {
-        const rows = await fetchPatientAddressesApi();
-        return rows as Address[];
+      if (!getAccessToken()) {
+        throw new Error("Missing session. Please sign in again.");
       }
-
-      const {
-        data: { session },
-        error,
-      } = await supabase.auth.getSession();
-      if (error) throw error;
-      if (!session?.user?.id) return [];
-
-      const { data, error: qErr } = await supabase
-        .from("addresses")
-        .select("*")
-        .eq("user_id", session.user.id)
-        .order("is_default", { ascending: false });
-
-      if (qErr) throw qErr;
-      return (data ?? []) as Address[];
+      const rows = await fetchPatientAddressesApi();
+      return rows as Address[];
     },
-    enabled: Boolean(user?.id),
+    enabled: Boolean(user?.id && getAccessToken()),
   });
 
   if (authLoading) {
@@ -54,17 +36,39 @@ const AddressManagement = () => {
     return <div>Please log in to manage your addresses.</div>;
   }
 
+  if (!getAccessToken()) {
+    return (
+      <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+        Addresses are stored on the Mediloop server. Sign in with your app account to view or edit
+        them.
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="p-4 text-muted-foreground">Loading addresses…</div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+        {error instanceof Error ? error.message : "Could not load addresses."}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Button onClick={() => setShowAddressForm(true)} className="mb-4">
+        <Button type="button" onClick={() => setShowAddressForm(true)} className="mb-4">
           <Plus className="mr-2" />
           Add New Address
         </Button>
       </div>
 
       <AddressFormDialog
-        userId={user.id}
         open={showAddressForm}
         onOpenChange={setShowAddressForm}
         existingAddresses={addresses || []}
@@ -75,11 +79,7 @@ const AddressManagement = () => {
           <CardTitle>Your Addresses</CardTitle>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
-            <div>Loading addresses...</div>
-          ) : (
-            <AddressList addresses={addresses || []} userId={user.id} />
-          )}
+          <AddressList addresses={addresses || []} />
         </CardContent>
       </Card>
     </div>

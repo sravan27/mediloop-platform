@@ -107,13 +107,14 @@ const AddressSearchDialog = ({
                 <span>Searching addresses...</span>
               </div>
             ) : (
-              <Command className="w-full">
+              <Command shouldFilter={false} className="w-full">
                 <CommandList>
                   <CommandGroup>
                     {suggestions.length > 0 ? (
                       suggestions.map((address, index) => (
                         <CommandItem
                           key={index}
+                          value={`${address.formatted}-${index}`}
                           onSelect={() => handleAddressSelect(address)}
                           className="cursor-pointer"
                         >

@@ -2,6 +2,23 @@ export type RescheduleRequesterRole = "patient" | "doctor";
 
 export const DEFAULT_RESCHEDULE_CUTOFF_MINUTES = 60;
 
+/**
+ * Whether the teleconsultation row's `status` allows **creating** a new reschedule request
+ * (before schedule validation / cutoff). E.g. `completed` is allowed only until the scheduled
+ * `end` — session may have been ended early while the slot is still open.
+ */
+export function consultationStatusAllowsNewRescheduleRequest(
+  status: string,
+  scheduledEnd: Date,
+  now: Date = new Date(),
+): boolean {
+  const s = status.toLowerCase();
+  if (s === "cancelled") return false;
+  if (s === "pending" || s === "confirmed") return true;
+  if (s === "completed") return now.getTime() < scheduledEnd.getTime();
+  return false;
+}
+
 export function canRequesterRescheduleAtTime(params: {
   requesterRole: RescheduleRequesterRole;
   startsAt: Date;

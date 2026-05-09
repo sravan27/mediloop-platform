@@ -8,6 +8,7 @@ import {
   clientIpForAudit,
   recordAuditEvent,
 } from "../../auth/services/auditEventService.ts";
+import { rejectForbiddenCredentialKeysInRequestBody } from "../../../shared/utils/authUsersRequestBodyGuard.ts";
 
 const router = new Router();
 
@@ -125,18 +126,20 @@ router.patch("/api/admin/profiles/:id/role", async (ctx: Context) => {
     return;
   }
 
-  let body: { role?: string };
+  let body: Record<string, unknown>;
   try {
-    body = (await ctx.request.body({ type: "json" }).value) as {
-      role?: string;
-    };
+    body = (await ctx.request.body({ type: "json" }).value) as Record<
+      string,
+      unknown
+    >;
   } catch {
     ctx.response.status = 400;
     ctx.response.body = { error: "Invalid JSON body" };
     return;
   }
+  if (!rejectForbiddenCredentialKeysInRequestBody(ctx, body)) return;
 
-  const role = (body.role || "").toLowerCase();
+  const role = String(body.role || "").toLowerCase();
   if (!ASSIGNABLE_ROLES.has(role)) {
     ctx.response.status = 400;
     ctx.response.body = { error: "Invalid role" };

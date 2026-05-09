@@ -3,6 +3,7 @@ import { TeleconsultationRescheduleError } from "./teleconsultationRescheduleErr
 import { assertRequestedSlotScheduleRules } from "./teleconsultationScheduleValidation.ts";
 import {
   canRequesterRescheduleAtTime,
+  consultationStatusAllowsNewRescheduleRequest,
   DEFAULT_RESCHEDULE_CUTOFF_MINUTES,
 } from "./teleconsultationRescheduleEligibility.ts";
 
@@ -128,12 +129,28 @@ function assertRequester(
 
 function assertStatus(tc: TeleconsultationRowForReschedule) {
   const s = tc.status.toLowerCase();
-  if (s !== "pending" && s !== "confirmed") {
+  const now = new Date();
+
+  if (s === "cancelled") {
     throw new TeleconsultationRescheduleError(
       "APPOINTMENT_NOT_RESCHEDULABLE",
-      "Only pending or confirmed consultations can be rescheduled.",
+      "Cancelled consultations cannot be rescheduled.",
     );
   }
+  if (consultationStatusAllowsNewRescheduleRequest(tc.status, tc.end_time, now)) {
+    return;
+  }
+  if (s === "completed") {
+    throw new TeleconsultationRescheduleError(
+      "APPOINTMENT_NOT_RESCHEDULABLE",
+      "This consultation has ended and can no longer be rescheduled online.",
+    );
+  }
+
+  throw new TeleconsultationRescheduleError(
+    "APPOINTMENT_NOT_RESCHEDULABLE",
+    "Only pending or confirmed consultations can be rescheduled.",
+  );
 }
 
 export async function createRescheduleRequest(params: {

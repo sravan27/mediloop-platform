@@ -36,10 +36,6 @@ export class PlanService {
   async createPlan(data: CreatePlanDTO): Promise<PlanWithFeatures> {
     const client = await postgresService.getClient();
 
-    if (!client) {
-      throw new PlanError("Failed to get database client", "DB_ERROR");
-    }
-
     try {
       await client.queryObject("BEGIN");
 

@@ -35,6 +35,20 @@ function roleLower(ctx: Context): string {
   return ((ctx.state.user as JwtUser)?.role || "").toLowerCase();
 }
 
+/** Map JWT role to R2 / column layout (doctor vs pharmacist assets). */
+function professionalAssetKind(
+  r: string,
+): "doctor" | "pharmacist" | null {
+  const x = r.toLowerCase();
+  if (x === "doctor" || x === "cabinet_owner" || x === "doctor_owner") {
+    return "doctor";
+  }
+  if (x === "pharmacist" || x === "pharmacy_owner") {
+    return "pharmacist";
+  }
+  return null;
+}
+
 function extFromContentType(ct: string): string {
   const t = ct.split(";")[0].trim().toLowerCase();
   if (t === "image/png") return "png";
@@ -84,7 +98,8 @@ router.post("/api/auth/professional-assets/presign", async (ctx) => {
     return;
   }
   const r = roleLower(ctx);
-  if (r !== "doctor" && r !== "pharmacist") {
+  const profRole = professionalAssetKind(r);
+  if (!profRole) {
     ctx.response.status = 403;
     ctx.response.body = { error: "Only doctors and pharmacists" };
     return;
@@ -122,7 +137,6 @@ router.post("/api/auth/professional-assets/presign", async (ctx) => {
     };
     return;
   }
-  const profRole = r as "doctor" | "pharmacist";
   const kind = assetType as "stamp" | "signature";
   const ext = extFromContentType(contentType);
   const objectKey = buildProfessionalObjectKey(id, profRole, kind, ext);
@@ -157,7 +171,8 @@ router.post("/api/auth/professional-assets/complete", async (ctx) => {
     return;
   }
   const r = roleLower(ctx);
-  if (r !== "doctor" && r !== "pharmacist") {
+  const profRole = professionalAssetKind(r);
+  if (!profRole) {
     ctx.response.status = 403;
     ctx.response.body = { error: "Only doctors and pharmacists" };
     return;
@@ -202,7 +217,6 @@ router.post("/api/auth/professional-assets/complete", async (ctx) => {
     ctx.response.body = { error: `byteSize must be 1–${MAX_BYTES}` };
     return;
   }
-  const profRole = r as "doctor" | "pharmacist";
   const kind = assetType as "stamp" | "signature";
   const ext = extFromContentType(contentType);
   const expectedKey = buildProfessionalObjectKey(id, profRole, kind, ext);
@@ -255,7 +269,8 @@ router.post("/api/auth/professional-assets", async (ctx) => {
   }
 
   const r = roleLower(ctx);
-  if (r !== "doctor" && r !== "pharmacist") {
+  const profRoleUpload = professionalAssetKind(r);
+  if (!profRoleUpload) {
     ctx.response.status = 403;
     ctx.response.body = { error: "Only doctors and pharmacists can upload" };
     return;
@@ -318,11 +333,10 @@ router.post("/api/auth/professional-assets", async (ctx) => {
     return;
   }
 
-  const profRole = r as "doctor" | "pharmacist";
   const kind = assetType as "stamp" | "signature";
   const ext = extFromContentType(contentType);
-  const objectKey = buildProfessionalObjectKey(id, profRole, kind, ext);
-  const col = columnFor(profRole, kind);
+  const objectKey = buildProfessionalObjectKey(id, profRoleUpload, kind, ext);
+  const col = columnFor(profRoleUpload, kind);
 
   try {
     // Replace existing object: delete old key if different (optional: query first)
@@ -373,7 +387,8 @@ router.delete("/api/auth/professional-assets", async (ctx) => {
   }
 
   const r = roleLower(ctx);
-  if (r !== "doctor" && r !== "pharmacist") {
+  const profRoleDel = professionalAssetKind(r);
+  if (!profRoleDel) {
     ctx.response.status = 403;
     ctx.response.body = { error: "Forbidden" };
     return;
@@ -393,9 +408,8 @@ router.delete("/api/auth/professional-assets", async (ctx) => {
     return;
   }
 
-  const profRole = r as "doctor" | "pharmacist";
   const kind = assetType as "stamp" | "signature";
-  const col = columnFor(profRole, kind);
+  const col = columnFor(profRoleDel, kind);
 
   try {
     const prev = await postgresService.query(

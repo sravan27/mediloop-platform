@@ -1,8 +1,9 @@
 
 import { ReactNode, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { Loader } from "lucide-react";
+import { roleIsAllowed } from "@/utils/auth/roleGuards";
 
 interface RequireRoleGuardProps {
   allowedRoles: string[];
@@ -11,7 +12,6 @@ interface RequireRoleGuardProps {
 
 const RequireRoleGuard = ({ allowedRoles, children }: RequireRoleGuardProps) => {
   const { isAuthenticated, isLoading, userRole } = useAuth();
-  const navigate = useNavigate();
 
   useEffect(() => {
     console.log("🔐 RequireRoleGuard check:", {
@@ -33,15 +33,14 @@ const RequireRoleGuard = ({ allowedRoles, children }: RequireRoleGuardProps) => 
     );
   }
 
-  const roleAllowed =
-    userRole &&
-    allowedRoles.some((r) => r.toLowerCase() === userRole.toLowerCase());
+  const roleAllowed = roleIsAllowed(userRole, allowedRoles);
 
   // If not authenticated or role not allowed, redirect
   if (!isAuthenticated || !userRole || !roleAllowed) {
+    // Use `/unauthorized` for known authenticated wrong-role cases only; for sensitive resources
+    // prefer `NotFound` so URLs do not leak existence.
     console.warn("🚫 Unauthorized access. Redirecting to /unauthorized");
-    navigate("/unauthorized", { replace: true });
-    return null;
+    return <Navigate to="/unauthorized" replace />;
   }
 
   // User is authenticated and authorized, render children

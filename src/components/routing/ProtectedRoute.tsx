@@ -5,6 +5,7 @@ import { ReactNode } from "react";
 import { Loader } from "lucide-react";
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
 import UnauthorizedPage from "@/pages/UnauthorizedPage";
+import { roleIsAllowed } from "@/utils/auth/roleGuards";
 
 interface ProtectedRouteProps {
   allowedRoles: string[]; // e.g. ["doctor", "pharmacist"]
@@ -37,7 +38,7 @@ const ProtectedRoute = ({
   }
 
   const role = profile?.role?.toLowerCase();
-  const allowed = allowedRoles.some((r) => r.toLowerCase() === role);
+  const allowed = roleIsAllowed(role, allowedRoles);
 
   // Check if user is authorized for this route
   if (!profile || !role || !allowed) {

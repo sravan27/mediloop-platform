@@ -40,7 +40,7 @@ export function usePasswordResetV2() {
     setState((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
-      const response = await authClientV2.requestPasswordResetOTP(phone);
+      const response = await authClientV2.requestPasswordResetOTP({ phone });
 
       if (response.success) {
         setState({
@@ -95,11 +95,11 @@ export function usePasswordResetV2() {
     setState((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
-      const response = await authClientV2.resetPasswordWithOTP(
+      const response = await authClientV2.resetPasswordWithOTP({
         phone,
         otp,
         newPassword,
-      );
+      });
 
       if (response.success) {
         setState({

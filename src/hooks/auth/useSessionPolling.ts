@@ -1,44 +1,35 @@
 
 import { useEffect, useRef } from 'react';
-import { supabase } from '@/lib/supabase';
+import { hasV2SessionStorage } from '@/lib/auth/bootstrapV2Profile';
+import {
+  pingV2SessionValidity,
+} from '@/lib/auth/neonAuthSessionShim';
+import { clearAllV2LocalAuthStorage } from '@/lib/auth/clearV2AuthStorage';
 
+/** Periodic JWT validity check via `/api/auth/profile` — Neon only. */
 export const useSessionPolling = () => {
   const sessionPollingRef = useRef<number | null>(null);
 
   useEffect(() => {
-    // Clear any existing interval first
     if (sessionPollingRef.current) {
       window.clearInterval(sessionPollingRef.current);
     }
-    
-    // Poll every 15 seconds to ensure session is still valid
+
     sessionPollingRef.current = window.setInterval(async () => {
       try {
-        // Only poll when tab is visible
-        if (document.visibilityState === 'visible') {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          
-          if (error) {
-            console.error('Error polling session:', error);
-            return;
-          }
-          
-          if (session) {
-            // If we got a session, make sure it's stored correctly
-            const STORAGE_KEY = `sb-${window.location.hostname.split('.')[0]}-auth-token`;
-            try {
-              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-              window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-            } catch (storageError) {
-              console.error('Error updating session in polling:', storageError);
-            }
-          }
+        if (document.visibilityState !== 'visible') return;
+        if (!hasV2SessionStorage()) return;
+
+        const ping = await pingV2SessionValidity();
+        if (ping === 'unauthorized') {
+          clearAllV2LocalAuthStorage();
+          window.dispatchEvent(new CustomEvent('mediloop-auth-logout'));
         }
       } catch (error) {
         console.error('Error in session polling:', error);
       }
-    }, 15000); // 15 seconds
-    
+    }, 15000);
+
     return () => {
       if (sessionPollingRef.current) {
         window.clearInterval(sessionPollingRef.current);

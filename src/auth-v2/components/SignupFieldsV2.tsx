@@ -14,11 +14,20 @@ interface SignupFieldsV2Props {
   onBack: () => void;
 }
 
+type DoctorWorkplaceKind = "cabinet" | "clinic";
+
 export const SignupFieldsV2 = ({ email, onSuccess, onBack }: SignupFieldsV2Props) => {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState("patient");
+  // Slice 9a — when a doctor signs up, ask whether they're starting a solo
+  // cabinet (default) or running a multi-doctor clinic. Drives tenant_type
+  // server-side. Pharmacist always implies tenant_type='pharmacy'.
+  const [doctorWorkplaceKind, setDoctorWorkplaceKind] =
+    useState<DoctorWorkplaceKind>("cabinet");
+  const [workplaceName, setWorkplaceName] = useState("");
+  const [pharmacyName, setPharmacyName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { isLoading, error, signup } = usePasswordSignupV2();
@@ -31,8 +40,16 @@ export const SignupFieldsV2 = ({ email, onSuccess, onBack }: SignupFieldsV2Props
       return;
     }
 
-    console.log('[SignupFieldsV2] Attempting registration with:', email);
-    const result = await signup(email, password, fullName, role);
+    const options: Parameters<typeof signup>[4] = {};
+    if (role === "doctor") {
+      options.workplaceKind = doctorWorkplaceKind;
+      if (workplaceName.trim()) options.workplaceName = workplaceName.trim();
+    } else if (role === "pharmacist") {
+      options.workplaceKind = "pharmacy";
+      if (pharmacyName.trim()) options.pharmacyName = pharmacyName.trim();
+    }
+
+    const result = await signup(email, password, fullName, role, options);
     if (result.success) {
       onSuccess();
     }
@@ -75,6 +92,67 @@ export const SignupFieldsV2 = ({ email, onSuccess, onBack }: SignupFieldsV2Props
           </SelectContent>
         </Select>
       </div>
+
+      {role === "doctor" && (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="workplaceKind">My practice is a</Label>
+            <Select
+              value={doctorWorkplaceKind}
+              onValueChange={(v) =>
+                setDoctorWorkplaceKind(v as DoctorWorkplaceKind)
+              }
+            >
+              <SelectTrigger id="workplaceKind">
+                <SelectValue placeholder="Select your practice type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="cabinet">
+                  Solo private cabinet (just me)
+                </SelectItem>
+                <SelectItem value="clinic">
+                  Clinic (multiple doctors)
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              You can invite other doctors later if you start a clinic.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="workplaceName">
+              {doctorWorkplaceKind === "clinic" ? "Clinic name" : "Cabinet name"}
+              <span className="text-muted-foreground"> (optional)</span>
+            </Label>
+            <Input
+              id="workplaceName"
+              type="text"
+              placeholder={
+                doctorWorkplaceKind === "clinic"
+                  ? "e.g. Centre Médical Limpertsberg"
+                  : "e.g. Dr. Dupont's Cabinet"
+              }
+              value={workplaceName}
+              onChange={(e) => setWorkplaceName(e.target.value)}
+            />
+          </div>
+        </>
+      )}
+
+      {role === "pharmacist" && (
+        <div className="space-y-2">
+          <Label htmlFor="pharmacyName">
+            Pharmacy name<span className="text-muted-foreground"> (optional)</span>
+          </Label>
+          <Input
+            id="pharmacyName"
+            type="text"
+            placeholder="e.g. Pharmacie du Centre"
+            value={pharmacyName}
+            onChange={(e) => setPharmacyName(e.target.value)}
+          />
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
@@ -166,14 +244,6 @@ export const SignupFieldsV2 = ({ email, onSuccess, onBack }: SignupFieldsV2Props
             "Create Account"
           )}
         </Button>
-      </div>
-
-      {/* Debug info */}
-      <div className="text-xs text-gray-500 mt-4 p-2 bg-gray-50 rounded">
-        <p>Debug info:</p>
-        <p>Email: {email}</p>
-        <p>System: V2 JWT Authentication (100% Independent)</p>
-        <p>Features: Password strength validation, secure hashing, independent user registration</p>
       </div>
     </form>
   );

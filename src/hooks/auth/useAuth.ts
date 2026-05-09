@@ -1,58 +1,39 @@
-
 import { useCallback } from "react";
-import { useRecoilState } from "recoil";
+import { useRecoilState, useRecoilValue } from "recoil";
 import { authState } from "@/store/auth/atoms";
-import { 
-  isAuthenticatedSelector, 
-  userRoleSelector, 
-  userPermissionsSelector,
+import {
+  isAuthenticatedSelector,
   isLoadingSelector,
-  isPharmacistSelector
+  isPharmacistSelector,
+  userPermissionsSelector,
+  userRoleSelector,
 } from "@/store/auth/selectors";
-import { useRecoilValue } from "recoil";
-import { supabase } from "@/lib/supabase";
 
 /**
- * Hook for accessing and managing authentication state
- * Provides authentication status, user roles, permissions,
- * and utility functions for permission checks
+ * Hook for reading the V2 (Neon-backed) auth state stored in Recoil.
+ *
+ * Anything that needs to actively re-validate the session should call
+ * `hydrateV2FromStorage` from `useSessionManagement` directly — the legacy
+ * `refreshSession` wrapper around `supabase.auth.getSession()` was removed in
+ * Slice 2 of the Supabase → Neon migration since no consumer ever called it.
  */
 export const useAuth = () => {
-  const [authData, setAuthData] = useRecoilState(authState);
-  
-  // Use selectors for derived state
+  const [authData] = useRecoilState(authState);
+
   const isAuthenticated = useRecoilValue(isAuthenticatedSelector);
   const userRole = useRecoilValue(userRoleSelector);
   const permissions = useRecoilValue(userPermissionsSelector);
   const isLoading = useRecoilValue(isLoadingSelector);
   const isPharmacist = useRecoilValue(isPharmacistSelector);
-  
-  // Utility function to check if the user has a specific permission
-  const hasPermission = useCallback((permission: string) => {
-    // During loading, don't make definitive permission decisions
-    if (isLoading) return false;
-    
-    // Check if the permission exists in the user's permissions array
-    return permissions.includes(permission);
-  }, [permissions, isLoading]);
-  
-  // Function to refresh the session (can be called after login/signup)
-  const refreshSession = useCallback(async () => {
-    try {
-      console.debug("[useAuth] Manually refreshing session");
-      const { data } = await supabase.auth.getSession();
-      if (data?.session) {
-        console.debug("[useAuth] Session refreshed successfully");
-      } else {
-        console.debug("[useAuth] No session found during refresh");
-      }
-      return data?.session;
-    } catch (error) {
-      console.error("[useAuth] Error refreshing session:", error);
-    }
-  }, []);
 
-  // Return the auth state and utility functions
+  const hasPermission = useCallback(
+    (permission: string) => {
+      if (isLoading) return false;
+      return permissions.includes(permission);
+    },
+    [permissions, isLoading],
+  );
+
   return {
     isAuthenticated,
     userRole,
@@ -61,8 +42,7 @@ export const useAuth = () => {
     hasPermission,
     user: authData.user,
     profile: authData.profile,
-    refreshSession,
-    isPharmacist
+    isPharmacist,
   };
 };
 

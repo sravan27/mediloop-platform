@@ -1,6 +1,7 @@
 
 import { selector } from 'recoil';
 import { authState } from './atoms';
+import { isPharmacistLikeRole } from '@/utils/auth/professionalRoles';
 
 export const isAuthenticatedSelector = selector({
   key: 'isAuthenticated',
@@ -42,15 +43,6 @@ export const isPharmacistSelector = selector({
   key: 'isPharmacist',
   get: ({ get }) => {
     const auth = get(authState);
-    const profileRole = auth.profile?.role;
-    
-    // Improved check that's more forgiving with string types and handles case insensitivity properly
-    if (!profileRole) {
-      return false;
-    }
-    
-    // Enhanced check with detailed logging
-    const normalizedRole = String(profileRole).toLowerCase();
-    return normalizedRole === "pharmacist";
+    return isPharmacistLikeRole(auth.profile?.role);
   },
 });

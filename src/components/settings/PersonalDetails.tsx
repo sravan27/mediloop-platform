@@ -1,15 +1,19 @@
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
 import { ProfileForm } from "./profile/ProfileForm";
 import { ProfileDisplay } from "./profile/ProfileDisplay";
 import { DefaultAddress } from "./profile/DefaultAddress";
 import { toast } from "@/components/ui/use-toast";
 import CNSCardScanner from "./CNSCardScanner";
+import { patchAppProfile } from "@/services/profileApi";
 import { fetchProfileForV2Jwt } from "@/hooks/auth/useProfileFetch";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 import type { UserProfile } from "@/types/user";
-// We're keeping the import but will conditionally render it only in specific views
+
+/**
+ * Profile tab: reads via `fetchProfileForV2Jwt`; edits + CNS metadata via
+ * Slice 7b `PATCH /api/auth/profile` (`profileApi.patchAppProfile`).
+ */
 
 const PersonalDetails = () => {
   const [isEditing, setIsEditing] = useState(false);
@@ -23,32 +27,17 @@ const PersonalDetails = () => {
       const v2Token =
         localStorage.getItem(V2_SESSION_STORAGE_KEYS.ACCESS_TOKEN) ||
         localStorage.getItem("auth_token");
-      if (v2UserId && v2Token) {
-        const r = await fetchProfileForV2Jwt(v2UserId, v2Token);
-        if (r.status === "ok") {
-          console.log("Profile data (V2 API):", r.profile);
-          return r.profile;
-        }
-        if (r.status === "unauthorized") {
-          throw new Error("Session expired — please sign in again.");
-        }
-        throw new Error("Failed to load profile from the server.");
+      if (!v2UserId || !v2Token) {
+        throw new Error("Session expired — please sign in again.");
       }
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("No user found");
-
-      const { data: profileData, error: profileError } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
-
-      if (profileError) throw profileError;
-      console.log("Profile data:", profileData);
-      return profileData as UserProfile;
+      const r = await fetchProfileForV2Jwt(v2UserId, v2Token);
+      if (r.status === "ok") {
+        return r.profile;
+      }
+      if (r.status === "unauthorized") {
+        throw new Error("Session expired — please sign in again.");
+      }
+      throw new Error("Failed to load profile from the server.");
     },
   });
 
@@ -63,47 +52,32 @@ const PersonalDetails = () => {
     });
   }, [error]);
 
-  const handleScanComplete = async (frontImage: string, backImage: string, cardNumber: string) => {
-    const v2UserId = localStorage.getItem(V2_SESSION_STORAGE_KEYS.USER_ID);
-    const { data: { user } } = await supabase.auth.getUser();
-    const userId = v2UserId || user?.id;
-    if (!userId) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "No user found",
-      });
-      return;
-    }
-
-    console.log('Updating CNS card info with URLs:', { frontImage, backImage, cardNumber });
-
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({
-        cns_card_front: frontImage,
-        cns_card_back: backImage,
+  const handleScanComplete = async (
+    frontImage: string,
+    backImage: string,
+    cardNumber: string,
+  ) => {
+    try {
+      await patchAppProfile({
         cns_number: cardNumber,
-      })
-      .eq('id', userId);
-
-    if (updateError) {
-      console.error('Update error:', updateError);
+        cns_card_front_url: frontImage,
+        cns_card_back_url: backImage,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
+      toast({
+        title: "CNS card saved",
+        description: "Your CNS card information has been updated.",
+      });
+    } catch (e) {
       toast({
         variant: "destructive",
-        title: "Error",
-        description: "Failed to update CNS card information",
+        title: "Could not save CNS card",
+        description:
+          e instanceof Error ? e.message : "Please try again in a moment.",
       });
-      return;
+    } finally {
+      setIsScanning(false);
     }
-
-    await queryClient.invalidateQueries({ queryKey: ['profile'] });
-
-    toast({
-      title: "Success",
-      description: "CNS card information updated successfully",
-    });
-    setIsScanning(false);
   };
 
   if (error) {
@@ -144,7 +118,7 @@ const PersonalDetails = () => {
         <ProfileForm
           initialData={initialFormData}
           onCancel={() => setIsEditing(false)}
-          profile={profile}
+          onSaved={() => setIsEditing(false)}
         />
       ) : (
         <>

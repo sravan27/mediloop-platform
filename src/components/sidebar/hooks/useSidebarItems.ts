@@ -2,6 +2,7 @@
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { profileSubItems } from "../config/sidebarNavItems";
+import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 
 export const useSidebarItems = () => {
   const { userRole } = useAuth();
@@ -15,39 +16,28 @@ export const useSidebarItems = () => {
       );
     }
     
-    // For pharmacists, show all profile items except doctor-specific ones and patient-specific ones
-    if (userRole === 'pharmacist') {
-      return profileSubItems.filter(item => {
-        if (item.label === 'Workplace' || item.label === 'Default Pharmacy' || item.label === 'My Doctor') {
-          return false;
-        }
-        
-        // Special case for Stamp & Signature to use pharmacist path
-        if (item.label === 'Stamp & Signature') {
-          return true; // Keep it and we'll modify the path
-        }
-        
-        return true;
-      }).map(item => {
-        // Make a copy of the item to avoid modifying the original
-        if (item.label === 'Stamp & Signature') {
-          return {
-            ...item,
-            path: '/dashboard?view=profile&profileTab=stampSignature'
-          };
-        }
-        return item;
-      });
+    // For pharmacists (including pharmacy owners), show all profile items except doctor-specific ones and patient-specific ones
+    if (isPharmacistLikeRole(userRole)) {
+      return profileSubItems.filter(item =>
+        !['Workplace', 'Default Pharmacy', 'My Doctor'].includes(item.label),
+      ).map((item) =>
+        item.path.startsWith("/dashboard?view=profile")
+          ? { ...item, path: item.path.replace("?view=profile", "?view=pharmacy&section=profile") }
+          : item,
+      );
     }
     
     // For patients, include personal details, addresses, next of kin, default pharmacy, and my doctor
     return profileSubItems.filter(item => 
-      !['Stamp & Signature', 'Workplace'].includes(item.label)
+      !['Stamp & Signature', 'Workplace', 'Qualifications'].includes(item.label)
     );
   };
 
-  const showConsultationsMenu = userRole !== 'pharmacist';
-  const showPrescriptionsMenu = userRole === 'patient' || userRole === 'doctor' || userRole === 'pharmacist';
+  const showConsultationsMenu = !isPharmacistLikeRole(userRole);
+  const showPrescriptionsMenu =
+    userRole === "patient" ||
+    userRole === "doctor" ||
+    isPharmacistLikeRole(userRole);
 
   const isLinkActive = (path: string) => {
     if (path === '/dashboard') {

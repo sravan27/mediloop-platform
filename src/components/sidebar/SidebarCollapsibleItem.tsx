@@ -1,7 +1,12 @@
-
 import { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  chatAppSidebarNavActiveClass,
+  chatAppSidebarNavInactiveClass,
+  chatAppSidebarNavRowClass,
+} from "@/lib/chatAppChrome";
 
 interface SidebarCollapsibleItemProps {
   icon: ReactNode;
@@ -12,35 +17,40 @@ interface SidebarCollapsibleItemProps {
   onOpenChange: (isOpen: boolean) => void;
 }
 
-const SidebarCollapsibleItem = ({ 
-  icon, 
-  label, 
-  isOpen, 
-  isActive, 
-  children, 
-  onOpenChange 
+const SidebarCollapsibleItem = ({
+  icon,
+  label,
+  isOpen,
+  isActive,
+  children,
+  onOpenChange,
 }: SidebarCollapsibleItemProps) => {
   return (
-    <Collapsible 
-      open={isOpen} 
-      onOpenChange={onOpenChange}
-      className="w-full"
-    >
-      <CollapsibleTrigger className={`flex items-center justify-between w-full px-3 py-3.5 pl-10 text-sm cursor-pointer relative ${
-        isActive && !isOpen
-          ? 'bg-primary/10 text-primary font-medium' 
-          : 'text-muted-foreground hover:bg-gray-100'
-      }`}>
-        {isActive && !isOpen && (
-          <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-[#9b87f5]"></div>
+    <Collapsible open={isOpen} onOpenChange={onOpenChange} className="w-full">
+      <CollapsibleTrigger
+        className={cn(
+          chatAppSidebarNavRowClass,
+          "cursor-pointer text-left",
+          isActive && !isOpen ? chatAppSidebarNavActiveClass : chatAppSidebarNavInactiveClass,
         )}
-        <div className="flex items-center flex-1 min-w-0">
-          <div className="flex items-center" style={{ width: 28, minWidth: 28, justifyContent: "center" }}>
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-4">
+          <span
+            className={cn(
+              "shrink-0 [&_svg]:h-5 [&_svg]:w-5",
+              isActive && !isOpen ? "text-violet-700" : "text-slate-700",
+            )}
+          >
             {icon}
-          </div>
-          <span className="ml-3 truncate">{label}</span>
-        </div>
-        <ChevronDown className={`h-4 w-4 ml-1 transition-transform ${isOpen ? 'transform rotate-180' : ''}`} />
+          </span>
+          <span className="min-w-0 flex-1 truncate leading-snug">{label}</span>
+        </span>
+        <ChevronDown
+          className={cn(
+            "h-4 w-4 shrink-0 text-slate-600 transition-transform",
+            isOpen ? "rotate-180" : "",
+          )}
+        />
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-0 mb-0">
         {children}

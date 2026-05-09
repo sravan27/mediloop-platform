@@ -1,5 +1,10 @@
 
 import { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import {
+  chatAppSidebarNavActiveClass,
+  chatAppSidebarNavInactiveClass,
+} from "@/lib/chatAppChrome";
 
 interface SidebarSubItemProps {
   icon: ReactNode;
@@ -10,22 +15,24 @@ interface SidebarSubItemProps {
 
 const SidebarSubItem = ({ icon, label, isActive, onClick }: SidebarSubItemProps) => {
   return (
-    <div
-      onClick={onClick}
-      className={`flex items-center px-3 py-3.5 pl-14 text-sm cursor-pointer relative ${
-        isActive
-          ? 'bg-primary/10 text-primary font-medium' 
-          : 'text-muted-foreground hover:bg-gray-100'
-      }`}
-    >
-      {isActive && (
-        <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-[#9b87f5]"></div>
+    <button
+      type="button"
+      className={cn(
+        "flex w-full min-w-0 items-center gap-3 rounded-2xl py-2.5 pl-10 pr-4 text-sm font-medium transition-colors",
+        isActive ? chatAppSidebarNavActiveClass : chatAppSidebarNavInactiveClass,
       )}
-      <div className="flex items-center" style={{ width: 28, minWidth: 28, justifyContent: "center" }}>
+      onClick={onClick}
+    >
+      <span
+        className={cn(
+          "shrink-0 [&_svg]:h-4 [&_svg]:w-4",
+          isActive ? "text-violet-700" : "text-slate-600",
+        )}
+      >
         {icon}
-      </div>
-      <span className="ml-3 flex-1 text-left">{label}</span>
-    </div>
+      </span>
+      <span className="min-w-0 flex-1 truncate text-left leading-snug">{label}</span>
+    </button>
   );
 };
 

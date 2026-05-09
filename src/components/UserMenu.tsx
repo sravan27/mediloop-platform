@@ -15,6 +15,7 @@ import { uploadUserAvatarApi } from "@/services/avatarApi";
 import { toast } from "@/components/ui/use-toast";
 import { useRecoilState } from "recoil";
 import { userAvatarState } from "@/store/user/atoms";
+import { formatUserRoleLabel } from "@/utils/formatUserRoleLabel";
 
 const UserMenu = memo(() => {
   const { isAuthenticated, isLoading, profile, userRole } = useAuth();
@@ -23,10 +24,7 @@ const UserMenu = memo(() => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [avatarUrl, setAvatarUrl] = useRecoilState(userAvatarState);
   
-  // Format role for display - capitalize first letter
-  const formattedRole = userRole ? 
-    userRole.charAt(0).toUpperCase() + userRole.slice(1) : 
-    'User';
+  const formattedRole = formatUserRoleLabel(userRole ?? profile?.role);
   
   // Set initial avatar URL from profile only once
   useEffect(() => {
@@ -97,12 +95,6 @@ const UserMenu = memo(() => {
     isLoading && !isAuthenticated && !hasV2SessionStorage();
   const isEffectivelyAuthenticated = isAuthenticated || hasV2SessionStorage();
 
-  // Memoize the user profile prop to prevent unnecessary re-renders
-  const avatarProfile = profile && avatarUrl ? {
-    ...profile,
-    avatar_url: avatarUrl
-  } : profile;
-
   if (shouldShowSkeleton) {
     return (
       <div className="h-10 w-10 rounded-full">
@@ -127,14 +119,15 @@ const UserMenu = memo(() => {
   // If authenticated, show user menu
   return (
     <DropdownMenu open={menuOpen} onOpenChange={handleMenuToggle}>
-      <div className="flex items-center space-x-2">
-        <UserAvatar 
-          userProfile={avatarProfile} 
-          canUpload={true} 
-          onAvatarClick={handleAvatarClick}
-          isAvailable={isEffectivelyAuthenticated}
-          showStatus={true}
-        />
+      <div className="flex items-center gap-3">
+        <div className="relative shrink-0 rounded-full ring-4 ring-white">
+          <UserAvatar
+            userProfile={profile ?? undefined}
+            canUpload={true}
+            onAvatarClick={handleAvatarClick}
+            showStatus={isEffectivelyAuthenticated}
+          />
+        </div>
         <input
           type="file"
           ref={fileInputRef}

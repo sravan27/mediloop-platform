@@ -2,7 +2,7 @@
 import { 
   Home, User, ShoppingBag, Settings, Calendar, 
   Pill, Users, Store, Heart, CreditCard, Video, HeartPulse, MapPin,
-  Share, FileSignature, Briefcase // Added FileSignature for stamps and Briefcase for workplace
+  Share, FileSignature, Briefcase, GraduationCap,
 } from "lucide-react";
 
 export const platformMenuItems = [
@@ -54,6 +54,11 @@ export const profileSubItems = [
     label: 'Next of Kin',
     icon: <Users className="w-4 h-4 mr-3" />,
     path: '/dashboard?view=profile&profileTab=nextofkin',
+  },
+  {
+    label: 'Qualifications',
+    icon: <GraduationCap className="w-4 h-4 mr-3" />,
+    path: '/dashboard?view=profile&profileTab=qualifications',
   },
   {
     label: 'Stamp & Signature',

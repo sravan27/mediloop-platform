@@ -33,16 +33,25 @@ import {
 import { useAuth } from "@/hooks/auth/useAuth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/use-toast";
+import { useResetRecoilState } from "recoil";
+import {
+  userAvatarState,
+  userSelfPresenceAvailableAtom,
+} from "@/store/user/atoms";
 
 export function SuperAdminSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { profile } = useAuth();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  
+  const resetAvatar = useResetRecoilState(userAvatarState);
+  const resetPresence = useResetRecoilState(userSelfPresenceAvailableAtom);
+
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut();
+      resetAvatar();
+      resetPresence();
       toast({
         title: "Logged out successfully",
         description: "You have been logged out of the system"

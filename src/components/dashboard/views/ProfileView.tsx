@@ -3,8 +3,6 @@ import React from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { Button } from "@/components/ui/button";
-import { Settings } from "lucide-react";
 
 // Import the components for each section
 import PersonalDetails from "@/components/settings/PersonalDetails";
@@ -13,6 +11,9 @@ import PharmacySelection from "@/components/settings/PharmacySelection";
 import DoctorManagement from "@/components/settings/DoctorManagement";
 import NextOfKinManagement from "@/components/settings/NextOfKinManagement";
 import DoctorWorkplaceSelection from "@/components/doctor/DoctorWorkplaceSelection";
+import { QualificationsSection } from "@/components/settings/profile/QualificationsSection";
+import { ProfessionalStampSignatureProfilePreview } from "@/components/settings/profile/ProfessionalStampSignatureProfilePreview";
+import { UserRole } from "@/types/role";
 
 interface ProfileViewProps {
   activeTab: string;
@@ -62,10 +63,16 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
       case "doctor":
         return [
           ...commonTabs,
+          { id: "qualifications", label: "Qualifications" },
+          { id: "stamp", label: "Stamp & Signature" },
           { id: "workplace", label: "Workplace" },
         ];
       case "pharmacist":
-        return commonTabs;
+        return [
+          ...commonTabs,
+          { id: "qualifications", label: "Qualifications" },
+          { id: "stamp", label: "Stamp & Signature" },
+        ];
       case 'superadmin':
         return [
           ...commonTabs,
@@ -144,6 +151,28 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
             <NextOfKinManagement />
           </div>
         </TabsContent>
+
+        {(userRole === "doctor" || userRole === "pharmacist") && (
+          <TabsContent value="qualifications" className="mt-4">
+            <div className="bg-white shadow rounded-lg p-6">
+              <QualificationsSection
+                role={userRole === "doctor" ? "doctor" : "pharmacist"}
+                variant="summary"
+              />
+            </div>
+          </TabsContent>
+        )}
+
+        {(userRole === "doctor" || userRole === "pharmacist") && (
+          <TabsContent value="stamp" className="mt-4">
+            <div className="bg-white shadow rounded-lg p-6 space-y-4">
+              <h2 className="text-xl font-semibold">Stamp &amp; signature</h2>
+              <ProfessionalStampSignatureProfilePreview
+                userRole={userRole === "doctor" ? UserRole.Doctor : UserRole.Pharmacist}
+              />
+            </div>
+          </TabsContent>
+        )}
         
         {/* Workplace Tab - Only for doctors */}
         {userRole === 'doctor' && (

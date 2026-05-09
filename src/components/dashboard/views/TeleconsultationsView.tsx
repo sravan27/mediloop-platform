@@ -12,13 +12,18 @@ import AvailabilityWeeklyCalendar from "@/components/teleconsultation/Availabili
 import type { Teleconsultation } from "@/types/clinical";
 import { fetchTeleconsultationsApi } from "@/services/clinicalApi";
 
-const PATIENT_BOOKING_LIMIT_MSG =
-  "You already have an upcoming consultation. Open My Consultations to cancel it, or wait until it has finished before requesting another.";
+const PATIENT_SAME_DOCTOR_BOOKING_MSG =
+  "You already have an active or upcoming visit with this doctor. Open My Consultations to cancel or finish it before requesting another booking with them.";
 
-function patientHasUpcomingActiveConsultation(list: Teleconsultation[]): boolean {
+function patientHasActiveConsultationWithDoctor(
+  list: Teleconsultation[],
+  doctorId: string,
+): boolean {
+  if (!doctorId) return false;
   const now = Date.now();
   return list.some(
     (c) =>
+      c.doctor_id === doctorId &&
       (c.status === "pending" || c.status === "confirmed") &&
       new Date(c.end_time).getTime() > now,
   );
@@ -56,12 +61,13 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
     void refreshPatientConsultationsForLimit();
   }, [refreshPatientConsultationsForLimit, activeTab]);
 
-  const blockPatientNewBooking = useMemo(
-    () =>
-      userRole === "patient" &&
-      patientHasUpcomingActiveConsultation(patientConsultationsSnapshot),
-    [userRole, patientConsultationsSnapshot],
-  );
+  const patientBookingBlockedForSelectedDoctor = useMemo(() => {
+    if (userRole !== "patient" || !selectedDoctor?.id) return false;
+    return patientHasActiveConsultationWithDoctor(
+      patientConsultationsSnapshot,
+      selectedDoctor.id,
+    );
+  }, [userRole, selectedDoctor, patientConsultationsSnapshot]);
   // Set initial view based on URL parameters
   useEffect(() => {
     if (requestParam === 'new' && userRole === 'patient') {
@@ -151,8 +157,6 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
                     setView("scheduler");
                     setActiveTab("scheduler");
                   }}
-                  disabled={blockPatientNewBooking}
-                  title={blockPatientNewBooking ? PATIENT_BOOKING_LIMIT_MSG : undefined}
                 >
                   Request consultation
                 </Button>
@@ -172,7 +176,7 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
         </TabsContent>
         
         {showWeeklyCalendar && (
-          <TabsContent value="weekly" className="mt-0">
+          <TabsContent value="weekly" className="mt-0" forceMount>
             <AvailabilityWeeklyCalendar 
               doctorId={userRole === 'doctor' ? profile?.id : undefined}
               isManagementMode={userRole === 'pharmacist'}
@@ -192,8 +196,8 @@ const TeleconsultationsView: React.FC<TeleconsultationsViewProps> = ({ userRole 
               patientBookingMode
               showPatientBusyKind
               allowPatientChooseAppointmentType
-              patientSelfBookingDisabled={blockPatientNewBooking}
-              patientSelfBookingDisabledMessage={PATIENT_BOOKING_LIMIT_MSG}
+              patientSelfBookingDisabled={patientBookingBlockedForSelectedDoctor}
+              patientSelfBookingDisabledMessage={PATIENT_SAME_DOCTOR_BOOKING_MSG}
               onPatientBookingSuccess={() => {
                 void refreshPatientConsultationsForLimit();
                 setView("list");

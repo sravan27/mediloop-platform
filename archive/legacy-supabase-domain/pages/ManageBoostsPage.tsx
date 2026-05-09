@@ -7,6 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import UnifiedLayoutTemplate from "@/components/layout/UnifiedLayoutTemplate";
 import { useAuth } from "@/hooks/auth/useAuth";
+import {
+  isDoctorLikeRole,
+  isPharmacistLikeRole,
+} from "@/utils/auth/professionalRoles";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/components/ui/use-toast";
 import { format, formatDistance } from "date-fns";
@@ -25,7 +29,8 @@ const ManageBoostsInner = () => {
   const [loading, setLoading] = useState(true);
   const { addToCart } = useCart();
 
-  const isProfessional = profile?.role === 'doctor' || profile?.role === 'pharmacist';
+  const isProfessional =
+    isDoctorLikeRole(profile?.role) || isPharmacistLikeRole(profile?.role);
 
   useEffect(() => {
     if (!isProfessional) {

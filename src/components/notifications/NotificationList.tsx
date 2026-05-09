@@ -24,6 +24,8 @@ interface NotificationListProps {
   variant?: "popover" | "page";
   /** Refetch after doctor accepts/declines from an actionable notification. */
   onConsultationActionComplete?: () => void;
+  /** Close parent UI (e.g. bell popover) before opening a modal workflow. */
+  onRequestCloseSurroundingUi?: () => void;
 }
 
 const NotificationList = ({
@@ -34,6 +36,7 @@ const NotificationList = ({
   expandedId,
   variant = "popover",
   onConsultationActionComplete,
+  onRequestCloseSurroundingUi,
 }: NotificationListProps) => {
   const { userRole } = useAuth();
 
@@ -122,6 +125,7 @@ const NotificationList = ({
                     onMarkRead={onMarkRead}
                     onComplete={() => onConsultationActionComplete?.()}
                     compact={variant === "popover"}
+                    onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
                   />
                 )}
                 {showRescheduleActions && (
@@ -129,9 +133,13 @@ const NotificationList = ({
                     notificationId={notification.id}
                     teleconsultationId={tcId}
                     rescheduleRequestId={rescheduleRid}
+                    counterProposalRequesterRole={
+                      userRole === "patient" ? "patient" : "doctor"
+                    }
                     onMarkRead={onMarkRead}
                     onComplete={() => onConsultationActionComplete?.()}
                     compact={variant === "popover"}
+                    onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
                   />
                 )}
               </div>

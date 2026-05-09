@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Loader2, Filter, SortDesc, Search, CheckSquare, X, ChevronDown, LayoutGrid, List } from "lucide-react";
-import { seedUserNotifications } from "@/utils/seedNotifications";
-import { toast } from "@/components/ui/use-toast";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -43,7 +41,6 @@ const Notifications = () => {
     markAllAsRead,
     setupRealtimeSubscription,
   } = useNotifications();
-  const [isSeeding, setIsSeeding] = useState(false);
   const [activeTab, setActiveTab] = useState<"all" | "alerts">("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState<"card" | "table">("card");
@@ -62,29 +59,6 @@ const Notifications = () => {
       return cleanup;
     }
   }, [user, fetchNotifications, setupRealtimeSubscription]);
-
-  const handleSeedNotifications = async () => {
-    if (!user) return;
-    
-    setIsSeeding(true);
-    try {
-      await seedUserNotifications(user.id);
-      toast({
-        title: "Notifications seeded",
-        description: "Test notifications have been added to your account",
-      });
-      fetchNotifications();
-    } catch (error) {
-      console.error("Error seeding notifications:", error);
-      toast({
-        title: "Error",
-        description: "Failed to seed notifications",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSeeding(false);
-    }
-  };
 
   // Get all unique notification types for filter options
   const notificationTypes = Array.from(
@@ -391,18 +365,6 @@ const Notifications = () => {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-3xl font-bold">Notifications</h1>
         <div className="flex space-x-2">
-          {process.env.NODE_ENV === "development" && (
-            <Button onClick={handleSeedNotifications} disabled={isSeeding}>
-              {isSeeding ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Seeding...
-                </>
-              ) : (
-                "Seed Test Notifications"
-              )}
-            </Button>
-          )}
           <Button 
             variant="outline" 
             onClick={markAllAsRead} 

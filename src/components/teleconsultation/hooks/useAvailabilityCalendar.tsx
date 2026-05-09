@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { addDays, startOfWeek } from "date-fns";
 import { toast } from "@/components/ui/use-toast";
 import { fetchWorkspaceDoctorsApi } from "@/services/clinicalApi";
@@ -33,14 +33,14 @@ export const useAvailabilityCalendar = (
   // Calculate days of current week
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(currentWeek, i));
   
-  const { 
-    isLoading, 
-    doctorAvailability, 
-    teleconsultations, 
-    bankHolidays, 
-    fetchDoctorAvailability,
-    fetchTeleconsultations,
-    fetchBankHolidays
+  const {
+    isLoading,
+    doctorAvailability,
+    teleconsultations,
+    bankHolidays,
+    loadCalendarData,
+    refreshTeleconsultationsOnly,
+    fetchBankHolidays,
   } = useAvailabilityData(
     selectedDoctorId,
     selectedCountry,
@@ -63,19 +63,9 @@ export const useAvailabilityCalendar = (
     }
   }, [doctorId]);
 
-  // Initial load when selectedDoctorId changes
   useEffect(() => {
-    if (selectedDoctorId) {
-      fetchDoctorAvailability();
-      fetchTeleconsultations();
-    }
-  }, [
-    selectedDoctorId,
-    appointmentType,
-    patientCalendarForDoctor,
-    calendarBusySlotMerge?.patientMergeUserId,
-    calendarBusySlotMerge?.enrichMaskedConsultation?.id,
-  ]);
+    void loadCalendarData();
+  }, [loadCalendarData]);
 
   // Load bank holidays when country changes
   useEffect(() => {
@@ -122,11 +112,9 @@ export const useAvailabilityCalendar = (
     setCurrentWeek(startOfWeek(new Date(), { weekStartsOn: 1 }));
   };
   
-  const refreshTeleconsultations = () => {
-    if (selectedDoctorId) {
-      fetchTeleconsultations();
-    }
-  };
+  const refreshTeleconsultations = useCallback(async () => {
+    await refreshTeleconsultationsOnly();
+  }, [refreshTeleconsultationsOnly]);
 
   return {
     currentWeek,

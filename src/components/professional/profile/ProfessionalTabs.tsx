@@ -1,22 +1,20 @@
 
 import React from "react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { User, Users, UserCog } from "lucide-react";
+import { User, Users, UserCog, FileSignature } from "lucide-react";
 
 interface ProfessionalTabsProps {
   activeTab: string;
   onTabChange: (value: string) => void;
-  role: 'doctor' | 'pharmacy';
 }
 
-const ProfessionalTabs: React.FC<ProfessionalTabsProps> = ({ 
-  activeTab, 
+const ProfessionalTabs: React.FC<ProfessionalTabsProps> = ({
+  activeTab,
   onTabChange,
-  role 
 }) => {
   return (
     <div className="flex justify-center mb-6">
-      <TabsList className="grid grid-cols-3">
+      <TabsList className="grid w-full max-w-3xl grid-cols-2 gap-1 sm:grid-cols-4">
         <TabsTrigger
           value="profile"
           className="flex items-center justify-center"
@@ -42,7 +40,16 @@ const ProfessionalTabs: React.FC<ProfessionalTabsProps> = ({
           data-state={activeTab === "staff" ? "active" : "inactive"}
         >
           <UserCog className="mr-2 h-4 w-4" />
-          Staff Management
+          Staff
+        </TabsTrigger>
+        <TabsTrigger
+          value="verification"
+          className="flex items-center justify-center"
+          onClick={() => onTabChange("verification")}
+          data-state={activeTab === "verification" ? "active" : "inactive"}
+        >
+          <FileSignature className="mr-2 h-4 w-4" />
+          Verification
         </TabsTrigger>
       </TabsList>
     </div>

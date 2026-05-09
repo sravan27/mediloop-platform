@@ -1,9 +1,11 @@
 /* @vitest-environment jsdom */
 import React from "react";
 import { DndContext } from "@dnd-kit/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import TimeSlotGrid, { type BusyCellLabels } from "./TimeSlotGrid";
+import { useWeeklyCalendarDndSensors } from "./useWeeklyCalendarDndSensors";
 import type { CalendarSlot } from "./visibleHours";
 import type { Teleconsultation } from "@/types/clinical";
 
@@ -13,6 +15,38 @@ const defaultSlots: CalendarSlot[] = [
   { hour: 0, minute: 15, totalMinutes: 15, label: "00:15" },
   { hour: 0, minute: 30, totalMinutes: 30, label: "00:30" },
 ];
+
+/** Matches `AvailabilityWeeklyCalendar` + `TeleconsultationRescheduleDialog` DnD sensors. */
+function CalendarRescheduleDndShell({ children }: { children: React.ReactNode }) {
+  const sensors = useWeeklyCalendarDndSensors();
+  return (
+    <DndContext sensors={sensors} onDragEnd={() => {}}>
+      {children}
+    </DndContext>
+  );
+}
+
+const defaultRescheduleDnd = {
+  buildSlotId: (_day: Date, hour: number, minute: number) => `slot-${hour}-${minute}`,
+  isDroppableSlot: () => true,
+  buildDragId: (c: Teleconsultation) => `drag-${c.id}`,
+  isBusyDraggable: () => true,
+};
+
+function doctorDraggableConsultation(id: string): Teleconsultation {
+  return {
+    id,
+    doctor_id: "doctor-1",
+    patient_id: "patient-1",
+    start_time: "2035-01-01T00:30:00",
+    end_time: "2035-01-01T01:00:00",
+    reason: "[appointment:teleconsultation] Follow up",
+    status: "confirmed",
+    created_at: "2035-01-01T00:00:00",
+    updated_at: "2035-01-01T00:00:00",
+    patient: { full_name: "Jane Patient", email: null },
+  };
+}
 
 function renderGrid({
   onTimeSlotClick = vi.fn(),
@@ -55,12 +89,23 @@ function renderGrid({
     />
   );
 
-  render(rescheduleDnd ? <DndContext>{grid}</DndContext> : grid);
+  render(
+    rescheduleDnd ? <CalendarRescheduleDndShell>{grid}</CalendarRescheduleDndShell> : grid,
+  );
 
   return onTimeSlotClick;
 }
 
 describe("TimeSlotGrid booking lead behavior", () => {
+  beforeAll(() => {
+    (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver =
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -177,6 +222,34 @@ describe("TimeSlotGrid booking lead behavior", () => {
     expect(onTimeSlotClick).not.toHaveBeenCalled();
   });
 
+  it("shows join for a pending teleconsultation during its scheduled window", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2035-01-01T00:15:00"));
+    const onJoinTeleconsultation = vi.fn();
+    const consultation: Teleconsultation = {
+      id: "tc-pending-live",
+      doctor_id: "doctor-1",
+      patient_id: "patient-1",
+      start_time: "2035-01-01T00:00:00",
+      end_time: "2035-01-01T00:30:00",
+      reason: "[appointment:teleconsultation] Awaiting confirm",
+      status: "pending",
+      created_at: "2035-01-01T00:00:00",
+      updated_at: "2035-01-01T00:00:00",
+      patient: { full_name: "Jane Patient", email: null },
+    };
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 0, totalMinutes: 0, label: "00:00" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      onJoinTeleconsultation,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(onJoinTeleconsultation).toHaveBeenCalledWith(consultation);
+  });
+
   it("joins the exact teleconsultation from a draggable busy block", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2035-01-01T00:35:00"));
@@ -222,8 +295,9 @@ describe("TimeSlotGrid booking lead behavior", () => {
         id: "tc-pending",
         doctor_id: "doctor-1",
         patient_id: "patient-1",
-        start_time: "2035-01-01T00:30:00",
-        end_time: "2035-01-01T01:00:00",
+        /** Future pending slot — join is only offered for pending during the live window. */
+        start_time: "2035-01-01T02:00:00",
+        end_time: "2035-01-01T03:00:00",
         reason: "[appointment:teleconsultation] Pending visit",
         status: "pending",
         created_at: "2035-01-01T00:00:00",
@@ -259,6 +333,7 @@ describe("TimeSlotGrid booking lead behavior", () => {
       { hour: 0, minute: 0, totalMinutes: 0, label: "00:00" },
       { hour: 0, minute: 30, totalMinutes: 30, label: "00:30" },
       { hour: 1, minute: 0, totalMinutes: 60, label: "01:00" },
+      { hour: 2, minute: 0, totalMinutes: 120, label: "02:00" },
     ];
 
     renderGrid({
@@ -274,6 +349,32 @@ describe("TimeSlotGrid booking lead behavior", () => {
     });
 
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+
+  it("renders past booked consultations with a muted style", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2035-01-01T00:35:00"));
+    const consultation: Teleconsultation = {
+      id: "tc-past-style",
+      doctor_id: "doctor-1",
+      patient_id: "patient-1",
+      start_time: "2035-01-01T00:00:00",
+      end_time: "2035-01-01T00:30:00",
+      reason: "[appointment:teleconsultation] Completed visit",
+      status: "completed",
+      created_at: "2035-01-01T00:00:00",
+      updated_at: "2035-01-01T00:00:00",
+      patient: { full_name: "Jane Patient", email: null },
+    };
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 0, totalMinutes: 0, label: "00:00" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+    });
+
+    const busyBlock = screen.getByTestId("busy-block-tc-past-style");
+    expect(busyBlock.className).toContain("bg-slate-200/95");
   });
 
   it("hides join on another patient's masked busy block", () => {
@@ -302,5 +403,148 @@ describe("TimeSlotGrid booking lead behavior", () => {
 
     expect(screen.getByText("Busy")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+
+  it("opens a details popover when clicking a busy block", () => {
+    const consultation: Teleconsultation = {
+      id: "tc-details-click",
+      doctor_id: "doctor-1",
+      patient_id: "patient-1",
+      start_time: "2035-01-01T00:30:00",
+      end_time: "2035-01-01T01:00:00",
+      reason: "[appointment:teleconsultation] Follow up",
+      status: "confirmed",
+      created_at: "2035-01-01T00:00:00",
+      updated_at: "2035-01-01T00:00:00",
+      patient: { full_name: "Jane Patient", email: null },
+    };
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+    });
+
+    fireEvent.click(screen.getByTestId("busy-block-tc-details-click"));
+    expect(screen.getByTestId("teleconsultation-calendar-details-tc-details-click")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("teleconsultation-calendar-details-tc-details-click")).getByText(
+        "My calendar",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Teleconsultation link")).toBeVisible();
+  });
+
+  it("opens details popover on draggable incoming consultation block", () => {
+    const consultation = doctorDraggableConsultation("tc-draggable-details");
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      rescheduleDnd: defaultRescheduleDnd,
+    });
+
+    fireEvent.click(screen.getByTestId("draggable-busy-block-tc-draggable-details"));
+    expect(screen.getByTestId("teleconsultation-calendar-details-tc-draggable-details")).toBeInTheDocument();
+  });
+});
+
+describe("TimeSlotGrid draggable details (production-like DnD + interaction)", () => {
+  beforeAll(() => {
+    (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver =
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("opens the details panel with userEvent.click on the draggable body (not only fireEvent)", async () => {
+    const consultation = doctorDraggableConsultation("tc-ue-body");
+    const user = userEvent.setup();
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      rescheduleDnd: defaultRescheduleDnd,
+    });
+
+    await user.click(screen.getByTestId("draggable-busy-block-tc-ue-body"));
+
+    const panel = await screen.findByTestId("teleconsultation-calendar-details-tc-ue-body");
+    expect(within(panel).getByText("My calendar")).toBeVisible();
+  });
+
+  it("opens details when the click target is a nested label (event bubbles from child text)", async () => {
+    const consultation = doctorDraggableConsultation("tc-ue-nested");
+    const user = userEvent.setup();
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      rescheduleDnd: defaultRescheduleDnd,
+    });
+
+    const body = screen.getByTestId("draggable-busy-block-tc-ue-nested");
+    await user.click(within(body).getByText("Jane Patient"));
+
+    expect(await screen.findByTestId("teleconsultation-calendar-details-tc-ue-nested")).toBeInTheDocument();
+  });
+
+  it("opens details with Space when the busy block is focused", () => {
+    const consultation = doctorDraggableConsultation("tc-kbd-space");
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      rescheduleDnd: defaultRescheduleDnd,
+    });
+
+    const body = screen.getByTestId("draggable-busy-block-tc-kbd-space");
+    body.focus();
+    fireEvent.keyDown(body, { key: " " });
+
+    expect(screen.getByTestId("teleconsultation-calendar-details-tc-kbd-space")).toBeInTheDocument();
+  });
+
+  it("past non-draggable busy opens the same details panel shape as draggable (parity under DnD shell)", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2035-01-01T14:00:00"));
+
+    const consultation: Teleconsultation = {
+      id: "tc-past-details",
+      doctor_id: "doctor-1",
+      patient_id: "patient-1",
+      start_time: "2035-01-01T00:30:00",
+      end_time: "2035-01-01T01:00:00",
+      reason: "[appointment:teleconsultation] Follow up",
+      status: "confirmed",
+      created_at: "2035-01-01T00:00:00",
+      updated_at: "2035-01-01T00:00:00",
+      patient: { full_name: "Jane Patient", email: null },
+    };
+
+    renderGrid({
+      slots: [{ hour: 0, minute: 30, totalMinutes: 30, label: "00:30" }],
+      getTeleconsultationAtTime: () => consultation,
+      busyCellLabels: { role: "doctor" },
+      rescheduleDnd: {
+        ...defaultRescheduleDnd,
+        isBusyDraggable: () => false,
+      },
+    });
+
+    fireEvent.click(screen.getByTestId("busy-block-tc-past-details"));
+
+    const panel = screen.getByTestId("teleconsultation-calendar-details-tc-past-details");
+    expect(within(panel).getByText("My calendar")).toBeVisible();
   });
 });

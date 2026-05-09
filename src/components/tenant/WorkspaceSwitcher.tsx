@@ -18,7 +18,7 @@ export default function WorkspaceSwitcher() {
 
   return (
     <select
-      className="h-8 rounded border border-input bg-background px-2 text-xs md:text-sm"
+      className="h-12 max-w-[min(100vw-10rem,280px)] cursor-pointer truncate rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 shadow-[0_8px_24px_rgba(15,23,42,0.06)] outline-none transition hover:bg-slate-50"
       aria-label="Workspace switcher"
       value={currentValue}
       onChange={(e) => {

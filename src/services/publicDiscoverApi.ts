@@ -12,6 +12,10 @@ export type NeonDoctorDirectoryRow = {
   full_name: string | null;
   email: string | null;
   city: string | null;
+  address: string | null;
+  postal_code: string | null;
+  hours: string | null;
+  logo_url: string | null;
   license_number: string | null;
 };
 

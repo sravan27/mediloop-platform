@@ -4,6 +4,8 @@ import { useTenant } from '@/contexts/TenantContext';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertCircle } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { chatAppHeaderControlClass } from '@/lib/chatAppChrome';
 
 export const TenantDisplay = () => {
   const { currentTenant, error, isPreviewMode } = useTenant();
@@ -28,7 +30,10 @@ export const TenantDisplay = () => {
   
   // If we have a tenant, show the tenant info
   return (
-    <Badge variant="outline" className="text-sm">
+    <Badge
+      variant="outline"
+      className={cn(chatAppHeaderControlClass, "h-9 max-w-[min(100%,280px)] truncate px-3 py-0 font-normal")}
+    >
       {currentTenant.name} ({currentTenant.domain})
     </Badge>
   );

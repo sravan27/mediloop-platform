@@ -12,6 +12,8 @@ import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { useEffect, useState } from "react";
 import { getCartCount } from "@/utils/cartUtils"; // Import the utility function
+import { cn } from "@/lib/utils";
+import { chatAppHeaderIconButtonClass } from "@/lib/chatAppChrome";
 
 interface CartButtonProps {
   isOpen: boolean;
@@ -52,16 +54,19 @@ const CartButton = ({ isOpen, onOpenChange }: CartButtonProps) => {
 
   return (
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
-      <Button 
-        variant="outline" 
-        size="icon" 
-        className="relative"
+      <Button
+        variant="outline"
+        size="icon"
+        className={cn(
+          chatAppHeaderIconButtonClass,
+          "relative hover:bg-slate-50 border-slate-200 shadow-sm",
+        )}
         onClick={() => onOpenChange(true)}
       >
-        <ShoppingCart className="h-4 w-4" />
+        <ShoppingCart className="h-5 w-5 text-slate-700" />
         {itemCount > 0 && (
-          <span className="absolute -top-2 -right-2 bg-[#7E69AB] text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
-            {itemCount}
+          <span className="absolute right-2 top-1 grid h-5 w-5 place-items-center rounded-full bg-red-500 text-xs font-bold text-white">
+            {itemCount > 9 ? "9+" : itemCount}
           </span>
         )}
       </Button>

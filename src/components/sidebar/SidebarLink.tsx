@@ -1,5 +1,11 @@
 
 import React from "react";
+import { cn } from "@/lib/utils";
+import {
+  chatAppSidebarNavActiveClass,
+  chatAppSidebarNavInactiveClass,
+  chatAppSidebarNavRowClass,
+} from "@/lib/chatAppChrome";
 
 interface SidebarLinkProps {
   icon: React.ReactNode;
@@ -16,15 +22,23 @@ const SidebarLink: React.FC<SidebarLinkProps> = ({
 }) => {
   return (
     <button
-      className={`flex items-center w-full px-3 py-2 text-sm rounded-md transition-colors ${
-        active
-          ? "bg-accent text-accent-foreground font-medium"
-          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-      }`}
+      type="button"
+      className={cn(
+        chatAppSidebarNavRowClass,
+        "text-left",
+        active ? chatAppSidebarNavActiveClass : chatAppSidebarNavInactiveClass,
+      )}
       onClick={onClick}
     >
-      <div className="mr-3">{icon}</div>
-      <span>{label}</span>
+      <span
+        className={cn(
+          "shrink-0 [&_svg]:h-5 [&_svg]:w-5",
+          active ? "text-violet-700" : "text-slate-700",
+        )}
+      >
+        {icon}
+      </span>
+      <span className="min-w-0 truncate leading-snug">{label}</span>
     </button>
   );
 };

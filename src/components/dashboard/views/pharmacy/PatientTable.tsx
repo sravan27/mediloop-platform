@@ -1,11 +1,14 @@
 import React from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { SelfPresenceStatusDot } from "@/components/user-menu/SelfPresenceStatusDot";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useRecoilValue } from 'recoil';
-import { userAvatarState } from '@/store/user/atoms';
+import { useCurrentUserHeadshotUrl } from "@/hooks/user/useCurrentUserHeadshotUrl";
+import { cn } from "@/lib/utils";
+import { avatarToneClassForUserId } from "@/lib/avatarTone";
 
 interface PatientTableProps {
   patients: Array<{
@@ -25,8 +28,8 @@ const PatientTable: React.FC<PatientTableProps> = ({
   onViewPatient,
   limit 
 }) => {
-  // Get user avatar from Recoil state
-  const userAvatar = useRecoilValue(userAvatarState);
+  const { user } = useAuth();
+  const selfHeadshot = useCurrentUserHeadshotUrl();
   
   // Split full name into first and last name
   const getNameParts = (fullName: string) => {
@@ -67,19 +70,27 @@ const PatientTable: React.FC<PatientTableProps> = ({
             displayPatients.map((patient) => {
               const { firstName, lastName } = getNameParts(patient.full_name || '');
               
-              // Determine which avatar URL to use
-              // If this patient is the logged-in user (matches ID in avatar URL), use global avatar
-              const avatarUrl = userAvatar && 
-                userAvatar.includes(`/${patient.id}/`) ? 
-                userAvatar : patient.avatar_url;
-                
+              const isSelfPatient =
+                Boolean(user?.id && patient.id && patient.id === user.id);
+              const avatarUrl = isSelfPatient
+                ? (selfHeadshot ?? patient.avatar_url)
+                : patient.avatar_url;
+
               return (
                 <TableRow key={patient.id}>
                   <TableCell className="font-medium">
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={avatarUrl || undefined} alt={patient.full_name || 'Patient'} />
-                      <AvatarFallback>{firstName.charAt(0)}{lastName.charAt(0)}</AvatarFallback>
-                    </Avatar>
+                    <div className="relative inline-flex">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={avatarUrl || undefined} alt={patient.full_name || 'Patient'} />
+                        <AvatarFallback
+                          className={cn("text-xs font-semibold", avatarToneClassForUserId(patient.id))}
+                        >
+                          {firstName.charAt(0)}
+                          {lastName.charAt(0)}
+                        </AvatarFallback>
+                      </Avatar>
+                      {isSelfPatient ? <SelfPresenceStatusDot size="sm" /> : null}
+                    </div>
                   </TableCell>
                   <TableCell>{firstName}</TableCell>
                   <TableCell>{lastName}</TableCell>

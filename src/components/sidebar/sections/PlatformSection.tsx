@@ -117,6 +117,7 @@ export function PlatformSection() {
       case "doctor":
         return [...doctorItems, ...commonItems];
       case "pharmacist":
+      case "pharmacy_owner":
         return [...pharmacistItems, ...commonItems];
       case "patient":
       default:

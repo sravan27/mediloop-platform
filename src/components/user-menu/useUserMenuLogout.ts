@@ -1,5 +1,9 @@
-import { useRecoilState } from "recoil";
+import { useRecoilState, useResetRecoilState } from "recoil";
 import { authState } from "@/store/auth/atoms";
+import {
+  userAvatarState,
+  userSelfPresenceAvailableAtom,
+} from "@/store/user/atoms";
 import { useToast } from "@/components/ui/use-toast";
 import { useNavigate } from "react-router-dom";
 import { clearAllCookies, broadcastAuthEvent } from "@/lib/auth/sessionUtils";
@@ -8,13 +12,18 @@ import { authClient } from "@/services/authClient";
 // Encapsulate logout logic so the main menu stays clean and testable
 export function useUserMenuLogout() {
   const [, setAuth] = useRecoilState(authState);
+  const resetAvatar = useResetRecoilState(userAvatarState);
+  const resetPresence = useResetRecoilState(userSelfPresenceAvailableAtom);
   const { toast } = useToast();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
     try {
       console.log("Logout initiated from UserMenu");
-      
+
+      resetAvatar();
+      resetPresence();
+
       // 1. Immediately clear auth state to update UI
       setAuth({
         user: null,

@@ -20,6 +20,7 @@ import SectionHeader from "./pharmacy/SectionHeader";
 import DashboardStats from "./pharmacy/DashboardStats";
 import PatientsSection from "./pharmacy/PatientsSection";
 import PatientTable from "./pharmacy/PatientTable";
+import MessagesWorkspace from "@/components/messages/MessagesWorkspace";
 
 interface PharmacyViewProps {
   userRole: string | null;
@@ -124,6 +125,14 @@ const PharmacyView: React.FC<PharmacyViewProps> = ({ userRole, section = "dashbo
     return (
       <div className="space-y-6">
         <SettingsView userRole="pharmacist" />
+      </div>
+    );
+  }
+
+  if (section === "messages") {
+    return (
+      <div className="space-y-6">
+        <MessagesWorkspace />
       </div>
     );
   }

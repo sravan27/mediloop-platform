@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { 
   Home, ShoppingBag, Settings, 
   FileText, UserCircle, MapPin, 
-  Pill, Video, Heart, Users, CreditCard,
+  Pill, Video, Heart, Users, CreditCard, MessageSquare,
   Share, ImageIcon, Mails
 } from "lucide-react";
 import SidebarBrand from "./SidebarBrand";
@@ -17,6 +17,8 @@ import SidebarUserMenu from "./SidebarUserMenu";
 import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import { useSidebarLogout } from "./hooks/useSidebarLogout";
 import { useSidebarNavigation } from "./hooks/useSidebarNavigation";
+import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
+import { cn } from "@/lib/utils";
 
 const PatientSidebar = () => {
   const { profile } = useAuth();
@@ -27,7 +29,6 @@ const PatientSidebar = () => {
   
   const {
     fileInputRef,
-    getUserInitials,
     handleAvatarClick,
     handleFileChange
   } = useSidebarUserProfile(profile);
@@ -87,33 +88,38 @@ const PatientSidebar = () => {
   };
 
   return (
-    <aside className="w-64 border-r bg-white min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden">
+    <aside
+      className={cn(
+        "w-64 min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden",
+        chatAppSidebarShellClass,
+      )}
+    >
       <SidebarBrand />
       
-      <div className="flex-1 overflow-auto py-4">
+      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
         <SidebarSection title="Platform">
           <SidebarItem
-            icon={<Home className={`${iconSize} mr-4`} />}
+            icon={<Home className={`${iconSize}`} />}
             label="Dashboard"
             isActive={view === "home" || !view}
             onClick={() => navigateToPatientView("home")}
           />
           
           <SidebarCollapsibleItem 
-            icon={<ShoppingBag className={`${iconSize} mr-4`} />}
+            icon={<ShoppingBag className={`${iconSize}`} />}
             label="Orders"
             isOpen={isOrdersOpen}
             isActive={isOrdersActive}
             onOpenChange={(isOpen) => setIsOrdersOpen(isOpen)}
           >
             <SidebarSubItem
-              icon={<ShoppingBag className={`${subIconSize} mr-4`} />}
+              icon={<ShoppingBag className={`${subIconSize}`} />}
               label="My Orders"
               isActive={view === "orders" && ordersTab === "orders"}
               onClick={() => navigateToPatientView("orders", "orders", "ordersTab")}
             />
             <SidebarSubItem
-              icon={<CreditCard className={`${subIconSize} mr-4`} />}
+              icon={<CreditCard className={`${subIconSize}`} />}
               label="Payments"
               isActive={view === "orders" && ordersTab === "payments"}
               onClick={() => navigateToPatientView("orders", "payments", "ordersTab")}
@@ -121,70 +127,76 @@ const PatientSidebar = () => {
           </SidebarCollapsibleItem>
           
           <SidebarItem
-            icon={<Pill className={`${iconSize} mr-4`} />}
+            icon={<Pill className={`${iconSize}`} />}
             label="Prescriptions"
             isActive={view === "prescriptions"}
             onClick={() => navigateToPatientView("prescriptions")}
           />
           
           <SidebarItem
-            icon={<Video className={`${iconSize} mr-4`} />}
+            icon={<Video className={`${iconSize}`} />}
             label="Consultations"
             isActive={view === "consultations" || view === "teleconsultations"}
             onClick={() => navigateToPatientView("consultations")}
           />
           <SidebarItem
-            icon={<ImageIcon className={`${iconSize} mr-4`} />}
+            icon={<MessageSquare className={`${iconSize}`} />}
+            label="Messages"
+            isActive={view === "messages"}
+            onClick={() => navigateToPatientView("messages")}
+          />
+          <SidebarItem
+            icon={<ImageIcon className={`${iconSize}`} />}
             label="Medical imaging"
             isActive={view === "medical-imaging"}
             onClick={() => navigateToPatientView("medical-imaging")}
           />
           <SidebarItem
-            icon={<Mails className={`${iconSize} mr-4`} />}
+            icon={<Mails className={`${iconSize}`} />}
             label="Referral letters"
             isActive={view === "referral-letters"}
             onClick={() => navigateToPatientView("referral-letters")}
           />
           <SidebarItem
-            icon={<Share className={`${iconSize} mr-4`} />}
+            icon={<Share className={`${iconSize}`} />}
             label="Loyalty / referral"
             isActive={location.pathname === "/referral"}
             onClick={() => navigate('/referral')}
           />
           
           <SidebarCollapsibleItem 
-            icon={<UserCircle className={`${iconSize} mr-4`} />}
+            icon={<UserCircle className={`${iconSize}`} />}
             label="Profile"
             isOpen={isProfileOpen}
             isActive={isProfileActive}
             onOpenChange={(isOpen) => setIsProfileOpen(isOpen)}
           >
             <SidebarSubItem
-              icon={<UserCircle className={`${subIconSize} mr-4`} />}
+              icon={<UserCircle className={`${subIconSize}`} />}
               label="Personal Info"
               isActive={view === "profile" && profileTab === "personal"}
               onClick={() => navigateToPatientView("profile", "personal", "profileTab")}
             />
             <SidebarSubItem
-              icon={<MapPin className={`${subIconSize} mr-4`} />}
+              icon={<MapPin className={`${subIconSize}`} />}
               label="Addresses"
               isActive={view === "profile" && profileTab === "addresses"}
               onClick={() => navigateToPatientView("profile", "addresses", "profileTab")}
             />
             <SidebarSubItem
-              icon={<Heart className={`${subIconSize} mr-4`} />}
+              icon={<Heart className={`${subIconSize}`} />}
               label="Default Pharmacy"
               isActive={view === "profile" && profileTab === "pharmacy"}
               onClick={() => navigateToPatientView("profile", "pharmacy", "profileTab")}
             />
             <SidebarSubItem
-              icon={<Users className={`${subIconSize} mr-4`} />}
+              icon={<Users className={`${subIconSize}`} />}
               label="My Doctor"
               isActive={view === "profile" && profileTab === "doctor"}
               onClick={() => navigateToPatientView("profile", "doctor", "profileTab")}
             />
             <SidebarSubItem
-              icon={<Users className={`${subIconSize} mr-4`} />}
+              icon={<Users className={`${subIconSize}`} />}
               label="Next of Kin"
               isActive={view === "profile" && profileTab === "nextofkin"}
               onClick={() => navigateToPatientView("profile", "nextofkin", "profileTab")}
@@ -196,7 +208,7 @@ const PatientSidebar = () => {
 
         <SidebarSection title="Admin">
           <SidebarItem
-            icon={<Settings className={`${iconSize} mr-4`} />}
+            icon={<Settings className={`${iconSize}`} />}
             label="Settings"
             isActive={view === "settings"}
             onClick={() => navigateToPatientView("settings")}
@@ -209,7 +221,6 @@ const PatientSidebar = () => {
         userRole="patient"
         fileInputRef={fileInputRef}
         handleAvatarClick={handleAvatarClick}
-        getUserInitials={getUserInitials}
         handleLogout={handleLogout}
         navigateToProfile={navigateToProfile}
         navigateToBilling={navigateToBilling}

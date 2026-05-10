@@ -9,6 +9,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import { chatAppHeaderIconButtonClass } from "@/lib/chatAppChrome";
 
 interface MobileMenuProps {
   isOpen: boolean;
@@ -19,8 +21,12 @@ const MobileMenu = ({ isOpen, onOpenChange }: MobileMenuProps) => {
   return (
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon">
-          <Menu className="h-6 w-6" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(chatAppHeaderIconButtonClass, "hover:bg-muted/50")}
+        >
+          <Menu className="h-5 w-5 text-slate-700" />
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="w-[300px]">

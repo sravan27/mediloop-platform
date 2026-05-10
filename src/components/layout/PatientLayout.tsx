@@ -1,5 +1,8 @@
 
 import React, { ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { cn } from "@/lib/utils";
+import { isMessagesSection } from "@/utils/dashboard/messagesRoute";
 import PatientSidebar from "../sidebar/PatientSidebar";
 import UnifiedHeader from "./UnifiedHeader";
 
@@ -9,6 +12,9 @@ interface PatientLayoutProps {
 }
 
 const PatientLayout = ({ children, hideHeader = false }: PatientLayoutProps) => {
+  const [searchParams] = useSearchParams();
+  const messagesShell = isMessagesSection(searchParams);
+
   return (
     <div className="flex h-screen w-full overflow-hidden">
       {/* Left section - Sidebar */}
@@ -17,13 +23,24 @@ const PatientLayout = ({ children, hideHeader = false }: PatientLayoutProps) => 
       </aside>
       
       {/* Right section - Contains header and content area */}
-      <div className="flex flex-col flex-1">
+      <div className="flex min-h-0 flex-1 flex-col">
         {/* Header spans the entire width of this section */}
         {!hideHeader && <UnifiedHeader />}
         
         {/* Main content area */}
-        <main className="flex-1 p-6 h-full overflow-auto">
-          {children}
+        <main
+          className={cn(
+            "flex min-h-0 flex-1 flex-col",
+            messagesShell
+              ? "overflow-hidden py-0 px-0"
+              : "overflow-auto py-6 px-4 md:px-0",
+          )}
+        >
+          {messagesShell ? (
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+          ) : (
+            children
+          )}
         </main>
       </div>
     </div>

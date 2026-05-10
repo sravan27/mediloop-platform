@@ -1,87 +1,58 @@
 
 import { useCallback } from 'react';
-import { getSessionFromStorage } from '@/lib/supabase';
 import { useSessionManagement } from './useSessionManagement';
-import { useSetRecoilState } from 'recoil';
-import { authState } from '@/store/auth/atoms';
-import { supabase } from '@/lib/supabase';
+import { hasV2SessionStorage } from '@/lib/auth/bootstrapV2Profile';
+
+const V2_STORAGE_PREFIXES = [
+  'mediloop_',
+  'auth_token',
+  'mediloop_session_sync',
+  'mediloop_v2_user',
+];
+
+function isV2AuthStorageKey(key: string | null): boolean {
+  if (!key) return false;
+  if (key === 'auth_token' || key === 'mediloop_session_sync' || key === 'mediloop_v2_user') {
+    return true;
+  }
+  return V2_STORAGE_PREFIXES.some((p) => key.startsWith(p));
+}
 
 export const useStorageEvents = () => {
-  const setAuth = useSetRecoilState(authState);
-  const { updateAuthState } = useSessionManagement();
+  const { hydrateV2FromStorage } = useSessionManagement();
 
   const handleStorageChange = useCallback((e: StorageEvent) => {
     if (!e.key) return;
-    
-    // Check for auth token changes
-    if (e.key.includes('auth-token')) {
-      console.log("Auth token changed in another tab");
-      
-      // Get the session from storage and update state if needed
-      const storedSession = getSessionFromStorage();
-      
-      if (storedSession?.user?.id) {
-        console.log("Found valid session in storage after change");
-        updateAuthState(storedSession);
-      } else if (e.newValue === null) {
-        // Token was removed in another tab
-        console.log("Auth token was removed in another tab");
-        setAuth({
-          user: null,
-          profile: null,
-          permissions: [],
-          isLoading: false,
-        });
-      }
+
+    if (isV2AuthStorageKey(e.key)) {
+      console.debug('[StorageEvents] V2 auth storage changed in another tab');
+      void hydrateV2FromStorage();
+      return;
     }
-    
-    // Check for explicit auth events
+
+    if (e.key.includes('auth-token')) {
+      console.debug('[StorageEvents] Legacy Supabase auth key changed — ignoring (Neon JWT only)');
+    }
+
     if (e.key === 'last_auth_event' && e.newValue) {
       try {
-        const event = JSON.parse(e.newValue);
-        
+        const event = JSON.parse(e.newValue) as { type?: string };
         if (event.type === 'LOGOUT') {
-          console.log("Logout detected in another tab");
-          setAuth({
-            user: null,
-            profile: null,
-            permissions: [],
-            isLoading: false,
-          });
-        } else if (event.type === 'LOGIN') {
-          console.log("Login detected in another tab");
-          // Force refresh the session
-          supabase.auth.getSession().then(({ data }) => {
-            if (data.session) {
-              updateAuthState(data.session);
-            }
-          });
-        } else if (event.type === 'TOKEN_REFRESHED') {
-          console.log("Token refresh detected in another tab");
-          // Get the latest session
-          supabase.auth.getSession().then(({ data }) => {
-            if (data.session) {
-              updateAuthState(data.session);
-            }
-          });
+          window.dispatchEvent(new CustomEvent('mediloop-auth-logout'));
+        } else if (event.type === 'LOGIN' || event.type === 'TOKEN_REFRESHED') {
+          void hydrateV2FromStorage();
         }
       } catch (error) {
-        console.error("Error processing auth event:", error);
+        console.error('Error processing auth event:', error);
       }
     }
-  }, [updateAuthState, setAuth]);
+  }, [hydrateV2FromStorage]);
 
-  const handleTokenUpdate = useCallback((e: Event) => {
-    const customEvent = e as CustomEvent;
-    console.log('Received token update event:', customEvent.detail);
-    
-    // Force a session check
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) {
-        updateAuthState(data.session);
-      }
-    });
-  }, [updateAuthState]);
+  const handleTokenUpdate = useCallback((_e: Event) => {
+    if (hasV2SessionStorage()) {
+      void hydrateV2FromStorage();
+    }
+  }, [hydrateV2FromStorage]);
 
   return {
     handleStorageChange,

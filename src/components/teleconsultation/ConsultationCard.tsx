@@ -28,7 +28,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Video, Clock, Calendar, User, MapPin, Info } from "lucide-react";
-import { format, isPast, isToday } from "date-fns";
+import { format, isPast, isSameDay } from "date-fns";
+import { useTickingNow } from "@/hooks/useTickingNow";
 import type { Teleconsultation } from "@/types/clinical";
 import StatusBadge from "./StatusBadge";
 import { patchTeleconsultationApi } from "@/services/clinicalApi";
@@ -96,18 +97,23 @@ const ConsultationCard: React.FC<ConsultationCardProps> = ({
     [parsedReason.kind, consultation.reason],
   );
 
+  const now = useTickingNow();
   const startTime = new Date(consultation.start_time);
   const endTime = new Date(consultation.end_time);
-  const isPastConsultation = isPast(endTime);
-  const isTodayConsultation = isToday(startTime);
+  const isPastConsultation = endTime.getTime() <= now.getTime();
+  const isTodayConsultation = isSameDay(startTime, now);
   /** Video visits only; in-person requests do not use Jitsi from this card. */
   const isTeleconsultation = appointmentKind !== "in-person";
+  const inScheduledWindow =
+    now.getTime() >= startTime.getTime() && now.getTime() < endTime.getTime();
+  const statusLower = String(consultation.status ?? "").toLowerCase();
 
   const canJoin =
     isTodayConsultation &&
     !isPastConsultation &&
-    consultation.status === "confirmed" &&
-    isTeleconsultation;
+    isTeleconsultation &&
+    (statusLower === "confirmed" ||
+      (statusLower === "pending" && inScheduledWindow));
 
   const formattedDate = format(startTime, "EEEE, MMMM d, yyyy");
   const formattedStartTime = format(startTime, "h:mm a");

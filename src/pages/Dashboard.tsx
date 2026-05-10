@@ -16,15 +16,23 @@ import { ActivityFeed } from "@/components/activity/ActivityFeed";
 import { Advertisements } from "@/components/activity/Advertisements";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { useWorkspaceContext } from "@/hooks/auth/useWorkspaceContext";
 import {
   getPreferredDashboardMode,
   setPreferredDashboardMode,
 } from "@/utils/dashboard/dashboardMode";
+import { MessagesAboutProvider } from "@/contexts/MessagesAboutContext";
+import MessagesAboutPanel from "@/components/messages/MessagesAboutPanel";
+import { cn } from "@/lib/utils";
+import { chatAppHeaderIconButtonClass } from "@/lib/chatAppChrome";
+import { OPEN_RIGHT_DRAWER_EVENT } from "@/lib/rightDrawerEvents";
+import { isMessagesSection } from "@/utils/dashboard/messagesRoute";
+import {
+  isDoctorLikeRole,
+  isPharmacistLikeRole,
+} from "@/utils/auth/professionalRoles";
 
 const Dashboard = () => {
-  const { isAuthenticated, isLoading, userRole, profile } = useAuth();
+  const { isAuthenticated, isLoading, userRole } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,23 +41,13 @@ const Dashboard = () => {
     isLoading: dashAccessLoading,
     isError: dashAccessError,
   } = useDashboardAccess(isAuthenticated);
+  /** Belt-and-suspenders with TanStack Query v5: never treat "no data yet" as authorized. */
+  const awaitingDashboardAccess =
+    isAuthenticated &&
+    !dashAccessError &&
+    (dashAccessLoading || dashAccess === undefined);
   const patientModeParam = searchParams.get("mode") === "patient";
   const isPatientDashboardView = userRole === "patient" || patientModeParam;
-
-  const togglePatientDashboardMode = () => {
-    const next = new URLSearchParams(searchParams);
-    const nextMode = patientModeParam ? "role" : "patient";
-    if (patientModeParam) {
-      next.delete("mode");
-    } else {
-      next.set("mode", "patient");
-      if (!next.get("view")) {
-        next.set("view", "home");
-      }
-    }
-    setPreferredDashboardMode(userRole, nextMode);
-    setSearchParams(next, { replace: true });
-  };
 
   const hasInitializedRef = useRef(false);
   const redirectedRef = useRef(false);
@@ -57,7 +55,12 @@ const Dashboard = () => {
   // Activity drawer state
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
   const [activeDrawerTab, setActiveDrawerTab] = useState<string>("home");
-  const { activeContext } = useWorkspaceContext();
+
+  useEffect(() => {
+    const open = () => setIsDrawerOpen(true);
+    window.addEventListener(OPEN_RIGHT_DRAWER_EVENT, open);
+    return () => window.removeEventListener(OPEN_RIGHT_DRAWER_EVENT, open);
+  }, []);
 
   // Add more detailed logging to help debug
   useEffect(() => {
@@ -73,24 +76,24 @@ const Dashboard = () => {
       hasInitializedRef.current = true;
       
     }
-  }, [isAuthenticated, navigate, isLoading, userRole, profile]);
+  }, [isAuthenticated, navigate, isLoading, userRole]);
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated || dashAccessLoading) return;
+    if (isLoading || !isAuthenticated || awaitingDashboardAccess) return;
     if (dashAccessError || !dashAccess || !dashAccess.has_dashboard) {
       navigate("/unauthorized", { replace: true });
     }
   }, [
     isLoading,
     isAuthenticated,
-    dashAccessLoading,
+    awaitingDashboardAccess,
     dashAccessError,
     dashAccess,
     navigate,
   ]);
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated || dashAccessLoading) return;
+    if (isLoading || !isAuthenticated || awaitingDashboardAccess) return;
     if (!dashAccess?.has_dashboard) return;
     const target = redirectTargetFromUnifiedDashboard(
       location.pathname,
@@ -100,7 +103,7 @@ const Dashboard = () => {
   }, [
     isLoading,
     isAuthenticated,
-    dashAccessLoading,
+    awaitingDashboardAccess,
     dashAccess?.has_dashboard,
     dashAccess?.dashboard_route,
     location.pathname,
@@ -108,13 +111,15 @@ const Dashboard = () => {
   ]);
 
   useEffect(() => {
-    if (userRole !== "doctor" && userRole !== "pharmacist") return;
+    if (!isDoctorLikeRole(userRole) && !isPharmacistLikeRole(userRole)) return;
     if (searchParams.get("mode")) return;
     // Pharmacists: do not auto-open patient marketplace from localStorage — it hijacks
     // `section=prescriptions|patients|…` routing. Use the in-dashboard toggle only.
-    if (userRole === "pharmacist") return;
+    if (isPharmacistLikeRole(userRole)) return;
 
-    const preferredMode = getPreferredDashboardMode(userRole);
+    const preferredMode = getPreferredDashboardMode(
+      isDoctorLikeRole(userRole) ? "doctor" : userRole ?? "",
+    );
     if (preferredMode !== "patient") return;
 
     const next = new URLSearchParams(searchParams);
@@ -132,10 +137,15 @@ const Dashboard = () => {
   // Send role-mode doctors to the new doctor home (patient marketplace mode stays on /dashboard).
   useEffect(() => {
     if (isLoading || !isAuthenticated) return;
-    if (userRole !== "doctor") return;
+    if (!isDoctorLikeRole(userRole)) return;
     if (dashboardModeParam === "patient") return;
     // Same tick as patient-mode hydration: URL may not have mode=patient yet.
     if (getPreferredDashboardMode("doctor") === "patient") return;
+    // Sidebar profile deep links use `view=profile` without `section`; do not bounce to doctor home.
+    const viewParam = searchParams.get("view");
+    if (viewParam != null && viewParam !== "") {
+      return;
+    }
     if (
       dashboardSectionParam != null &&
       dashboardSectionParam !== "" &&
@@ -150,6 +160,7 @@ const Dashboard = () => {
     userRole,
     dashboardModeParam,
     dashboardSectionParam,
+    searchParams,
     navigate,
   ]);
   
@@ -158,7 +169,7 @@ const Dashboard = () => {
     window.dispatchEvent(new Event('resize'));
   }, [isDrawerOpen]);
 
-  if (isLoading || (isAuthenticated && dashAccessLoading)) {
+  if (isLoading || awaitingDashboardAccess) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-background">
         <div className="flex flex-col items-center space-y-4">
@@ -176,75 +187,80 @@ const Dashboard = () => {
 
   if (
     isAuthenticated &&
-    !dashAccessLoading &&
+    !awaitingDashboardAccess &&
     (dashAccessError || !dashAccess || !dashAccess.has_dashboard)
   ) {
     return null;
   }
 
-  // Activity drawer component - shared across all layouts
+  const messagesDrawer = isMessagesSection(searchParams);
+
+  // Activity drawer component - shared across patient/doctor layouts (Messages → About in drawer)
   const ActivityDrawer = () => (
     <>
       <Button
         variant="outline"
         size="icon"
-        className="fixed right-0 top-20 z-50"
+        className={cn(
+          chatAppHeaderIconButtonClass,
+          "fixed right-0 top-20 z-50 hover:bg-muted/50",
+        )}
         onClick={() => setIsDrawerOpen(!isDrawerOpen)}
       >
         {isDrawerOpen ? <SidebarClose className="h-4 w-4" /> : <SidebarOpen className="h-4 w-4" />}
       </Button>
 
       <div 
-        className={`fixed inset-y-0 right-0 mt-16 w-[300px] border-l bg-white shadow-md transition-transform duration-300 z-40 overflow-hidden ${isDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
+        className={`fixed inset-y-0 right-0 mt-16 w-[360px] xl:w-[380px] border-l bg-white shadow-md transition-transform duration-300 z-40 overflow-hidden ${isDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
       >
         <div className="p-4 h-full overflow-y-auto">
-          <Tabs 
-            defaultValue="home" 
-            className="w-full" 
-            value={activeDrawerTab}
-            onValueChange={setActiveDrawerTab}
-          >
-            <TabsList className="grid grid-cols-2 mb-4">
-              <TabsTrigger value="home">Home</TabsTrigger>
-              <TabsTrigger value="activity">Activity</TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="home" className="mt-0">
-              <Advertisements />
-            </TabsContent>
-            
-            <TabsContent value="activity" className="mt-0">
-              <ActivityFeed />
-            </TabsContent>
-          </Tabs>
+          {messagesDrawer ? (
+            <MessagesAboutPanel />
+          ) : (
+            <Tabs 
+              defaultValue="home" 
+              className="w-full" 
+              value={activeDrawerTab}
+              onValueChange={setActiveDrawerTab}
+            >
+              <TabsList className="grid grid-cols-2 mb-4">
+                <TabsTrigger value="home">Home</TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="home" className="mt-0">
+                <Advertisements />
+              </TabsContent>
+              
+              <TabsContent value="activity" className="mt-0">
+                <ActivityFeed />
+              </TabsContent>
+            </Tabs>
+          )}
         </div>
       </div>
     </>
   );
   
-  // Content with right drawer wrapper
+  // Content with right drawer wrapper (messages: fill below header; no outer scroll — chat has its own)
   const WithRightDrawer = ({ children }: { children: React.ReactNode }) => (
-    <div className="flex flex-1 overflow-hidden relative">
-      <main className={`flex-1 p-4 md:p-6 overflow-auto hover-scroll main-content-scroll transition-all duration-300 ${isDrawerOpen ? 'mr-[300px]' : 'mr-0'}`}>
-        {isAuthenticated && userRole && userRole !== "patient" && (
-          <div className="mb-3 flex items-center gap-2">
-            <Badge variant={isPatientDashboardView ? "default" : "outline"}>
-              {isPatientDashboardView ? "Patient Dashboard View" : "Role Dashboard View"}
-            </Badge>
-            <Button size="sm" variant="outline" onClick={togglePatientDashboardMode}>
-              {isPatientDashboardView ? "Back to role dashboard" : "Open patient dashboard"}
-            </Button>
-            {import.meta.env.DEV && activeContext && (
-              <span className="text-xs text-muted-foreground">
-                ctx: {activeContext.membershipId.slice(0, 8)} /{" "}
-                {activeContext.tenantId.slice(0, 8)}
-              </span>
-            )}
-          </div>
+    <div className="flex min-h-0 flex-1 overflow-hidden relative">
+      <main
+        className={cn(
+          "flex-1 min-h-0 transition-all duration-300 hover-scroll main-content-scroll",
+          isDrawerOpen ? "mr-[360px] xl:mr-[380px]" : "mr-0",
+          messagesDrawer
+            ? "flex flex-col overflow-hidden overflow-x-hidden py-0"
+            : "overflow-auto py-4 md:py-6 px-4 md:px-0",
         )}
-        <ScrollArea className="h-full w-full">
-          {children}
-        </ScrollArea>
+      >
+        {messagesDrawer ? (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        ) : (
+          <ScrollArea className="h-full w-full">
+            {children}
+          </ScrollArea>
+        )}
       </main>
       <ActivityDrawer />
     </div>
@@ -256,39 +272,60 @@ const Dashboard = () => {
       return (
         <RequireRoleGuard allowedRoles={["patient", "superadmin"]}>
           <CartProvider>
-            <PatientLayout>
-              <WithRightDrawer>
-                <DashboardRouter userRole={userRole} forcePatientView={isPatientDashboardView} />
-              </WithRightDrawer>
-            </PatientLayout>
+            <MessagesAboutProvider>
+              <PatientLayout>
+                <WithRightDrawer>
+                  <DashboardRouter userRole={userRole} forcePatientView={isPatientDashboardView} />
+                </WithRightDrawer>
+              </PatientLayout>
+            </MessagesAboutProvider>
           </CartProvider>
         </RequireRoleGuard>
       );
     } 
-    // Use DoctorLayout for doctor role
-    else if (userRole === "doctor") {
+    // Doctor cabinet (doctor, cabinet_owner, …)
+    else if (isDoctorLikeRole(userRole)) {
       return (
-        <RequireRoleGuard allowedRoles={["doctor", "superadmin"]}>
+        <RequireRoleGuard
+          allowedRoles={[
+            "doctor",
+            "cabinet_owner",
+            "doctor_owner",
+            "superadmin",
+          ]}
+        >
           <CartProvider>
-            <DoctorLayout>
-              <WithRightDrawer>
-                <DashboardRouter userRole={userRole} forcePatientView={isPatientDashboardView} />
-              </WithRightDrawer>
-            </DoctorLayout>
+            <MessagesAboutProvider>
+              <DoctorLayout>
+                <WithRightDrawer>
+                  <DashboardRouter userRole={userRole} forcePatientView={isPatientDashboardView} />
+                </WithRightDrawer>
+              </DoctorLayout>
+            </MessagesAboutProvider>
           </CartProvider>
         </RequireRoleGuard>
       );
     } 
-    // For other roles (pharmacist, superadmin), use the UnifiedLayoutTemplate
+    // Pharmacist / pharmacy owner / superadmin — unified layout
     else {
       return (
-        <RequireRoleGuard allowedRoles={["patient", "doctor", "pharmacist", "superadmin"]}>
+        <RequireRoleGuard
+          allowedRoles={[
+            "patient",
+            "doctor",
+            "cabinet_owner",
+            "doctor_owner",
+            "pharmacist",
+            "pharmacy_owner",
+            "superadmin",
+          ]}
+        >
           <CartProvider>
-            <UnifiedLayoutTemplate>
-              <WithRightDrawer>
+            <MessagesAboutProvider>
+              <UnifiedLayoutTemplate>
                 <DashboardRouter userRole={userRole} forcePatientView={isPatientDashboardView} />
-              </WithRightDrawer>
-            </UnifiedLayoutTemplate>
+              </UnifiedLayoutTemplate>
+            </MessagesAboutProvider>
           </CartProvider>
         </RequireRoleGuard>
       );

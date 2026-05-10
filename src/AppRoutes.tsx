@@ -15,6 +15,7 @@ import Profile from "./pages/Profile";
 // import Terms from './pages/Terms';
 // import Privacy from './pages/Privacy';
 import NotFound from "./pages/NotFound";
+import UnauthorizedPage from "./pages/UnauthorizedPage";
 import Dashboard from "./pages/Dashboard";
 import AuthenticatedTeleconsultationShellLayout from "@/components/layout/AuthenticatedTeleconsultationShellLayout";
 import TeleconsultationWorkspacePage from "@/pages/TeleconsultationWorkspacePage";
@@ -47,20 +48,26 @@ import Account from "@/pages/Account";
 import AcceptInvite from "@/pages/AcceptInvite";
 import VerifyEmailSystemRouter from "@/auth-v2/components/VerifyEmailSystemRouter";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
+import RequireRoleGuard from "@/components/auth/RequireRoleGuard";
 import CreatePrescription from "@/pages/CreatePrescription";
 import EditPrescription from "@/pages/EditPrescription";
 import PrescriptionDetail from "@/pages/PrescriptionDetail";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
 import { useAuth } from "@/hooks/auth/useAuth";
+import {
+  DASHBOARD_SHELL_ROLES,
+  isDoctorLikeRole,
+  isPharmacistLikeRole,
+} from "@/utils/auth/professionalRoles";
 
 const NotificationsDashboardRedirect = () => {
   const { userRole, isLoading, isPharmacist } = useAuth();
 
   if (isLoading) return null;
-  if (userRole === "doctor") {
+  if (isDoctorLikeRole(userRole)) {
     return <Navigate to="/dashboard?section=notifications" replace />;
   }
-  if (userRole === "pharmacist" || isPharmacist) {
+  if (isPharmacistLikeRole(userRole) || isPharmacist) {
     return <Navigate to="/dashboard?view=pharmacy&section=notifications" replace />;
   }
   return <Navigate to="/dashboard?view=notifications" replace />;
@@ -88,7 +95,7 @@ const AppRoutes = () => {
       {/* <Route path="/privacy" element={<Privacy />} /> */}
       <Route
         element={
-          <ProtectedRoute allowedRoles={["patient", "doctor", "pharmacist", "superadmin"]}>
+          <ProtectedRoute allowedRoles={[...DASHBOARD_SHELL_ROLES]}>
             <AuthenticatedTeleconsultationShellLayout />
           </ProtectedRoute>
         }
@@ -99,7 +106,14 @@ const AppRoutes = () => {
         <Route
           path="/create-prescription"
           element={
-            <ProtectedRoute allowedRoles={["doctor", "superadmin"]}>
+            <ProtectedRoute
+              allowedRoles={[
+                "doctor",
+                "cabinet_owner",
+                "doctor_owner",
+                "superadmin",
+              ]}
+            >
               <CreatePrescription />
             </ProtectedRoute>
           }
@@ -146,7 +160,9 @@ const AppRoutes = () => {
       <Route
         path="/pharmacy/patients/:id"
         element={
-          <ProtectedRoute allowedRoles={["pharmacist", "superadmin"]}>
+          <ProtectedRoute
+            allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
+          >
             <PatientDetail />
           </ProtectedRoute>
         }
@@ -167,7 +183,7 @@ const AppRoutes = () => {
       <Route
         path="/notifications"
         element={
-          <ProtectedRoute allowedRoles={["patient", "doctor", "pharmacist", "superadmin"]}>
+          <ProtectedRoute allowedRoles={[...DASHBOARD_SHELL_ROLES]}>
             <NotificationsDashboardRedirect />
           </ProtectedRoute>
         }
@@ -176,6 +192,19 @@ const AppRoutes = () => {
       <Route path="/account" element={<Account />} />
       <Route path="/billing-details" element={<ProtectedBillingDetails />} />
       <Route path="/upgrade" element={<ProtectedUpgradePage />} />
+      <Route path="/unauthorized" element={<UnauthorizedPage />} />
+
+      {/* Intentionally pharmacist-only: visit as doctor → RequireRoleGuard → /unauthorized (RBAC denial demo). */}
+      <Route
+        path="/dev/access-denied-demo"
+        element={
+          <ProtectedRoute allowedRoles={[...DASHBOARD_SHELL_ROLES]}>
+            <RequireRoleGuard allowedRoles={["pharmacist", "pharmacy_owner"]}>
+              <div className="p-8 text-sm text-muted-foreground">Pharmacist-only placeholder.</div>
+            </RequireRoleGuard>
+          </ProtectedRoute>
+        }
+      />
 
       {/* Super Admin Routes */}
       <Route path="/superadmin/dashboard" element={<SuperAdminDashboard />} />

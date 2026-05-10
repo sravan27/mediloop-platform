@@ -24,6 +24,8 @@ import { Textarea } from '../ui/textarea';
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarFallback } from '../ui/avatar';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { cn } from '@/lib/utils';
+import { avatarToneClassForUserId } from '@/lib/avatarTone';
 
 interface MessagingScreenProps {
   darkMode: boolean;
@@ -343,15 +345,13 @@ export function MessagingScreen({ darkMode, onNavigate, userRole }: MessagingScr
                     {/* Avatar */}
                     <div className="relative">
                       <Avatar className="w-12 h-12">
-                        <AvatarFallback 
-                          className="text-white"
-                          style={{ 
-                            background: conversation.type === 'doctor-patient' 
-                              ? 'linear-gradient(135deg, #14b8a6, #06b6d4)'
-                              : 'linear-gradient(135deg, #8b5cf6, #a78bfa)'
-                          }}
+                        <AvatarFallback
+                          className={cn(
+                            "text-sm font-semibold",
+                            avatarToneClassForUserId(other.id),
+                          )}
                         >
-                          {other.name.split(' ').map(n => n[0]).join('')}
+                          {other.name.split(' ').map((n) => n[0]).join('')}
                         </AvatarFallback>
                       </Avatar>
                       {conversation.type === 'doctor-patient' && (
@@ -490,15 +490,13 @@ export function MessagingScreen({ darkMode, onNavigate, userRole }: MessagingScr
                   <div className="flex gap-3">
                     {/* Avatar */}
                     <Avatar className="w-12 h-12">
-                      <AvatarFallback 
-                        className="text-white"
-                        style={{ 
-                          background: conversation.type === 'doctor-patient' 
-                            ? 'linear-gradient(135deg, #14b8a6, #06b6d4)'
-                            : 'linear-gradient(135deg, #8b5cf6, #a78bfa)'
-                        }}
+                      <AvatarFallback
+                        className={cn(
+                          "text-sm font-semibold",
+                          avatarToneClassForUserId(other.id),
+                        )}
                       >
-                        {other.name.split(' ').map(n => n[0]).join('')}
+                        {other.name.split(' ').map((n) => n[0]).join('')}
                       </AvatarFallback>
                     </Avatar>
 
@@ -565,15 +563,13 @@ export function MessagingScreen({ darkMode, onNavigate, userRole }: MessagingScr
               </button>
 
               <Avatar className="w-10 h-10">
-                <AvatarFallback 
-                  className="text-white"
-                  style={{ 
-                    background: activeConversation.type === 'doctor-patient' 
-                      ? 'linear-gradient(135deg, #14b8a6, #06b6d4)'
-                      : 'linear-gradient(135deg, #8b5cf6, #a78bfa)'
-                  }}
+                <AvatarFallback
+                  className={cn(
+                    "text-sm font-semibold",
+                    avatarToneClassForUserId(other.id),
+                  )}
                 >
-                  {other.name.split(' ').map(n => n[0]).join('')}
+                  {other.name.split(' ').map((n) => n[0]).join('')}
                 </AvatarFallback>
               </Avatar>
 

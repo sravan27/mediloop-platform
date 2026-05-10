@@ -1,12 +1,6 @@
 
 import { atom } from "recoil";
 
-// User avatar
-export const userAvatarState = atom({
-  key: "userAvatarState",
-  default: null as string | null,
-});
-
 // Doctor images (cabinet / practice logo URL)
 export const doctorSignatureUrlState = atom({
   key: "doctorSignatureUrlState",

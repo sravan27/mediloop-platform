@@ -10,6 +10,24 @@ export type CreatePrescriptionLocationState = {
 /** Settings + stamp/signature live on `/dashboard` (`DashboardRouter` → `SettingsView`). */
 const DASHBOARD_SETTINGS_PROFESSIONAL = `/dashboard?section=settings&${SETTINGS_TAB_QUERY}=${PROFESSIONAL_TAB}`;
 
+/** DOM ids on `ProfessionalVerificationSettings` sections (deep links from Profile, etc.). */
+export const PROFESSIONAL_SETTINGS_SECTION_IDS = {
+  stampSignature: "professional-stamp-signature",
+  qualifications: "professional-qualifications",
+} as const;
+
+/**
+ * Full path to Settings → Professional settings, optionally scrolled to a section via hash.
+ * Use with a real `<a href>` so the browser applies the fragment after navigation.
+ */
+export function buildProfessionalSettingsHref(
+  returnBasePathWithQuery: string | null | undefined,
+  sectionId: (typeof PROFESSIONAL_SETTINGS_SECTION_IDS)[keyof typeof PROFESSIONAL_SETTINGS_SECTION_IDS],
+): string {
+  const base = resolveProfessionalStampSettingsPath(null, returnBasePathWithQuery ?? null);
+  return `${base}#${sectionId}`;
+}
+
 /**
  * Target path for stamp & signature (Settings → Professional settings).
  *

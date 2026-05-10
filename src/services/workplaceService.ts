@@ -1,357 +1,288 @@
+/**
+ * Slice 9d (workplace cluster) — workplaceService rewrite for the
+ * Neon-backed `/api/me/workplaces` API.
+ *
+ * The legacy version of this file talked to two Supabase tables that
+ * never made it to Neon (`public.workplaces`, `public.doctor_workplaces`).
+ * After Slice 9b every workplace lives in `public.tenants` (with
+ * `tenant_type` describing what kind of workplace it is) and a doctor's
+ * relationship to each one lives in `public.user_tenants`.
+ *
+ * The two big behavioral shifts callers need to know about:
+ *   1. There is no global "all workplaces" list anymore — a doctor only
+ *      sees the workplaces they're a member of (their own cabinet/clinic
+ *      plus anywhere they've been invited and accepted).
+ *   2. There is no self-serve "add workplace" — joining a clinic happens
+ *      by accepting an invitation (handled elsewhere). `addDoctorWorkplace`
+ *      therefore no longer exists; `removeDoctorWorkplace` is now "leave".
+ *
+ * The function names and return shapes are kept stable where it makes
+ * sense (`fetchDoctorWorkplaces`, `updatePrimaryWorkplace`,
+ * `removeDoctorWorkplace`) so existing call sites don't need to change
+ * everywhere at once.
+ */
 
-import { supabase } from "@/lib/supabase";
-import { Workplace, WorkplaceType } from "@/types/workplace";
+import { buildAuthHeaders } from "@/lib/activeContext";
+import type { Workplace, WorkplaceType } from "@/types/workplace";
 
-// Define interfaces for doctor workplace database interactions
-interface DoctorWorkplaceRecord {
+const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ||
+  "http://localhost:8000";
+
+interface MeWorkplaceTenant {
   id: string;
-  user_id: string;
-  workplace_id: string;
-  is_primary: boolean;
-  created_at?: string;
+  name: string;
+  tenant_type: string | null;
+  schema: string | null;
+  domain: string | null;
+  is_personal_health_owner: boolean;
 }
 
-// Interface for availability records
-interface AvailabilityRecord {
-  id: string;
-  doctor_id: string;
-  day_of_week: number;
-  start_time: string | null;
-  end_time: string | null;
-  workplace_id: string | null;
+interface MeWorkplaceMembership {
+  membership_id: string;
+  tenant_id: string;
+  role: string;
+  status: string;
+  is_active: boolean;
+  is_primary: boolean;
+  created_at: string;
+  tenant: MeWorkplaceTenant;
+}
+
+interface MeWorkplacesResponse {
+  workplaces: MeWorkplaceMembership[];
 }
 
 /**
- * Fetches all available workplaces
+ * Map the backend `tenant_type` enum to the loose `WorkplaceType` we
+ * surface in the UI today. Anything we don't know about falls back to
+ * 'other' so the UI never crashes on a future tenant_type value.
+ */
+function mapTenantTypeToWorkplaceType(t: string | null): WorkplaceType {
+  switch ((t ?? "").toLowerCase()) {
+    case "doctor_cabinet":
+      return "cabinet";
+    case "clinic":
+      return "clinic";
+    case "hospital":
+      return "hospital";
+    case "pharmacy":
+      return "pharmacy";
+    default:
+      return "other";
+  }
+}
+
+/**
+ * Convert a single membership into the legacy `Workplace` shape so
+ * existing call sites (which were Supabase-tied) keep rendering. We
+ * stuff the `membership_id` into a non-public field so the caller can
+ * pass it to `updatePrimaryWorkplace` / `removeDoctorWorkplace`.
+ *
+ * Note: the legacy `Workplace.id` was the workplace primary key in the
+ * old Supabase table. We use `tenant_id` here — that's what the rest
+ * of the codebase identifies a workplace by post-Slice 9b.
+ */
+function membershipToWorkplace(m: MeWorkplaceMembership): Workplace & {
+  membership_id: string;
+} {
+  return {
+    id: m.tenant_id,
+    name: m.tenant.name,
+    address: "",
+    city: "",
+    postal_code: "",
+    phone: null,
+    hours: null,
+    created_at: m.created_at,
+    updated_at: m.created_at,
+    workplace_type: mapTenantTypeToWorkplaceType(m.tenant.tenant_type),
+    description: null,
+    is_primary: m.is_primary,
+    membership_id: m.membership_id,
+  };
+}
+
+async function meWorkplacesFetch(): Promise<MeWorkplacesResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/me/workplaces`, {
+    method: "GET",
+    headers: buildAuthHeaders({ "Content-Type": "application/json" }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to load workplaces (${res.status})`);
+  }
+  return (await res.json()) as MeWorkplacesResponse;
+}
+
+/**
+ * Fetch all workplaces the current doctor is a member of.
+ *
+ * The `userId` parameter from the legacy API is now ignored — the
+ * backend infers identity from the JWT. We keep the signature for
+ * source compatibility.
+ */
+export const fetchDoctorWorkplaces = async (
+  _userId?: string,
+): Promise<Array<Workplace & { membership_id: string }>> => {
+  try {
+    const data = await meWorkplacesFetch();
+    return (data.workplaces || []).map(membershipToWorkplace);
+  } catch (error) {
+    console.error("[workplaceService] fetchDoctorWorkplaces error:", error);
+    return [];
+  }
+};
+
+/**
+ * Slice 9d note: in the new model, doctors can no longer see "every
+ * workplace in the system" — that was a Supabase-era leak. The
+ * function is preserved so legacy call sites don't break, but it now
+ * just returns the doctor's own workplaces.
  */
 export const fetchAllWorkplaces = async (): Promise<Workplace[]> => {
-  try {
-    const { data, error } = await supabase
-      .from('workplaces')
-      .select('*')
-      .order('name');
-      
-    if (error) throw error;
-    
-    return data || [];
-  } catch (error) {
-    console.error('Error fetching workplaces:', error);
-    return [];
-  }
+  return await fetchDoctorWorkplaces();
 };
 
 /**
- * Fetches a workplace by ID
+ * Returns the tenant_id of the doctor's current primary workplace,
+ * or null if they have none active.
  */
-export const fetchWorkplaceById = async (id: string): Promise<Workplace | null> => {
-  try {
-    const { data, error } = await supabase
-      .from('workplaces')
-      .select('*')
-      .eq('id', id)
-      .single();
-      
-    if (error) throw error;
-    
-    return data as Workplace;
-  } catch (error) {
-    console.error(`Error fetching workplace with ID ${id}:`, error);
-    return null;
-  }
+export const fetchPrimaryWorkplace = async (
+  _userId?: string,
+): Promise<string | null> => {
+  const list = await fetchDoctorWorkplaces();
+  return list.find((w) => w.is_primary)?.id ?? null;
 };
 
 /**
- * Fetches all workplaces for a doctor
+ * Set a workplace as the user's primary. The frontend used to pass
+ * the workplace_id; the backend mutation works on membership_id, so we
+ * do the lookup here for convenience.
  */
-export const fetchDoctorWorkplaces = async (userId: string): Promise<Workplace[]> => {
-  try {
-    // First get the workplace IDs associated with this doctor
-    const { data: doctorWorkplacesRaw, error: joinError } = await supabase
-      .from('doctor_workplaces')
-      .select('workplace_id, is_primary, id')
-      .eq('user_id', userId);
-      
-    if (joinError) throw joinError;
-    
-    // Type-check and filter to ensure we have valid workplace IDs
-    if (!doctorWorkplacesRaw || doctorWorkplacesRaw.length === 0) {
-      return [];
-    }
-    
-    // Safely extract and validate workplace IDs with proper null checking
-    const doctorWorkplaces = doctorWorkplacesRaw.filter(item => 
-      item && typeof item === 'object' && item.workplace_id
-    );
-    
-    // Extract workplace IDs
-    const workplaceIds = doctorWorkplaces.map(item => item.workplace_id);
-    
-    if (workplaceIds.length === 0) {
-      return [];
-    }
-    
-    // Fetch the actual workplace data
-    const { data: workplacesData, error: workplacesError } = await supabase
-      .from('workplaces')
-      .select('*')
-      .in('id', workplaceIds);
-      
-    if (workplacesError) throw workplacesError;
-    
-    // Create a map for quick lookup of primary status
-    const isPrimaryMap = new Map<string, boolean>();
-    doctorWorkplaces.forEach(item => {
-      if (item && item.workplace_id) {
-        isPrimaryMap.set(item.workplace_id, Boolean(item.is_primary));
-      }
-    });
-    
-    // Attach the is_primary flag to each workplace
-    const result = (workplacesData || []).map(workplace => ({
-      ...workplace,
-      is_primary: isPrimaryMap.get(workplace.id) || false
-    }));
-    
-    return result as Workplace[];
-  } catch (error) {
-    console.error(`Error fetching workplaces for doctor ${userId}:`, error);
-    return [];
-  }
-};
-
-/**
- * Fetches the primary workplace for a doctor
- */
-export const fetchPrimaryWorkplace = async (userId: string): Promise<string | null> => {
-  try {
-    const { data, error } = await supabase
-      .from('doctor_workplaces')
-      .select('workplace_id')
-      .eq('user_id', userId)
-      .eq('is_primary', true)
-      .maybeSingle();
-      
-    if (error) throw error;
-    
-    return data?.workplace_id || null;
-  } catch (error) {
-    console.error(`Error fetching primary workplace for user ${userId}:`, error);
-    return null;
-  }
-};
-
-/**
- * Updates the primary workplace for a doctor
- */
-export const updatePrimaryWorkplace = async (userId: string, workplaceId: string): Promise<boolean> => {
-  try {
-    // First, reset all workplaces to non-primary
-    const { error: resetError } = await supabase
-      .from('doctor_workplaces')
-      .update({ is_primary: false })
-      .eq('user_id', userId);
-      
-    if (resetError) throw resetError;
-    
-    // Then, set the selected workplace as primary
-    const { error } = await supabase
-      .from('doctor_workplaces')
-      .update({ is_primary: true })
-      .eq('user_id', userId)
-      .eq('workplace_id', workplaceId);
-
-    if (error) throw error;
-    
-    return true;
-  } catch (error) {
-    console.error(`Error updating primary workplace for user ${userId}:`, error);
-    return false;
-  }
-};
-
-/**
- * Adds a workplace for a doctor
- */
-export const addDoctorWorkplace = async (userId: string, workplaceId: string, isPrimary: boolean = false): Promise<boolean> => {
-  try {
-    // If this will be a primary workplace, first reset all others
-    if (isPrimary) {
-      const { error: resetError } = await supabase
-        .from('doctor_workplaces')
-        .update({ is_primary: false })
-        .eq('user_id', userId);
-        
-      if (resetError) throw resetError;
-    }
-    
-    // Create the record with explicit type annotation
-    const newRecord: DoctorWorkplaceRecord = { 
-      id: crypto.randomUUID(), // Generate a UUID for the record
-      user_id: userId, 
-      workplace_id: workplaceId,
-      is_primary: isPrimary,
-      created_at: new Date().toISOString()
-    };
-    
-    const { error } = await supabase
-      .from('doctor_workplaces')
-      .insert([newRecord]);
-      
-    if (error) {
-      // If the workplace already exists, update it
-      if (error.code === '23505') { // Unique constraint violation
-        const { error: updateError } = await supabase
-          .from('doctor_workplaces')
-          .update({ is_primary: isPrimary })
-          .eq('user_id', userId)
-          .eq('workplace_id', workplaceId);
-          
-        if (updateError) throw updateError;
-      } else {
-        throw error;
-      }
-    }
-    
-    return true;
-  } catch (error) {
-    console.error(`Error adding workplace for doctor ${userId}:`, error);
-    return false;
-  }
-};
-
-/**
- * Removes a workplace for a doctor
- */
-export const removeDoctorWorkplace = async (userId: string, workplaceId: string): Promise<boolean> => {
-  try {
-    // Check if this is the primary workplace
-    const { data: primaryCheck, error: checkError } = await supabase
-      .from('doctor_workplaces')
-      .select('is_primary')
-      .eq('user_id', userId)
-      .eq('workplace_id', workplaceId)
-      .maybeSingle();
-
-    if (checkError) throw checkError;
-    
-    const isPrimary = primaryCheck?.is_primary || false;
-    
-    // Prevent removing the primary workplace if it's the last one
-    if (isPrimary) {
-      const { data: countCheck, error: countError } = await supabase
-        .from('doctor_workplaces')
-        .select('id', { count: 'exact' })
-        .eq('user_id', userId);
-        
-      if (countError) throw countError;
-      
-      if ((countCheck?.length || 0) <= 1) {
-        throw new Error('Cannot remove the only workplace. Please add another workplace first.');
-      }
-    }
-    
-    // Delete the workplace association
-    const { error } = await supabase
-      .from('doctor_workplaces')
-      .delete()
-      .eq('user_id', userId)
-      .eq('workplace_id', workplaceId);
-      
-    if (error) throw error;
-    
-    return true;
-  } catch (error) {
-    console.error(`Error removing workplace for doctor ${userId}:`, error);
-    throw error;
-  }
-};
-
-/**
- * Creates a new workplace
- */
-export const createWorkplace = async (workplace: Omit<Workplace, 'id' | 'created_at' | 'updated_at'>): Promise<Workplace | null> => {
-  try {
-    // Use a raw query with explicit return type
-    const { data, error } = await supabase
-      .from('workplaces')
-      .insert([workplace])
-      .select()
-      .single();
-      
-    if (error) throw error;
-    
-    return data;
-  } catch (error) {
-    console.error('Error creating workplace:', error);
-    return null;
-  }
-};
-
-/**
- * Updates an existing workplace
- */
-export const updateWorkplace = async (
-  id: string, 
-  workplace: Partial<Omit<Workplace, 'id' | 'created_at' | 'updated_at'>>
+export const updatePrimaryWorkplace = async (
+  _userId: string,
+  workplaceTenantId: string,
 ): Promise<boolean> => {
   try {
-    const { error } = await supabase
-      .from('workplaces')
-      .update(workplace)
-      .eq('id', id);
-      
-    if (error) throw error;
-    
-    return true;
+    const list = await fetchDoctorWorkplaces();
+    const target = list.find((w) => w.id === workplaceTenantId);
+    if (!target) {
+      console.error(
+        "[workplaceService] updatePrimaryWorkplace: workplace not in user memberships",
+        workplaceTenantId,
+      );
+      return false;
+    }
+    const res = await fetch(
+      `${API_BASE_URL}/api/me/workplaces/${target.membership_id}/primary`,
+      {
+        method: "PATCH",
+        headers: buildAuthHeaders({ "Content-Type": "application/json" }),
+      },
+    );
+    return res.ok;
   } catch (error) {
-    console.error(`Error updating workplace ${id}:`, error);
+    console.error("[workplaceService] updatePrimaryWorkplace error:", error);
     return false;
   }
 };
 
 /**
- * Gets the appropriate workplace for a doctor based on current time and availability
+ * Slice 9d — self-serve "add workplace" no longer exists; you join a
+ * workplace by accepting an invitation (Slice 9b-2). Kept as a stub
+ * that fails fast so any old call site is loud about it.
  */
-export const getCurrentWorkplaceByAvailability = async (userId: string): Promise<Workplace | null> => {
+export const addDoctorWorkplace = async (): Promise<boolean> => {
+  console.warn(
+    "[workplaceService] addDoctorWorkplace is deprecated — workplaces now join via invitations",
+  );
+  return false;
+};
+
+/**
+ * Leave a workplace (membership becomes status='left'). The backend
+ * blocks leaving the personal-health workspace and the last remaining
+ * workplace; both surface as 4xx and we throw so the UI can show a
+ * meaningful error.
+ */
+export const removeDoctorWorkplace = async (
+  _userId: string,
+  workplaceTenantId: string,
+): Promise<boolean> => {
+  const list = await fetchDoctorWorkplaces();
+  const target = list.find((w) => w.id === workplaceTenantId);
+  if (!target) {
+    throw new Error("Workplace not found in your memberships");
+  }
+  const res = await fetch(
+    `${API_BASE_URL}/api/me/workplaces/${target.membership_id}/leave`,
+    {
+      method: "POST",
+      headers: buildAuthHeaders({ "Content-Type": "application/json" }),
+    },
+  );
+  if (!res.ok) {
+    let message = "Failed to leave workplace";
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data?.error) message = data.error;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message);
+  }
+  return true;
+};
+
+/**
+ * Legacy helper: "what workplace is the doctor currently working at,
+ * based on their availability schedule?"
+ *
+ * In the post-Slice 9b model the doctor's "current" workplace is the
+ * active context tenant from the workspace switcher, not derived from
+ * their availability table. We surface the primary workplace as a safe
+ * default so existing call sites don't crash, but the UI should move
+ * to `useWorkspaceContext()` for real-time selection.
+ */
+export const getCurrentWorkplaceByAvailability = async (
+  _userId?: string,
+): Promise<Workplace | null> => {
   try {
-    // Get current day of week (0 = Sunday, 1 = Monday, etc.)
-    const now = new Date();
-    const dayOfWeek = now.getDay();
-    const currentHour = now.getHours();
-    const currentMinutes = now.getMinutes();
-    const timeString = `${currentHour.toString().padStart(2, '0')}:${currentMinutes.toString().padStart(2, '0')}`;
-    
-    // Query for doctor availability with workplace_id
-    const { data: availabilityData, error: availabilityError } = await supabase
-      .from('doctor_availability')
-      .select('*')
-      .eq('doctor_id', userId)
-      .eq('day_of_week', dayOfWeek)
-      .lte('start_time', timeString)
-      .gte('end_time', timeString)
-      .maybeSingle();
-    
-    if (availabilityError) {
-      // Only throw if it's not a column not found error
-      if (!availabilityError.message.includes("column 'workplace_id' does not exist")) {
-        throw availabilityError;
-      }
-    }
-    
-    // If we found a workplace_id in availability, use that
-    if (availabilityData && availabilityData.workplace_id) {
-      return await fetchWorkplaceById(availabilityData.workplace_id);
-    }
-    
-    // If no current availability, fall back to primary workplace
-    const primaryWorkplaceId = await fetchPrimaryWorkplace(userId);
-    if (primaryWorkplaceId) {
-      return fetchWorkplaceById(primaryWorkplaceId);
-    }
-    
-    return null;
+    const list = await fetchDoctorWorkplaces();
+    return list.find((w) => w.is_primary) ?? list[0] ?? null;
   } catch (error) {
-    console.error('Error determining current workplace:', error);
+    console.error(
+      "[workplaceService] getCurrentWorkplaceByAvailability error:",
+      error,
+    );
     return null;
   }
+};
+
+/**
+ * Slice 9d — `fetchWorkplaceById`, `createWorkplace`, `updateWorkplace`
+ * have no equivalent in the new model. Workplaces (tenants) are
+ * created either via signup (Slice 9a) or implicitly when an admin
+ * creates an account; CRUD against an arbitrary workplace by id is
+ * not part of the user-facing API. We export thin shims that fail
+ * gracefully so legacy callers don't crash.
+ */
+export const fetchWorkplaceById = async (
+  id: string,
+): Promise<Workplace | null> => {
+  const list = await fetchDoctorWorkplaces();
+  return list.find((w) => w.id === id) ?? null;
+};
+
+export const createWorkplace = async (): Promise<Workplace | null> => {
+  console.warn(
+    "[workplaceService] createWorkplace is deprecated — workplaces are created at signup or by admin invitation",
+  );
+  return null;
+};
+
+export const updateWorkplace = async (): Promise<boolean> => {
+  console.warn(
+    "[workplaceService] updateWorkplace is deprecated — use the workspace settings UI",
+  );
+  return false;
 };

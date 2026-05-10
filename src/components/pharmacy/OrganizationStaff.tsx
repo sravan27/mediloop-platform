@@ -3,8 +3,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "@/components/ui/use-toast";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useRecoilValue } from "recoil";
-import { userAvatarState } from "@/store/user/atoms";
 import StaffMemberList from "./staff/StaffMemberList";
 import StaffEmptyState from "./staff/StaffEmptyState";
 import { StaffMember } from "./staff/types";
@@ -33,7 +31,6 @@ const OrganizationStaff: React.FC<OrganizationStaffProps> = ({
   const [nokPhoneValue, setNokPhoneValue] = useState("");
   const [viewMode, setViewMode] = useState<"list" | "card">("list");
   const { profile } = useAuth();
-  const userAvatar = useRecoilValue(userAvatarState);
 
   useEffect(() => {
     fetchStaff();
@@ -316,7 +313,6 @@ const OrganizationStaff: React.FC<OrganizationStaffProps> = ({
                 <StaffMemberList
                   staff={staff}
                   currentUserId={profile?.id}
-                  userAvatar={userAvatar}
                   onViewMember={handleViewMember}
                   onEditMember={handleEditMember}
                   onTerminateMember={handleTerminateMember}

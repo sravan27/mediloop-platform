@@ -1,215 +1,243 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '@/hooks/auth/useAuth';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { toast } from '@/components/ui/use-toast';
-import { supabase } from '@/lib/supabase';
-import { fetchDoctorWorkplaces } from '@/services/workplaceService';
-import { Workplace } from '@/types/workplace';
-import { Loader2, Clock, Plus, Save, Trash2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+/**
+ * Slice 9g — Workplace availability rewritten against the Neon
+ * `/api/clinical/doctor-availability` API.
+ *
+ * Pre-9g this component talked to Supabase (`doctor_availability` table
+ * filtered by `workplace_id`) and would crash at runtime against the
+ * dead Supabase host. The Neon backend now accepts an optional
+ * `tenant_id` filter on GET / PUT / bulk-replace so each workplace
+ * keeps its own weekly schedule, and refuses (HTTP 409) if a slot
+ * would overlap with one of the doctor's other workplaces — the same
+ * cross-tenant guard wired in Slice 9c.
+ *
+ * UX notes:
+ *   - The workplace dropdown picks which workplace this schedule
+ *     applies to. Switching workplaces re-fetches the schedule.
+ *   - "Save Schedule" calls bulk-replace scoped to the selected
+ *     workplace. Other workplaces' rows are untouched.
+ *   - A 409 from the backend renders an inline alert with the
+ *     conflicting workplace name and time, so the doctor knows
+ *     exactly where to fix things.
+ */
+import React, { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@/hooks/auth/useAuth";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { toast } from "@/components/ui/use-toast";
+import { fetchDoctorWorkplaces } from "@/services/workplaceService";
+import {
+  bulkReplaceDoctorAvailabilityApi,
+  DoctorAvailabilityConflictError,
+  fetchDoctorAvailabilityApi,
+} from "@/services/clinicalApi";
+import { Workplace } from "@/types/workplace";
+import {
+  AlertCircle,
+  Clock,
+  Loader2,
+  Plus,
+  Save,
+  Trash2,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
-// Define simplified interfaces to prevent deep type instantiation issues
-interface Availability {
-  id?: string;
+interface AvailabilityRow {
   day_of_week: number;
   start_time: string;
   end_time: string;
-  workplace_id: string;
-  doctor_id: string;
+  is_available: boolean;
 }
 
-// Simple direct interface for DB records
-interface AvailabilityDbRecord {
-  id: string;
-  doctor_id: string;
-  day_of_week: number;
-  start_time: string | null;
-  end_time: string | null;
-  workplace_id: string | null;
-}
-
-const daysOfWeek = [
-  { value: 0, label: 'Sunday' },
-  { value: 1, label: 'Monday' },
-  { value: 2, label: 'Tuesday' },
-  { value: 3, label: 'Wednesday' },
-  { value: 4, label: 'Thursday' },
-  { value: 5, label: 'Friday' },
-  { value: 6, label: 'Saturday' },
+const DAYS_OF_WEEK = [
+  { value: 0, label: "Sunday" },
+  { value: 1, label: "Monday" },
+  { value: 2, label: "Tuesday" },
+  { value: 3, label: "Wednesday" },
+  { value: 4, label: "Thursday" },
+  { value: 5, label: "Friday" },
+  { value: 6, label: "Saturday" },
 ];
+
+const DAY_LABEL = (dow: number): string =>
+  DAYS_OF_WEEK.find((d) => d.value === dow)?.label ?? `Day ${dow}`;
+
+const APPOINTMENT_TYPE = "teleconsultation";
 
 const WorkplaceAvailability: React.FC = () => {
   const { user } = useAuth();
   const [workplaces, setWorkplaces] = useState<Workplace[]>([]);
-  const [selectedWorkplaceId, setSelectedWorkplaceId] = useState<string>('');
-  const [availabilities, setAvailabilities] = useState<Availability[]>([]);
+  const [selectedTenantId, setSelectedTenantId] = useState<string>("");
+  const [rows, setRows] = useState<AvailabilityRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [conflict, setConflict] = useState<{
+    message: string;
+    tenantName: string | null;
+    dayLabel: string;
+    startTime: string;
+    endTime: string;
+  } | null>(null);
 
-  // Load workplaces and availabilities
+  const loadAvailability = useCallback(
+    async (doctorId: string, tenantId: string) => {
+      try {
+        const apiRows = await fetchDoctorAvailabilityApi(
+          doctorId,
+          APPOINTMENT_TYPE,
+          tenantId,
+        );
+        setRows(
+          apiRows.map((r) => ({
+            day_of_week: r.day_of_week,
+            start_time: r.start_time ?? "09:00",
+            end_time: r.end_time ?? "17:00",
+            is_available: r.is_available,
+          })),
+        );
+      } catch (error) {
+        console.error("[WorkplaceAvailability] load error:", error);
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to load availability data",
+        });
+        setRows([]);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
-    const loadData = async () => {
+    let cancelled = false;
+    const init = async () => {
       if (!user?.id) return;
-      
       setIsLoading(true);
       try {
-        // Fetch doctor's workplaces
-        const workplaceData = await fetchDoctorWorkplaces(user.id);
-        setWorkplaces(workplaceData);
-        
-        // Set default selected workplace to primary
-        const primaryWorkplace = workplaceData.find(w => w.is_primary);
-        if (primaryWorkplace) {
-          setSelectedWorkplaceId(primaryWorkplace.id);
-          await loadAvailabilities(primaryWorkplace.id);
+        const memberships = await fetchDoctorWorkplaces(user.id);
+        if (cancelled) return;
+        setWorkplaces(memberships);
+        const primary = memberships.find((w) => w.is_primary) ?? memberships[0];
+        if (primary) {
+          setSelectedTenantId(primary.id);
+          await loadAvailability(user.id, primary.id);
+        } else {
+          setSelectedTenantId("");
+          setRows([]);
         }
       } catch (error) {
-        console.error('Error loading workplace data:', error);
+        console.error("[WorkplaceAvailability] init error:", error);
         toast({
-          variant: 'destructive',
-          title: 'Error',
-          description: 'Failed to load workplace data',
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to load workplace data",
         });
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
-    
-    loadData();
-  }, [user?.id]);
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, loadAvailability]);
 
-  // Load availabilities for a specific workplace
-  const loadAvailabilities = async (workplaceId: string) => {
-    if (!user?.id) return;
-    
-    try {
-      // Use typed query to avoid deep type instantiation issues
-      const { data: rawData, error } = await supabase
-        .from('doctor_availability')
-        .select('id, doctor_id, day_of_week, start_time, end_time, workplace_id')
-        .eq('doctor_id', user.id)
-        .eq('workplace_id', workplaceId)
-        .order('day_of_week')
-        .order('start_time');
-        
-      if (error) throw error;
-      
-      // Transform data safely with explicit typing
-      const formattedData: Availability[] = (rawData || []).map((item: any) => ({
-        id: item.id,
-        day_of_week: item.day_of_week,
-        start_time: item.start_time || '',
-        end_time: item.end_time || '',
-        workplace_id: workplaceId,
-        doctor_id: user.id || '',
-      }));
-      
-      setAvailabilities(formattedData);
-    } catch (error) {
-      console.error('Error loading availabilities:', error);
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: 'Failed to load availability data',
-      });
+  const handleWorkplaceChange = async (tenantId: string) => {
+    setSelectedTenantId(tenantId);
+    setConflict(null);
+    if (user?.id) {
+      await loadAvailability(user.id, tenantId);
     }
   };
 
-  // Handle workplace change
-  const handleWorkplaceChange = async (workplaceId: string) => {
-    setSelectedWorkplaceId(workplaceId);
-    await loadAvailabilities(workplaceId);
+  const addRow = () => {
+    if (!selectedTenantId) return;
+    setRows((prev) => [
+      ...prev,
+      {
+        day_of_week: 1,
+        start_time: "09:00",
+        end_time: "17:00",
+        is_available: true,
+      },
+    ]);
   };
 
-  // Add new availability slot
-  const addAvailability = () => {
-    if (!user?.id || !selectedWorkplaceId) return;
-    
-    const newAvailability: Availability = {
-      day_of_week: 1, // Monday as default
-      start_time: '09:00',
-      end_time: '17:00',
-      workplace_id: selectedWorkplaceId,
-      doctor_id: user.id,
-    };
-    
-    setAvailabilities([...availabilities, newAvailability]);
+  const removeRow = (index: number) => {
+    setRows((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Remove an availability slot
-  const removeAvailability = (index: number) => {
-    const updatedAvailabilities = [...availabilities];
-    updatedAvailabilities.splice(index, 1);
-    setAvailabilities(updatedAvailabilities);
+  const updateRow = (
+    index: number,
+    field: keyof AvailabilityRow,
+    value: string | number | boolean,
+  ) => {
+    setRows((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], [field]: value };
+      return next;
+    });
   };
 
-  // Update availability field
-  const updateAvailability = (index: number, field: keyof Availability, value: any) => {
-    const updatedAvailabilities = [...availabilities];
-    updatedAvailabilities[index] = {
-      ...updatedAvailabilities[index],
-      [field]: value,
-    };
-    setAvailabilities(updatedAvailabilities);
-  };
-
-  // Save availabilities
-  const saveAvailabilities = async () => {
-    if (!user?.id || !selectedWorkplaceId) return;
-    
+  const saveSchedule = async () => {
+    if (!user?.id || !selectedTenantId) return;
     setIsSaving(true);
+    setConflict(null);
     try {
-      // Prepare data for upsert
-      const toUpsert = availabilities.map(a => ({
-        id: a.id || undefined, // If existing, will update; if new, will be inserted
-        day_of_week: a.day_of_week,
-        start_time: a.start_time,
-        end_time: a.end_time,
-        workplace_id: a.workplace_id,
-        doctor_id: a.doctor_id,
-      }));
-      
-      // Get IDs of current availabilities to find deleted ones
-      const currentIds = availabilities
-        .filter(a => a.id)
-        .map(a => a.id) as string[];
-        
-      // Delete removed availabilities
-      if (currentIds.length > 0) {
-        const { error: deleteError } = await supabase
-          .from('doctor_availability')
-          .delete()
-          .eq('doctor_id', user.id)
-          .eq('workplace_id', selectedWorkplaceId)
-          .not('id', 'in', `(${currentIds.join(',')})`);
-          
-        if (deleteError) throw deleteError;
-      }
-      
-      // Upsert current availabilities
-      const { error: upsertError } = await supabase
-        .from('doctor_availability')
-        .upsert(toUpsert);
-        
-      if (upsertError) throw upsertError;
-      
-      // Reload data
-      await loadAvailabilities(selectedWorkplaceId);
-      
+      await bulkReplaceDoctorAvailabilityApi({
+        appointment_type: APPOINTMENT_TYPE,
+        tenant_id: selectedTenantId,
+        rows: rows.map((r) => ({
+          day_of_week: r.day_of_week,
+          is_available: r.is_available,
+          start_time: r.start_time,
+          end_time: r.end_time,
+          additional_time_slots: null,
+        })),
+      });
+      await loadAvailability(user.id, selectedTenantId);
       toast({
         title: "Success",
         description: "Availability schedule saved successfully",
       });
     } catch (error) {
-      console.error('Error saving availabilities:', error);
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: "Failed to save availability schedule",
-      });
+      if (error instanceof DoctorAvailabilityConflictError) {
+        setConflict({
+          message: error.message,
+          tenantName: error.conflict.tenantName,
+          dayLabel: error.conflict.dayOfWeek != null
+            ? DAY_LABEL(error.conflict.dayOfWeek)
+            : "this day",
+          startTime: error.conflict.startTime,
+          endTime: error.conflict.endTime,
+        });
+        toast({
+          variant: "destructive",
+          title: "Conflict with another workplace",
+          description: error.message,
+        });
+      } else {
+        console.error("[WorkplaceAvailability] save error:", error);
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to save availability schedule",
+        });
+      }
     } finally {
       setIsSaving(false);
     }
@@ -220,7 +248,9 @@ const WorkplaceAvailability: React.FC = () => {
       <Card>
         <CardHeader>
           <CardTitle>Workplace Availability</CardTitle>
-          <CardDescription>Set your availability schedule for each workplace</CardDescription>
+          <CardDescription>
+            Set your availability schedule for each workplace
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center p-6">
           <Loader2 className="h-6 w-6 animate-spin" />
@@ -236,15 +266,18 @@ const WorkplaceAvailability: React.FC = () => {
           <Clock className="h-5 w-5 mr-2 text-primary" />
           <CardTitle>Workplace Availability</CardTitle>
         </div>
-        <CardDescription>Set your availability schedule for each workplace</CardDescription>
+        <CardDescription>
+          Set your availability schedule for each workplace. Each
+          workplace keeps its own weekly schedule; we'll warn you if a
+          slot overlaps with one of your other workplaces.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="space-y-6">
-          {/* Workplace Selector */}
           <div className="space-y-2">
             <label className="text-sm font-medium">Select Workplace</label>
             <Select
-              value={selectedWorkplaceId}
+              value={selectedTenantId}
               onValueChange={handleWorkplaceChange}
               disabled={workplaces.length === 0}
             >
@@ -252,27 +285,50 @@ const WorkplaceAvailability: React.FC = () => {
                 <SelectValue placeholder="Select a workplace" />
               </SelectTrigger>
               <SelectContent>
-                {workplaces.map(workplace => (
-                  <SelectItem key={workplace.id} value={workplace.id}>
-                    {workplace.name}
-                    {workplace.is_primary && (
-                      <Badge variant="secondary" className="ml-2">Primary</Badge>
+                {workplaces.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>
+                    {w.name}
+                    {w.is_primary && (
+                      <Badge variant="secondary" className="ml-2">
+                        Primary
+                      </Badge>
                     )}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {workplaces.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                You don't belong to any workplace yet. Ask a clinic admin
+                to invite you.
+              </p>
+            )}
           </div>
-          
-          {selectedWorkplaceId && (
+
+          {conflict && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Cross-workplace conflict</AlertTitle>
+              <AlertDescription>
+                {conflict.message}
+                <br />
+                Conflicts with{" "}
+                <strong>{conflict.tenantName ?? "another workplace"}</strong>{" "}
+                on <strong>{conflict.dayLabel}</strong> ({conflict.startTime}
+                {" – "}
+                {conflict.endTime}).
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {selectedTenantId && (
             <>
-              {/* Availability Schedule */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-medium">Availability Schedule</h3>
-                  <Button 
-                    onClick={addAvailability} 
-                    size="sm" 
+                  <Button
+                    onClick={addRow}
+                    size="sm"
                     variant="outline"
                     className="flex items-center gap-1"
                   >
@@ -280,49 +336,58 @@ const WorkplaceAvailability: React.FC = () => {
                     Add Time Slot
                   </Button>
                 </div>
-                
-                {availabilities.length > 0 ? (
+
+                {rows.length > 0 ? (
                   <div className="space-y-3">
-                    {availabilities.map((availability, index) => (
-                      <div 
-                        key={availability.id || index} 
+                    {rows.map((row, index) => (
+                      <div
+                        key={`${row.day_of_week}-${index}`}
                         className="grid grid-cols-[1fr,auto,auto,auto] gap-2 items-center p-3 border rounded-md"
                       >
                         <Select
-                          value={availability.day_of_week.toString()}
-                          onValueChange={(value) => updateAvailability(index, 'day_of_week', parseInt(value))}
+                          value={String(row.day_of_week)}
+                          onValueChange={(v) =>
+                            updateRow(index, "day_of_week", parseInt(v, 10))
+                          }
                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Select day" />
                           </SelectTrigger>
                           <SelectContent>
-                            {daysOfWeek.map(day => (
-                              <SelectItem key={day.value} value={day.value.toString()}>
-                                {day.label}
+                            {DAYS_OF_WEEK.map((d) => (
+                              <SelectItem
+                                key={d.value}
+                                value={String(d.value)}
+                              >
+                                {d.label}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
-                        
+
                         <Input
                           type="time"
-                          value={availability.start_time}
-                          onChange={(e) => updateAvailability(index, 'start_time', e.target.value)}
-                          className="w-32"
+                          value={row.start_time}
+                          onChange={(e) =>
+                            updateRow(index, "start_time", e.target.value)
+                          }
+                          aria-label={`Start time row ${index + 1}`}
                         />
-                        
                         <Input
                           type="time"
-                          value={availability.end_time}
-                          onChange={(e) => updateAvailability(index, 'end_time', e.target.value)}
-                          className="w-32"
+                          value={row.end_time}
+                          onChange={(e) =>
+                            updateRow(index, "end_time", e.target.value)
+                          }
+                          aria-label={`End time row ${index + 1}`}
                         />
-                        
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          onClick={() => removeAvailability(index)}
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeRow(index)}
                           className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                          aria-label={`Remove time slot row ${index + 1}`}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -330,47 +395,28 @@ const WorkplaceAvailability: React.FC = () => {
                     ))}
                   </div>
                 ) : (
-                  <div className="p-8 text-center border rounded-md border-dashed">
-                    <p className="text-sm text-muted-foreground mb-2">No availability set for this workplace</p>
-                    <Button 
-                      onClick={addAvailability} 
-                      size="sm" 
-                      variant="outline"
-                      className="flex items-center gap-1"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Add Time Slot
-                    </Button>
-                  </div>
-                )}
-                
-                {availabilities.length > 0 && (
-                  <div className="flex justify-end mt-4">
-                    <Button
-                      onClick={saveAvailabilities}
-                      disabled={isSaving}
-                      className="flex items-center gap-1"
-                    >
-                      {isSaving ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
-                        <Save className="h-4 w-4 mr-2" />
-                      )}
-                      Save Schedule
-                    </Button>
-                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    No time slots yet. Click "Add Time Slot" to add one.
+                  </p>
                 )}
               </div>
+
+              <div className="flex justify-end">
+                <Button onClick={saveSchedule} disabled={isSaving}>
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Saving…
+                    </>
+                  ) : (
+                    <>
+                      <Save className="mr-2 h-4 w-4" />
+                      Save Schedule
+                    </>
+                  )}
+                </Button>
+              </div>
             </>
-          )}
-          
-          {workplaces.length === 0 && (
-            <div className="p-8 text-center border rounded-md border-dashed">
-              <p className="text-sm text-muted-foreground mb-2">No workplaces added yet</p>
-              <p className="text-xs text-muted-foreground">
-                Add a workplace in the Workplace Selection section first
-              </p>
-            </div>
           )}
         </div>
       </CardContent>

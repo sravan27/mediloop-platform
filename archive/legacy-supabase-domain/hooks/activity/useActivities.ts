@@ -1,7 +1,14 @@
+/**
+ * ARCHIVED — legacy Supabase-backed activity hook (never imported after
+ * Activity slice migration). Active code lives in:
+ *   - `hooks/activity/index.ts` + `useActivitiesFetch.ts`
+ *   - `services/activityApi.ts`
+ *   - `GET/PATCH/POST /api/me/activities` on the Deno backend.
+ */
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { toast } from '@/components/ui/use-toast';
-import { Activity } from './types';
+import type { Activity } from "../../../../src/hooks/activity/types";
 
 export const useActivities = (userId?: string, limit = 10) => {
   const [activities, setActivities] = useState<Activity[]>([]);

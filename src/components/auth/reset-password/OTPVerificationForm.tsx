@@ -1,57 +1,62 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { supabase } from "@/lib/supabase";
+import { Input } from "@/components/ui/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+} from "@/components/ui/input-otp";
 import { useNavigate } from "react-router-dom";
-import { Check, X, RotateCw } from "lucide-react";
-import { useRecoilState } from 'recoil';
-import { passwordResetState } from '@/store/auth/password-reset';
+import { RotateCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import {
+  authClientV2,
+  isRateLimitError,
+} from "@/lib/authClientV2";
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN = 60;
 
+/**
+ * Email OTP step for `/reset-password?email=` — uses Neon backend OTP endpoints
+ * (no Supabase).
+ */
 export const OTPVerificationForm = ({ email }: { email: string }) => {
   const [otp, setOtp] = useState("");
-  const [passwordReset, setPasswordReset] = useRecoilState(passwordResetState);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [codeRequested, setCodeRequested] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  useEffect(() => {
-    console.log("Supabase client check:", {
-      initialized: !!supabase,
-      gotAuth: !!supabase.auth,
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log("Auth state changed:", { event, session });
-      
-      if (event === 'SIGNED_IN' && session) {
-        setPasswordReset(prev => ({
-          ...prev,
-          isSuccess: true,
-          isLoading: false,
-        }));
-
-        toast({
-          title: "Login Successful",
-          description: "You have been successfully logged in.",
-        });
-        
-        navigate('/', { replace: true });
+  const requestCode = async () => {
+    if (!email?.trim()) return;
+    try {
+      await authClientV2.requestPasswordResetOTP({ email: email.trim() });
+      setCodeRequested(true);
+      toast({
+        title: "Code sent",
+        description: "If an account exists for this email, a reset code was sent.",
+      });
+    } catch (e: unknown) {
+      let msg = e instanceof Error ? e.message : "Could not send code.";
+      if (isRateLimitError(e) && e.retryAfter) {
+        msg = `${msg} Try again in ~${e.retryAfter}s.`;
       }
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [email, navigate, setPasswordReset, toast]);
+      toast({ variant: "destructive", title: "Error", description: msg });
+    }
+  };
 
   useEffect(() => {
-    let timer: NodeJS.Timeout;
+    void requestCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial send only
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval>;
     if (resendCooldown > 0) {
       timer = setInterval(() => {
         setResendCooldown((current) => {
@@ -66,156 +71,76 @@ export const OTPVerificationForm = ({ email }: { email: string }) => {
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  const startResendCooldown = () => {
-    setResendCooldown(RESEND_COOLDOWN);
-  };
-
-  const handleResendOtp = async () => {
+  const handleResend = async () => {
     if (resendCooldown > 0 || isSubmitting) return;
-
-    try {
-      console.log("Initiating OTP login for:", email);
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: false,
-        }
-      });
-      
-      if (error) throw error;
-      
-      toast({ 
-        title: "Code Resent", 
-        description: "A new verification code has been sent to your email address." 
-      });
-      
-      startResendCooldown();
-    } catch (error: any) {
-      console.error("Failed to resend OTP:", error);
-      const description = error.name === 'TypeError' 
-        ? "Please check your internet connection and try again."
-        : error.message || "Failed to resend the verification code.";
-      
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description,
-      });
-    }
+    setResendCooldown(RESEND_COOLDOWN);
+    await requestCode();
   };
 
-  const validateOTP = (otp: string): boolean => {
-    console.log("Validating OTP:", { otp, length: otp.length });
-    
-    if (!otp) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Please enter the verification code.",
-      });
-      return false;
-    }
-
-    if (otp.length !== OTP_LENGTH) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: `The verification code must be ${OTP_LENGTH} digits long.`,
-      });
-      return false;
-    }
-
-    if (!/^\d{6}$/.test(otp)) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "The verification code must contain only numbers.",
-      });
-      return false;
-    }
-
-    return true;
-  };
-
-  const handleVerify = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("handleVerify triggered with OTP:", otp);
-    console.log("Form submission state:", { 
-      isSubmitting, 
-      passwordResetState: passwordReset,
-      otpLength: otp.length 
-    });
-    
-    if (isSubmitting || !validateOTP(otp)) {
-      console.log("Validation failed or submission in progress");
+    if (otp.length !== OTP_LENGTH || !/^\d{6}$/.test(otp)) {
+      toast({
+        variant: "destructive",
+        title: "Invalid code",
+        description: `Enter the ${OTP_LENGTH}-digit code from your email.`,
+      });
+      return;
+    }
+    if (password.length < 8) {
+      toast({
+        variant: "destructive",
+        title: "Password too short",
+        description: "Use at least 8 characters.",
+      });
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast({
+        variant: "destructive",
+        title: "Mismatch",
+        description: "Password and confirmation must match.",
+      });
       return;
     }
 
     setIsSubmitting(true);
-    setPasswordReset(prev => ({
-      ...prev,
-      isLoading: true,
-      isError: false,
-      isSuccess: false,
-      email,
-    }));
-
     try {
-      console.log("Starting OTP verification for login");
-      const { error } = await supabase.auth.verifyOtp({
-        email,
-        token: otp,
-        type: 'email'
+      await authClientV2.resetPasswordWithOTP({
+        email: email.trim(),
+        otp,
+        newPassword: password,
       });
-
-      if (error) throw error;
-
-      // The success case is handled by the onAuthStateChange listener
-      
-    } catch (error: any) {
-      console.error("OTP verification error:", error);
-      
-      let description = "Invalid verification code. Please try again.";
-      if (error.name === 'TypeError') {
-        description = "Please check your internet connection and try again.";
-      } else if (error.message?.includes('expired')) {
-        description = "The verification code has expired. Please request a new one.";
-      } else if (error.message?.includes('invalid')) {
-        description = "Invalid verification code. Please check and try again.";
-      }
-
       toast({
-        variant: "destructive",
-        title: "Verification Failed",
-        description,
+        title: "Password updated",
+        description: "You can sign in with your new password.",
       });
-      
-      setPasswordReset(prev => ({
-        ...prev,
-        isError: true,
-        isLoading: false,
-      }));
-
-      setTimeout(() => {
-        setPasswordReset(prev => ({
-          ...prev,
-          isError: false,
-        }));
-      }, 1000);
+      navigate("/login", { replace: true });
+    } catch (err: unknown) {
+      let msg = err instanceof Error ? err.message : "Reset failed.";
+      if (isRateLimitError(err) && err.retryAfter) {
+        msg = `${msg} Try again in ~${err.retryAfter}s.`;
+      }
+      toast({ variant: "destructive", title: "Error", description: msg });
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <form onSubmit={handleVerify} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {!codeRequested && (
+        <p className="text-sm text-muted-foreground">
+          Sending a verification code to your email…
+        </p>
+      )}
       <div className="space-y-2">
-        <Label>Verification Code</Label>
+        <Label>Verification code</Label>
         <InputOTP
           maxLength={OTP_LENGTH}
           value={otp}
           onChange={setOtp}
-          disabled={passwordReset.isLoading || passwordReset.isSuccess}
+          disabled={isSubmitting}
         >
           <InputOTPGroup>
             {Array.from({ length: OTP_LENGTH }).map((_, i) => (
@@ -224,47 +149,48 @@ export const OTPVerificationForm = ({ email }: { email: string }) => {
           </InputOTPGroup>
         </InputOTP>
       </div>
-      
-      <div className="space-y-2">
-        <Button 
-          type="submit" 
-          className={`w-full ${passwordReset.isSuccess ? 'bg-green-500 hover:bg-green-600' : ''} ${passwordReset.isError ? 'bg-red-500 hover:bg-red-600' : ''}`}
-          disabled={passwordReset.isLoading || !otp || passwordReset.isSuccess || passwordReset.isError}
-        >
-          {passwordReset.isLoading ? (
-            "Verifying..."
-          ) : passwordReset.isSuccess ? (
-            <div className="flex items-center justify-center gap-2 w-full">
-              <Check className="h-4 w-4" />
-              <span>Verified</span>
-            </div>
-          ) : passwordReset.isError ? (
-            <div className="flex items-center justify-center gap-2 w-full">
-              <X className="h-4 w-4" />
-              <span>Invalid Code</span>
-            </div>
-          ) : (
-            "Verify Code"
-          )}
-        </Button>
 
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full mt-2"
-          onClick={handleResendOtp}
-          disabled={resendCooldown > 0 || passwordReset.isLoading || passwordReset.isSuccess}
-        >
-          {resendCooldown > 0 ? (
-            `Resend Code (${resendCooldown}s)`
-          ) : (
-            <div className="flex items-center justify-center gap-2">
-              <RotateCw className="h-4 w-4" />
-              <span>Resend Code</span>
-            </div>
-          )}
-        </Button>
+      <div className="space-y-2">
+        <Label>New password</Label>
+        <Input
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={isSubmitting}
+        />
       </div>
+      <div className="space-y-2">
+        <Label>Confirm password</Label>
+        <Input
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          disabled={isSubmitting}
+        />
+      </div>
+
+      <Button type="submit" className="w-full" disabled={isSubmitting}>
+        {isSubmitting ? "Updating…" : "Reset password"}
+      </Button>
+
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        onClick={handleResend}
+        disabled={resendCooldown > 0 || isSubmitting}
+      >
+        {resendCooldown > 0 ? (
+          `Resend code (${resendCooldown}s)`
+        ) : (
+          <span className="inline-flex items-center justify-center gap-2">
+            <RotateCw className="h-4 w-4" />
+            Resend code
+          </span>
+        )}
+      </Button>
     </form>
   );
 };

@@ -22,7 +22,18 @@ export function getDashboardRouteByRole(
         ? "/dashboard?mode=patient"
         : "/doctor/doctor-dashboard";
     }
+    case "cabinet_owner":
+    case "doctor_owner": {
+      const preferredMode = getPreferredDashboardMode("doctor");
+      return preferredMode === "patient"
+        ? "/dashboard?mode=patient"
+        : "/doctor/doctor-dashboard";
+    }
     case "pharmacist": {
+      const preferredMode = getPreferredDashboardMode("pharmacist");
+      return preferredMode === "patient" ? "/dashboard?mode=patient" : "/dashboard";
+    }
+    case "pharmacy_owner": {
       const preferredMode = getPreferredDashboardMode("pharmacist");
       return preferredMode === "patient" ? "/dashboard?mode=patient" : "/dashboard";
     }

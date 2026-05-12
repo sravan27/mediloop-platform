@@ -26,7 +26,8 @@ export interface BackendAuthResponse {
     email: string;
     full_name: string;
     role: string;
-    tenant_id: string;
+    tenant_id?: string;
+    email_verified?: boolean;
   };
   error?: string;
 }
@@ -40,6 +41,11 @@ export interface AuthResponse {
       id: string;
       email: string;
       fullName: string;
+      /** Same as backend `full_name` — persisted to `mediloop_v2_user` for bootstrap */
+      full_name?: string;
+      role?: string;
+      tenant_id?: string;
+      email_verified?: boolean;
       phone?: string;
     };
     accessToken?: string;
@@ -59,6 +65,7 @@ export interface RateLimitError extends Error {
 function normalizeBackendResponse(
   backendResponse: BackendAuthResponse,
 ): AuthResponse {
+  const u = backendResponse.user;
   return {
     success: true,
     message: "Success",
@@ -66,9 +73,13 @@ function normalizeBackendResponse(
       accessToken: backendResponse.access_token,
       refreshToken: backendResponse.access_token, // Backend doesn't have separate refresh token yet
       user: {
-        id: backendResponse.user.id,
-        email: backendResponse.user.email,
-        fullName: backendResponse.user.full_name,
+        id: u.id,
+        email: u.email,
+        fullName: u.full_name,
+        full_name: u.full_name,
+        role: u.role,
+        tenant_id: u.tenant_id,
+        email_verified: u.email_verified,
       },
     },
   };

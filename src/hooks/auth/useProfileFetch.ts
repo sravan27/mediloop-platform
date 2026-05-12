@@ -54,9 +54,15 @@ function profileFromApiPayload(
   p: Record<string, unknown>,
   userId: string,
 ): UserProfile {
+  const role = typeof p.role === 'string' && p.role.trim() !== '' ? p.role.trim() : null;
+  if (!role) {
+    console.error(
+      '[profileFromApiPayload] Backend returned profile with missing/empty role — this should never happen. userId=', userId, 'payload.role=', p.role,
+    );
+  }
   return {
     id: String(p.id ?? userId),
-    role: (p.role as string) ?? 'patient',
+    role: role ?? 'unknown',
     role_id: (p.role_id as string | null) ?? null,
     full_name: (p.full_name as string | null) ?? null,
     email: (p.email as string | null) ?? null,

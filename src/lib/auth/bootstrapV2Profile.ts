@@ -41,6 +41,31 @@ function dashboardFlagsForRole(role: string): {
   );
 }
 
+/**
+ * Read JWT payload claims without verifying the signature (offline bootstrap
+ * only). Backend embeds `role` — used when `mediloop_v2_user` omits `role`.
+ */
+function roleClaimFromAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const token =
+    localStorage.getItem(V2_SESSION_STORAGE_KEYS.ACCESS_TOKEN) ||
+    localStorage.getItem("auth_token");
+  if (!token || token.split(".").length < 2) return null;
+  try {
+    let b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const pad = b64.length % 4;
+    if (pad) b64 += "=".repeat(4 - pad);
+    const json = atob(b64);
+    const o = JSON.parse(json) as Record<string, unknown>;
+    const r = o.role;
+    return typeof r === "string" && r.trim() !== ""
+      ? r.trim().toLowerCase()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function profileShell(
   userId: string,
   role: string,
@@ -102,10 +127,26 @@ export function readBootstrapProfileFromV2Storage(userId: string): {
       email?: string;
       role?: string;
       full_name?: string;
+      fullName?: string;
     };
     if (u.id && u.id !== userId) return null;
-    const role = (u.role || "patient").toLowerCase();
-    const profile = profileShell(userId, role, u.full_name ?? null, u.email ?? null);
+
+    let role = "";
+    if (typeof u.role === "string" && u.role.trim() !== "") {
+      role = u.role.trim().toLowerCase();
+    } else {
+      role = roleClaimFromAccessToken() ?? "";
+    }
+    if (!role) {
+      console.warn("[bootstrapV2Profile] No role found in localStorage or JWT — returning null to force a fresh fetch");
+      return null;
+    }
+
+    const displayName =
+      (typeof u.full_name === "string" && u.full_name ? u.full_name : null) ??
+      (typeof u.fullName === "string" && u.fullName ? u.fullName : null);
+
+    const profile = profileShell(userId, role, displayName, u.email ?? null);
     const user: AuthUser = { id: userId, email: u.email };
     return { user, profile, permissions: [] };
   } catch {

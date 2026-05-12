@@ -43,6 +43,7 @@ const MIGRATIONS = [
   "migration_049_tenant_type_backfill.sql",
   "migration_050_doctor_availability_tenant_id.sql",
   "migration_051_auth_users_profile_slice_7b.sql",
+  "migration_052_role_change_guard_trigger.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

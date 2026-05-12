@@ -152,6 +152,10 @@ router.patch("/api/admin/profiles/:id/role", async (ctx: Context) => {
   );
 
   try {
+    await postgresService.query(`BEGIN`);
+    await postgresService.query(
+      `SET LOCAL mediloop.allow_role_change = 'true'`,
+    );
     const prof = await postgresService.query(
       `UPDATE auth.users
        SET role = $1, updated_at = now()
@@ -159,6 +163,7 @@ router.patch("/api/admin/profiles/:id/role", async (ctx: Context) => {
        RETURNING id`,
       [role, id],
     );
+    await postgresService.query(`COMMIT`);
     if (prof.rows.length === 0) {
       ctx.response.status = 404;
       ctx.response.body = { error: "Profile not found" };
@@ -192,6 +197,7 @@ router.patch("/api/admin/profiles/:id/role", async (ctx: Context) => {
 
     ctx.response.body = { ok: true, id, role };
   } catch (e) {
+    await postgresService.query(`ROLLBACK`).catch(() => {});
     console.error("[admin] role update error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to update role" };

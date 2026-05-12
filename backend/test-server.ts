@@ -18,6 +18,7 @@ import emailTemplateRoutes from "./shared/routes/emailTemplates.ts";
 import { invitationRoutes } from "./modules/auth/routes/invitation.ts";
 import loginEmailRoutes from "./shared/routes/loginEmails.ts";
 import { passwordResetRoutes } from "./modules/auth/routes/passwordReset.ts";
+import { accountManagementRoutes } from "./modules/auth/routes/accountManagement.ts";
 import { wearablesRoutes } from "./modules/wearables/routes/wearables.ts";
 import {
   clinicalRoutes,
@@ -169,6 +170,9 @@ app.use(meActivitiesRoutes.allowedMethods());
 
 app.use(notificationRouter.routes());
 app.use(notificationRouter.allowedMethods());
+
+app.use(accountManagementRoutes.routes());
+app.use(accountManagementRoutes.allowedMethods());
 
 // Health check route
 const router = new Router();

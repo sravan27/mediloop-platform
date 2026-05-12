@@ -20,7 +20,7 @@ const UnifiedHeader = () => {
   return (
     <header className="sticky top-0 z-50 w-full shrink-0 border-b border-slate-200 bg-white">
       <div className="flex min-h-[56px] items-center justify-between gap-3 px-4 py-2 lg:px-6">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex items-center gap-3 overflow-visible">
           {isMobile ? (
             <MobileMenu
               isOpen={isMobileMenuOpen}

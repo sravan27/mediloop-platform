@@ -6,6 +6,7 @@ import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
+  envDir: path.resolve(__dirname, "../.."),
   server: {
     // `::` and sometimes 127.0.0.1:5173 can throw EACCES on Windows (Hyper-V reserved ranges).
     // Default 3000 + strictPort false finds a free port; override with VITE_DEV_PORT / VITE_DEV_HOST.

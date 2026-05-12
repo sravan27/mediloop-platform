@@ -65,7 +65,7 @@ export const CategoryTypeSelector = ({ selectedType, setSelectedType }: Category
   };
 
   return (
-    <div className="border-r pr-4 pb-4 w-[400px] h-[calc(100vh-4rem)] overflow-hidden relative">
+    <div className="border-r pr-4 pb-4 h-auto overflow-hidden relative">
       <div>
         <div className="flex items-center">
           <button

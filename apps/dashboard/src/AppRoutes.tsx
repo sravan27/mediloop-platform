@@ -1,7 +1,6 @@
 import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import FindDoctor from "@/pages/FindDoctor";
-import Home from "./pages/Home";
 import Products from "./pages/Products";
 import ProductDetail from "./pages/ProductDetail";
 import AuthSystemRouter from "./auth-v2/components/AuthSystemRouter";
@@ -60,6 +59,12 @@ import {
   isPharmacistLikeRole,
 } from "@/utils/auth/professionalRoles";
 
+const RootRedirect = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) return null;
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />;
+};
+
 const NotificationsDashboardRedirect = () => {
   const { userRole, isLoading, isPharmacist } = useAuth();
 
@@ -76,7 +81,7 @@ const NotificationsDashboardRedirect = () => {
 const AppRoutes = () => {
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={<RootRedirect />} />
       <Route path="/products" element={<Products />} />
       <Route path="/accept-invite" element={<AcceptInvite />} />
       <Route path="/products/:id" element={<ProductDetail />} />

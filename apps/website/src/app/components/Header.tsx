@@ -57,8 +57,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "../contexts/LanguageContext";
 
-// Mock auth state - replace with real auth later
-const isPharmacist = false;
+const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "http://localhost:3000";
 
 export function Header() {
   const { isAuthenticated, user, logout, switchRole } = useAuth();
@@ -537,13 +536,13 @@ export function Header() {
                   <Button 
                     variant="ghost" 
                     className="text-gray-700 hover:text-teal-600 hover:bg-teal-50 text-base"
-                    onClick={() => window.location.href = '#/login'}
+                    onClick={() => window.location.href = `${DASHBOARD_URL}/login`}
                   >
                     {t('common.login')}
                   </Button>
                   <Button 
                     className="bg-teal-600 hover:bg-teal-700 text-white px-6 py-2.5 rounded-xl"
-                    onClick={() => window.location.href = '#/signup'}
+                    onClick={() => window.location.href = `${DASHBOARD_URL}/signup`}
                   >
                     {t('common.getStarted')}
                   </Button>
@@ -573,13 +572,13 @@ export function Header() {
                     <Button 
                       variant="ghost" 
                       className="justify-start text-gray-700"
-                      onClick={() => window.location.href = '#/login'}
+                      onClick={() => window.location.href = `${DASHBOARD_URL}/login`}
                     >
                       Log in
                     </Button>
                     <Button 
                       className="bg-teal-600 hover:bg-teal-700 text-white"
-                      onClick={() => window.location.href = '#/signup'}
+                      onClick={() => window.location.href = `${DASHBOARD_URL}/signup`}
                     >
                       Get Started
                     </Button>

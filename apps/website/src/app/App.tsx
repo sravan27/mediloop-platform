@@ -109,6 +109,15 @@ const HRAvailability = lazy(() => import('./pages/HRAvailability'));
 const HREmployees = lazy(() => import('./pages/HREmployees'));
 const HROrganization = lazy(() => import('./pages/HROrganization'));
 
+const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "http://localhost:3000";
+
+function DashboardRedirect({ path }: { path: string }) {
+  useEffect(() => {
+    window.location.href = `${DASHBOARD_URL}${path}`;
+  }, [path]);
+  return <LoadingFallback />;
+}
+
 // Loading component
 function LoadingFallback() {
   return (
@@ -210,11 +219,11 @@ export default function App() {
                 {/* Home */}
                 <Route path="/" element={<HomePage />} />
                 
-                {/* Auth Routes */}
-                <Route path="/auth" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><AuthPage /></PublicPageLayout></Suspense>} />
-                <Route path="/login" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LoginPage /></PublicPageLayout></Suspense>} />
-                <Route path="/signup" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><SignupPage /></PublicPageLayout></Suspense>} />
-                <Route path="/forgot-password" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ForgotPasswordPage /></PublicPageLayout></Suspense>} />
+                {/* Auth Routes — redirect to dashboard app for main login/signup */}
+                <Route path="/auth" element={<DashboardRedirect path="/login" />} />
+                <Route path="/login" element={<DashboardRedirect path="/login" />} />
+                <Route path="/signup" element={<DashboardRedirect path="/signup" />} />
+                <Route path="/forgot-password" element={<DashboardRedirect path="/reset-password" />} />
                 <Route path="/login-troubleshoot" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LoginTroubleshoot /></PublicPageLayout></Suspense>} />
                 
                 {/* Test DB Connection */}

@@ -1,0 +1,27 @@
+Welcome to Mediloop! 🎉
+
+Hi {{ .Email }},
+
+Thank you for applying to join our team at Mediloop! We're excited that you're interested in helping us transform healthcare delivery across Europe.
+
+To complete your account creation and ensure we can contact you about your application, please verify your email address by clicking the link below:
+
+{{ .ConfirmationURL }}
+
+WHAT HAPPENS NEXT?
+📋 
+• Verify your email (this step)
+• Our recruitment team will review your application
+• We'll contact you within 5-7 business days
+
+SECURITY NOTE:
+🔒 This verification link will expire in 24 hours. If you didn't create an account with Mediloop, you can safely ignore this email.
+
+Best regards,
+The Mediloop Team
+
+---
+Need help? Contact us at careers@mediloop.com
+
+© 2024 Mediloop. All rights reserved.
+Transforming Healthcare Delivery Across Europe

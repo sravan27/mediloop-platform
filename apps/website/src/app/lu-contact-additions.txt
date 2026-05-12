@@ -1,0 +1,18 @@
+// ADD these lines to the contact section in lu.ts (after line 535, before the closing brace)
+
+    // Contact Form Fields
+    formBadge: 'Séier Äntwert',
+    formTitle: 'Schéckt eis eng Message',
+    formSubtitle: 'Fëllt de Formulaire hei drënner aus an eist Team mellt sech bannent 24 Stonnen bei Iech.',
+    nameLabel: 'Volle Numm *',
+    namePlaceholder: 'John Doe',
+    emailLabel: 'E-Mail Adress *',
+    emailPlaceholder: 'john@example.com',
+    phoneLabel: 'Telefonsnummer',
+    phonePlaceholder: '+352 123 456 789',
+    subjectLabel: 'Sujet *',
+    subjectPlaceholder: 'Wéi kënne mir hëllefen?',
+    messageLabel: 'Message *',
+    messagePlaceholder: 'Erzielt eis méi iwwer Är Ufro...',
+    submitBtn: 'Message schécken',
+    submitting: 'Gëtt geschéckt...',

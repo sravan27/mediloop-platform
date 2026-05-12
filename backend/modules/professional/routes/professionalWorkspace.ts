@@ -3,6 +3,9 @@
  */
 import { Context, Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { databaseService } from "../../../shared/services/databaseService.ts";
+import { passwordService } from "../../auth/services/passwordService.ts";
+import { rejectForbiddenCredentialKeysInRequestBody } from "../../../shared/utils/authUsersRequestBodyGuard.ts";
 
 const router = new Router();
 
@@ -10,6 +13,11 @@ type JwtUser = { id?: string; role?: string };
 
 function roleLower(ctx: Context): string {
   return ((ctx.state.user as JwtUser)?.role || "").toLowerCase();
+}
+
+function isPharmacyWorkspaceRole(ctx: Context): boolean {
+  const r = roleLower(ctx);
+  return r === "pharmacist" || r === "pharmacy_owner";
 }
 
 function userId(ctx: Context): string | null {
@@ -62,9 +70,11 @@ router.get("/api/pharmacy/workspace", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "pharmacist") {
+  if (!isPharmacyWorkspaceRole(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only pharmacists may access this resource" };
+    ctx.response.body = {
+      error: "Only pharmacy staff may access this resource",
+    };
     return;
   }
 
@@ -118,9 +128,9 @@ router.put("/api/pharmacy/workspace", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "pharmacist") {
+  if (!isPharmacyWorkspaceRole(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only pharmacists may update this resource" };
+    ctx.response.body = { error: "Only pharmacy staff may update this resource" };
     return;
   }
 
@@ -133,6 +143,7 @@ router.put("/api/pharmacy/workspace", async (ctx) => {
 
   const raw = await readJson(ctx);
   if (raw === null) return;
+  if (!rejectForbiddenCredentialKeysInRequestBody(ctx, raw)) return;
 
   const str = (k: string): string | undefined =>
     typeof raw[k] === "string" ? (raw[k] as string).trim() : undefined;
@@ -207,9 +218,9 @@ router.get("/api/pharmacy/workspace/team", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "pharmacist") {
+  if (!isPharmacyWorkspaceRole(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only pharmacists may access team list" };
+    ctx.response.body = { error: "Only pharmacy staff may access team list" };
     return;
   }
 
@@ -261,9 +272,9 @@ router.patch("/api/pharmacy/workspace/team/:memberId", async (ctx) => {
     ctx.response.body = { error: "Unauthorized" };
     return;
   }
-  if (roleLower(ctx) !== "pharmacist") {
+  if (!isPharmacyWorkspaceRole(ctx)) {
     ctx.response.status = 403;
-    ctx.response.body = { error: "Only pharmacists may update team members" };
+    ctx.response.body = { error: "Only pharmacy staff may update team members" };
     return;
   }
 
@@ -289,6 +300,7 @@ router.patch("/api/pharmacy/workspace/team/:memberId", async (ctx) => {
 
   const raw = await readJson(ctx);
   if (raw === null) return;
+  if (!rejectForbiddenCredentialKeysInRequestBody(ctx, raw)) return;
 
   if (typeof raw.blocked !== "boolean") {
     ctx.response.status = 400;
@@ -327,6 +339,169 @@ router.patch("/api/pharmacy/workspace/team/:memberId", async (ctx) => {
     console.error("[pharmacy/workspace/team PATCH] error:", e);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to update team member" };
+  }
+});
+
+/**
+ * POST /api/pharmacy/workspace/team-members — create staff auth user, link to caller’s pharmacy,
+ * default address, and next-of-kin (Neon only; replaces legacy Supabase client provisioning).
+ */
+router.post("/api/pharmacy/workspace/team-members", async (ctx) => {
+  const uid = userId(ctx);
+  if (!uid) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized" };
+    return;
+  }
+  if (!isPharmacyWorkspaceRole(ctx)) {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Only pharmacy staff may add team members" };
+    return;
+  }
+
+  const pharmacyId = await pharmacistPharmacyIdForUser(uid);
+  if (!pharmacyId) {
+    ctx.response.status = 404;
+    ctx.response.body = { error: "No pharmacy linked to this account" };
+    return;
+  }
+
+  const raw = await readJson(ctx);
+  if (raw === null) return;
+
+  const str = (k: string): string =>
+    typeof raw[k] === "string" ? (raw[k] as string).trim() : "";
+
+  const email = str("email").toLowerCase();
+  const password = typeof raw.password === "string" ? raw.password : "";
+  const full_name = str("full_name");
+  const role = str("role") || "pharmacy_user";
+  if (role !== "pharmacy_user" && role !== "pharmacist") {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "role must be pharmacy_user or pharmacist" };
+    return;
+  }
+
+  const street = str("street");
+  const city = str("city");
+  const postal_code = str("postal_code");
+  const country = str("country");
+
+  const nok_name = str("next_of_kin_name");
+  const nok_phone = str("next_of_kin_phone");
+  const nok_relation = (str("next_of_kin_relation") || "other").slice(0, 64);
+  const nok_street = str("next_of_kin_address");
+
+  if (!email || !password || password.length < 6) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "Valid email and password (min 6 characters) are required",
+    };
+    return;
+  }
+  if (!full_name) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "full_name is required" };
+    return;
+  }
+  if (!street || !city || !postal_code || !country) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "street, city, postal_code, and country are required",
+    };
+    return;
+  }
+  if (!nok_name || !nok_phone || !nok_street) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error:
+        "next_of_kin_name, next_of_kin_phone, and next_of_kin_address are required",
+    };
+    return;
+  }
+
+  const exists = await postgresService.query(
+    `SELECT id FROM auth.users WHERE lower(trim(email)) = lower(trim($1)) LIMIT 1`,
+    [email],
+  );
+  if (exists.rows.length) {
+    ctx.response.status = 409;
+    ctx.response.body = { error: "A user with this email already exists" };
+    return;
+  }
+
+  const newUserId = crypto.randomUUID();
+
+  const rollback = async () => {
+    try {
+      await postgresService.query(
+        `DELETE FROM public.next_of_kin WHERE user_id = $1::uuid`,
+        [newUserId],
+      );
+      await postgresService.query(
+        `DELETE FROM public.addresses WHERE user_id = $1::uuid`,
+        [newUserId],
+      );
+      await postgresService.query(
+        `DELETE FROM public.user_pharmacies WHERE user_id = $1::uuid`,
+        [newUserId],
+      );
+      await postgresService.query(
+        `DELETE FROM auth.users WHERE id = $1::uuid`,
+        [newUserId],
+      );
+    } catch (re) {
+      console.error("[pharmacy/workspace/team-members] rollback error:", re);
+    }
+  };
+
+  try {
+    const hashedPassword = await passwordService.hashPassword(password);
+    await databaseService.createUserInAuthTable(
+      newUserId,
+      email,
+      full_name,
+      hashedPassword,
+      role,
+      "",
+    );
+    await databaseService.markEmailVerifiedByUserId(newUserId);
+
+    await postgresService.query(
+      `INSERT INTO public.user_pharmacies (user_id, pharmacy_id) VALUES ($1::uuid, $2::uuid)`,
+      [newUserId, pharmacyId],
+    );
+
+    await postgresService.query(
+      `INSERT INTO public.addresses (user_id, street, city, postal_code, country, type, is_default)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6, true)`,
+      [newUserId, street, city, postal_code, country, "main"],
+    );
+
+    await postgresService.query(
+      `INSERT INTO public.next_of_kin
+         (user_id, full_name, phone_number, relation, street, city, postal_code, country)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        newUserId,
+        nok_name,
+        nok_phone,
+        nok_relation,
+        nok_street,
+        city,
+        postal_code,
+        country,
+      ],
+    );
+
+    ctx.response.status = 201;
+    ctx.response.body = { user_id: newUserId };
+  } catch (e) {
+    console.error("[pharmacy/workspace/team-members] error:", e);
+    await rollback();
+    const msg = e instanceof Error ? e.message : "Failed to create team member";
+    ctx.response.status = 500;
+    ctx.response.body = { error: msg };
   }
 });
 
@@ -393,6 +568,7 @@ router.put("/api/doctor/workspace", async (ctx) => {
 
   const raw = await readJson(ctx);
   if (raw === null) return;
+  if (!rejectForbiddenCredentialKeysInRequestBody(ctx, raw)) return;
 
   const str = (k: string): string | undefined =>
     typeof raw[k] === "string" ? (raw[k] as string).trim() : undefined;

@@ -1,6 +1,8 @@
 import { buildAuthHeaders } from "@/lib/activeContext";
 import type { Activity } from "@/hooks/activity/types";
 import type {
+  ClinicalDirectConversation,
+  ClinicalDirectMessage,
   ConnectionStatus,
   Teleconsultation,
   TeleconsultationChatMessage,
@@ -177,6 +179,12 @@ export async function fetchDoctorHomeApi(): Promise<DoctorHomeResponse> {
 export interface DoctorAvailabilityApiRow {
   id: string;
   doctor_id: string;
+  /**
+   * Slice 9g — the workplace this row belongs to. Legacy rows are
+   * NULL until they're backfilled; the booking surface still treats
+   * those as "applies to my primary workplace".
+   */
+  tenant_id: string | null;
   day_of_week: number;
   start_time: string | null;
   end_time: string | null;
@@ -187,22 +195,66 @@ export interface DoctorAvailabilityApiRow {
   updated_at: string;
 }
 
+/**
+ * Slice 9g — when GET / PUT / bulk-replace return a 409 because the
+ * doctor's new schedule overlaps another workplace, the backend
+ * sends a structured payload describing the conflicting slot. The
+ * Workplaces UI surfaces those details so the doctor knows exactly
+ * which workplace to fix.
+ */
+export interface DoctorAvailabilityConflict {
+  rowId: string;
+  tenantId: string | null;
+  tenantName: string | null;
+  dayOfWeek: number | null;
+  startTime: string;
+  endTime: string;
+}
+
+export class DoctorAvailabilityConflictError extends Error {
+  conflict: DoctorAvailabilityConflict;
+  constructor(message: string, conflict: DoctorAvailabilityConflict) {
+    super(message);
+    this.name = "DoctorAvailabilityConflictError";
+    this.conflict = conflict;
+  }
+}
+
+async function readAvailabilityErrorOrThrow<TBody>(
+  res: Response,
+): Promise<TBody> {
+  const data = await parseJson<
+    TBody & { error?: string; conflict?: DoctorAvailabilityConflict }
+  >(res);
+  if (!res.ok) {
+    if (res.status === 409 && data?.conflict) {
+      throw new DoctorAvailabilityConflictError(
+        data.error ||
+          "This availability overlaps with another workplace's slot for the same day",
+        data.conflict,
+      );
+    }
+    await requireOk(res, data as { error?: string });
+  }
+  return data as TBody;
+}
+
 export async function fetchDoctorAvailabilityApi(
   doctorId: string,
   appointmentType: string = "teleconsultation",
+  tenantId?: string | null,
 ): Promise<DoctorAvailabilityApiRow[]> {
   const q = new URLSearchParams();
   q.set("doctor_id", doctorId);
   q.set("appointment_type", appointmentType);
+  if (tenantId) q.set("tenant_id", tenantId);
   const res = await fetch(
     `${API_BASE}/api/clinical/doctor-availability?${q.toString()}`,
     { method: "GET", headers: await authHeaders() },
   );
-  const data = await parseJson<{
+  const data = await readAvailabilityErrorOrThrow<{
     availability?: DoctorAvailabilityApiRow[];
-    error?: string;
   }>(res);
-  await requireOk(res, data as { error?: string });
   return data.availability ?? [];
 }
 
@@ -214,23 +266,25 @@ export async function upsertDoctorAvailabilityDayApi(body: {
   end_time: string;
   additional_time_slots: Array<{ startTime: string; endTime: string }> | null;
   appointment_type: string;
+  /** Slice 9g — workplace this slot belongs to. */
+  tenant_id?: string | null;
 }): Promise<DoctorAvailabilityApiRow> {
   const res = await fetch(`${API_BASE}/api/clinical/doctor-availability`, {
     method: "PUT",
     headers: await authHeaders(),
     body: JSON.stringify(body),
   });
-  const data = await parseJson<{
+  const data = await readAvailabilityErrorOrThrow<{
     availability?: DoctorAvailabilityApiRow;
-    error?: string;
   }>(res);
-  await requireOk(res, data as { error?: string });
   if (!data.availability) throw new Error("Missing availability in response");
   return data.availability;
 }
 
 export async function bulkReplaceDoctorAvailabilityApi(body: {
   appointment_type: string;
+  /** Slice 9g — workplace whose schedule is being replaced. */
+  tenant_id?: string | null;
   rows: Array<{
     day_of_week: number;
     is_available: boolean;
@@ -247,11 +301,9 @@ export async function bulkReplaceDoctorAvailabilityApi(body: {
       body: JSON.stringify(body),
     },
   );
-  const data = await parseJson<{
+  const data = await readAvailabilityErrorOrThrow<{
     availability?: DoctorAvailabilityApiRow[];
-    error?: string;
   }>(res);
-  await requireOk(res, data as { error?: string });
   return data.availability ?? [];
 }
 
@@ -471,6 +523,205 @@ export async function postTeleconsultationChatMessageApi(
       method: "POST",
       headers: await authHeaders(),
       body: JSON.stringify({ body }),
+    },
+  );
+  const data = await parseJson<{
+    message?: TeleconsultationChatMessage;
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  if (!data.message) throw new Error("Missing message in response");
+  return data.message;
+}
+
+/** GET /api/clinical/conversations */
+export async function fetchClinicalConversationsApi(options?: {
+  q?: string;
+  unreadOnly?: boolean;
+}): Promise<ClinicalDirectConversation[]> {
+  const q = new URLSearchParams();
+  if (options?.q?.trim()) q.set("q", options.q.trim());
+  if (options?.unreadOnly) q.set("unreadOnly", "true");
+  const qs = q.toString();
+  const res = await fetch(
+    `${API_BASE}/api/clinical/conversations${qs ? `?${qs}` : ""}`,
+    { method: "GET", headers: await authHeaders() },
+  );
+  const data = await parseJson<{
+    conversations?: ClinicalDirectConversation[];
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  return data.conversations ?? [];
+}
+
+/** POST /api/clinical/conversations/ensure */
+export async function ensureClinicalConversationApi(
+  body:
+    | { patientId: string }
+    | {
+        professionalId: string;
+        context: "doctor_patient" | "pharmacist_patient";
+      },
+): Promise<ClinicalDirectConversation> {
+  const res = await fetch(`${API_BASE}/api/clinical/conversations/ensure`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{
+    conversation?: ClinicalDirectConversation;
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  if (!data.conversation) throw new Error("Missing conversation in response");
+  return data.conversation;
+}
+
+/** GET /api/clinical/conversations/:id/messages */
+export async function fetchClinicalConversationMessagesApi(
+  conversationId: string,
+  options?: { limit?: number; before?: string },
+): Promise<ClinicalDirectMessage[]> {
+  const q = new URLSearchParams();
+  if (options?.limit != null) q.set("limit", String(options.limit));
+  if (options?.before) q.set("before", options.before);
+  const qs = q.toString();
+  const res = await fetch(
+    `${API_BASE}/api/clinical/conversations/${encodeURIComponent(conversationId)}/messages${
+      qs ? `?${qs}` : ""
+    }`,
+    { method: "GET", headers: await authHeaders() },
+  );
+  const data = await parseJson<{ messages?: ClinicalDirectMessage[]; error?: string }>(
+    res,
+  );
+  await requireOk(res, data);
+  return data.messages ?? [];
+}
+
+/** POST /api/clinical/conversations/:id/messages */
+export async function postClinicalConversationMessageApi(
+  conversationId: string,
+  body: string,
+): Promise<ClinicalDirectMessage> {
+  const res = await fetch(
+    `${API_BASE}/api/clinical/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify({ body }),
+    },
+  );
+  const data = await parseJson<{ message?: ClinicalDirectMessage; error?: string }>(res);
+  await requireOk(res, data);
+  if (!data.message) throw new Error("Missing message in response");
+  return data.message;
+}
+
+/** PATCH /api/clinical/conversations/:id/read */
+export async function patchClinicalConversationReadApi(
+  conversationId: string,
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/clinical/conversations/${encodeURIComponent(conversationId)}/read`,
+    {
+      method: "PATCH",
+      headers: await authHeaders(),
+    },
+  );
+  const data = await parseJson<{ error?: string }>(res);
+  await requireOk(res, data);
+}
+
+export interface TeleconsultationChatAudioPresignResponse {
+  message_id: string;
+  key: string;
+  put_url: string;
+  content_type: string;
+  max_bytes: number;
+}
+
+export async function postTeleconsultationChatAudioPresignApi(
+  teleconsultationId: string,
+  body: { content_type?: string },
+): Promise<TeleconsultationChatAudioPresignResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(teleconsultationId)}/chat/audio/presign`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
+    },
+  );
+  const data = await parseJson<TeleconsultationChatAudioPresignResponse & { error?: string }>(res);
+  await requireOk(res, data);
+  return data;
+}
+
+export async function postTeleconsultationChatAudioCompleteApi(
+  teleconsultationId: string,
+  body: {
+    key: string;
+    content_type: string;
+    duration_ms?: number;
+    waveform?: number[];
+  },
+): Promise<TeleconsultationChatMessage> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(teleconsultationId)}/chat/audio/complete`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
+    },
+  );
+  const data = await parseJson<{
+    message?: TeleconsultationChatMessage;
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  if (!data.message) throw new Error("Missing message in response");
+  return data.message;
+}
+
+export interface TeleconsultationChatFilePresignResponse {
+  message_id: string;
+  key: string;
+  put_url: string;
+  content_type: string;
+  max_bytes: number;
+  filename: string;
+}
+
+/** POST /api/teleconsultations/:id/chat/file/presign */
+export async function postTeleconsultationChatFilePresignApi(
+  teleconsultationId: string,
+  body: { content_type: string; filename: string; byte_length: number },
+): Promise<TeleconsultationChatFilePresignResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(teleconsultationId)}/chat/file/presign`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
+    },
+  );
+  const data = await parseJson<TeleconsultationChatFilePresignResponse & { error?: string }>(res);
+  await requireOk(res, data);
+  return data;
+}
+
+export async function postTeleconsultationChatFileCompleteApi(
+  teleconsultationId: string,
+  body: { key: string; content_type: string; filename: string; byte_length: number },
+): Promise<TeleconsultationChatMessage> {
+  const res = await fetch(
+    `${API_BASE}/api/teleconsultations/${encodeURIComponent(teleconsultationId)}/chat/file/complete`,
+    {
+      method: "POST",
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
     },
   );
   const data = await parseJson<{
@@ -988,6 +1239,7 @@ export interface PatientAddressApiRow {
   is_default: boolean;
 }
 
+/** Profile addresses (JWT). Route path still says `patient`; allowed roles include doctor/pharmacist. */
 export async function fetchPatientAddressesApi(): Promise<
   PatientAddressApiRow[]
 > {
@@ -1050,6 +1302,98 @@ export async function deletePatientAddressApi(
 ): Promise<void> {
   const res = await fetch(
     `${API_BASE}/api/clinical/patient/addresses/${encodeURIComponent(addressId)}`,
+    {
+      method: "DELETE",
+      headers: await authHeaders(),
+    },
+  );
+  if (res.status === 204) return;
+  const data = await parseJson<{ error?: string }>(res);
+  await requireOk(res, data);
+}
+
+/**
+ * Next-of-kin for the logged-in user (patient / doctor / pharmacist).
+ * Same JWT and `/api/clinical/patient/*` route family as profile addresses.
+ */
+export interface NextOfKinContactApiRow {
+  id: string;
+  user_id: string;
+  full_name: string;
+  phone_number: string;
+  relation: string;
+  street: string;
+  city: string;
+  postal_code: string;
+  country: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function fetchNextOfKinContactsApi(): Promise<
+  NextOfKinContactApiRow[]
+> {
+  const res = await fetch(`${API_BASE}/api/clinical/patient/next-of-kin`, {
+    method: "GET",
+    headers: await authHeaders(),
+  });
+  const data = await parseJson<{
+    contacts?: NextOfKinContactApiRow[];
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  return data.contacts ?? [];
+}
+
+export async function postNextOfKinContactApi(
+  payload: Omit<
+    NextOfKinContactApiRow,
+    "id" | "user_id" | "created_at" | "updated_at"
+  >,
+): Promise<NextOfKinContactApiRow> {
+  const res = await fetch(`${API_BASE}/api/clinical/patient/next-of-kin`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJson<{
+    contact?: NextOfKinContactApiRow;
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  if (!data.contact) throw new Error("Missing contact in response");
+  return data.contact;
+}
+
+export async function patchNextOfKinContactApi(
+  contactId: string,
+  payload: Omit<
+    NextOfKinContactApiRow,
+    "id" | "user_id" | "created_at" | "updated_at"
+  >,
+): Promise<NextOfKinContactApiRow> {
+  const res = await fetch(
+    `${API_BASE}/api/clinical/patient/next-of-kin/${encodeURIComponent(contactId)}`,
+    {
+      method: "PATCH",
+      headers: await authHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  const data = await parseJson<{
+    contact?: NextOfKinContactApiRow;
+    error?: string;
+  }>(res);
+  await requireOk(res, data);
+  if (!data.contact) throw new Error("Missing contact in response");
+  return data.contact;
+}
+
+export async function deleteNextOfKinContactApi(
+  contactId: string,
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/clinical/patient/next-of-kin/${encodeURIComponent(contactId)}`,
     {
       method: "DELETE",
       headers: await authHeaders(),

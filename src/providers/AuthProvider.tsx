@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useSetRecoilState } from "recoil";
-import { supabase, getSessionFromStorage } from "@/lib/supabase";
 import { authState } from "@/store/auth/atoms";
 import { useSessionManagement } from "@/hooks/auth/useSessionManagement";
 import { useVisibilityChange } from "@/hooks/auth/useVisibilityChange";
@@ -11,61 +10,46 @@ import {
   hasV2SessionStorage,
   readBootstrapProfileFromV2Storage,
 } from "@/lib/auth/bootstrapV2Profile";
-const SUPABASE_SESSION_WAIT_MS = 8_000;
+
 const AUTH_INIT_WATCHDOG_MS = 20_000;
+/**
+ * Hard cap on `hydrateV2FromStorage` so a hung profile fetch never traps the
+ * dashboard. We only need this many seconds because the bootstrap profile is
+ * already in Recoil — if hydration doesn't beat the timer, we keep bootstrap
+ * and let the next user action (or the 15s session-poll tick) re-validate.
+ */
+const HYDRATE_DEADLINE_MS = 8_000;
 
-async function getSupabaseSessionBounded() {
-  try {
-    return await Promise.race([
-      supabase.auth.getSession(),
-      new Promise<Awaited<ReturnType<typeof supabase.auth.getSession>>>(
-        (_, reject) => {
-          window.setTimeout(
-            () => reject(new Error("supabase.getSession timeout")),
-            SUPABASE_SESSION_WAIT_MS,
-          );
-        },
-      ),
-    ]);
-  } catch {
-    return {
-      data: { session: null },
-      error: null,
-    } as Awaited<ReturnType<typeof supabase.auth.getSession>>;
-  }
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T | "timeout"> {
+  return new Promise<T | "timeout">((resolve) => {
+    const tid = window.setTimeout(() => {
+      console.warn(`[AuthProvider] ${label} timed out after ${ms}ms — keeping bootstrap state`);
+      resolve("timeout");
+    }, ms);
+    p.then((v) => {
+      window.clearTimeout(tid);
+      resolve(v);
+    }).catch((err) => {
+      window.clearTimeout(tid);
+      console.warn(`[AuthProvider] ${label} threw — keeping bootstrap state`, err);
+      resolve("timeout");
+    });
+  });
 }
 
-async function refreshSupabaseSessionBounded() {
-  try {
-    return await Promise.race([
-      supabase.auth.refreshSession(),
-      new Promise<Awaited<ReturnType<typeof supabase.auth.refreshSession>>>(
-        (_, reject) => {
-          window.setTimeout(
-            () => reject(new Error("refreshSession timeout")),
-            SUPABASE_SESSION_WAIT_MS,
-          );
-        },
-      ),
-    ]);
-  } catch {
-    return {
-      data: { session: null, user: null },
-      error: new Error("timeout"),
-    } as Awaited<ReturnType<typeof supabase.auth.refreshSession>>;
-  }
-}
-
+/**
+ * Boots Neon JWT auth only — no Supabase client calls (avoids DNS spam and
+ * hangs against retired Supabase projects).
+ */
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const setAuth = useSetRecoilState(authState);
-  const { updateAuthState, hydrateV2FromStorage } = useSessionManagement();
+  const { hydrateV2FromStorage } = useSessionManagement();
   const { handleVisibilityChange } = useVisibilityChange();
   const { handleStorageChange, handleTokenUpdate } = useStorageEvents();
   useSessionPolling();
 
   useEffect(() => {
     let mounted = true;
-    let authSubscription: any = null;
 
     const initializeAuth = async () => {
       const watchdog = window.setTimeout(() => {
@@ -81,12 +65,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const clearWatchdog = () => window.clearTimeout(watchdog);
 
       try {
-        console.debug("[AuthProvider] Starting auth initialization", {
-          timestamp: new Date().toISOString(),
-        });
+        console.debug("[AuthProvider] Starting auth initialization (Neon JWT)");
 
-        // V2 (Neon JWT): apply local bootstrap immediately so Dashboard is not blocked on
-        // default Recoil isLoading:true, Strict Mode re-runs, or async profile hydration.
         if (hasV2SessionStorage()) {
           const v2Uid =
             localStorage.getItem(V2_SESSION_STORAGE_KEYS.USER_ID) ?? "";
@@ -100,69 +80,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setAuth((prev) => ({ ...prev, isLoading: true }));
         }
 
-        // Set up auth state listener FIRST to catch all events
-        authSubscription = supabase.auth.onAuthStateChange(
-          async (event, session) => {
-            if (!mounted) return;
-
-            console.debug("[AuthProvider] Auth state changed:", {
-              event,
-              userId: session?.user?.id,
-              timestamp: new Date().toISOString(),
-            });
-
-            if (event === "SIGNED_IN") {
-              if (hasV2SessionStorage()) {
-                console.debug(
-                  "[AuthProvider] Skipping Supabase SIGNED_IN; V2 JWT session is authoritative",
-                );
-                return;
-              }
-              console.debug("[AuthProvider] Processing SIGNED_IN event");
-              await updateAuthState(session);
-            } else if (event === "SIGNED_OUT") {
-              console.debug("[AuthProvider] Processing SIGNED_OUT event");
-              setAuth({
-                user: null,
-                profile: null,
-                permissions: [],
-                isLoading: false,
-              });
-            } else if (event === "TOKEN_REFRESHED") {
-              if (hasV2SessionStorage()) {
-                console.debug(
-                  "[AuthProvider] Skipping Supabase TOKEN_REFRESHED; V2 JWT session is authoritative",
-                );
-                return;
-              }
-              console.debug("[AuthProvider] Processing TOKEN_REFRESHED event");
-              await updateAuthState(session);
-            }
-          },
+        const v2Hydrated = await withTimeout(
+          hydrateV2FromStorage(),
+          HYDRATE_DEADLINE_MS,
+          "hydrateV2FromStorage",
         );
-
-        // Check for stored session
-        const storedSession = getSessionFromStorage();
-
-        if (storedSession && mounted && !hasV2SessionStorage()) {
-          console.debug("[AuthProvider] Found stored session:", {
-            userId: storedSession.user?.id,
-            timestamp: new Date().toISOString(),
-          });
-
-          setAuth((prev) => ({
-            ...prev,
-            user: storedSession.user,
-            isLoading: true,
-          }));
-        }
-
-        // V2 password/OAuth (Neon JWT): tokens live in localStorage, not Supabase
-        const v2Hydrated = await hydrateV2FromStorage();
         if (!mounted) return;
-        if (v2Hydrated) {
+        if (v2Hydrated === true) {
           console.debug(
             "[AuthProvider] Session restored from V2 JWT (backend profile loaded)",
+          );
+          clearWatchdog();
+          return;
+        }
+        if (v2Hydrated === "timeout") {
+          // Bootstrap profile is already in Recoil with isLoading:false. The
+          // session-poll tick (every 15s) will retry the profile fetch later.
+          console.warn(
+            "[AuthProvider] hydrateV2FromStorage timed out — staying on bootstrap profile",
           );
           clearWatchdog();
           return;
@@ -175,88 +110,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (boot && mounted) {
             setAuth({ ...boot, isLoading: false });
             console.warn(
-              "[AuthProvider] V2 tokens present; applied local user bootstrap (avoid Supabase init hang)",
+              "[AuthProvider] V2 tokens present; applied local user bootstrap",
             );
+            clearWatchdog();
             return;
           }
         }
 
-        // Get fresh session from API
-        console.debug("[AuthProvider] Fetching fresh session from API");
-        const {
-          data: { session },
-          error,
-        } = await getSupabaseSessionBounded();
-
-        if (error) {
-          console.error(
-            "[AuthProvider] Error getting session from API:",
-            error,
-          );
-          if (mounted) {
-            setAuth((prev) => ({ ...prev, isLoading: false }));
-          }
-          return;
-        }
-
-        if (!mounted) return;
-
-        if (session) {
-          console.debug("[AuthProvider] Using API session for user:", {
-            userId: session.user.id,
-            timestamp: new Date().toISOString(),
-          });
-          await updateAuthState(session);
-        } else if (storedSession?.user?.id) {
-          console.debug(
-            "[AuthProvider] API returned no session but found one in storage",
-          );
-          // Try to refresh the session
-          try {
-            const { data: refreshData, error: refreshError } =
-              await refreshSupabaseSessionBounded();
-            if (refreshError || !refreshData.session) {
-              console.debug(
-                "[AuthProvider] Session refresh failed, clearing stored session",
-              );
-              setAuth({
-                user: null,
-                profile: null,
-                permissions: [],
-                isLoading: false,
-              });
-            } else {
-              console.debug("[AuthProvider] Session refreshed successfully");
-              await updateAuthState(refreshData.session);
-            }
-          } catch (refreshError) {
-            console.error(
-              "[AuthProvider] Error refreshing session:",
-              refreshError,
-            );
-            setAuth({
-              user: null,
-              profile: null,
-              permissions: [],
-              isLoading: false,
-            });
-          }
-        } else {
-          console.debug(
-            "[AuthProvider] No session found, user is not authenticated",
-          );
-          setAuth({
-            user: null,
-            profile: null,
-            permissions: [],
-            isLoading: false,
-          });
-        }
+        setAuth({
+          user: null,
+          profile: null,
+          permissions: [],
+          isLoading: false,
+        });
       } catch (error) {
-        console.error(
-          "[AuthProvider] Error during auth initialization:",
-          error,
-        );
+        console.error("[AuthProvider] Error during auth initialization:", error);
         if (mounted) {
           setAuth({
             user: null,
@@ -270,17 +138,47 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
     };
 
-    initializeAuth();
+    void initializeAuth();
 
-    // Cleanup function
     return () => {
-      console.debug("[AuthProvider] Cleaning up auth provider");
       mounted = false;
-      if (authSubscription?.subscription) {
-        authSubscription.subscription.unsubscribe();
-      }
     };
-  }, []); // Empty dependency array - only run once
+  }, [hydrateV2FromStorage, setAuth]);
+
+  /** Cross-tab storage + custom token events (same-tab login refresh). */
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => handleStorageChange(e);
+    const onToken = (e: Event) => handleTokenUpdate(e);
+    const onVis = () => {
+      void handleVisibilityChange();
+    };
+    const onForceLogout = () => {
+      setAuth({
+        user: null,
+        profile: null,
+        permissions: [],
+        isLoading: false,
+      });
+    };
+
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(
+      "mediloop-token-update",
+      onToken as EventListener,
+    );
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("mediloop-auth-logout", onForceLogout);
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(
+        "mediloop-token-update",
+        onToken as EventListener,
+      );
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("mediloop-auth-logout", onForceLogout);
+    };
+  }, [handleStorageChange, handleTokenUpdate, handleVisibilityChange, setAuth]);
 
   return <>{children}</>;
 };

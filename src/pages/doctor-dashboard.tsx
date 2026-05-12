@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { avatarToneClassForUserId } from "@/lib/avatarTone";
 import DoctorLayout from "@/components/layout/DoctorLayout";
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
 import { Advertisements } from "@/components/activity/Advertisements";
@@ -170,7 +171,12 @@ function TodayScheduleList({ doctorId }: { doctorId: string }) {
           >
             <Avatar className="h-12 w-12 ring-2 ring-slate-100">
               <AvatarImage src={a.patient?.avatar_url || undefined} alt="" />
-              <AvatarFallback className="bg-violet-100 text-violet-700 text-sm font-medium">
+              <AvatarFallback
+                className={cn(
+                  "text-sm font-semibold",
+                  avatarToneClassForUserId(a.patient?.id ?? a.patient_id),
+                )}
+              >
                 {patientName.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
@@ -252,7 +258,14 @@ export default function DoctorDashboardPage() {
   ] as const;
 
   return (
-    <RequireRoleGuard allowedRoles={["doctor", "superadmin"]}>
+    <RequireRoleGuard
+      allowedRoles={[
+        "doctor",
+        "cabinet_owner",
+        "doctor_owner",
+        "superadmin",
+      ]}
+    >
       <CartProvider>
         <DoctorLayout>
           <div className="flex flex-1 overflow-hidden relative -m-4 md:-m-6 min-h-[calc(100vh-8rem)]">
@@ -460,7 +473,12 @@ export default function DoctorDashboardPage() {
                                   >
                                     <Avatar className="h-11 w-11 ring-2 ring-white">
                                       <AvatarImage src={p.avatar_url || undefined} />
-                                      <AvatarFallback className="bg-violet-100 text-violet-700 text-sm">
+                                      <AvatarFallback
+                                        className={cn(
+                                          "text-sm font-semibold",
+                                          avatarToneClassForUserId(p.id),
+                                        )}
+                                      >
                                         {(p.full_name ?? "P").slice(0, 2).toUpperCase()}
                                       </AvatarFallback>
                                     </Avatar>
@@ -540,7 +558,12 @@ export default function DoctorDashboardPage() {
                                 <div className="flex items-center gap-3 min-w-0">
                                   <Avatar className="h-11 w-11 ring-2 ring-white shrink-0">
                                     <AvatarImage src={p.avatar_url || undefined} />
-                                    <AvatarFallback className="bg-violet-100 text-violet-700">
+                                    <AvatarFallback
+                                      className={cn(
+                                        "text-sm font-semibold",
+                                        avatarToneClassForUserId(p.id),
+                                      )}
+                                    >
                                       {(p.full_name ?? "P").slice(0, 2).toUpperCase()}
                                     </AvatarFallback>
                                   </Avatar>

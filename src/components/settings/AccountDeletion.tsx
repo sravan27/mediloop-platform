@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -11,10 +12,30 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { supabase } from "@/lib/supabase";
-import { useNavigate } from "react-router-dom";
 import { toast } from "@/components/ui/use-toast";
+import { authClientV2 } from "@/lib/authClientV2";
 
+/**
+ * Slice 8 — Supabase → Neon migration of account deletion.
+ *
+ * The legacy implementation chained:
+ *   1. `supabase.auth.getUser()`
+ *   2. `supabase.from('profiles').delete()`
+ *   3. `supabase.auth.admin.deleteUser(user.id)`  ← needs service-role key,
+ *      so this would have been a 403 from any browser even when Supabase
+ *      was alive. After the project was decommissioned, the call also
+ *      threw `ERR_NAME_NOT_RESOLVED`.
+ *   4. `supabase.auth.signOut()`
+ *
+ * The replacement is a single `DELETE /api/auth/me` (see
+ * `backend/modules/auth/routes/accountManagement.ts`):
+ *   - JWT-protected.
+ *   - Soft-deletes the user via `auth.users.status = 'deleted'` (server side
+ *     only; the browser never had the right credentials to do this anyway).
+ *   - Revokes all of the user's refresh tokens.
+ * `authClientV2.deleteAccount` then clears local storage so the (now revoked)
+ * JWT can't keep hydrating a session in this tab.
+ */
 const AccountDeletion = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -23,33 +44,22 @@ const AccountDeletion = () => {
   const handleDeleteAccount = async () => {
     setIsDeleting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('No user found');
+      await authClientV2.deleteAccount();
 
-      const { error: deleteError } = await supabase
-        .from('profiles')
-        .delete()
-        .eq('id', user.id);
-
-      if (deleteError) throw deleteError;
-
-      const { error: authError } = await supabase.auth.admin.deleteUser(user.id);
-      if (authError) throw authError;
-
-      await supabase.auth.signOut();
-      
       toast({
-        title: "Account Deleted",
-        description: "Your account has been successfully deleted.",
+        title: "Account deleted",
+        description: "Your account has been deleted. We're sorry to see you go.",
       });
-      
+
       navigate("/", { replace: true });
-    } catch (error: any) {
-      console.error('Error deleting account:', error);
+    } catch (error: unknown) {
+      console.error("Error deleting account:", error);
+      const message =
+        error instanceof Error ? error.message : "Failed to delete account";
       toast({
         variant: "destructive",
-        title: "Error",
-        description: error.message || "Failed to delete account",
+        title: "Could not delete account",
+        description: message,
       });
     } finally {
       setIsDeleting(false);

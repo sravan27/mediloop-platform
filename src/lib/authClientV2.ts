@@ -26,7 +26,8 @@ export interface BackendAuthResponse {
     email: string;
     full_name: string;
     role: string;
-    tenant_id: string;
+    tenant_id?: string;
+    email_verified?: boolean;
   };
   error?: string;
 }
@@ -40,6 +41,11 @@ export interface AuthResponse {
       id: string;
       email: string;
       fullName: string;
+      /** Same as backend `full_name` — persisted to `mediloop_v2_user` for bootstrap */
+      full_name?: string;
+      role?: string;
+      tenant_id?: string;
+      email_verified?: boolean;
       phone?: string;
     };
     accessToken?: string;
@@ -59,6 +65,7 @@ export interface RateLimitError extends Error {
 function normalizeBackendResponse(
   backendResponse: BackendAuthResponse,
 ): AuthResponse {
+  const u = backendResponse.user;
   return {
     success: true,
     message: "Success",
@@ -66,9 +73,13 @@ function normalizeBackendResponse(
       accessToken: backendResponse.access_token,
       refreshToken: backendResponse.access_token, // Backend doesn't have separate refresh token yet
       user: {
-        id: backendResponse.user.id,
-        email: backendResponse.user.email,
-        fullName: backendResponse.user.full_name,
+        id: u.id,
+        email: u.email,
+        fullName: u.full_name,
+        full_name: u.full_name,
+        role: u.role,
+        tenant_id: u.tenant_id,
+        email_verified: u.email_verified,
       },
     },
   };
@@ -175,26 +186,34 @@ export function isRateLimitError(error: unknown): error is RateLimitError {
 
 export const authClientV2 = {
   /**
-   * Request password reset via OTP (SMS)
+   * Request password reset OTP (email or phone — backend accepts either).
    */
-  async requestPasswordResetOTP(phone: string): Promise<AuthResponse> {
+  async requestPasswordResetOTP(params: {
+    email?: string;
+    phone?: string;
+  }): Promise<AuthResponse> {
+    const body =
+      params.email != null && params.email !== ""
+        ? { email: params.email }
+        : { phone: params.phone };
     return apiFetch<AuthResponse>("/api/auth/request-password-reset-otp", {
       method: "POST",
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify(body),
     });
   },
 
   /**
-   * Reset password using OTP code
+   * Verify OTP and set new password (email or phone).
    */
-  async resetPasswordWithOTP(
-    phone: string,
-    otp: string,
-    newPassword: string,
-  ): Promise<AuthResponse> {
+  async resetPasswordWithOTP(params: {
+    email?: string;
+    phone?: string;
+    otp: string;
+    newPassword: string;
+  }): Promise<AuthResponse> {
     return apiFetch<AuthResponse>("/api/auth/reset-password-with-otp", {
       method: "POST",
-      body: JSON.stringify({ phone, otp, newPassword }),
+      body: JSON.stringify(params),
     });
   },
 
@@ -292,6 +311,54 @@ export const authClientV2 = {
     });
 
     // ✅ Clear tokens after successful logout
+    if (response.success) {
+      clearAuthTokens();
+    }
+
+    return response;
+  },
+
+  /**
+   * Change the signed-in user's password (Slice 8 — Supabase → Neon).
+   *
+   * Backend: `POST /api/auth/change-password` (JWT-protected, see
+   * `backend/modules/auth/routes/accountManagement.ts`). On success the
+   * backend revokes ALL of the user's refresh tokens, so we also clear
+   * local storage here and force the caller to sign in again.
+   */
+  async changePassword(params: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<AuthResponse> {
+    const response = await apiFetch<AuthResponse>(
+      "/api/auth/change-password",
+      {
+        method: "POST",
+        body: JSON.stringify(params),
+      },
+    );
+
+    if (response.success) {
+      clearAuthTokens();
+    }
+
+    return response;
+  },
+
+  /**
+   * Soft-delete the signed-in user's account (Slice 8 — Supabase → Neon).
+   *
+   * Backend: `DELETE /api/auth/me` (JWT-protected). The legacy front-end
+   * tried `supabase.auth.admin.deleteUser()` from the browser, which would
+   * never work — that endpoint requires the service-role key. After a
+   * successful soft-delete we always clear local storage so the (now
+   * revoked) JWT can't keep hydrating a session.
+   */
+  async deleteAccount(): Promise<AuthResponse> {
+    const response = await apiFetch<AuthResponse>("/api/auth/me", {
+      method: "DELETE",
+    });
+
     if (response.success) {
       clearAuthTokens();
     }

@@ -287,10 +287,6 @@ export class SubscriptionService {
   ): Promise<Subscription | null> {
     const client = await postgresService.getClient();
 
-    if (!client) {
-      throw new Error("Failed to get database client");
-    }
-
     try {
       await client.queryObject("BEGIN");
 

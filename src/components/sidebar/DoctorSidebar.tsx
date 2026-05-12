@@ -8,6 +8,9 @@ import { useSidebarLogout } from "./hooks/useSidebarLogout";
 import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import DoctorPlatformSection from "./doctor/DoctorPlatformSection";
 import DoctorAdminSection from "./doctor/DoctorAdminSection";
+import ProfessionalDashboardModeToggle from "./ProfessionalDashboardModeToggle";
+import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
+import { cn } from "@/lib/utils";
 
 interface DoctorSidebarProps {
   canPrescribe?: boolean;
@@ -20,14 +23,13 @@ const DoctorSidebar = ({
   canManageStaff = false,
   canViewPrescriptions = false
 }: DoctorSidebarProps) => {
-  const { profile } = useAuth();
+  const { profile, userRole: authRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const { handleLogout } = useSidebarLogout();
 
   const {
     fileInputRef,
-    getUserInitials,
     handleAvatarClick,
     handleFileChange
   } = useSidebarUserProfile(profile);
@@ -47,9 +49,14 @@ const DoctorSidebar = ({
   };
 
   return (
-    <aside className="w-64 border-r bg-white min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden">
+    <aside
+      className={cn(
+        "w-64 min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden",
+        chatAppSidebarShellClass,
+      )}
+    >
       <SidebarBrand />
-      <div className="flex-1 overflow-auto py-4">
+      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
         <DoctorPlatformSection
           canPrescribe={canPrescribe}
           canViewPrescriptions={canViewPrescriptions}
@@ -59,16 +66,18 @@ const DoctorSidebar = ({
       </div>
       <SidebarUserMenu
         profile={profile}
-        userRole="doctor"
+        userRole={profile?.role ?? authRole ?? "doctor"}
         fileInputRef={fileInputRef}
         handleAvatarClick={handleAvatarClick}
-        getUserInitials={getUserInitials}
         handleLogout={handleLogout}
         handleFileChange={handleFileChange}
         navigateToBilling={navigateToBilling}
         navigateToUpgrade={navigateToUpgrade}
         navigateToDoctorProfile={navigateToDoctorProfile}
       />
+      <div className="shrink-0 border-t border-slate-100/80 bg-white px-3 pb-4 pt-2">
+        <ProfessionalDashboardModeToggle />
+      </div>
     </aside>
   );
 };

@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { cn } from "@/lib/utils";
 
 export function CurrencySelector() {
   const { currency, setCurrency, currencies } = useCurrency();
@@ -14,7 +15,13 @@ export function CurrencySelector() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="w-20">
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(
+            "h-12 min-w-[5rem] rounded-2xl border border-slate-200 bg-white px-3 font-medium text-slate-900 shadow-sm hover:bg-slate-50",
+          )}
+        >
           {currency.code.toUpperCase()}
         </Button>
       </DropdownMenuTrigger>

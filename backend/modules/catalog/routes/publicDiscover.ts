@@ -14,15 +14,27 @@ publicDiscoverRouter.get("/api/public/mapbox-token", (ctx: Context) => {
   ctx.response.body = { token: token || null };
 });
 
-/** GET /api/public/doctor-directory — registered doctors for find-doctor UI (safe fields only). */
+/** GET /api/public/doctor-directory — registered doctors for find-doctor UI (safe fields only).
+ *
+ * Returns enrichment columns from `public.doctor_metadata` (address / city /
+ * postal_code / hours / logo_url) so the Find-a-GP page can display them next
+ * to OSM-discovered doctors. This used to be a per-doctor Supabase call from
+ * the frontend; it's now a single LEFT JOIN. The fallback query below covers
+ * databases where `doctor_metadata` columns or `auth.users.status` don't yet
+ * exist (older migrations).
+ */
 publicDiscoverRouter.get("/api/public/doctor-directory", async (ctx: Context) => {
   ctx.response.type = "json";
   try {
-    let result = await postgresService.query(
+    const result = await postgresService.query(
       `SELECT u.id::text AS id,
               u.full_name,
               u.email,
               dm.city,
+              dm.address,
+              dm.postal_code,
+              dm.hours,
+              dm.logo_url,
               NULL::text AS license_number
          FROM auth.users u
          LEFT JOIN public.doctor_metadata dm ON dm.doctor_id = u.id
@@ -40,6 +52,10 @@ publicDiscoverRouter.get("/api/public/doctor-directory", async (ctx: Context) =>
                 u.full_name,
                 u.email,
                 NULL::text AS city,
+                NULL::text AS address,
+                NULL::text AS postal_code,
+                NULL::text AS hours,
+                NULL::text AS logo_url,
                 NULL::text AS license_number
            FROM auth.users u
            WHERE LOWER(TRIM(COALESCE(u.role::text, ''))) = 'doctor'

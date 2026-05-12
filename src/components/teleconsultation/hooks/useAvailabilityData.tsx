@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { Teleconsultation } from "@/types/clinical";
 import type {
   BankHoliday,
@@ -20,7 +20,7 @@ export const useAvailabilityData = (
   selectedDoctorId?: string,
   selectedCountry: SupportedCountry = "Luxembourg",
   showBankHolidays: boolean = true,
-  appointmentType: AppointmentType = 'teleconsultation',
+  appointmentType: AppointmentType = "teleconsultation",
   patientCalendarForDoctor = false,
   calendarBusySlotMerge?: CalendarBusySlotMergeOptions,
 ) => {
@@ -28,31 +28,47 @@ export const useAvailabilityData = (
   const [doctorAvailability, setDoctorAvailability] = useState<DoctorAvailability[]>([]);
   const [teleconsultations, setTeleconsultations] = useState<Teleconsultation[]>([]);
   const [bankHolidays, setBankHolidays] = useState<BankHoliday[]>([]);
-  
-  // Fetch doctor availability data
-  const handleFetchDoctorAvailability = async () => {
+
+  const loadCalendarData = useCallback(async () => {
     if (!selectedDoctorId) {
       setDoctorAvailability([]);
+      setTeleconsultations([]);
+      setIsLoading(false);
       return;
     }
-    
+
     setIsLoading(true);
-    
     try {
-      const availabilityData = await fetchDoctorAvailability(selectedDoctorId, appointmentType);
+      const [availabilityData, teleconsultationsData] = await Promise.all([
+        fetchDoctorAvailability(selectedDoctorId, appointmentType),
+        fetchTeleconsultations(
+          selectedDoctorId,
+          appointmentType,
+          patientCalendarForDoctor,
+          calendarBusySlotMerge,
+        ).catch((error) => {
+          console.error("Error fetching teleconsultations:", error);
+          return [] as Teleconsultation[];
+        }),
+      ]);
       setDoctorAvailability(availabilityData);
+      setTeleconsultations(teleconsultationsData);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [
+    selectedDoctorId,
+    appointmentType,
+    patientCalendarForDoctor,
+    calendarBusySlotMerge?.patientMergeUserId,
+    calendarBusySlotMerge?.enrichMaskedConsultation?.id,
+  ]);
 
-  // Fetch teleconsultations data
-  const handleFetchTeleconsultations = async () => {
+  const refreshTeleconsultationsOnly = useCallback(async () => {
     if (!selectedDoctorId) {
       setTeleconsultations([]);
       return;
     }
-    
     try {
       const teleconsultationsData = await fetchTeleconsultations(
         selectedDoctorId,
@@ -62,29 +78,34 @@ export const useAvailabilityData = (
       );
       setTeleconsultations(teleconsultationsData);
     } catch (error) {
-      console.error('Error in handleFetchTeleconsultations:', error);
+      console.error("Error in refreshTeleconsultationsOnly:", error);
       setTeleconsultations([]);
     }
-  };
-  
-  // Fetch bank holidays
+  }, [
+    selectedDoctorId,
+    appointmentType,
+    patientCalendarForDoctor,
+    calendarBusySlotMerge?.patientMergeUserId,
+    calendarBusySlotMerge?.enrichMaskedConsultation?.id,
+  ]);
+
   const handleFetchBankHolidays = async () => {
     try {
       const bankHolidaysData = await fetchBankHolidays(selectedCountry, showBankHolidays);
       setBankHolidays(bankHolidaysData);
     } catch (error) {
-      console.error('Error in handleFetchBankHolidays:', error);
+      console.error("Error in handleFetchBankHolidays:", error);
       setBankHolidays([]);
     }
   };
 
   return {
-    isLoading, 
-    doctorAvailability, 
-    teleconsultations, 
+    isLoading,
+    doctorAvailability,
+    teleconsultations,
     bankHolidays,
-    fetchDoctorAvailability: handleFetchDoctorAvailability,
-    fetchTeleconsultations: handleFetchTeleconsultations,
-    fetchBankHolidays: handleFetchBankHolidays
+    loadCalendarData,
+    refreshTeleconsultationsOnly,
+    fetchBankHolidays: handleFetchBankHolidays,
   };
 };

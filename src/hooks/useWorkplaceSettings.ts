@@ -1,108 +1,117 @@
+/**
+ * Slice 9d — `useWorkplaceSettings` rewritten against the new
+ * Neon-backed workplace cluster API. The previous hook talked to
+ * Supabase tables (`workplaces`, `doctor_workplaces`) that no longer
+ * exist in Neon.
+ *
+ * What the hook still does (so existing consumers keep working):
+ *   - exposes the doctor's workplaces (`workplaces` / `userWorkplaces` —
+ *     same value, kept as two fields for API stability),
+ *   - tells you which one is primary,
+ *   - lets you change the primary,
+ *   - reports a "current" workplace (now: just the primary, since
+ *     workplace selection is now driven by the workspace switcher
+ *     instead of the availability schedule),
+ *   - exposes a `refreshData` for callers that mutate elsewhere.
+ *
+ * What changed:
+ *   - There is no longer a "global all workplaces" list; a doctor
+ *     only sees the workplaces they belong to. The `workplaces`
+ *     and `userWorkplaces` arrays are therefore the same value.
+ *   - `useMultipleWorkplaces` / `additionalWorkplaceIds` are derived
+ *     from membership count instead of a separate toggle.
+ */
 
-import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@/hooks/auth/useAuth';
-import { Workplace, WorkplaceSelectionOptions } from '@/types/workplace';
-import { toast } from '@/components/ui/use-toast';
-import { 
-  fetchAllWorkplaces, 
-  fetchDoctorWorkplaces, 
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { Workplace } from "@/types/workplace";
+import { toast } from "@/components/ui/use-toast";
+import {
+  fetchDoctorWorkplaces,
   updatePrimaryWorkplace,
-  getCurrentWorkplaceByAvailability
-} from '@/services/workplaceService';
+} from "@/services/workplaceService";
 
 export const useWorkplaceSettings = () => {
   const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
-  const [workplaces, setWorkplaces] = useState<Workplace[]>([]);
-  const [userWorkplaces, setUserWorkplaces] = useState<Workplace[]>([]);
-  const [currentWorkplace, setCurrentWorkplace] = useState<Workplace | null>(null);
-  const [primaryWorkplaceId, setPrimaryWorkplaceId] = useState<string | null>(null);
-  const [useMultipleWorkplaces, setUseMultipleWorkplaces] = useState(false);
-  const [additionalWorkplaceIds, setAdditionalWorkplaceIds] = useState<string[]>([]);
+  const [userWorkplaces, setUserWorkplaces] = useState<
+    Array<Workplace & { membership_id?: string }>
+  >([]);
 
-  // Fetch all available workplaces
   const fetchWorkplaces = useCallback(async () => {
     if (!user?.id) return;
 
     try {
       setIsLoading(true);
-      
-      // Get all workplaces
-      const allWorkplaces = await fetchAllWorkplaces();
-      setWorkplaces(allWorkplaces);
-      
-      // Get doctor's workplaces
       const doctorWorkplaces = await fetchDoctorWorkplaces(user.id);
       setUserWorkplaces(doctorWorkplaces);
-      
-      // Find primary workplace
-      const primary = doctorWorkplaces.find(w => w.is_primary);
-      if (primary) {
-        setPrimaryWorkplaceId(primary.id);
-      }
-      
-      // Set additional workplace IDs
-      setAdditionalWorkplaceIds(doctorWorkplaces.filter(w => !w.is_primary).map(w => w.id));
-      
-      // Set multiple workplaces flag
-      setUseMultipleWorkplaces(doctorWorkplaces.length > 1);
-      
-      // Determine current workplace based on availability
-      const currentByAvailability = await getCurrentWorkplaceByAvailability(user.id);
-      setCurrentWorkplace(currentByAvailability || primary || null);
-      
     } catch (error) {
-      console.error('Error fetching workplaces:', error);
+      console.error("[useWorkplaceSettings] error:", error);
       toast({
         variant: "destructive",
         title: "Error",
-        description: "Could not load workplaces."
+        description: "Could not load workplaces.",
       });
     } finally {
       setIsLoading(false);
     }
   }, [user?.id]);
 
-  // Update primary workplace using the service function
-  const handleUpdatePrimaryWorkplace = async (workplaceId: string) => {
-    if (!user?.id) return false;
-    
-    try {
-      const success = await updatePrimaryWorkplace(user.id, workplaceId);
-      
-      if (success) {
-        setPrimaryWorkplaceId(workplaceId);
-        await fetchWorkplaces(); // Refresh data
-        return true;
+  const handleUpdatePrimaryWorkplace = useCallback(
+    async (workplaceTenantId: string) => {
+      if (!user?.id) return false;
+      try {
+        const success = await updatePrimaryWorkplace(
+          user.id,
+          workplaceTenantId,
+        );
+        if (success) {
+          await fetchWorkplaces();
+          return true;
+        }
+        return false;
+      } catch (error) {
+        console.error(
+          "[useWorkplaceSettings] updatePrimaryWorkplace error:",
+          error,
+        );
+        return false;
       }
-      return false;
-    } catch (error) {
-      console.error('Error updating workplace:', error);
-      return false;
-    }
-  };
+    },
+    [user?.id, fetchWorkplaces],
+  );
 
-  // Toggle multiple workplaces setting
-  const toggleMultipleWorkplaces = (enabled: boolean) => {
-    setUseMultipleWorkplaces(enabled);
-  };
-
-  // Load data on component mount
   useEffect(() => {
     fetchWorkplaces();
   }, [fetchWorkplaces]);
 
+  const primaryWorkplace = useMemo(
+    () => userWorkplaces.find((w) => w.is_primary) ?? null,
+    [userWorkplaces],
+  );
+  const primaryWorkplaceId = primaryWorkplace?.id ?? null;
+  const additionalWorkplaceIds = useMemo(
+    () => userWorkplaces.filter((w) => !w.is_primary).map((w) => w.id),
+    [userWorkplaces],
+  );
+  const useMultipleWorkplaces = userWorkplaces.length > 1;
+  // Slice 9d — "current" workplace surfaces the primary; the workspace
+  // switcher in the top bar drives real-time selection.
+  const currentWorkplace = primaryWorkplace;
+
   return {
     isLoading,
-    workplaces,
+    /** Same array as `userWorkplaces`; kept for source compatibility. */
+    workplaces: userWorkplaces,
     userWorkplaces,
     currentWorkplace,
     primaryWorkplaceId,
     useMultipleWorkplaces,
     additionalWorkplaceIds,
     updatePrimaryWorkplace: handleUpdatePrimaryWorkplace,
-    toggleMultipleWorkplaces,
-    refreshData: fetchWorkplaces
+    /** Slice 9d: kept as a no-op so existing toggles don't crash. */
+    toggleMultipleWorkplaces: (_enabled: boolean) => {},
+    refreshData: fetchWorkplaces,
   };
 };
 

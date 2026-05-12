@@ -2,8 +2,10 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { UserProfile } from "@/types/user";
 import { cn } from "@/lib/utils";
-import { useRecoilValue } from "recoil";
-import { userAvatarState } from "@/store/user/atoms";
+import { avatarToneClassForUserId } from "@/lib/avatarTone";
+import { useRecoilValue, useSetRecoilState } from "recoil";
+import { userAvatarState, userSelfPresenceAvailableAtom } from "@/store/user/atoms";
+import { avatarPresenceDotClass } from "@/lib/avatarTone";
 import { doctorLogoUrlState, pharmacyLogoUrlState } from "@/store/images/atoms";
 import { useMemo } from "react";
 import { useAuth } from "@/hooks/auth/useAuth";
@@ -31,6 +33,8 @@ const UserAvatar = ({
 }: UserAvatarProps) => {
   const { profile: sessionProfile } = useAuth();
   const sessionUserId = sessionProfile?.id ?? null;
+  const selfPresenceAvailable = useRecoilValue(userSelfPresenceAvailableAtom);
+  const setSelfPresenceAvailable = useSetRecoilState(userSelfPresenceAvailableAtom);
   const globalAvatarUrl = useRecoilValue(userAvatarState);
   const doctorLogoUrl = useRecoilValue(doctorLogoUrlState);
   const pharmacyLogoUrl = useRecoilValue(pharmacyLogoUrlState);
@@ -105,6 +109,15 @@ const UserAvatar = ({
     isSquare,
   ]);
 
+  const isSelf = Boolean(
+    sessionUserId && userProfile?.id && sessionUserId === userProfile.id,
+  );
+  /** Self: global Recoil flag (syncs all “my” avatars). Others: prop (default “available” green). */
+  const statusOn =
+    isSelf
+      ? selfPresenceAvailable
+      : (isAvailable ?? true);
+
   // Determine status indicator size based on avatar size
   const statusSize = {
     sm: "h-2.5 w-2.5",
@@ -125,19 +138,34 @@ const UserAvatar = ({
           alt={userProfile?.role === 'pharmacist' ? userProfile?.pharmacy_name || "Pharmacy" : userProfile?.full_name || "User"} 
           crossOrigin="anonymous"
         />
-        <AvatarFallback className={isSquare ? "rounded-md" : "rounded-full"}>
+        <AvatarFallback
+          className={cn(
+            isSquare ? "rounded-md" : "rounded-full",
+            avatarToneClassForUserId(userProfile?.id),
+          )}
+        >
           {initials}
         </AvatarFallback>
       </Avatar>
 
       {/* Status indicator */}
       {showStatus && (
-        <span 
+        <span
+          role="presentation"
+          onClick={(e) => {
+            if (!isSelf) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setSelfPresenceAvailable((v) => !v);
+          }}
           className={cn(
-            "absolute bottom-0 right-0 rounded-full border-2 border-white",
+            "absolute bottom-0 right-0 z-10",
             statusSize[size],
-            isAvailable ? "bg-green-500" : "bg-gray-400"
+            avatarPresenceDotClass,
+            !statusOn && "!bg-slate-400 !ring-slate-200",
+            isSelf && "cursor-pointer",
           )}
+          title={isSelf ? "Toggle availability" : undefined}
           data-testid="status-indicator"
         />
       )}

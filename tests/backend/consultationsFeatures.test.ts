@@ -413,6 +413,31 @@ t("Consultations features - patient booking creates pending + doctor notificatio
   );
 });
 
+t(
+  "Consultations features - patient cannot book again with same doctor while another is active",
+  async () => {
+    const start = new Date(Date.now() + 90 * 60_000);
+    const end = new Date(start.getTime() + 30 * 60_000);
+    const second = await postJson(
+      "/api/clinical/patient/consultation-bookings",
+      {
+        doctor_id: doctorId,
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+        title: "Second booking attempt",
+        reason:
+          "Should be rejected because the patient already has a pending or confirmed visit with this doctor.",
+        duration_minutes: 30,
+        appointment_type: "teleconsultation",
+      },
+      { Authorization: `Bearer ${patientToken}` },
+    );
+    assertEquals(second.res.status, 409, JSON.stringify(second.data));
+    const msg = String((second.data as { error?: string }).error ?? "");
+    assert(msg.includes("this doctor"), msg);
+  },
+);
+
 t("Consultations features - doctor confirm notifies patient (personal_health inbox)", async () => {
   const patch = await doctorContextJson(
     "PATCH",

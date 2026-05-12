@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,12 +19,11 @@ import { getAccessToken } from "@/lib/activeContext";
 import { postPatientAddressApi } from "@/services/clinicalApi";
 
 interface AddressFormProps {
-  userId: string;
   onSuccess: () => void;
   existingAddresses: any[];
 }
 
-const AddressForm = ({ userId, onSuccess, existingAddresses }: AddressFormProps) => {
+const AddressForm = ({ onSuccess, existingAddresses }: AddressFormProps) => {
   const queryClient = useQueryClient();
   const [newAddress, setNewAddress] = useState({
     street: "",
@@ -107,30 +105,18 @@ const AddressForm = ({ userId, onSuccess, existingAddresses }: AddressFormProps)
 
   const addAddressMutation = useMutation({
     mutationFn: async (address: typeof newAddress) => {
-      const isDefault = !existingAddresses?.length || address.is_default;
-      if (getAccessToken()) {
-        await postPatientAddressApi({
-          street: address.street,
-          city: address.city,
-          postal_code: address.postal_code,
-          country: address.country,
-          type: address.type,
-          is_default: isDefault,
-        });
-        return;
+      if (!getAccessToken()) {
+        throw new Error("Missing session. Please sign in again.");
       }
-
-      const addressToInsert = {
-        ...address,
-        user_id: userId,
+      const isDefault = !existingAddresses?.length || address.is_default;
+      await postPatientAddressApi({
+        street: address.street,
+        city: address.city,
+        postal_code: address.postal_code,
+        country: address.country,
+        type: address.type,
         is_default: isDefault,
-      };
-
-      const { error } = await supabase
-        .from("addresses")
-        .insert([addressToInsert]);
-
-      if (error) throw error;
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["addresses"] });
@@ -182,7 +168,7 @@ const AddressForm = ({ userId, onSuccess, existingAddresses }: AddressFormProps)
             </div>
           </PopoverTrigger>
           <PopoverContent className="p-0 w-full" align="start">
-            <Command>
+            <Command shouldFilter={false}>
               <CommandList>
                 {isSearching ? (
                   <div className="flex items-center justify-center p-4">
@@ -195,6 +181,7 @@ const AddressForm = ({ userId, onSuccess, existingAddresses }: AddressFormProps)
                       addressSuggestions.map((address, index) => (
                         <CommandItem
                           key={index}
+                          value={`${address.formatted}-${index}`}
                           onSelect={() => handleAddressSelect(address)}
                           className="cursor-pointer"
                         >

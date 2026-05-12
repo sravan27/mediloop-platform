@@ -15,6 +15,7 @@ import emailTemplateRoutes from "./shared/routes/emailTemplates.ts";
 import { invitationRoutes } from "./modules/auth/routes/invitation.ts";
 import loginEmailRoutes from "./shared/routes/loginEmails.ts";
 import { passwordResetRoutes } from "./modules/auth/routes/passwordReset.ts";
+import { accountManagementRoutes } from "./modules/auth/routes/accountManagement.ts";
 import { tokenRotationService } from "./modules/auth/services/tokenRotationService.ts";
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
@@ -30,9 +31,12 @@ import {
 } from "./modules/clinical/routes/clinical.ts";
 import { referralLetterRoutes } from "./modules/clinical/routes/referralLetters.ts";
 import { medicalImagingRoutes } from "./modules/clinical/routes/medicalImaging.ts";
+import { clinicalDirectMessageRoutes } from "./modules/clinical/routes/clinicalDirectMessages.ts";
 import { legacyClinicalAdminRoutes } from "./modules/admin/routes/legacyClinicalReview.ts";
 import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatform.ts";
 import { professionalWorkspaceRoutes } from "./modules/professional/routes/professionalWorkspace.ts";
+import { meWorkplacesRoutes } from "./modules/professional/routes/meWorkplaces.ts";
+import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { professionalAssetsRoutes } from "./modules/auth/routes/professionalAssets.ts";
 import { avatarAssetRoutes } from "./modules/auth/routes/avatarAsset.ts";
 import { catalogPublicRouter } from "./modules/catalog/routes/catalogPublic.ts";
@@ -187,6 +191,10 @@ app.use(activeContextMiddleware);
 app.use(authRoutes.routes());
 app.use(authRoutes.allowedMethods());
 
+// Slice 8: in-app password change + account deletion (JWT-protected).
+app.use(accountManagementRoutes.routes());
+app.use(accountManagementRoutes.allowedMethods());
+
 app.use(tokenRoutes.routes());
 app.use(tokenRoutes.allowedMethods());
 
@@ -233,6 +241,9 @@ app.use(referralLetterRoutes.allowedMethods());
 app.use(medicalImagingRoutes.routes());
 app.use(medicalImagingRoutes.allowedMethods());
 
+app.use(clinicalDirectMessageRoutes.routes());
+app.use(clinicalDirectMessageRoutes.allowedMethods());
+
 app.use(legacyClinicalAdminRoutes.routes());
 app.use(legacyClinicalAdminRoutes.allowedMethods());
 
@@ -241,6 +252,14 @@ app.use(superadminPlatformRoutes.allowedMethods());
 
 app.use(professionalWorkspaceRoutes.routes());
 app.use(professionalWorkspaceRoutes.allowedMethods());
+
+// Slice 9b — workplace cluster: list/set primary/leave a workplace.
+app.use(meWorkplacesRoutes.routes());
+app.use(meWorkplacesRoutes.allowedMethods());
+
+// Activity feed (Neon `public.activities`) — replaces Supabase REST + RPC.
+app.use(meActivitiesRoutes.routes());
+app.use(meActivitiesRoutes.allowedMethods());
 
 app.use(professionalAssetsRoutes.routes());
 app.use(professionalAssetsRoutes.allowedMethods());

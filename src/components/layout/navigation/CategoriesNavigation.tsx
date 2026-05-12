@@ -58,7 +58,7 @@ export const CategoriesNavigation = () => {
     <NavigationMenuItem>
       <NavigationMenuTrigger>{t('common.navigation.medications')}</NavigationMenuTrigger>
       <NavigationMenuContent>
-        <div className="grid gap-3 p-4 min-w-[800px] md:grid-cols-2 max-h-[calc(100vh-100px)]">
+        <div className="grid gap-3 p-4 w-[500px] md:grid-cols-2 max-h-[calc(100vh-100px)]">
           <CategoryContent 
             categories={categories || []}
             getUniqueCategories={getUniqueCategories}

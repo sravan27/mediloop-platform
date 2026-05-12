@@ -133,6 +133,7 @@ const NotificationItem = ({
             notificationId={notification.id}
             teleconsultationId={tcId}
             rescheduleRequestId={rescheduleRid}
+            counterProposalRequesterRole={userRole === "patient" ? "patient" : "doctor"}
             onMarkRead={onMarkRead}
             onComplete={() => onConsultationActionComplete?.()}
           />

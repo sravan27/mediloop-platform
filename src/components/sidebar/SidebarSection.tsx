@@ -9,12 +9,10 @@ interface SidebarSectionProps {
 const SidebarSection = ({ title, children }: SidebarSectionProps) => {
   return (
     <div className="mb-6">
-      <h2 className="mb-2 px-6 text-xs font-semibold tracking-wider uppercase text-gray-500">
+      <p className="mb-5 px-0 text-left text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
         {title}
-      </h2>
-      <div className="space-y-0">
-        {children}
-      </div>
+      </p>
+      <nav className="space-y-2">{children}</nav>
     </div>
   );
 };

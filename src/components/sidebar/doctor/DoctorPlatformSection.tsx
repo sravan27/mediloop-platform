@@ -1,6 +1,24 @@
 import React, { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { Home, Users, FileText, HeartPulse, ShoppingBag, CreditCard, Video, Calendar, Share, Mails, ImageIcon } from "lucide-react";
+import {
+  Home,
+  MessageSquare,
+  Users,
+  FileText,
+  HeartPulse,
+  ShoppingBag,
+  CreditCard,
+  Video,
+  Calendar,
+  Share,
+  Mails,
+  ImageIcon,
+  MapPin,
+  Heart,
+  GraduationCap,
+  FileSignature,
+  Briefcase,
+} from "lucide-react";
 import SidebarItem from "../SidebarItem";
 import SidebarCollapsibleItem from "../SidebarCollapsibleItem";
 import SidebarSubItem from "../SidebarSubItem";
@@ -58,6 +76,12 @@ const DoctorPlatformSection = ({
           isActive={section === "patients"}
           onClick={() => navigateToLink("?section=patients")}
         />
+        <SidebarItem
+          icon={<MessageSquare className="w-5 h-5 mr-3" />}
+          label="Messages"
+          isActive={section === "messages"}
+          onClick={() => navigateToLink("/dashboard?section=messages")}
+        />
         
         {/* Profile Section */}
         <SidebarCollapsibleItem
@@ -77,12 +101,48 @@ const DoctorPlatformSection = ({
             }}
           />
           <SidebarSubItem
-            icon={<Users className="w-4 h-4 mr-3" />}
+            icon={<MapPin className="w-4 h-4 mr-3" />}
             label="Addresses"
             isActive={section === "profile" && searchParams.get("profileTab") === "addresses"}
             onClick={() => {
               setIsProfileOpen(true);
               navigateToLink("?section=profile&profileTab=addresses");
+            }}
+          />
+          <SidebarSubItem
+            icon={<Heart className="w-4 h-4 mr-3" />}
+            label="Next of Kin"
+            isActive={section === "profile" && searchParams.get("profileTab") === "nextofkin"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=nextofkin");
+            }}
+          />
+          <SidebarSubItem
+            icon={<GraduationCap className="w-4 h-4 mr-3" />}
+            label="Qualifications"
+            isActive={section === "profile" && searchParams.get("profileTab") === "qualifications"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=qualifications");
+            }}
+          />
+          <SidebarSubItem
+            icon={<FileSignature className="w-4 h-4 mr-3" />}
+            label="Stamp & Signature"
+            isActive={section === "profile" && searchParams.get("profileTab") === "stamp"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=stamp");
+            }}
+          />
+          <SidebarSubItem
+            icon={<Briefcase className="w-4 h-4 mr-3" />}
+            label="Workplace"
+            isActive={section === "profile" && searchParams.get("profileTab") === "workplace"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=workplace");
             }}
           />
         </SidebarCollapsibleItem>

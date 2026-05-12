@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
-import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +9,12 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { UserProfile } from "@/types/user";
+import { patchAppProfile } from "@/services/profileApi";
+
+/**
+ * Slice 7b — profile edits persist to Neon via `PATCH /api/auth/profile`
+ * (`auth.users`: full_name, date_of_birth). Email is display-only here.
+ */
 
 interface ProfileFormProps {
   initialData: {
@@ -20,48 +23,50 @@ interface ProfileFormProps {
     date_of_birth: Date | null;
   };
   onCancel: () => void;
-  profile: UserProfile | null;
+  /** Called after a successful save (e.g. exit edit mode). */
+  onSaved?: () => void;
 }
 
-export const ProfileForm = ({ initialData, onCancel, profile }: ProfileFormProps) => {
-  const queryClient = useQueryClient();
+function toIsoDateOnly(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export const ProfileForm = ({
+  initialData,
+  onCancel,
+  onSaved,
+}: ProfileFormProps) => {
   const [formData, setFormData] = useState(initialData);
+  const queryClient = useQueryClient();
 
   const updateProfileMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
-      const v2UserId = localStorage.getItem(V2_SESSION_STORAGE_KEYS.USER_ID);
-      const { data: { user } } = await supabase.auth.getUser();
-      const userId = v2UserId || user?.id;
-      if (!userId) throw new Error("No user found");
-
       if (!data.date_of_birth) {
-        throw new Error('Date of birth is required');
+        throw new Error("Date of birth is required");
       }
-
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          full_name: data.full_name,
-          email: data.email,
-          date_of_birth: format(data.date_of_birth, 'yyyy-MM-dd'),
-        })
-        .eq('id', userId);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
-      toast({
-        title: "Profile Updated",
-        description: "Your profile has been updated successfully.",
+      return patchAppProfile({
+        full_name: data.full_name.trim(),
+        date_of_birth: toIsoDateOnly(data.date_of_birth),
       });
-      onCancel();
     },
-    onError: (error: any) => {
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
+      toast({
+        title: "Profile updated",
+        description: "Your changes have been saved.",
+      });
+      onSaved?.();
+    },
+    onError: (error: unknown) => {
+      const message =
+        error instanceof Error ? error.message : "Failed to update profile";
       toast({
         variant: "destructive",
-        title: "Error",
-        description: error.message || "Failed to update profile",
+        title: "Could not save profile",
+        description: message,
       });
     },
   });
@@ -86,7 +91,9 @@ export const ProfileForm = ({ initialData, onCancel, profile }: ProfileFormProps
         <Input
           id="full_name"
           value={formData.full_name}
-          onChange={(e) => setFormData(prev => ({ ...prev, full_name: e.target.value }))}
+          onChange={(e) =>
+            setFormData((prev) => ({ ...prev, full_name: e.target.value }))
+          }
           required
         />
       </div>
@@ -96,9 +103,13 @@ export const ProfileForm = ({ initialData, onCancel, profile }: ProfileFormProps
           id="email"
           type="email"
           value={formData.email}
-          onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-          required
+          readOnly
+          className="bg-muted cursor-not-allowed"
+          aria-readonly="true"
         />
+        <p className="text-xs text-muted-foreground mt-1">
+          Email changes use the account security flow; contact support if you need to change it.
+        </p>
       </div>
       <div>
         <Label>Date of Birth</Label>
@@ -108,18 +119,24 @@ export const ProfileForm = ({ initialData, onCancel, profile }: ProfileFormProps
               variant="outline"
               className={cn(
                 "w-full justify-start text-left font-normal",
-                !formData.date_of_birth && "text-muted-foreground"
+                !formData.date_of_birth && "text-muted-foreground",
               )}
             >
               <CalendarIcon className="mr-2 h-4 w-4" />
-              {formData.date_of_birth ? format(formData.date_of_birth, 'PPP') : <span>Pick a date</span>}
+              {formData.date_of_birth ? (
+                format(formData.date_of_birth, "PPP")
+              ) : (
+                <span>Pick a date</span>
+              )}
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-auto p-0" align="start">
             <Calendar
               mode="single"
               selected={formData.date_of_birth || undefined}
-              onSelect={(date) => setFormData(prev => ({ ...prev, date_of_birth: date }))}
+              onSelect={(date) =>
+                setFormData((prev) => ({ ...prev, date_of_birth: date ?? null }))
+              }
               disabled={(date) =>
                 date > new Date() || date < new Date("1900-01-01")
               }

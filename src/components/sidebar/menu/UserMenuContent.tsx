@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { CreditCard, LogOut, Store, User } from "lucide-react";
+import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 
 interface UserMenuContentProps {
   userRole: string;
@@ -51,7 +52,7 @@ export const UserMenuContent = ({
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
-        {userRole === 'pharmacist' && navigateToPharmacyProfile && (
+        {isPharmacistLikeRole(userRole) && navigateToPharmacyProfile && (
           <DropdownMenuItem 
             onClick={navigateToPharmacyProfile}
             className="pharmacy-profile-link bg-blue-50"

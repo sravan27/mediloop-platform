@@ -4,6 +4,7 @@
  */
 
 import { enhancedJwtService } from "../../auth/services/enhancedJwtService.ts";
+import { postgresService } from "../../../shared/services/postgresService.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -113,6 +114,24 @@ export function sendNotificationToUser(
     successCount,
     failureCount,
   };
+}
+
+function sendWsPayloadToUser(userId: string, payload: unknown): boolean {
+  const userConnections = connections.get(userId);
+  if (!userConnections || userConnections.size === 0) return false;
+  const message = JSON.stringify(payload);
+  let sent = false;
+  userConnections.forEach((ws) => {
+    try {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+        sent = true;
+      }
+    } catch {
+      userConnections.delete(ws);
+    }
+  });
+  return sent;
 }
 
 /**
@@ -283,6 +302,52 @@ export function createWebSocketHandler() {
           console.log(
             `📖 User ${userId} read notification: ${message.notificationId}`,
           );
+        } else if (message.type === "teleconsultation_typing") {
+          const payload = (message.payload ?? {}) as Record<string, unknown>;
+          const teleconsultationId = typeof payload.teleconsultationId === "string"
+            ? payload.teleconsultationId.trim()
+            : "";
+          const isTyping = Boolean(payload.isTyping);
+          if (!UUID_RE.test(teleconsultationId)) return;
+
+          void (async () => {
+            try {
+              const tc = await postgresService.query(
+                `SELECT id::text AS id, patient_id::text AS patient_id, doctor_id::text AS doctor_id
+                 FROM public.teleconsultations
+                 WHERE id = $1::uuid
+                 LIMIT 1`,
+                [teleconsultationId],
+              );
+              const row = tc.rows[0] as
+                | { patient_id?: string; doctor_id?: string }
+                | undefined;
+              if (!row) return;
+              const patientId = String(row.patient_id ?? "");
+              const doctorId = String(row.doctor_id ?? "");
+              const senderRole = userId === doctorId
+                ? "doctor"
+                : userId === patientId
+                ? "patient"
+                : null;
+              if (!senderRole) return;
+              const recipientUserId = senderRole === "doctor" ? patientId : doctorId;
+              if (!UUID_RE.test(recipientUserId)) return;
+
+              sendWsPayloadToUser(recipientUserId, {
+                type: "teleconsultation_typing",
+                payload: {
+                  teleconsultationId,
+                  senderUserId: userId,
+                  senderRole,
+                  isTyping,
+                  timestamp: new Date().toISOString(),
+                },
+              });
+            } catch (e) {
+              console.warn("[notifications] typing relay failed", e);
+            }
+          })();
         }
       } catch (error) {
         console.error(

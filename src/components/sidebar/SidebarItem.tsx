@@ -1,5 +1,11 @@
 
 import { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import {
+  chatAppSidebarNavActiveClass,
+  chatAppSidebarNavInactiveClass,
+  chatAppSidebarNavRowClass,
+} from "@/lib/chatAppChrome";
 
 interface SidebarItemProps {
   icon: ReactNode;
@@ -8,24 +14,28 @@ interface SidebarItemProps {
   onClick: () => void;
 }
 
+/** Messages-demo sidebar row: h-14, inset accent when active, flat icon (no gradient tile). */
 const SidebarItem = ({ icon, label, isActive, onClick }: SidebarItemProps) => {
   return (
-    <div
-      onClick={onClick}
-      className={`flex items-center px-3 py-3.5 pl-10 text-sm cursor-pointer relative ${
-        isActive
-          ? 'bg-primary/10 text-primary font-medium' 
-          : 'text-muted-foreground hover:bg-gray-100'
-      }`}
-    >
-      {isActive && (
-        <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-[#9b87f5]"></div>
+    <button
+      type="button"
+      className={cn(
+        chatAppSidebarNavRowClass,
+        "text-left",
+        isActive ? chatAppSidebarNavActiveClass : chatAppSidebarNavInactiveClass,
       )}
-      <div className="flex items-center" style={{ width: 28, minWidth: 28, justifyContent: "center" }}>
+      onClick={onClick}
+    >
+      <span
+        className={cn(
+          "shrink-0 [&_svg]:h-5 [&_svg]:w-5",
+          isActive ? "text-violet-700" : "text-slate-700",
+        )}
+      >
         {icon}
-      </div>
-      <span className="ml-3 flex-1 text-left">{label}</span>
-    </div>
+      </span>
+      <span className="min-w-0 flex-1 truncate leading-snug">{label}</span>
+    </button>
   );
 };
 

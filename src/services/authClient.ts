@@ -2,7 +2,11 @@ import {
   clearV2SessionStorageKeys,
   persistV2SessionFromBackendLogin,
 } from "@/lib/auth/v2SessionStorage";
-import { buildAuthHeaders, clearStoredActiveContext } from "@/lib/activeContext";
+import {
+  buildAuthHeaders,
+  clearStoredActiveContext,
+  getStoredActiveContext,
+} from "@/lib/activeContext";
 import {
   ConnectivityError,
   assertInternetReachable,
@@ -107,10 +111,39 @@ class AuthClient {
 
     this.token = access;
 
+    // If this is a fresh session for a *different* user (e.g. account swap on
+    // the same browser, or re-login after a DB re-seed under the same email),
+    // the previously stored `mediloop_active_context_v1` points at a tenant /
+    // membership pair that no longer belongs to the new user. Sending those
+    // stale `X-Mediloop-Tenant-Id` / `X-Mediloop-Membership-Id` headers makes
+    // every authenticated request 403 via activeContextMiddleware, looping
+    // the user back to /login. Clear them so the new session falls through to
+    // the JWT-tenant path until something explicitly picks a workspace.
+    const user = "user" in data && data.user ? data.user : null;
+    const previousV2User = (() => {
+      try {
+        const raw = localStorage.getItem("mediloop_v2_user");
+        return raw
+          ? (JSON.parse(raw) as { id?: string; email?: string })
+          : null;
+      } catch {
+        return null;
+      }
+    })();
+    const userIdentityChanged =
+      !previousV2User?.id ||
+      !user?.id ||
+      previousV2User.id !== user.id ||
+      (previousV2User.email &&
+        user?.email &&
+        previousV2User.email.toLowerCase() !== user.email.toLowerCase());
+    if (userIdentityChanged && getStoredActiveContext()) {
+      clearStoredActiveContext();
+    }
+
     // ✅ Store in LEGACY format (for backward compatibility)
     localStorage.setItem("auth_token", this.token);
 
-    const user = "user" in data && data.user ? data.user : null;
     if (user?.id) {
       const v2Session = {
         accessToken: access,
@@ -158,22 +191,37 @@ class AuthClient {
     return data;
   }
 
+  /**
+   * Slice 9a — `workplaceKind` lets a doctor signup say whether the new
+   * tenant is a solo cabinet or a multi-doctor clinic. The backend uses it
+   * to pick `public.tenants.tenant_type` ('doctor_cabinet' | 'clinic').
+   * For pharmacist/pharmacy_owner pass `'pharmacy'`. Patients can omit it.
+   */
   async register(
     email: string,
     password: string,
     fullName: string,
     role: string = "patient",
+    options?: {
+      workplaceKind?: "cabinet" | "clinic" | "pharmacy" | "personal_health";
+      workplaceName?: string;
+      pharmacyName?: string;
+    },
   ): Promise<RegisterResponse> {
     assertNavigatorOnline();
     await assertInternetReachable();
     let response: Response;
     try {
+      const payload: Record<string, unknown> = { email, password, fullName, role };
+      if (options?.workplaceKind) payload.workplaceKind = options.workplaceKind;
+      if (options?.workplaceName) payload.workplaceName = options.workplaceName;
+      if (options?.pharmacyName) payload.pharmacyName = options.pharmacyName;
       response = await fetch(`${API_BASE_URL}/api/auth/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email, password, fullName, role }),
+        body: JSON.stringify(payload),
       });
     } catch (e) {
       if (isLikelyConnectivityFailure(e)) throw toConnectivityError(e);

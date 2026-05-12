@@ -54,18 +54,20 @@ export const NextOfKinList = ({ contacts, onEdit, onDelete }: NextOfKinListProps
               </div>
               
               <div className="bg-muted p-4 flex md:flex-col justify-end gap-2">
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onEdit(contact)}
                   className="h-8 md:w-full"
                 >
                   <Edit className="h-4 w-4 mr-2" />
                   Edit
                 </Button>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onDelete(contact.id)}
                   className="h-8 md:w-full text-destructive hover:text-destructive"
                 >

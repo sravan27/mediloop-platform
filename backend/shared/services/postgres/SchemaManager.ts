@@ -67,7 +67,7 @@ export class SchemaManager {
       )
     `);
 
-    // 3. boosts
+    // 3. boostsprofilesz
     await this.client.query(`
       CREATE TABLE "${schemaName}".boosts (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -1,10 +1,9 @@
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect } from "react";
 import { FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MapPin, Loader2 } from "lucide-react";
-import { Command, CommandList, CommandGroup, CommandItem } from "@/components/ui/command";
 import { UseFormReturn } from "react-hook-form";
 import { useAddressSuggestions } from "@/hooks/useAddressSuggestions";
 
@@ -19,13 +18,11 @@ const AddressFields = ({ form, prefix = "", disabled = false }: AddressFieldsPro
     suggestions,
     isSearching,
     showSuggestions,
-    setShowSuggestions,
+    streetInputRef,
     handleStreetInputChange,
     handleAddressSelect,
     handleDocumentClick
   } = useAddressSuggestions(form, prefix);
-
-  const streetInputRef = useRef<HTMLInputElement>(null);
 
   // Handle document click to close suggestions
   useEffect(() => {
@@ -53,11 +50,10 @@ const AddressFields = ({ form, prefix = "", disabled = false }: AddressFieldsPro
         render={({ field }) => (
           <FormItem>
             <FormLabel>Street</FormLabel>
-            <div className="relative">
+            <div className="relative" ref={streetInputRef}>
               <FormControl>
                 <Input 
                   {...field}
-                  ref={streetInputRef}
                   onChange={(e) => {
                     field.onChange(e);
                     handleStreetInputChange(e);
@@ -80,43 +76,40 @@ const AddressFields = ({ form, prefix = "", disabled = false }: AddressFieldsPro
               </Button>
               
               {showSuggestions && (
-                <div className="absolute z-10 w-full mt-1 bg-white rounded-md shadow-lg border border-gray-200 max-h-60 overflow-auto">
+                <div
+                  className="absolute z-[200] w-full mt-1 rounded-md border border-gray-200 bg-popover text-popover-foreground shadow-md max-h-60 overflow-auto py-1"
+                  role="listbox"
+                  aria-label="Address suggestions"
+                >
                   {isSearching ? (
                     <div className="flex items-center justify-center p-4">
                       <Loader2 className="h-4 w-4 animate-spin mr-2" />
                       <span>Searching addresses...</span>
                     </div>
+                  ) : suggestions.length > 0 ? (
+                    suggestions.map((address, index) => (
+                      <button
+                        key={`${address.formatted}-${index}`}
+                        type="button"
+                        role="option"
+                        className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => handleAddressSelect(address)}
+                      >
+                        <span className="font-medium">{address.street}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {[address.city, address.postal_code, address.country]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
+                      </button>
+                    ))
                   ) : (
-                    <Command className="w-full">
-                      <CommandList>
-                        <CommandGroup>
-                          {suggestions.length > 0 ? (
-                            suggestions.map((address, index) => (
-                              <CommandItem
-                                key={index}
-                                onSelect={() => handleAddressSelect(address)}
-                                className="cursor-pointer"
-                              >
-                                <div className="flex flex-col">
-                                  <span className="font-medium">{address.street}</span>
-                                  <span className="text-xs text-gray-500">
-                                    {[address.city, address.postal_code, address.country]
-                                      .filter(Boolean)
-                                      .join(', ')}
-                                  </span>
-                                </div>
-                              </CommandItem>
-                            ))
-                          ) : (
-                            <div className="p-4 text-sm text-gray-500 text-center">
-                              {field.value && field.value.length >= 3 
-                                ? 'No suggestions found. Try adding more details.' 
-                                : 'Type at least 3 characters to search'}
-                            </div>
-                          )}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
+                    <div className="p-4 text-sm text-muted-foreground text-center">
+                      {field.value && field.value.length >= 3
+                        ? "No suggestions found. Try adding more details."
+                        : "Type at least 3 characters to search"}
+                    </div>
                   )}
                 </div>
               )}

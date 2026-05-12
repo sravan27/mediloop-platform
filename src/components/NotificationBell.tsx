@@ -8,6 +8,8 @@ import { useNavigate } from "react-router-dom";
 import { useFirebaseNotificationContext } from "@/providers/FirebaseNotificationProvider";
 import { registerFCMToken } from "@/utils/firebaseNotificationUtils";
 import type { Notification } from "@/types/notifications";
+import { cn } from "@/lib/utils";
+import { chatAppHeaderIconButtonClass } from "@/lib/chatAppChrome";
 
 const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -125,6 +127,28 @@ const NotificationBell = () => {
 
   const handleOpenNotification = (n: Notification) => {
     setIsOpen(false);
+    const meta = n.meta ?? {};
+    const clinicalConvId =
+      typeof meta.conversation_id === "string"
+        ? meta.conversation_id.trim()
+        : "";
+    const isClinicalDm =
+      n.type === "clinical_direct_message" ||
+      meta.type === "clinical_direct_message";
+
+    if (isClinicalDm && clinicalConvId.length > 0) {
+      let path: string;
+      if (userRole === "pharmacist" || isPharmacist) {
+        path = `/dashboard?view=pharmacy&section=messages&conversationId=${encodeURIComponent(clinicalConvId)}`;
+      } else if (userRole === "doctor") {
+        path = `/dashboard?section=messages&conversationId=${encodeURIComponent(clinicalConvId)}`;
+      } else {
+        path = `/dashboard?view=messages&conversationId=${encodeURIComponent(clinicalConvId)}`;
+      }
+      navigate(path, { state: { preserveAuth: true, keepSidebar: true } });
+      return;
+    }
+
     const base = notificationsBasePath();
     const sep = base.includes("?") ? "&" : "?";
     navigate(`${base}${sep}notificationId=${encodeURIComponent(n.id)}`, {
@@ -150,10 +174,13 @@ const NotificationBell = () => {
   return (
     <Popover open={isOpen} onOpenChange={handlePopoverOpenChange}>
       <PopoverTrigger asChild>
-        <button className="relative p-2 text-primary hover:text-primary/80 transition-colors">
+        <button
+          type="button"
+          className={cn(chatAppHeaderIconButtonClass, "relative text-slate-700 hover:bg-slate-50")}
+        >
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (
-            <span className="absolute top-0 right-0 h-4 w-4 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center">
+            <span className="absolute right-2 top-1 grid h-5 w-5 place-items-center rounded-full bg-red-500 text-xs font-bold text-white">
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
@@ -162,7 +189,7 @@ const NotificationBell = () => {
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="z-[9999] w-[360px] overflow-hidden p-0"
+        className="z-[9999] w-[min(100vw-1rem,540px)] max-w-[540px] overflow-hidden p-0"
       >
         <NotificationTabs
           notifications={notifications}
@@ -173,6 +200,7 @@ const NotificationBell = () => {
           onViewAll={handleViewAllClick}
           onOpenNotification={handleOpenNotification}
           onConsultationActionComplete={() => void fetchNotifications()}
+          onRequestCloseSurroundingUi={() => setIsOpen(false)}
         />
       </PopoverContent>
     </Popover>

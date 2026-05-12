@@ -1,6 +1,7 @@
 
-import React, { useRef } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import React from "react";
+import UserAvatar from "@/components/user-menu/UserAvatar";
+import { useAuth } from "@/hooks/auth/useAuth";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,24 +12,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ChevronDown, User, Settings, LogOut, CreditCard, Rocket, Home, Gift } from "lucide-react";
 import { UserProfile } from "@/types/user";
-
-/** Footer avatar: practice branding (cabinet / pharmacy), not personal headshot — see UserAvatar isSquare. */
-function sidebarFooterAvatarSrc(
-  profile: UserProfile | null | undefined,
-  userRole?: string | null,
-): string {
-  if (!profile) return "";
-  const r = (userRole ?? profile.role ?? "").toLowerCase();
-  if (r === "doctor") return profile.doctor_logo_url || "";
-  if (r === "pharmacist") return profile.pharmacy_logo_url || "";
-  return profile.avatar_url || "";
-}
+import { formatUserRoleLabel } from "@/utils/formatUserRoleLabel";
 
 interface SidebarUserMenuProps {
   profile?: UserProfile | null;
   userRole?: string | null;
   fileInputRef?: React.RefObject<HTMLInputElement>;
-  getUserInitials?: (profile?: UserProfile | null) => string;
   handleAvatarClick?: () => void;
   handleLogout?: () => void;
   handleFileChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -46,7 +35,6 @@ const SidebarUserMenu: React.FC<SidebarUserMenuProps> = ({
   profile,
   userRole,
   fileInputRef,
-  getUserInitials = () => "?",
   handleAvatarClick,
   handleLogout,
   handleFileChange,
@@ -59,31 +47,39 @@ const SidebarUserMenu: React.FC<SidebarUserMenuProps> = ({
   navigateToPharmacyDashboard,
   navigateToReferral,
 }) => {
-  const initials = getUserInitials(profile);
-  const footerAvatarSrc = sidebarFooterAvatarSrc(profile, userRole);
+  const { user } = useAuth();
+  const showSelfPresence =
+    Boolean(profile?.id && user?.id && profile.id === user.id);
+
+  const roleKey = (userRole ?? profile?.role ?? "").toLowerCase();
+  /** Personal headshot (Recoil) only for patient sidebar; doctors/pharmacists use cabinet / pharmacy logo from profile. */
+  const sidebarPersonalPhoto =
+    roleKey === "patient" || roleKey === "user";
 
   return (
     <div className="mt-auto border-t p-4">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button className="flex items-center justify-between w-full rounded-md px-2 py-2 hover:bg-accent">
-            <div className="flex items-center">
-              <Avatar className="h-8 w-8 cursor-pointer" onClick={handleAvatarClick ? (e) => {
-                e.stopPropagation();
-                handleAvatarClick();
-              } : undefined}>
-                <AvatarImage
-                  key={footerAvatarSrc || "sidebar-avatar"}
-                  src={footerAvatarSrc}
-                  alt=""
-                />
-                <AvatarFallback className="bg-primary text-primary-foreground text-sm">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+            <div className="relative flex items-center">
+              <UserAvatar
+                userProfile={profile ?? undefined}
+                size="sm"
+                isSquare={!sidebarPersonalPhoto}
+                showStatus={showSelfPresence}
+                canUpload={sidebarPersonalPhoto && Boolean(handleAvatarClick)}
+                onAvatarClick={
+                  sidebarPersonalPhoto && handleAvatarClick
+                    ? (e) => {
+                      e.stopPropagation();
+                      handleAvatarClick();
+                    }
+                    : undefined
+                }
+              />
               <div className="ml-2 text-left">
                 <p className="text-sm font-medium">{profile?.full_name || profile?.email || "User"}</p>
-                <p className="text-xs text-muted-foreground capitalize">{userRole || "Guest"}</p>
+                <p className="text-xs text-muted-foreground">{formatUserRoleLabel(userRole ?? profile?.role)}</p>
               </div>
             </div>
             <ChevronDown className="h-4 w-4 text-muted-foreground" />

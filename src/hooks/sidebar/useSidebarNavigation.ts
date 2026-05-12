@@ -1,6 +1,10 @@
 
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  isDoctorLikeRole,
+  isPharmacistLikeRole,
+} from '@/utils/auth/professionalRoles';
 
 export function useSidebarNavigation(userRole: string) {
   const navigate = useNavigate();
@@ -57,7 +61,7 @@ export function useSidebarNavigation(userRole: string) {
 
   // Functions specifically for the pharmacist view
   const isPharmacistSectionActive = (section: string) => {
-    return userRole === 'pharmacist' && 
+    return isPharmacistLikeRole(userRole) &&
            searchParams.get('view') === 'pharmacy' && 
            searchParams.get('section') === section;
   };
@@ -74,7 +78,7 @@ export function useSidebarNavigation(userRole: string) {
 
   // Function to check if a specific section is active
   const isSectionActive = (sectionName: string) => {
-    if (userRole === 'pharmacist' || userRole === 'doctor') {
+    if (isPharmacistLikeRole(userRole) || isDoctorLikeRole(userRole)) {
       return searchParams.get('section') === sectionName;
     } else {
       return searchParams.get('view') === sectionName;

@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
 import { Address } from "./types";
@@ -12,25 +11,17 @@ import {
 
 interface AddressListProps {
   addresses: Address[];
-  userId: string;
 }
 
-const AddressList = ({ addresses, userId }: AddressListProps) => {
+const AddressList = ({ addresses }: AddressListProps) => {
   const queryClient = useQueryClient();
 
   const deleteAddressMutation = useMutation({
     mutationFn: async (addressId: string) => {
-      if (getAccessToken()) {
-        await deletePatientAddressApi(addressId);
-        return;
+      if (!getAccessToken()) {
+        throw new Error("Missing session. Please sign in again.");
       }
-      const { error } = await supabase
-        .from("addresses")
-        .delete()
-        .eq("id", addressId)
-        .eq("user_id", userId);
-
-      if (error) throw error;
+      await deletePatientAddressApi(addressId);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["addresses"] });
@@ -40,29 +31,21 @@ const AddressList = ({ addresses, userId }: AddressListProps) => {
         description: "The address has been removed successfully.",
       });
     },
+    onError: (err: unknown) => {
+      toast({
+        variant: "destructive",
+        title: "Could not delete address",
+        description: err instanceof Error ? err.message : "Try again.",
+      });
+    },
   });
 
   const setDefaultAddressMutation = useMutation({
     mutationFn: async (addressId: string) => {
-      if (getAccessToken()) {
-        await patchPatientAddressSetDefaultApi(addressId);
-        return;
+      if (!getAccessToken()) {
+        throw new Error("Missing session. Please sign in again.");
       }
-      const { error: updateError } = await supabase
-        .from("addresses")
-        .update({ is_default: false })
-        .eq("user_id", userId)
-        .neq("id", addressId);
-
-      if (updateError) throw updateError;
-
-      const { error } = await supabase
-        .from("addresses")
-        .update({ is_default: true })
-        .eq("id", addressId)
-        .eq("user_id", userId);
-
-      if (error) throw error;
+      await patchPatientAddressSetDefaultApi(addressId);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["addresses"] });
@@ -70,6 +53,13 @@ const AddressList = ({ addresses, userId }: AddressListProps) => {
       toast({
         title: "Default Address Updated",
         description: "Your default address has been updated successfully.",
+      });
+    },
+    onError: (err: unknown) => {
+      toast({
+        variant: "destructive",
+        title: "Could not update default",
+        description: err instanceof Error ? err.message : "Try again.",
       });
     },
   });
@@ -98,6 +88,7 @@ const AddressList = ({ addresses, userId }: AddressListProps) => {
           <div className="flex space-x-2">
             {!address.is_default && (
               <Button
+                type="button"
                 variant="outline"
                 size="icon"
                 onClick={() => setDefaultAddressMutation.mutate(address.id)}
@@ -107,6 +98,7 @@ const AddressList = ({ addresses, userId }: AddressListProps) => {
               </Button>
             )}
             <Button
+              type="button"
               variant="outline"
               size="icon"
               onClick={() => deleteAddressMutation.mutate(address.id)}

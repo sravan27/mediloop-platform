@@ -17,6 +17,22 @@ import { invitationService } from "./invitationService.ts";
 import { emailService } from "../../../shared/services/emailService.ts"; // ✅ NEW: You'll need to ensure this exists
 import { ensurePersonalHealthWorkspaceForUser } from "./personalHealthWorkspaceService.ts";
 
+/**
+ * Slice 9a (workplace cluster):
+ *   - Doctor signup now distinguishes a solo private cabinet from a
+ *     multi-doctor clinic. The frontend passes `workplaceKind` and the value
+ *     drives `public.tenants.tenant_type`:
+ *       - 'cabinet'  → 'doctor_cabinet'
+ *       - 'clinic'   → 'clinic'
+ *       - 'pharmacy' → 'pharmacy'
+ *       - undefined for `doctor` defaults to 'cabinet' (solo is most common).
+ *   - Patients always create a `personal_health` tenant.
+ *   - This is the value that downstream code (workspace switcher, the
+ *     cross-tenant availability guard in Slice 9c, etc.) reads to know what
+ *     kind of workplace each tenant represents.
+ */
+export type WorkplaceKind = "cabinet" | "clinic" | "pharmacy" | "personal_health";
+
 export class RegistrationService {
   async registerUser(
     email: string,
@@ -25,6 +41,7 @@ export class RegistrationService {
     role: string = "patient",
     workplaceName?: string,
     pharmacyName?: string,
+    workplaceKind?: WorkplaceKind,
   ) {
     console.log("=== REGISTRATION START (WITH EMAIL VERIFICATION) ===");
     console.log("Registration request for:", {
@@ -33,6 +50,7 @@ export class RegistrationService {
       fullName,
       workplaceName,
       pharmacyName,
+      workplaceKind,
     });
 
     try {
@@ -103,29 +121,14 @@ export class RegistrationService {
       const hashedPassword = await passwordService.hashPassword(password);
       console.log("Step 2: Generated userId:", userId);
 
-      // Determine tenant type and name based on role
-      let tenantType: string;
-      let tenantName: string;
-
-      switch (role) {
-        case "patient":
-          tenantType = "personal";
-          tenantName = `${fullName}'s Health Records`;
-          break;
-        case "doctor":
-        case "cabinet_owner":
-          tenantType = "clinic";
-          tenantName = workplaceName || `${fullName}'s Clinic`;
-          break;
-        case "pharmacist":
-        case "pharmacy_owner":
-          tenantType = "pharmacy";
-          tenantName = pharmacyName || `${fullName}'s Pharmacy`;
-          break;
-        default:
-          tenantType = "personal";
-          tenantName = `${fullName}'s Account`;
-      }
+      // Determine tenant type and name based on role + workplaceKind.
+      const { tenantType, tenantName } = this.resolveTenantTypeAndName({
+        role,
+        fullName,
+        workplaceName,
+        pharmacyName,
+        workplaceKind,
+      });
 
       console.log("Step 3: Determined tenant type:", {
         tenantType,
@@ -342,10 +345,27 @@ export class RegistrationService {
     }
   }
 
+  /**
+   * Slice 9a — single source of truth for the role+workplaceKind → tenant_type
+   * decision. Exposed via `tenantsRowTenantType` (called by `createTenantWithType`)
+   * and consumed directly by `resolveTenantTypeAndName` for `registerUser` /
+   * `ensureUserForOAuth`.
+   *
+   * Allowed `tenant_type` values (see migration_019):
+   *   - 'personal_health' (every user has exactly one of these — see
+   *      `personalHealthWorkspaceService.ts`)
+   *   - 'doctor_cabinet'  (solo private practice)
+   *   - 'clinic'          (multi-doctor clinic)
+   *   - 'pharmacy'
+   */
   private tenantsRowTenantType(registrationKind: string): string {
     switch (registrationKind) {
       case "personal":
+      case "personal_health":
         return "personal_health";
+      case "cabinet":
+      case "doctor_cabinet":
+        return "doctor_cabinet";
       case "clinic":
         return "clinic";
       case "pharmacy":
@@ -353,6 +373,53 @@ export class RegistrationService {
       default:
         return "personal_health";
     }
+  }
+
+  /**
+   * Slice 9a — resolves the tenant_type AND display name for the primary
+   * tenant created at signup. Pulled into a method so `registerUser` and
+   * `ensureUserForOAuth` share one decision tree (and the unit tests can call
+   * it without mocking the DB).
+   */
+  resolveTenantTypeAndName(args: {
+    role: string;
+    fullName: string;
+    workplaceName?: string;
+    pharmacyName?: string;
+    workplaceKind?: WorkplaceKind;
+  }): { tenantType: string; tenantName: string } {
+    const { role, fullName, workplaceName, pharmacyName, workplaceKind } = args;
+    const r = role.toLowerCase();
+    if (r === "patient") {
+      return {
+        tenantType: "personal",
+        tenantName: `${fullName}'s Health Records`,
+      };
+    }
+    if (r === "doctor" || r === "doctor_owner" || r === "cabinet_owner") {
+      // Owner-style signup picks: 'cabinet' (default) vs 'clinic'.
+      const kind = workplaceKind === "clinic" ? "clinic" : "cabinet";
+      if (kind === "clinic") {
+        return {
+          tenantType: "clinic",
+          tenantName: workplaceName || `${fullName}'s Clinic`,
+        };
+      }
+      return {
+        tenantType: "cabinet",
+        tenantName: workplaceName || `Dr. ${fullName} Cabinet`,
+      };
+    }
+    if (r === "pharmacist" || r === "pharmacy_owner") {
+      return {
+        tenantType: "pharmacy",
+        tenantName: pharmacyName || `${fullName}'s Pharmacy`,
+      };
+    }
+    return {
+      tenantType: "personal",
+      tenantName: `${fullName}'s Account`,
+    };
   }
 
   private async createTenantWithType(

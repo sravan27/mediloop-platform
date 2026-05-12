@@ -36,6 +36,14 @@ const MIGRATIONS = [
   "migration_042_referral_letters_medical_imaging.sql",
   "migration_043_referral_letter_recipient.sql",
   "migration_044_doctor_logo_rename.sql",
+  "migration_045_doctor_metadata_doctor_id.sql",
+  "migration_046_clinical_direct_messages.sql",
+  "migration_047_owner_roles_dashboard_access.sql",
+  "migration_048_auth_users_password_hash_guard.sql",
+  "migration_049_tenant_type_backfill.sql",
+  "migration_050_doctor_availability_tenant_id.sql",
+  "migration_051_auth_users_profile_slice_7b.sql",
+  "migration_052_role_change_guard_trigger.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));
@@ -68,5 +76,5 @@ for (const name of MIGRATIONS) {
   await runPsql(path);
 }
 console.log(
-  "Applied clinical Option C migrations (through 040 R2 professional assets on auth.users).",
+  "Applied clinical Option C migrations (through 051 auth.users profile Slice 7b).",
 );

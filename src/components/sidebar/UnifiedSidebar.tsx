@@ -7,6 +7,9 @@ import { useSidebarLogout } from "./hooks/useSidebarLogout";
 import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import { useNavigate } from "react-router-dom";
 import SidebarBrand from "./SidebarBrand";
+import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
+import { cn } from "@/lib/utils";
+import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 
 const UnifiedSidebar = () => {
   const { userRole, profile } = useAuth();
@@ -16,7 +19,6 @@ const UnifiedSidebar = () => {
   
   const {
     fileInputRef,
-    getUserInitials,
     handleAvatarClick,
     handleFileChange
   } = useSidebarUserProfile(profile);
@@ -46,10 +48,15 @@ const UnifiedSidebar = () => {
   };
 
   return (
-    <aside className="w-64 border-r bg-white min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden">
+    <aside
+      className={cn(
+        "w-64 min-h-screen flex flex-col sticky top-0 h-screen overflow-hidden",
+        chatAppSidebarShellClass,
+      )}
+    >
       <SidebarBrand />
-      <div className="flex-1 overflow-auto py-4">
-        <div className="px-3 mb-2 mt-6">
+      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
+        <div className="px-0 mb-2">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-left">
             Platform
           </p>
@@ -66,12 +73,13 @@ const UnifiedSidebar = () => {
         userRole={userRole}
         fileInputRef={fileInputRef}
         handleAvatarClick={handleAvatarClick}
-        getUserInitials={getUserInitials}
         handleLogout={handleLogout}
         navigateToAccount={navigateToAccount}
         navigateToBilling={navigateToBilling}
         navigateToUpgrade={navigateToUpgrade}
-        navigateToPharmacyProfile={userRole === 'pharmacist' ? navigateToPharmacyProfile : undefined}
+        navigateToPharmacyProfile={
+          isPharmacistLikeRole(userRole) ? navigateToPharmacyProfile : undefined
+        }
         navigateToDoctorProfile={userRole === 'doctor' ? navigateToDoctorProfile : undefined}
         handleFileChange={handleFileChange}
       />

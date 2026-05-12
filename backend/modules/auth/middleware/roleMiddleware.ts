@@ -33,11 +33,6 @@ async function refreshRoleCategoryCache(): Promise<void> {
   try {
     const client = await postgresService.getClient();
 
-    if (!client) {
-      console.error("[RBAC] Failed to get database client");
-      return;
-    }
-
     try {
       // Query to get all roles with their categories
       const result = await client.queryObject<{
@@ -86,11 +81,6 @@ async function getRoleCategories(roleName: string): Promise<string[]> {
   if (!roleCategoryCache.has(roleName)) {
     try {
       const client = await postgresService.getClient();
-
-      if (!client) {
-        console.error("[RBAC] Failed to get database client");
-        return [];
-      }
 
       try {
         const result = await client.queryObject<{ category_name: string }>(

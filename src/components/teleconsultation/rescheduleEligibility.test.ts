@@ -1,37 +1,70 @@
 import { describe, expect, it } from "vitest";
-import { canRequesterRescheduleAtTime } from "./rescheduleEligibility";
+import {
+  canRequesterRescheduleAtTime,
+  teleconsultationStatusAllowsDoctorCalendarReschedule,
+  RESCHEDULE_CUTOFF_MS,
+} from "./rescheduleEligibility";
 
-describe("canRequesterRescheduleAtTime", () => {
-  it("allows doctors to reschedule an in-progress consultation", () => {
-    expect(
-      canRequesterRescheduleAtTime({
-        requesterRole: "doctor",
-        startsAt: new Date("2035-01-01T10:00:00"),
-        endsAt: new Date("2035-01-01T10:45:00"),
-        now: new Date("2035-01-01T10:20:00"),
-      }),
-    ).toBe(true);
+describe("teleconsultationStatusAllowsDoctorCalendarReschedule", () => {
+  const end = new Date("2035-06-01T12:00:00.000Z");
+
+  it("allows pending and confirmed", () => {
+    expect(teleconsultationStatusAllowsDoctorCalendarReschedule("pending", end)).toBe(true);
+    expect(teleconsultationStatusAllowsDoctorCalendarReschedule("confirmed", end)).toBe(true);
   });
 
-  it("keeps the 60-minute cutoff before the consultation starts", () => {
+  it("allows completed only before scheduled end", () => {
+    const beforeEnd = new Date("2035-06-01T11:00:00.000Z");
+    const afterEnd = new Date("2035-06-01T13:00:00.000Z");
     expect(
-      canRequesterRescheduleAtTime({
-        requesterRole: "doctor",
-        startsAt: new Date("2035-01-01T10:00:00"),
-        endsAt: new Date("2035-01-01T10:45:00"),
-        now: new Date("2035-01-01T09:30:00"),
-      }),
+      teleconsultationStatusAllowsDoctorCalendarReschedule("completed", end, beforeEnd),
+    ).toBe(true);
+    expect(
+      teleconsultationStatusAllowsDoctorCalendarReschedule("completed", end, afterEnd),
     ).toBe(false);
   });
 
-  it("does not allow patients to reschedule after the consultation has started", () => {
+  it("rejects cancelled and unknown statuses", () => {
+    expect(teleconsultationStatusAllowsDoctorCalendarReschedule("cancelled", end)).toBe(false);
+    expect(teleconsultationStatusAllowsDoctorCalendarReschedule("no_show", end)).toBe(false);
+  });
+});
+
+describe("canRequesterRescheduleAtTime", () => {
+  it("uses 60-minute cutoff for patient requests before start", () => {
+    const now = new Date("2035-06-01T10:00:00.000Z");
+    const startsAt = new Date(now.getTime() + RESCHEDULE_CUTOFF_MS + 60_000);
+    const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
     expect(
       canRequesterRescheduleAtTime({
         requesterRole: "patient",
-        startsAt: new Date("2035-01-01T10:00:00"),
-        endsAt: new Date("2035-01-01T10:45:00"),
-        now: new Date("2035-01-01T10:20:00"),
+        startsAt,
+        endsAt,
+        now,
+      }),
+    ).toBe(true);
+    const tooSoonStart = new Date(now.getTime() + RESCHEDULE_CUTOFF_MS - 60_000);
+    expect(
+      canRequesterRescheduleAtTime({
+        requesterRole: "patient",
+        startsAt: tooSoonStart,
+        endsAt: new Date(tooSoonStart.getTime() + 30 * 60_000),
+        now,
       }),
     ).toBe(false);
+  });
+
+  it("allows doctor to reschedule during an in-progress visit window", () => {
+    const now = new Date("2035-06-01T10:15:00.000Z");
+    const startsAt = new Date("2035-06-01T10:00:00.000Z");
+    const endsAt = new Date("2035-06-01T10:30:00.000Z");
+    expect(
+      canRequesterRescheduleAtTime({
+        requesterRole: "doctor",
+        startsAt,
+        endsAt,
+        now,
+      }),
+    ).toBe(true);
   });
 });

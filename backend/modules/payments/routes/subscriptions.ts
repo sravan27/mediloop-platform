@@ -154,7 +154,7 @@ router.post("/api/subscriptions/pharmacy", async (ctx) => {
     const origin =
       ctx.request.headers.get("origin") ||
       Deno.env.get("FRONTEND_URL") ||
-      "http://localhost:5173";
+      "http://localhost:3000";
 
     // Create Stripe checkout session
     const session = await stripeService.createPharmacyCheckoutSession({

@@ -44,6 +44,7 @@ import { publicDiscoverRouter } from "./modules/catalog/routes/publicDiscover.ts
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
 import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
+import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -270,6 +271,11 @@ app.use(avatarAssetRoutes.allowedMethods());
 
 app.use(fhirAdminRoutes.routes());
 app.use(fhirAdminRoutes.allowedMethods());
+
+// Prescriptions (Phase 2 PR 1) — drafting routes only.
+// Pharmacy/payment/delivery/refill routes ship in later PRs.
+app.use(prescriptionRoutes.routes());
+app.use(prescriptionRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

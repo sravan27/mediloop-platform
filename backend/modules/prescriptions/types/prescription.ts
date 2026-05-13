@@ -144,3 +144,19 @@ export interface AddPrescriptionItemInput {
   isControlledOrSecured?: boolean;
   instructions?: string | null;
 }
+
+/**
+ * Field-level patch used by `PrescriptionRepository.updateDraft` and the
+ * service-layer PATCH route. Every key is optional; only present keys are
+ * written. State guards (e.g. "only updatable while in draft status") live
+ * in the service, not in the repository.
+ */
+export interface UpdatePrescriptionDraftPatch {
+  clinicalContext?: string | null;
+  expiresAt?: string | null;
+  prescriptionType?: PrescriptionType;
+  recurrenceType?: PrescriptionRecurrenceType;
+  cancellationReason?: string | null;
+  cancelledAt?: string | null;
+  status?: PrescriptionStatus;
+}

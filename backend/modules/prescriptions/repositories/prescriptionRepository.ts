@@ -14,6 +14,7 @@ import type {
   PrescriptionStatus,
   PrescriptionType,
   SecurePrescriptionControlStatus,
+  UpdatePrescriptionDraftPatch,
 } from "../types/index.ts";
 
 /**
@@ -106,6 +107,64 @@ export class PrescriptionRepository {
         WHERE id = $1
         RETURNING ${PRESCRIPTION_COLUMNS}`,
       [id, status],
+    );
+    if (rows.length === 0) return null;
+    return rowToPrescription(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Flexible partial update. The service is responsible for whitelisting
+   * which fields a given caller may patch (and for state guards like
+   * "draft only"). This method just translates the patch dictionary into
+   * a single dynamic UPDATE so we avoid one-roundtrip-per-column.
+   *
+   * Unknown / undefined patch keys are skipped. Empty patches return the
+   * current row unchanged (no-op UPDATE).
+   */
+  async updateDraft(
+    id: string,
+    patch: UpdatePrescriptionDraftPatch,
+  ): Promise<Prescription | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [id];
+
+    const pushSet = (column: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
+
+    if (patch.clinicalContext !== undefined) {
+      pushSet("clinical_context", patch.clinicalContext);
+    }
+    if (patch.expiresAt !== undefined) {
+      pushSet("expires_at", patch.expiresAt);
+    }
+    if (patch.prescriptionType !== undefined) {
+      pushSet("prescription_type", patch.prescriptionType);
+    }
+    if (patch.recurrenceType !== undefined) {
+      pushSet("recurrence_type", patch.recurrenceType);
+    }
+    if (patch.cancellationReason !== undefined) {
+      pushSet("cancellation_reason", patch.cancellationReason);
+    }
+    if (patch.cancelledAt !== undefined) {
+      pushSet("cancelled_at", patch.cancelledAt);
+    }
+    if (patch.status !== undefined) {
+      pushSet("status", patch.status);
+    }
+
+    if (sets.length === 0) {
+      return this.findById(id);
+    }
+
+    const { rows } = await postgresService.query(
+      `UPDATE prescriptions
+          SET ${sets.join(", ")}
+        WHERE id = $1
+        RETURNING ${PRESCRIPTION_COLUMNS}`,
+      params,
     );
     if (rows.length === 0) return null;
     return rowToPrescription(rows[0] as Record<string, unknown>);

@@ -339,6 +339,10 @@ interface ServiceCalls {
   tx: { started: number; committed: number; rolledBack: number };
 }
 
+interface OrphanLogCapture {
+  entries: Array<Record<string, unknown>>;
+}
+
 interface MakeServiceOpts {
   inbox?: PharmacyInboxItem | null;
   rx?: Prescription | null;
@@ -372,6 +376,7 @@ interface MakeServiceOpts {
 function makeService(opts: MakeServiceOpts = {}): {
   service: OrderPaymentService;
   calls: ServiceCalls;
+  orphanLog: OrphanLogCapture;
 } {
   const calls: ServiceCalls = {
     stripeCalls: [],
@@ -595,6 +600,11 @@ function makeService(opts: MakeServiceOpts = {}): {
     }
   }) as ConstructorParameters<typeof OrderPaymentService>[9];
 
+  const orphanLog: OrphanLogCapture = { entries: [] };
+  const orphanLogger = ((entry: Record<string, unknown>) => {
+    orphanLog.entries.push(entry);
+  }) as ConstructorParameters<typeof OrderPaymentService>[10];
+
   const service = new OrderPaymentService(
     provider,
     inboxRepo,
@@ -606,9 +616,10 @@ function makeService(opts: MakeServiceOpts = {}): {
     outbox,
     auditFn,
     txRunner,
+    orphanLogger,
   );
 
-  return { service, calls };
+  return { service, calls, orphanLog };
 }
 
 // ===========================================================================
@@ -1234,6 +1245,281 @@ Deno.test({
   async fn() {
     const { service } = makeService();
     await assertRejectsCode(() => service.getPaymentInfo(PATIENT_ACTOR, "not-a-uuid"), "invalid_order_id");
+  },
+});
+
+// ===========================================================================
+// Safety-review hardening (PR #34 review):
+//   1. Orphan-Stripe-session reconciliation log on tx failure.
+//   2. Patient payment-info excludes sensitive operational fields.
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "lockForPayment — Stripe succeeds, lock guard fails -> orphan session logged with provider record id, checkout url, idempotency key, flow",
+  async fn() {
+    const { service, orphanLog } = makeService({
+      inbox: fakeInbox(),
+      rx: fakeRx(),
+      rxItems: [fakeRxItem()],
+      existingOrder: fakeOrder({ status: "draft" }),
+      orderItems: [
+        fakeOrderItem({ stockItemId: null, quantity: 30, unitPrice: null }),
+      ],
+      findExactReturns: fakeStock({
+        id: STOCK_EXACT_ID,
+        salePrice: 2.5,
+        quantityAvailable: 100,
+      }),
+      // Lock guard returns null -> tx body throws invalid_order_status.
+      lockReturns: null,
+    });
+
+    await assertRejectsCode(
+      () => service.lockForPayment(PHARMACIST_ACTOR, INBOX_ID, {}),
+      "invalid_order_status",
+    );
+
+    assertStrictEquals(orphanLog.entries.length, 1);
+    const entry = orphanLog.entries[0];
+    assertStrictEquals(entry.orderId, ORDER_ID);
+    assertStrictEquals(entry.providerRecordId, "cs_test_111");
+    assertStrictEquals(
+      entry.checkoutUrl,
+      "https://stripe.test/cs_test_111",
+    );
+    assertStrictEquals(entry.provider, "stripe");
+    assertStrictEquals(
+      entry.idempotencyKey,
+      `order:${ORDER_ID}:draft-lock`,
+    );
+    assertStrictEquals(entry.flow, "lock_for_payment");
+    assertStrictEquals(entry.errorCode, "invalid_order_status");
+    // occurredAt is set to an ISO timestamp.
+    assertStrictEquals(typeof entry.occurredAt, "string");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "lockForPayment — Stripe succeeds, payment record insert fails (23505) -> orphan logged with errorCode concurrent_payment_request",
+  async fn() {
+    const { service, orphanLog } = makeService({
+      inbox: fakeInbox(),
+      rx: fakeRx(),
+      rxItems: [fakeRxItem()],
+      existingOrder: fakeOrder({ status: "draft" }),
+      orderItems: [
+        fakeOrderItem({ stockItemId: null, quantity: 30, unitPrice: null }),
+      ],
+      findExactReturns: fakeStock({
+        id: STOCK_EXACT_ID,
+        salePrice: 2.5,
+        quantityAvailable: 100,
+      }),
+      createRecordThrows: Object.assign(new Error("dup"), { code: "23505" }),
+    });
+
+    await assertRejectsCode(
+      () => service.lockForPayment(PHARMACIST_ACTOR, INBOX_ID, {}),
+      "concurrent_payment_request",
+    );
+
+    assertStrictEquals(orphanLog.entries.length, 1);
+    assertStrictEquals(
+      orphanLog.entries[0].errorCode,
+      "concurrent_payment_request",
+    );
+    assertStrictEquals(
+      orphanLog.entries[0].flow,
+      "lock_for_payment",
+    );
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "lockForPayment — Stripe fails BEFORE any DB call -> NO orphan log (nothing was created to orphan)",
+  async fn() {
+    const { service, orphanLog } = makeService({
+      inbox: fakeInbox(),
+      rx: fakeRx(),
+      rxItems: [fakeRxItem()],
+      existingOrder: fakeOrder({ status: "draft" }),
+      orderItems: [
+        fakeOrderItem({ stockItemId: null, quantity: 30, unitPrice: null }),
+      ],
+      findExactReturns: fakeStock({
+        id: STOCK_EXACT_ID,
+        salePrice: 2.5,
+        quantityAvailable: 100,
+      }),
+      stripeThrows: new Error("network down"),
+    });
+
+    await assertRejectsCode(
+      () => service.lockForPayment(PHARMACIST_ACTOR, INBOX_ID, {}),
+      "payment_provider_error",
+    );
+
+    assertStrictEquals(orphanLog.entries.length, 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "lockForPayment — idempotent return path (awaiting_payment + open record) does NOT log orphan",
+  async fn() {
+    const lockedOrder = fakeOrder({
+      status: "awaiting_payment",
+      totalAmount: 75,
+      patientDueAmount: 75,
+    });
+    const openRecord = fakePaymentRecord({});
+    const { service, orphanLog } = makeService({
+      inbox: fakeInbox(),
+      rx: fakeRx(),
+      existingOrder: lockedOrder,
+      existingOpenRecord: openRecord,
+    });
+
+    const summary = await service.lockForPayment(PHARMACIST_ACTOR, INBOX_ID, {});
+    assertStrictEquals(summary.paymentRecordId, openRecord.id);
+    // No Stripe call, no tx, no orphan possible.
+    assertStrictEquals(orphanLog.entries.length, 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "renewPaymentSession — Stripe succeeds, payment record insert fails (23505) -> orphan logged with flow renew_payment",
+  async fn() {
+    const lockedOrder = fakeOrder({
+      status: "awaiting_payment",
+      totalAmount: 75,
+      patientDueAmount: 75,
+    });
+    const { service, orphanLog } = makeService({
+      rx: fakeRx(),
+      orderById: lockedOrder,
+      existingOpenRecord: null,
+      createRecordThrows: Object.assign(new Error("dup"), { code: "23505" }),
+    });
+
+    await assertRejectsCode(
+      () =>
+        service.renewPaymentSession(PATIENT_ACTOR, ORDER_ID, {}),
+      "concurrent_payment_request",
+    );
+
+    assertStrictEquals(orphanLog.entries.length, 1);
+    const entry = orphanLog.entries[0];
+    assertStrictEquals(entry.flow, "renew_payment");
+    assertStrictEquals(
+      entry.errorCode,
+      "concurrent_payment_request",
+    );
+    // Renew uses a time-suffixed idempotency key; just check the prefix.
+    assertStrictEquals(
+      typeof entry.idempotencyKey === "string" &&
+        (entry.idempotencyKey as string).startsWith(
+          `order:${ORDER_ID}:renew:`,
+        ),
+      true,
+    );
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "getPaymentInfo — slim DTO omits pharmacist memberships, stock_item_id, dispensed_medication_code, reimbursement_rate, internal timestamps",
+  async fn() {
+    const orderWithMemberships = fakeOrder({
+      status: "awaiting_payment",
+      patientId: PATIENT_ID,
+      // These pharmacist identities MUST NOT leak via payment-info.
+      createdByMembershipId: PHARMACIST_MEMBERSHIP,
+      assembledByMembershipId: PHARMACIST_MEMBERSHIP,
+      lockedByMembershipId: PHARMACIST_MEMBERSHIP,
+      assembledAt: "2026-05-13T09:00:00.000Z",
+      updatedAt: "2026-05-13T10:00:00.000Z",
+      partialOrderReason: "supplier-restock-eta-3d",
+      refillRequestId: "33333333-3333-4333-8333-aaaaaaaaaaaa",
+      paymentId: "33333333-3333-4333-8333-bbbbbbbbbbbb",
+    });
+    const itemWithInternals = fakeOrderItem({
+      stockItemId: STOCK_EXACT_ID,
+      quantity: 30,
+      unitPrice: 2.5,
+      dispensedMedicationCode: "CIS-12345",
+      dispensedMedicationName: "Doliprane 500mg",
+      isGenericSubstitution: false,
+      reimbursementRate: 0.65,
+    });
+
+    const { service } = makeService({
+      orderById: orderWithMemberships,
+      orderItems: [itemWithInternals],
+      existingOpenRecord: fakePaymentRecord({}),
+    });
+
+    const info = await service.getPaymentInfo(PATIENT_ACTOR, ORDER_ID);
+
+    // ---- The slim view contains exactly the patient-needed fields.
+    const orderKeys = Object.keys(info.order).sort();
+    assertEquals(orderKeys, [
+      "cancellationReason",
+      "cancelledAt",
+      "createdAt",
+      "currencyCode",
+      "id",
+      "lockedForPaymentAt",
+      "paidAt",
+      "patientDueAmount",
+      "pharmacyTenantId",
+      "prescriptionId",
+      "reimbursedAmount",
+      "status",
+      "totalAmount",
+    ]);
+
+    // ---- Crucially, none of the internal fields leak.
+    const orderRecord = info.order as unknown as Record<string, unknown>;
+    assertStrictEquals(orderRecord.createdByMembershipId, undefined);
+    assertStrictEquals(orderRecord.assembledByMembershipId, undefined);
+    assertStrictEquals(orderRecord.lockedByMembershipId, undefined);
+    assertStrictEquals(orderRecord.assembledAt, undefined);
+    assertStrictEquals(orderRecord.updatedAt, undefined);
+    assertStrictEquals(orderRecord.partialOrderReason, undefined);
+    assertStrictEquals(orderRecord.refillRequestId, undefined);
+    assertStrictEquals(orderRecord.paymentId, undefined);
+
+    // ---- Item slim view: only payment-relevant fields.
+    assertStrictEquals(info.items.length, 1);
+    const itemKeys = Object.keys(info.items[0]).sort();
+    assertEquals(itemKeys, [
+      "dispensedMedicationName",
+      "id",
+      "isGenericSubstitution",
+      "patientChoice",
+      "prescriptionItemId",
+      "quantity",
+      "status",
+      "unavailableReason",
+      "unitPrice",
+    ]);
+
+    const itemRecord = info.items[0] as unknown as Record<string, unknown>;
+    assertStrictEquals(itemRecord.stockItemId, undefined);
+    assertStrictEquals(itemRecord.dispensedMedicationCode, undefined);
+    assertStrictEquals(itemRecord.reimbursementRate, undefined);
+    assertStrictEquals(itemRecord.createdAt, undefined);
   },
 });
 

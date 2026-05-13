@@ -20,3 +20,11 @@ export {
   PharmacyStockRepository,
   pharmacyStockRepository,
 } from "./pharmacyStockRepository.ts";
+export {
+  PharmacyOrderRepository,
+  pharmacyOrderRepository,
+} from "./pharmacyOrderRepository.ts";
+export {
+  PrescriptionItemFulfilmentRepository,
+  prescriptionItemFulfilmentRepository,
+} from "./prescriptionItemFulfilmentRepository.ts";

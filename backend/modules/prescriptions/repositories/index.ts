@@ -28,3 +28,12 @@ export {
   PrescriptionItemFulfilmentRepository,
   prescriptionItemFulfilmentRepository,
 } from "./prescriptionItemFulfilmentRepository.ts";
+export {
+  OPEN_PAYMENT_RECORD_STATUSES,
+  PaymentProviderRecordRepository,
+  paymentProviderRecordRepository,
+} from "./paymentProviderRecordRepository.ts";
+export {
+  StockMovementRepository,
+  stockMovementRepository,
+} from "./stockMovementRepository.ts";

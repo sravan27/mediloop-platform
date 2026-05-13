@@ -46,6 +46,8 @@ const ORDER_COLUMNS = `
   currency_code,
   assembled_at,
   assembled_by_membership_id::text        AS assembled_by_membership_id,
+  locked_for_payment_at,
+  locked_by_membership_id::text           AS locked_by_membership_id,
   created_at,
   updated_at,
   paid_at,
@@ -229,13 +231,106 @@ export class PharmacyOrderRepository {
     return rowToOrder(rows[0] as Record<string, unknown>);
   }
 
-  async findById(id: string): Promise<PharmacyOrder | null> {
-    const { rows } = await postgresService.query(
+  async findById(
+    id: string,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyOrder | null> {
+    const { rows } = await runner.query(
       `SELECT ${ORDER_COLUMNS} FROM pharmacy_orders WHERE id = $1 LIMIT 1`,
       [id],
     );
     if (rows.length === 0) return null;
     return rowToOrder(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Atomically transitions a `draft` order to `awaiting_payment`,
+   * snapshotting totals and the locking pharmacist on the row.
+   *
+   * Guarded WHERE status='draft' so a parallel webhook (PR 6b) or
+   * another pharmacist that flipped the row first wins; the losing
+   * caller sees null and surfaces 409 invalid_order_status in the
+   * service.
+   *
+   * Pricing-related columns are required arguments (not optional)
+   * because the lock action is the canonical moment those numbers
+   * become immutable. The service computes them upstream.
+   */
+  async lockForPayment(
+    orderId: string,
+    input: {
+      totalAmount: number;
+      reimbursedAmount: number;
+      patientDueAmount: number;
+      currencyCode: string;
+      lockedByMembershipId: string | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<PharmacyOrder | null> {
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_orders
+          SET status                   = 'awaiting_payment',
+              total_amount             = $2,
+              reimbursed_amount        = $3,
+              patient_due_amount       = $4,
+              currency_code            = $5,
+              locked_for_payment_at    = now(),
+              locked_by_membership_id  = $6
+        WHERE id = $1
+          AND status = 'draft'
+        RETURNING ${ORDER_COLUMNS}`,
+      [
+        orderId,
+        input.totalAmount,
+        input.reimbursedAmount,
+        input.patientDueAmount,
+        input.currencyCode,
+        input.lockedByMembershipId,
+      ],
+    );
+    if (rows.length === 0) return null;
+    return rowToOrder(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Fill the `stock_item_id` on an order line at lock-time. Used
+   * for kind=exact lines which were created with stock_item_id=NULL
+   * during basket assembly (PR #33 doesn't pin a SKU for exact
+   * lines). Only updates when the column is currently NULL so
+   * generic lines are never silently rewritten.
+   */
+  async setItemStockAssignment(
+    orderItemId: string,
+    stockItemId: string,
+    unitPrice: number | null,
+    runner: Querier = postgresService,
+  ): Promise<void> {
+    await runner.query(
+      `UPDATE pharmacy_order_items
+          SET stock_item_id = $2,
+              unit_price    = COALESCE(unit_price, $3)
+        WHERE id = $1
+          AND stock_item_id IS NULL`,
+      [orderItemId, stockItemId, unitPrice],
+    );
+  }
+
+  /**
+   * Fill `unit_price` on a line when basket assembly left it null.
+   * Idempotent: keeps any pre-existing pharmacist-supplied price.
+   */
+  async setItemUnitPriceIfMissing(
+    orderItemId: string,
+    unitPrice: number,
+    runner: Querier = postgresService,
+  ): Promise<void> {
+    await runner.query(
+      `UPDATE pharmacy_order_items
+          SET unit_price = $2
+        WHERE id = $1
+          AND unit_price IS NULL`,
+      [orderItemId, unitPrice],
+    );
   }
 
   async listItems(orderId: string): Promise<PharmacyOrderItem[]> {
@@ -299,6 +394,10 @@ function rowToOrder(row: Record<string, unknown>): PharmacyOrder {
     assembledByMembershipId: row.assembled_by_membership_id == null
       ? null
       : String(row.assembled_by_membership_id),
+    lockedForPaymentAt: toIso(row.locked_for_payment_at),
+    lockedByMembershipId: row.locked_by_membership_id == null
+      ? null
+      : String(row.locked_by_membership_id),
     createdAt: toIso(row.created_at) ?? "",
     updatedAt: toIso(row.updated_at) ?? "",
     paidAt: toIso(row.paid_at),

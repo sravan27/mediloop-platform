@@ -48,6 +48,7 @@ import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions
 import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
 import { pharmacyPreparationRoutes } from "./modules/prescriptions/routes/pharmacyPreparation.ts";
 import { pharmacyOrdersRoutes } from "./modules/prescriptions/routes/pharmacyOrders.ts";
+import { orderPaymentRoutes } from "./modules/prescriptions/routes/orderPayment.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -289,6 +290,8 @@ app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyOrdersRoutes.routes());
 app.use(pharmacyOrdersRoutes.allowedMethods());
+app.use(orderPaymentRoutes.routes());
+app.use(orderPaymentRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

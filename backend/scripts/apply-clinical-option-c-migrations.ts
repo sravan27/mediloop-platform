@@ -80,6 +80,8 @@ const MIGRATIONS = [
   "migration_078_pharmacy_preparation_columns.sql",
   // Prescription workflow — Phase 2 (basket / order assembly)
   "migration_079_pharmacy_order_basket.sql",
+  // Prescription workflow — Phase 2 (lock order for payment + first session)
+  "migration_080_pharmacy_order_payment_lock.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

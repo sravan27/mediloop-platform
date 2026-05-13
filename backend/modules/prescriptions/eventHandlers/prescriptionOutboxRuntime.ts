@@ -28,6 +28,7 @@
 
 import { OutboxPublisher } from "../../shared/events/outboxPublisher.ts";
 import { createFhirMirrorHandler } from "./fhirMirrorHandler.ts";
+import { createPaymentRequestedNotificationHandler } from "./paymentRequestedNotificationHandler.ts";
 import type { OutboxEventHandler } from "../../shared/events/outbox.types.ts";
 
 export interface PrescriptionOutboxRuntimeOptions {
@@ -55,6 +56,12 @@ export interface PrescriptionOutboxRuntimeOptions {
    * Default uses the real `createFhirMirrorHandler()` with no options.
    */
   fhirMirrorHandler?: OutboxEventHandler;
+  /**
+   * Override the payment-requested notification handler (tests
+   * inject a recording fake; production uses the real
+   * notificationService-backed factory).
+   */
+  paymentRequestedHandler?: OutboxEventHandler;
 }
 
 export interface PrescriptionOutboxRuntime {
@@ -89,6 +96,8 @@ export function createPrescriptionOutboxRuntime(
 
   const handlers: OutboxEventHandler[] = [
     options.fhirMirrorHandler ?? createFhirMirrorHandler(),
+    options.paymentRequestedHandler ??
+      createPaymentRequestedNotificationHandler(),
     ...(options.extraHandlers ?? []),
   ];
   for (const handler of handlers) {

@@ -297,6 +297,10 @@ export type DomainEventType =
   | "pharmacy.prescription_rejected"
   | "pharmacy.preparation_started"
   | "pharmacy.order_assembled"
+  // Payment request side (Phase 2 PR 6a). The paid / failed events
+  // land in the next PR (webhook).
+  | "order.payment_requested"
+  | "order.payment_session_renewed"
   // Refill
   | "refill.estimate_calculated"
   | "refill.request_created"

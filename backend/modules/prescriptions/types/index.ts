@@ -4,3 +4,4 @@ export * from "./pharmacy.ts";
 export * from "./delivery.ts";
 export * from "./recurring.ts";
 export * from "./signedSnapshot.ts";
+export * from "./payments.ts";

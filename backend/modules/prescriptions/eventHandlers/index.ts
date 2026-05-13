@@ -10,3 +10,7 @@ export {
   type PrescriptionOutboxRuntime,
   type PrescriptionOutboxRuntimeOptions,
 } from "./prescriptionOutboxRuntime.ts";
+export {
+  createPaymentRequestedNotificationHandler,
+  type PaymentRequestedNotificationHandlerOptions,
+} from "./paymentRequestedNotificationHandler.ts";

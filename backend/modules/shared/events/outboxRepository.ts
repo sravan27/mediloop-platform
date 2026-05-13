@@ -1,9 +1,17 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type {
   AppendDomainEventInput,
   OutboxRecord,
   OutboxStatus,
 } from "./outbox.types.ts";
+
+/**
+ * Convenience: the subset of `postgresService` / `QueryRunner` that the
+ * outbox repository actually uses. Lets callers pass either a transactional
+ * runner OR the default service without an adapter layer.
+ */
+type Querier = Pick<QueryRunner, "query">;
 
 /**
  * Repository for `domain_event_outbox`.
@@ -26,8 +34,18 @@ export class OutboxRepository {
   static readonly RETRY_CAP_SECONDS = 3600;
   static readonly DEAD_LETTER_AFTER_RETRIES = 12;
 
-  async appendEvent(input: AppendDomainEventInput): Promise<OutboxRecord> {
-    const { rows } = await postgresService.query(
+  /**
+   * Append a new event row. Accepts an optional `runner` so the caller can
+   * inline the INSERT into a larger transaction (e.g. the prescription
+   * service wraps prescription + outbox + audit in one `withTransaction`).
+   * When `runner` is omitted, falls back to `postgresService` for backward
+   * compatibility.
+   */
+  async appendEvent(
+    input: AppendDomainEventInput,
+    runner: Querier = postgresService,
+  ): Promise<OutboxRecord> {
+    const { rows } = await runner.query(
       `INSERT INTO domain_event_outbox (
          event_type,
          aggregate_type,

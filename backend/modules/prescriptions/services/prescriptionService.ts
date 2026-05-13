@@ -1,5 +1,6 @@
 /**
  * Phase 2 PR 1 — Prescription drafting service.
+ * Phase 2 PR 3 — outbox hardening: createDraft is now transactional.
  *
  * Composes `PrescriptionRepository` with the domain-event outbox and the
  * `clinical_audit_logs` writer so all three side-effects fan out from a
@@ -28,15 +29,20 @@
  * the next interesting business signal is `prescription.validated`, which
  * is the concern of Phase 2 PR 2.
  *
- * ## Failure modes
- * `OutboxRepository.appendEvent` is invoked *after* the primary write
- * succeeds. We deliberately do not wrap this PR's writes in a Postgres
- * transaction yet: the repositories do not accept an external client, and
- * we want to keep this PR small. The trade-off is a thin failure window
- * where the row exists but the event is missing. The dedicated
- * outbox-hardening PR (Phase 2 PR 3) will introduce a single-client
- * transactional path. Audit-log failures are already swallowed inside
- * `logFhirAuditEvent`, so they never block the operation.
+ * ## Atomicity (PR 3)
+ * `createDraft` opens a single `withTransaction` boundary and runs all
+ * three writes — prescription INSERT, outbox INSERT, audit-log INSERT —
+ * through the same shared client. If any one fails (e.g. the outbox
+ * INSERT hits a constraint, the audit row violates an FK, or HAPI loses
+ * the connection mid-sequence) the BEGIN is rolled back and no
+ * prescription is observable. Audit-log writes use `propagateErrors:true`
+ * inside the transaction so audit failures abort the whole commit too —
+ * a prescription without its audit row is a compliance gap we won't
+ * tolerate.
+ *
+ * `addItem` and `updateDraft` mutate a *single* row plus a single audit
+ * entry; they currently use sequential writes (no surrounding tx).
+ * Upgrading them is straightforward and tracked for follow-up.
  */
 
 import type {
@@ -54,7 +60,19 @@ import { ALL_COUNTRY_CODES } from "../types/statuses.ts";
 import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
+import {
+  type QueryRunner,
+  withTransaction,
+} from "../../../shared/services/transaction.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+
+/**
+ * Same signature as `withTransaction` but injectable so unit tests can
+ * pass a passthrough runner that doesn't open a real Postgres BEGIN.
+ */
+export type WithTransactionFn = <T>(
+  fn: (runner: QueryRunner) => Promise<T>,
+) => Promise<T>;
 
 /**
  * Caller identity passed in from the route layer. The route resolves all
@@ -130,6 +148,7 @@ export class PrescriptionService {
     private readonly repo: PrescriptionRepository = new PrescriptionRepository(),
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
+    private readonly txRunner: WithTransactionFn = withTransaction,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -219,51 +238,62 @@ export class PrescriptionService {
       clinicalContext: body.clinicalContext ?? null,
     };
 
-    const rx = await this.repo.createDraft(draftInput);
+    // PR 3 hardening: prescription + outbox + audit are committed together
+    // or not at all. Any thrown error inside the callback triggers ROLLBACK.
+    return await this.txRunner(async (runner) => {
+      const rx = await this.repo.createDraft(draftInput, runner);
 
-    await this.appendOutboxSafe({
-      eventType: "prescription.draft_created",
-      aggregateType: "prescription",
-      aggregateId: rx.id,
-      tenantId: rx.professionalTenantId,
-      payload: {
-        countryCode: rx.countryCode,
-        patientId: rx.patientId,
-        animalId: rx.animalId,
-        prescriberUserId: rx.prescriberUserId,
-        prescriberType: rx.prescriberType,
-        prescriptionType: rx.prescriptionType,
-        recurrenceType: rx.recurrenceType,
-      },
-      metadata: {
-        membershipId: actor.membershipId,
-        requestId: actor.requestId ?? null,
-      },
-      correlationId: actor.requestId ?? null,
+      await this.outbox.appendEvent(
+        {
+          eventType: "prescription.draft_created",
+          aggregateType: "prescription",
+          aggregateId: rx.id,
+          tenantId: rx.professionalTenantId,
+          payload: {
+            countryCode: rx.countryCode,
+            patientId: rx.patientId,
+            animalId: rx.animalId,
+            prescriberUserId: rx.prescriberUserId,
+            prescriberType: rx.prescriberType,
+            prescriptionType: rx.prescriptionType,
+            recurrenceType: rx.recurrenceType,
+          },
+          metadata: {
+            membershipId: actor.membershipId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: rx.patientId,
+          action: "create",
+          resourceType: "Prescription",
+          resourceId: rx.id,
+          purpose: "prescription.draft_created",
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: rx.id,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            membershipId: actor.membershipId,
+            prescriberType: rx.prescriberType,
+            prescriptionType: rx.prescriptionType,
+          },
+        },
+        // Inside the tx: failures bubble up so the whole commit aborts.
+        { runner, propagateErrors: true },
+      );
+
+      return rx;
     });
-
-    await this.auditFn({
-      actorUserId: actor.userId,
-      tenantId: actor.tenantId,
-      patientId: rx.patientId,
-      action: "create",
-      resourceType: "Prescription",
-      resourceId: rx.id,
-      purpose: "prescription.draft_created",
-      outcome: "success",
-      ipAddress: actor.ipAddress,
-      userAgent: actor.userAgent,
-      prescriptionId: rx.id,
-      actorTenantId: actor.tenantId,
-      actorRole: actor.role,
-      metadata: {
-        membershipId: actor.membershipId,
-        prescriberType: rx.prescriberType,
-        prescriptionType: rx.prescriptionType,
-      },
-    });
-
-    return rx;
   }
 
   // ---------------------------------------------------------------------------
@@ -588,25 +618,6 @@ export class PrescriptionService {
     }
   }
 
-  // Outbox append failures are logged but never bubble up — losing an event
-  // is preferable to losing the prescription itself. Phase 2 PR 3 will
-  // upgrade this to a single-client transaction so the append is atomic.
-  private async appendOutboxSafe(
-    input: Parameters<OutboxRepository["appendEvent"]>[0],
-  ): Promise<void> {
-    try {
-      await this.outbox.appendEvent(input);
-    } catch (err) {
-      console.error(
-        "[PrescriptionService] Failed to append outbox event",
-        {
-          eventType: input.eventType,
-          aggregateId: input.aggregateId,
-          err: err instanceof Error ? err.message : String(err),
-        },
-      );
-    }
-  }
 }
 
 /**

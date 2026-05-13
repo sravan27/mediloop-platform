@@ -1,11 +1,15 @@
 /**
- * Unit tests for `PrescriptionService` — the Phase 2 PR 1 drafting flow.
+ * Unit tests for `PrescriptionService` — Phase 2 PR 1 drafting flow,
+ * extended in Phase 2 PR 3 for transactional createDraft semantics.
  *
  * Tests stub the three side-effecting dependencies (repository, outbox,
- * audit) and assert:
+ * audit) plus the `withTransaction` runner, and assert:
  *   - validation rejects bad payloads with the right HTTP status / code
  *   - happy-path createDraft persists the row, appends an outbox event,
- *     and writes an audit-log entry
+ *     and writes an audit-log entry — all inside the same tx callback
+ *   - PR 3: outbox failure now ROLLS BACK the prescription (no more silent
+ *     swallow) — caller sees the error
+ *   - PR 3: audit failure inside the tx also rolls back
  *   - addItem and updateDraft enforce tenant + prescriber ownership and
  *     refuse to mutate non-editable statuses
  */
@@ -17,12 +21,14 @@ import {
 import {
   type PrescriptionActor,
   PrescriptionService,
+  type WithTransactionFn,
 } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
 import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
 import type {
   Prescription,
   PrescriptionItem,
 } from "../../../backend/modules/prescriptions/types/index.ts";
+import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -104,14 +110,26 @@ function makeService(opts: {
   itemRow?: PrescriptionItem;
   updatedRow?: Prescription | null;
   outboxThrows?: boolean;
+  auditThrows?: boolean;
 } = {}): {
   service: PrescriptionService;
-  calls: { repo: RepoCalls; outbox: OutboxCalls; audit: AuditCalls };
+  calls: {
+    repo: RepoCalls;
+    outbox: OutboxCalls;
+    audit: AuditCalls;
+    tx: { started: number; committed: number; rolledBack: number };
+  };
 } {
-  const calls: { repo: RepoCalls; outbox: OutboxCalls; audit: AuditCalls } = {
-    repo: { createDraft: [], findById: [], addItem: [], updateDraft: [] },
-    outbox: { appendEvent: [] },
-    audit: { log: [] },
+  const calls = {
+    repo: {
+      createDraft: [] as unknown[],
+      findById: [] as string[],
+      addItem: [] as unknown[],
+      updateDraft: [] as { id: string; patch: unknown }[],
+    },
+    outbox: { appendEvent: [] as unknown[] },
+    audit: { log: [] as unknown[] },
+    tx: { started: 0, committed: 0, rolledBack: 0 },
   };
 
   const repo = {
@@ -145,13 +163,34 @@ function makeService(opts: {
 
   const auditFn = (input: unknown) => {
     calls.audit.log.push(input);
+    if (opts.auditThrows) {
+      return Promise.reject(new Error("audit boom"));
+    }
     return Promise.resolve();
+  };
+
+  // Passthrough transaction runner: records start/commit/rollback and runs
+  // the callback synchronously without ever talking to Postgres.
+  const stubRunner: QueryRunner = {
+    query: () => Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+  };
+  const txRunner: WithTransactionFn = async (fn) => {
+    calls.tx.started++;
+    try {
+      const result = await fn(stubRunner);
+      calls.tx.committed++;
+      return result;
+    } catch (err) {
+      calls.tx.rolledBack++;
+      throw err;
+    }
   };
 
   const service = new PrescriptionService(
     repo,
     outbox,
     auditFn as never,
+    txRunner,
   );
 
   return { service, calls };
@@ -352,17 +391,94 @@ Deno.test({
 
 Deno.test({
   ...testOpts,
-  name: "createDraft — outbox failure does not surface to caller (audit still fires)",
+  name:
+    "createDraft — PR 3: outbox failure rolls the prescription back (no silent swallow)",
   async fn() {
     const { service, calls } = makeService({ outboxThrows: true });
-    const rx = await service.createDraft(DOCTOR_ACTOR, {
+
+    // Silence the rollback's expected console output.
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      await assertRejects(
+        () =>
+          service.createDraft(DOCTOR_ACTOR, {
+            countryCode: "FR",
+            patientId: "22222222-2222-2222-8222-222222222222",
+            prescriptionType: "normal",
+            recurrenceType: "one_off",
+          }),
+        Error,
+        "outbox boom",
+      );
+    } finally {
+      console.error = origError;
+    }
+
+    // Prescription row was attempted INSIDE the tx; tx rolled back so
+    // observers see no commit, no audit row.
+    assertEquals(calls.repo.createDraft.length, 1);
+    assertEquals(calls.outbox.appendEvent.length, 1);
+    assertEquals(
+      calls.audit.log.length,
+      0,
+      "audit MUST NOT fire after outbox failure — the tx is rolled back before audit runs",
+    );
+    assertEquals(calls.tx.started, 1);
+    assertEquals(calls.tx.committed, 0);
+    assertEquals(calls.tx.rolledBack, 1);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "createDraft — PR 3: audit failure inside the tx also rolls back (compliance)",
+  async fn() {
+    const { service, calls } = makeService({ auditThrows: true });
+
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      await assertRejects(
+        () =>
+          service.createDraft(DOCTOR_ACTOR, {
+            countryCode: "FR",
+            patientId: "22222222-2222-2222-8222-222222222222",
+            prescriptionType: "normal",
+            recurrenceType: "one_off",
+          }),
+        Error,
+        "audit boom",
+      );
+    } finally {
+      console.error = origError;
+    }
+
+    // All three writes were attempted; tx rolled back so none committed.
+    assertEquals(calls.repo.createDraft.length, 1);
+    assertEquals(calls.outbox.appendEvent.length, 1);
+    assertEquals(calls.audit.log.length, 1);
+    assertEquals(calls.tx.committed, 0);
+    assertEquals(calls.tx.rolledBack, 1);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "createDraft — PR 3: happy path wraps the three writes in a single tx",
+  async fn() {
+    const { service, calls } = makeService();
+    await service.createDraft(DOCTOR_ACTOR, {
       countryCode: "FR",
       patientId: "22222222-2222-2222-8222-222222222222",
       prescriptionType: "normal",
       recurrenceType: "one_off",
     });
-    assertEquals(rx.id, "11111111-1111-1111-8111-111111111111");
-    assertEquals(calls.audit.log.length, 1);
+    assertEquals(calls.tx.started, 1);
+    assertEquals(calls.tx.committed, 1);
+    assertEquals(calls.tx.rolledBack, 0);
   },
 });
 

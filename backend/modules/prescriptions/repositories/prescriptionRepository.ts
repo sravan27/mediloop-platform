@@ -1,4 +1,5 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type {
   AddPrescriptionItemInput,
   CountryCode,
@@ -18,6 +19,12 @@ import type {
 } from "../types/index.ts";
 
 /**
+ * Either an explicit transactional runner or the default service singleton
+ * (`postgresService` itself satisfies the `query()` signature).
+ */
+type Querier = Pick<QueryRunner, "query">;
+
+/**
  * Thin data-access layer for `prescriptions` + `prescription_items` +
  * `prescription_item_fulfilment_status`.
  *
@@ -26,8 +33,15 @@ import type {
  * repository with the OutboxRepository inside a transaction.
  */
 export class PrescriptionRepository {
-  async createDraft(input: CreatePrescriptionDraftInput): Promise<Prescription> {
-    const { rows } = await postgresService.query(
+  /**
+   * Insert a draft prescription. Accepts an optional `runner` so the caller
+   * can include this write in a larger transaction (Phase 2 PR 3).
+   */
+  async createDraft(
+    input: CreatePrescriptionDraftInput,
+    runner: Querier = postgresService,
+  ): Promise<Prescription> {
+    const { rows } = await runner.query(
       `INSERT INTO prescriptions (
          country_code,
          patient_id,

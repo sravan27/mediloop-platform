@@ -1,5 +1,6 @@
 import { loadFhirConfig } from "./fhir.config.ts";
 import { postgresService } from "../../shared/services/postgresService.ts";
+import type { QueryRunner } from "../../shared/services/transaction.ts";
 
 export type FhirAuditInput = {
   actorUserId: string;
@@ -23,6 +24,30 @@ export type FhirAuditInput = {
 };
 
 /**
+ * Optional knobs for `logFhirAuditEvent`. By default the function swallows
+ * DB-write failures (the original Slice 7 / FHIR-integration behaviour) so
+ * read-side audit calls never block a clinical operation. Inside a
+ * `withTransaction` boundary the caller passes a `runner` AND sets
+ * `propagateErrors: true` so a failed audit row triggers the surrounding
+ * ROLLBACK rather than orphaning a prescription with no audit trail.
+ */
+export type FhirAuditOptions = {
+  /**
+   * Transactional runner inherited from the caller's `withTransaction`. The
+   * row is written through this runner instead of the default
+   * `postgresService` — so it commits/rolls back with the rest of the
+   * transaction's writes.
+   */
+  runner?: Pick<QueryRunner, "query">;
+  /**
+   * When `true`, DB-write errors propagate to the caller. Required for
+   * transactional call sites that want "all writes succeed or none".
+   * Defaults to `false` (legacy fire-and-forget behaviour).
+   */
+  propagateErrors?: boolean;
+};
+
+/**
  * Logs a FHIR access event to Mediloop's `clinical_audit_logs` table.
  *
  * Failures to persist the audit row are logged but never thrown — auditing
@@ -32,6 +57,7 @@ export type FhirAuditInput = {
  */
 export async function logFhirAuditEvent(
   input: FhirAuditInput,
+  options: FhirAuditOptions = {},
 ): Promise<void> {
   const config = loadFhirConfig();
 
@@ -55,8 +81,9 @@ export async function logFhirAuditEvent(
     }),
   );
 
+  const querier = options.runner ?? postgresService;
   try {
-    await postgresService.query(
+    await querier.query(
       `INSERT INTO clinical_audit_logs (
          tenant_id,
          patient_id,
@@ -96,10 +123,15 @@ export async function logFhirAuditEvent(
       ],
     );
   } catch (err) {
-    // Never block clinical flow on audit failure — log and move on.
     console.error(
       "[FHIR AUDIT] Failed to persist audit log row:",
       err instanceof Error ? err.message : String(err),
     );
+    // Inside a transactional call site we must propagate so the surrounding
+    // ROLLBACK kicks in — otherwise a prescription row could exist with no
+    // audit trail, which is a compliance breach.
+    if (options.propagateErrors) {
+      throw err;
+    }
   }
 }

@@ -47,6 +47,10 @@ const MIGRATIONS = [
   "migration_053_fhir_resource_links.sql",
   "migration_054_patient_data_consents.sql",
   "migration_055_clinical_audit_logs.sql",
+  // Prescription workflow — Phase 1 (foundation)
+  "migration_056_clinical_audit_logs_prescription_columns.sql",
+  "migration_057_domain_event_outbox.sql",
+  "migration_058_medication_catalog.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

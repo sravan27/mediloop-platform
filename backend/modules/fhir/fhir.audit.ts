@@ -13,6 +13,13 @@ export type FhirAuditInput = {
   ipAddress?: string;
   userAgent?: string;
   metadata?: Record<string, unknown>;
+  // Prescription-workflow context (migration_056). All optional — only set
+  // when the audited operation is meaningfully tied to one of these aggregates.
+  prescriptionId?: string;
+  orderId?: string;
+  deliveryId?: string;
+  actorTenantId?: string;
+  actorRole?: string;
 };
 
 /**
@@ -61,9 +68,14 @@ export async function logFhirAuditEvent(
          outcome,
          ip_address,
          user_agent,
-         metadata
+         metadata,
+         prescription_id,
+         order_id,
+         delivery_id,
+         actor_tenant_id,
+         actor_role
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16)`,
       [
         input.tenantId ?? null,
         input.patientId ?? null,
@@ -76,6 +88,11 @@ export async function logFhirAuditEvent(
         input.ipAddress ?? null,
         input.userAgent ?? null,
         JSON.stringify(input.metadata ?? {}),
+        input.prescriptionId ?? null,
+        input.orderId ?? null,
+        input.deliveryId ?? null,
+        input.actorTenantId ?? null,
+        input.actorRole ?? null,
       ],
     );
   } catch (err) {

@@ -154,6 +154,54 @@ Deno.test({
 
 Deno.test({
   ...testOpts,
+  name: "Audit — writes prescription/order/delivery context columns when provided",
+  async fn() {
+    Deno.env.set("FHIR_AUDIT_ENABLED", "true");
+    Deno.env.set("FHIR_ENABLED", "true");
+    Deno.env.set("HAPI_FHIR_BASE_URL", "http://localhost:8080/fhir");
+
+    const originalInfo = console.info;
+    console.info = () => {};
+    const stub = stubPostgresQuery();
+
+    try {
+      await logFhirAuditEvent({
+        actorUserId: "doctor-uuid-1",
+        patientId: "patient-uuid-1",
+        tenantId: "tenant-uuid-1",
+        action: "create",
+        resourceType: "MedicationRequest",
+        resourceId: "fhir-123",
+        purpose: "prescription",
+        outcome: "success",
+        prescriptionId: "rx-uuid-1",
+        orderId: "order-uuid-1",
+        deliveryId: "delivery-uuid-1",
+        actorTenantId: "tenant-uuid-1",
+        actorRole: "doctor",
+      });
+
+      assertEquals(stub.captured.length, 1);
+      const params = stub.captured[0].params;
+      // Existing positional params first 11 unchanged, then new context:
+      assertEquals(params[11], "rx-uuid-1");
+      assertEquals(params[12], "order-uuid-1");
+      assertEquals(params[13], "delivery-uuid-1");
+      assertEquals(params[14], "tenant-uuid-1");
+      assertEquals(params[15], "doctor");
+      assertEquals(
+        stub.captured[0].sql.includes("prescription_id"),
+        true,
+      );
+    } finally {
+      console.info = originalInfo;
+      stub.restore();
+    }
+  },
+});
+
+Deno.test({
+  ...testOpts,
   name: "Audit — DB failure is swallowed (never blocks clinical flow)",
   async fn() {
     Deno.env.set("FHIR_AUDIT_ENABLED", "true");

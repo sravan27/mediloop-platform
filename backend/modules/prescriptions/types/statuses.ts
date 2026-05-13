@@ -49,6 +49,21 @@ export type PrescriptionStatus =
   | "cancelled"
   | "expired";
 
+export const ALL_PRESCRIPTION_STATUSES: readonly PrescriptionStatus[] = [
+  "draft",
+  "clinically_validated",
+  "signed",
+  "official_submission_pending",
+  "officially_submitted",
+  "official_submission_failed",
+  "sent_to_patient",
+  "sent_to_pharmacy",
+  "partially_fulfilled",
+  "fulfilled",
+  "cancelled",
+  "expired",
+] as const;
+
 export type SecurePrescriptionControlStatus =
   | "not_secure"
   | "requires_strong_auth"

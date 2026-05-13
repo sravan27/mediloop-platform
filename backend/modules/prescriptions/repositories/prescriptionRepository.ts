@@ -111,6 +111,92 @@ export class PrescriptionRepository {
     return (rows as Record<string, unknown>[]).map(rowToPrescription);
   }
 
+  /**
+   * Scoped listing used by `GET /api/prescriptions` (Phase 2 PR 4).
+   *
+   * Hard-coded to the cursor-paginated ordering `(created_at DESC, id DESC)`
+   * — stable across rows with the same `created_at`, and indexable by
+   * `idx_prescriptions_professional_tenant (professional_tenant_id, created_at
+   * DESC)` / `idx_prescriptions_patient (patient_id, created_at DESC)`.
+   *
+   * Optional filters:
+   *   - `status` — single value (multi-value filtering is intentionally
+   *     out of scope for v1).
+   *   - `createdAfter` / `createdBefore` — ISO timestamps.
+   *   - `cursor` — `(createdAt, id)` pair from a previous page.
+   *
+   * The patient scope ALSO applies a server-side visibility filter so
+   * pre-share statuses and cancelled-from-draft rows can never leak.
+   * That filter lives here (not in the service) so it's expressed once,
+   * in SQL, where the WHERE clause is.
+   */
+  async listScoped(
+    scope:
+      | { kind: "prescriber"; tenantId: string }
+      | { kind: "patient"; userId: string },
+    options: {
+      limit: number;
+      cursor?: { createdAt: string; id: string } | null;
+      status?: PrescriptionStatus | null;
+      createdAfter?: string | null;
+      createdBefore?: string | null;
+    },
+  ): Promise<Prescription[]> {
+    const params: unknown[] = [];
+    const where: string[] = [];
+
+    const pushParam = (value: unknown): string => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+
+    if (scope.kind === "prescriber") {
+      where.push(`professional_tenant_id = ${pushParam(scope.tenantId)}`);
+    } else {
+      where.push(`patient_id = ${pushParam(scope.userId)}`);
+      // Mirror of `isPatientVisibleStatus` in visibility.ts — kept in
+      // sync so post-load + SQL-load checks agree.
+      where.push(
+        `status NOT IN ('draft', 'clinically_validated')`,
+      );
+      where.push(`(status <> 'cancelled' OR signed_at IS NOT NULL)`);
+    }
+
+    if (options.status) {
+      where.push(`status = ${pushParam(options.status)}`);
+    }
+    if (options.createdAfter) {
+      where.push(`created_at >= ${pushParam(options.createdAfter)}::timestamptz`);
+    }
+    if (options.createdBefore) {
+      where.push(`created_at <= ${pushParam(options.createdBefore)}::timestamptz`);
+    }
+
+    if (options.cursor) {
+      const cAt = pushParam(options.cursor.createdAt);
+      const cId = pushParam(options.cursor.id);
+      // Row-value comparison: strictly less than the cursor row in
+      // (created_at, id) DESC order. Postgres optimises this against the
+      // composite-friendly btree on (tenant/patient, created_at DESC).
+      where.push(
+        `(created_at, id) < (${cAt}::timestamptz, ${cId}::uuid)`,
+      );
+    }
+
+    const limit = pushParam(options.limit);
+
+    const sql = `
+      SELECT ${PRESCRIPTION_COLUMNS}
+        FROM prescriptions
+       WHERE ${where.join("\n         AND ")}
+       ORDER BY created_at DESC, id DESC
+       LIMIT ${limit}
+    `;
+
+    const { rows } = await postgresService.query(sql, params);
+    return (rows as Record<string, unknown>[]).map(rowToPrescription);
+  }
+
   async updateStatus(
     id: string,
     status: PrescriptionStatus,

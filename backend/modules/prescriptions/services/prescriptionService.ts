@@ -53,10 +53,14 @@ import type {
   Prescription,
   PrescriptionItem,
   PrescriptionRecurrenceType,
+  PrescriptionStatus,
   PrescriptionType,
   UpdatePrescriptionDraftPatch,
 } from "../types/index.ts";
-import { ALL_COUNTRY_CODES } from "../types/statuses.ts";
+import {
+  ALL_COUNTRY_CODES,
+  ALL_PRESCRIPTION_STATUSES,
+} from "../types/statuses.ts";
 import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
@@ -65,6 +69,12 @@ import {
   withTransaction,
 } from "../../../shared/services/transaction.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import {
+  buildScopeForActor,
+  decodeListCursor,
+  encodeListCursor,
+  isVisibleToActor,
+} from "./visibility.ts";
 
 /**
  * Same signature as `withTransaction` but injectable so unit tests can
@@ -105,6 +115,24 @@ export interface CreateDraftBody {
   prescriptionType: PrescriptionType;
   recurrenceType: PrescriptionRecurrenceType;
   clinicalContext?: string | null;
+}
+
+/**
+ * Query-string-derived parameters for `GET /api/prescriptions`. Every
+ * field is optional and may arrive as a string (or `undefined`) from
+ * the route layer; the service normalises and validates.
+ */
+export interface ListPrescriptionsQuery {
+  /** Page size, 1..100. Default 20. */
+  limit?: number | string | null;
+  /** Opaque cursor returned by a previous list response. */
+  cursor?: string | null;
+  /** Filter by exact PrescriptionStatus. */
+  status?: string | null;
+  /** ISO timestamp lower bound on `created_at`. */
+  createdAfter?: string | null;
+  /** ISO timestamp upper bound on `created_at`. */
+  createdBefore?: string | null;
 }
 
 const PRESCRIBER_ROLE_MAP: Record<string, PrescriberType> = {
@@ -469,8 +497,123 @@ export class PrescriptionService {
   }
 
   // ---------------------------------------------------------------------------
+  // Reads (Phase 2 PR 4)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * List the prescriptions an actor is allowed to see, optionally
+   * filtered by status / date and cursor-paginated. Returns both the
+   * page and the next cursor (`null` if the page is the last one).
+   *
+   * Scope is derived from the actor's role:
+   *   - prescriber roles → `professional_tenant_id = actor.tenantId`
+   *   - patient role → `patient_id = actor.userId` AND only statuses
+   *     that have been shared with the patient (see `visibility.ts`).
+   *   - any other role → 403 `role_cannot_read_prescriptions`.
+   *
+   * Errors:
+   *   - 400 `invalid_cursor` — opaque cursor failed to decode.
+   *   - 400 `invalid_status` — status filter not in the enum.
+   *   - 400 `invalid_date` — date filter is not a valid ISO timestamp.
+   *   - 400 `invalid_limit` — limit out of [1, 100].
+   */
+  async list(
+    actor: PrescriptionActor,
+    query: ListPrescriptionsQuery = {},
+  ): Promise<{ items: Prescription[]; nextCursor: string | null }> {
+    this.requireReader(actor);
+
+    const scope = buildScopeForActor(actor);
+    if (scope.kind === "forbidden") {
+      throw PrescriptionServiceError.forbidden(
+        scope.reason,
+        "This role is not allowed to read prescriptions.",
+      );
+    }
+
+    const limit = parseLimit(query.limit);
+    const cursor = parseCursor(query.cursor);
+    const status = parseStatus(query.status);
+    const createdAfter = parseIsoDate(query.createdAfter, "createdAfter");
+    const createdBefore = parseIsoDate(query.createdBefore, "createdBefore");
+
+    // We over-fetch by one to detect "is there a next page". This costs
+    // one extra row per page and avoids a separate count() round-trip.
+    const overFetched = await this.repo.listScoped(scope, {
+      limit: limit + 1,
+      cursor,
+      status,
+      createdAfter,
+      createdBefore,
+    });
+
+    const items = overFetched.slice(0, limit);
+    const hasMore = overFetched.length > limit;
+    const nextCursor = hasMore && items.length > 0
+      ? encodeListCursor({
+        createdAt: items[items.length - 1].createdAt,
+        id: items[items.length - 1].id,
+      })
+      : null;
+
+    return { items, nextCursor };
+  }
+
+  /**
+   * Fetch a single prescription enforced through the actor's scope.
+   * Returns 404 (not 403) when the row exists but the actor can't see
+   * it — hides existence from the caller, matching standard REST
+   * privacy guidance.
+   */
+  async getById(
+    actor: PrescriptionActor,
+    prescriptionId: string,
+  ): Promise<Prescription> {
+    this.requireReader(actor);
+    assertUuid(prescriptionId, "prescriptionId");
+
+    const rx = await this.repo.findById(prescriptionId);
+    if (!rx || !isVisibleToActor(rx, actor)) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_not_found",
+        "Prescription not found.",
+      );
+    }
+    return rx;
+  }
+
+  /**
+   * Fetch items for a prescription, enforcing the same visibility rule
+   * as `getById` on the parent row. Returns 404 if the parent isn't
+   * visible to the actor — never leaks the items' presence.
+   */
+  async listItems(
+    actor: PrescriptionActor,
+    prescriptionId: string,
+  ): Promise<PrescriptionItem[]> {
+    // Re-uses getById's visibility check; throws 404 on miss / forbidden.
+    await this.getById(actor, prescriptionId);
+    return await this.repo.listItems(prescriptionId);
+  }
+
+  // ---------------------------------------------------------------------------
   // Guards
   // ---------------------------------------------------------------------------
+
+  /**
+   * Reader-side actor check. Stricter than nothing, looser than
+   * `requireActor`: patient reads still need `userId`, but
+   * `membershipId` is informational (patients always have one) so we
+   * don't 403 if it ever happens to be missing in tests.
+   */
+  private requireReader(actor: PrescriptionActor): void {
+    if (!actor || !actor.userId || !actor.role) {
+      throw PrescriptionServiceError.unauthorized(
+        "missing_actor",
+        "Authenticated user is required.",
+      );
+    }
+  }
 
   private requireActor(actor: PrescriptionActor): void {
     if (!actor || !actor.userId || !actor.tenantId || !actor.membershipId) {
@@ -625,3 +768,78 @@ export class PrescriptionService {
  * `PrescriptionService` directly with stubbed dependencies.
  */
 export const prescriptionService = new PrescriptionService();
+
+// ---------------------------------------------------------------------------
+// List-query validation helpers (Phase 2 PR 4)
+// ---------------------------------------------------------------------------
+
+const MAX_LIMIT = 100;
+const DEFAULT_LIMIT = 20;
+
+function parseLimit(raw: number | string | null | undefined): number {
+  if (raw == null || raw === "") return DEFAULT_LIMIT;
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > MAX_LIMIT) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_limit",
+      `limit must be an integer in [1, ${MAX_LIMIT}].`,
+      { received: raw },
+    );
+  }
+  return n;
+}
+
+function parseCursor(
+  raw: string | null | undefined,
+): { createdAt: string; id: string } | null {
+  try {
+    return decodeListCursor(raw ?? null);
+  } catch {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_cursor",
+      "cursor is malformed or expired; omit it to start from the first page.",
+    );
+  }
+}
+
+function parseStatus(
+  raw: string | null | undefined,
+): PrescriptionStatus | null {
+  if (raw == null || raw === "") return null;
+  if (!ALL_PRESCRIPTION_STATUSES.includes(raw as PrescriptionStatus)) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_status",
+      "status filter is not a recognised PrescriptionStatus.",
+      { received: raw, allowed: ALL_PRESCRIPTION_STATUSES },
+    );
+  }
+  return raw as PrescriptionStatus;
+}
+
+function parseIsoDate(
+  raw: string | null | undefined,
+  field: string,
+): string | null {
+  if (raw == null || raw === "") return null;
+  if (typeof raw !== "string" || Number.isNaN(Date.parse(raw))) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_date",
+      `${field} must be a valid ISO-8601 timestamp.`,
+      { received: raw, field },
+    );
+  }
+  return raw;
+}
+
+// `assertUuid` reuses the existing `isUuid` predicate (defined near the
+// top of this file alongside the create-draft validators) so we have a
+// single source of truth for the UUID shape.
+function assertUuid(value: unknown, field: string): asserts value is string {
+  if (!isUuid(value)) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_uuid",
+      `${field} must be a valid UUID.`,
+      { received: value, field },
+    );
+  }
+}

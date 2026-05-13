@@ -1,14 +1,17 @@
 /**
  * Phase 2 PR 1 — Prescription drafting routes.
  * Phase 2 PR 4 — Listing / read routes.
+ * Phase 2 PR 2 — Clinical validation + signing routes.
  *
  * Surface area:
- *   POST  /api/prescriptions            — create a draft prescription
- *   POST  /api/prescriptions/:id/items  — add a medication line to a draft
- *   PATCH /api/prescriptions/:id        — patch editable fields of a draft
- *   GET   /api/prescriptions            — list (cursor-paginated, scoped)
- *   GET   /api/prescriptions/:id        — single prescription (scoped)
- *   GET   /api/prescriptions/:id/items  — items of a prescription (scoped)
+ *   POST  /api/prescriptions               — create a draft prescription
+ *   POST  /api/prescriptions/:id/items     — add a medication line to a draft
+ *   PATCH /api/prescriptions/:id           — patch editable fields of a draft
+ *   POST  /api/prescriptions/:id/validate  — flip draft -> clinically_validated
+ *   POST  /api/prescriptions/:id/sign      — flip clinically_validated -> signed
+ *   GET   /api/prescriptions               — list (cursor-paginated, scoped)
+ *   GET   /api/prescriptions/:id           — single prescription (scoped)
+ *   GET   /api/prescriptions/:id/items     — items of a prescription (scoped)
  *
  * All routes are protected by:
  *   1. The global `authMiddleware` (mounted in `backend/main.ts`) which
@@ -236,6 +239,69 @@ export function updateDraftHandler(service: PrescriptionService = prescriptionSe
 }
 
 // ---------------------------------------------------------------------------
+// POST /api/prescriptions/:id/validate
+// ---------------------------------------------------------------------------
+
+/**
+ * `validate` and `sign` are status-transition routes — they take no
+ * request body. (We accept and ignore any JSON body the client sends
+ * to be forgiving; the service doesn't need it.)
+ */
+export function validatePrescriptionHandler(
+  service: PrescriptionService = prescriptionService,
+) {
+  return async (
+    ctx: RouterContext<"/api/prescriptions/:id/validate">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const rx = await service.validate(actor, ctx.params.id ?? "");
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { prescription: rx };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/prescriptions/:id/sign
+// ---------------------------------------------------------------------------
+
+export function signPrescriptionHandler(
+  service: PrescriptionService = prescriptionService,
+) {
+  return async (
+    ctx: RouterContext<"/api/prescriptions/:id/sign">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const rx = await service.sign(actor, ctx.params.id ?? "");
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { prescription: rx };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // GET /api/prescriptions
 // ---------------------------------------------------------------------------
 
@@ -349,6 +415,16 @@ router.patch(
   "/api/prescriptions/:id",
   prescriberGuard,
   updateDraftHandler(),
+);
+router.post(
+  "/api/prescriptions/:id/validate",
+  prescriberGuard,
+  validatePrescriptionHandler(),
+);
+router.post(
+  "/api/prescriptions/:id/sign",
+  prescriberGuard,
+  signPrescriptionHandler(),
 );
 
 // GET routes have NO role guard — visibility is enforced by the service,

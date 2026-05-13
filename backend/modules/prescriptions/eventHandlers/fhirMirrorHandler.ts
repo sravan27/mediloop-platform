@@ -1,11 +1,23 @@
 /**
  * Phase 2 PR 3 — FHIR mirror handler for prescription.draft_created.
+ * Phase 2 PR 2 — extended to also mirror `prescription.validated` and
+ * `prescription.signed` so the FHIR `MedicationRequest.status` tracks
+ * the Mediloop status as it moves through clinical validation and
+ * signing.
  *
- * Subscribes to the outbox and projects each newly-drafted prescription
- * into HAPI FHIR as a MedicationRequest resource. The handler is
- * deliberately the only "external system" handler we ship in this PR —
- * pharmacy, payments, delivery, refill, and WebSocket broadcast are all
- * later concerns.
+ * Subscribes to the outbox and projects each prescription state
+ * transition into HAPI FHIR as a MedicationRequest resource:
+ *
+ *   - `prescription.draft_created`  → POST  MedicationRequest (status=draft)
+ *   - `prescription.validated`      → PUT   MedicationRequest (status=draft)
+ *   - `prescription.signed`         → PUT   MedicationRequest (status=active)
+ *
+ * The "is FHIR resource already linked?" lookup naturally promotes a PUT
+ * when a resource exists, so the same handler works for every event in
+ * the table above. The status field on the outgoing resource always
+ * comes from `PRESCRIPTION_STATUS_TO_FHIR[rx.status]` — the *current*
+ * row, not the event payload — so even if events arrive out of order
+ * the FHIR side eventually converges on the right state.
  *
  * ## Why the outbox owns retry
  *
@@ -120,7 +132,11 @@ export function createFhirMirrorHandler(
     name: "fhir.medication-request-mirror",
 
     supports(record: OutboxRecord): boolean {
-      return record.eventType === "prescription.draft_created";
+      return (
+        record.eventType === "prescription.draft_created" ||
+        record.eventType === "prescription.validated" ||
+        record.eventType === "prescription.signed"
+      );
     },
 
     async handle(record: OutboxRecord): Promise<void> {

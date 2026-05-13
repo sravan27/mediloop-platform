@@ -187,18 +187,74 @@ function makeHandler(opts: ScenarioOptions = {}): {
 
 Deno.test({
   ...testOpts,
-  name: "FHIR mirror — supports() matches prescription.draft_created only",
+  name:
+    "FHIR mirror — supports() matches draft_created, validated and signed (PR2)",
   fn() {
     const { handler } = makeHandler();
-    assertEquals(handler.supports(fakeRecord()), true);
+    assertEquals(
+      handler.supports(fakeRecord({ eventType: "prescription.draft_created" })),
+      true,
+    );
+    assertEquals(
+      handler.supports(fakeRecord({ eventType: "prescription.validated" })),
+      true,
+    );
     assertEquals(
       handler.supports(fakeRecord({ eventType: "prescription.signed" })),
-      false,
+      true,
     );
+    // Lifecycle events the mirror does NOT touch in this PR.
     assertEquals(
       handler.supports(fakeRecord({ eventType: "prescription.draft_updated" })),
       false,
     );
+    assertEquals(
+      handler.supports(
+        fakeRecord({ eventType: "prescription.sent_to_pharmacy" }),
+      ),
+      false,
+    );
+    assertEquals(
+      handler.supports(fakeRecord({ eventType: "delivery.created" })),
+      false,
+    );
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "FHIR mirror — prescription.signed PUTs MedicationRequest with status=active",
+  async fn() {
+    // Existing link + current rx.status='signed' → PUT with status=active.
+    const { handler, calls } = makeHandler({
+      rx: fakeRx({ status: "signed", signedAt: "2026-05-13T10:00:00.000Z" }),
+      existingMrFhirId: "fhir-mr-existing-7",
+    });
+    await handler.handle(fakeRecord({ eventType: "prescription.signed" }));
+
+    assertEquals(calls.create.length, 0);
+    assertEquals(calls.update.length, 1);
+    assertEquals(calls.update[0].id, "fhir-mr-existing-7");
+    const resource = calls.update[0].resource as { status?: string };
+    assertEquals(resource.status, "active");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "FHIR mirror — prescription.validated keeps status=draft (still pre-signing)",
+  async fn() {
+    const { handler, calls } = makeHandler({
+      rx: fakeRx({ status: "clinically_validated" }),
+      existingMrFhirId: "fhir-mr-existing-7",
+    });
+    await handler.handle(fakeRecord({ eventType: "prescription.validated" }));
+
+    assertEquals(calls.update.length, 1);
+    const resource = calls.update[0].resource as { status?: string };
+    assertEquals(resource.status, "draft");
   },
 });
 

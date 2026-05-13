@@ -3,10 +3,17 @@
 
 BEGIN;
 
-CREATE TYPE public.clinical_conversation_context AS ENUM (
-  'doctor_patient',
-  'pharmacist_patient'
-);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_type WHERE typname = 'clinical_conversation_context'
+  ) THEN
+    CREATE TYPE public.clinical_conversation_context AS ENUM (
+      'doctor_patient',
+      'pharmacist_patient'
+    );
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.clinical_conversations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

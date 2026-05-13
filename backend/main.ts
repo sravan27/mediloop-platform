@@ -45,6 +45,7 @@ import { requestTracingMiddleware } from "./shared/middleware/requestTracingMidd
 import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
+import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -280,6 +281,8 @@ app.use(fhirAdminRoutes.allowedMethods());
 // Pharmacy/payment/delivery/refill routes ship in later PRs.
 app.use(prescriptionRoutes.routes());
 app.use(prescriptionRoutes.allowedMethods());
+app.use(pharmacyInboxRoutes.routes());
+app.use(pharmacyInboxRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

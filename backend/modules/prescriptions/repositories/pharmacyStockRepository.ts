@@ -1,9 +1,12 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type {
   MedicationAvailabilityStatus,
   MedicationCodeSystem,
   PharmacyStockItem,
 } from "../types/index.ts";
+
+type Querier = Pick<QueryRunner, "query">;
 
 /**
  * Read-only data-access for `pharmacy_stock_items` and the
@@ -23,8 +26,12 @@ import type {
  *      that have at least one supplier order in flight (draft /
  *      submitted / partially_received).
  *
- * No writes; PR 4 is strictly read-only against stock. Stock deduction
- * + reservation happen after payment in a later PR.
+ * PR 4 added the read-only surface (no stock mutation during
+ * preparation / basket assembly).
+ *
+ * PR 6a adds the write half — but only `reserveQuantity` and
+ * `findExactInPharmacyForReservation`. The actual deduct-on-sold
+ * pathway lives in PR 6b (webhook).
  */
 export class PharmacyStockRepository {
   /**
@@ -301,6 +308,117 @@ export class PharmacyStockRepository {
       });
     }
     return out;
+  }
+
+  // -------------------------------------------------------------------------
+  // PR 6a — reservation surface (only mutation methods on stock during the
+  // payment-request flow). Deduct-on-sold + release-on-failure live in PR 6b.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Atomically reserve `quantity` units of `stockItemId`. Implemented
+   * as a single UPDATE guarded by `WHERE quantity_available >= $qty`
+   * so the racer-loses semantics emerge from row-level locking in
+   * the same statement.
+   *
+   * Returns the updated row on success, or `null` when:
+   *   - the row does not exist
+   *   - the row exists but `quantity_available < qty`
+   *   - the row is in a different pharmacy_tenant
+   *
+   * The service can't tell those three apart from this method alone;
+   * it pre-fetches the stock map and surfaces 409 insufficient_stock
+   * regardless. This deliberate ambiguity keeps the SQL guard tight.
+   */
+  async reserveQuantity(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    if (!(quantity > 0)) return null;
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET quantity_available = quantity_available - $3,
+              quantity_reserved  = quantity_reserved  + $3
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND quantity_available >= $3
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          expiry_date,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [stockItemId, pharmacyTenantId, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Find a single batch that can fulfil an exact-medication line:
+   * matches (medication_code, medication_code_system) inside the
+   * given pharmacy, has at least `quantity` available, and picks
+   * the batch with the most available stock first (don't fragment
+   * small batches early).
+   *
+   * Used at lock-time to auto-assign an SKU for kind=exact basket
+   * lines (PR #33's validator leaves `stock_item_id` NULL for them).
+   * Returns null when no batch can satisfy the request — service
+   * surfaces 409 no_stock_available.
+   */
+  async findExactInPharmacyForReservation(
+    pharmacyTenantId: string,
+    medicationCode: string,
+    medicationCodeSystem: MedicationCodeSystem,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         expiry_date,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE pharmacy_tenant_id = $1
+         AND medication_code = $2
+         AND medication_code_system = $3
+         AND quantity_available >= $4
+       ORDER BY quantity_available DESC
+       LIMIT 1`,
+      [pharmacyTenantId, medicationCode, medicationCodeSystem, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
   }
 }
 

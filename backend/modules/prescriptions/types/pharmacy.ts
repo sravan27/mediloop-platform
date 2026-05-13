@@ -155,6 +155,10 @@ export interface PharmacyOrder {
   assembledAt: string | null;
   /** Phase 2 PR 5 — acting pharmacist at last basket save. */
   assembledByMembershipId: string | null;
+  /** Phase 2 PR 6a — stamped on draft -> awaiting_payment. */
+  lockedForPaymentAt: string | null;
+  /** Phase 2 PR 6a — acting pharmacist at lock time. */
+  lockedByMembershipId: string | null;
   createdAt: string;
   updatedAt: string;
   paidAt: string | null;

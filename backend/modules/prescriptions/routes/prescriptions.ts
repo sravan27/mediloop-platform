@@ -38,12 +38,17 @@ import {
   PrescriptionService,
   type PrescriptionActor,
 } from "../services/prescriptionService.ts";
+import {
+  PrescriptionRoutingService,
+  prescriptionRoutingService,
+} from "../services/prescriptionRoutingService.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 
 const PRESCRIBER_ROLES = ["doctor", "veterinarian", "dentist", "midwife"];
 
 const router = new Router();
 const prescriberGuard = requireRole(PRESCRIBER_ROLES);
+const patientGuard = requireRole(["patient"]);
 
 /**
  * Pulls `(userId, role, tenantId, membershipId, ...)` out of the request
@@ -398,6 +403,62 @@ export function listPrescriptionItemsHandler(
 }
 
 // ---------------------------------------------------------------------------
+// POST /api/prescriptions/:id/route-to-pharmacy  (Phase 2 PR 3)
+// ---------------------------------------------------------------------------
+
+/**
+ * Patient picks a fulfilment pharmacy for a signed prescription.
+ *
+ *   body: { pharmacyTenantId?: string }
+ *
+ * No body (or `{}`) falls back to `auth.users.preferred_pharmacy_tenant_id`.
+ * Returns 201 with the new inbox row. Service handles all validation
+ * and surfaces typed errors via `PrescriptionServiceError`.
+ */
+export function routeToPharmacyHandler(
+  service: PrescriptionRoutingService = prescriptionRoutingService,
+) {
+  return async (
+    ctx: RouterContext<"/api/prescriptions/:id/route-to-pharmacy">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    const prescriptionId = ctx.params.id ?? "";
+
+    try {
+      // Body is optional — accept empty / no body as "use default".
+      let body: Record<string, unknown> = {};
+      const hasJsonBody = (ctx.request.headers.get("content-length") ?? "") !==
+          "0" && ctx.request.headers.get("content-type")?.includes("json");
+      if (hasJsonBody) {
+        body = (await readJsonBody(ctx)) as Record<string, unknown>;
+      }
+
+      const pharmacyTenantId =
+        typeof body.pharmacyTenantId === "string"
+          ? body.pharmacyTenantId
+          : null;
+
+      const inbox = await service.routeToPharmacy(actor, prescriptionId, {
+        pharmacyTenantId,
+      });
+
+      ctx.response.status = 201;
+      ctx.response.type = "json";
+      ctx.response.body = { inbox };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Router wiring
 // ---------------------------------------------------------------------------
 
@@ -425,6 +486,11 @@ router.post(
   "/api/prescriptions/:id/sign",
   prescriberGuard,
   signPrescriptionHandler(),
+);
+router.post(
+  "/api/prescriptions/:id/route-to-pharmacy",
+  patientGuard,
+  routeToPharmacyHandler(),
 );
 
 // GET routes have NO role guard — visibility is enforced by the service,

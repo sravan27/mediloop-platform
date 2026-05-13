@@ -163,15 +163,40 @@ export type ReorderProposalStatus =
 // Pharmacy inbox & orders
 // ---------------------------------------------------------------------------
 
+/**
+ * Pharmacy inbox lifecycle (Phase 2 PR 3 onward — replaces the
+ * exploratory enum from migration_064). The pharmacy-side state of a
+ * patient-routed prescription:
+ *
+ *   received  → patient routed the prescription here (initial state).
+ *   accepted  → pharmacy took responsibility; prescription flips to
+ *               `sent_to_pharmacy` in the same transaction.
+ *   rejected  → pharmacy refused; prescription stays `signed` so the
+ *               patient can re-route to a different pharmacy.
+ *   preparing → (future PR) pharmacy is actively filling the order.
+ *   ready     → (future PR) ready for pickup / delivery.
+ *   dispensed → (future PR) handed to the patient.
+ *   cancelled → (future PR) hard stop, e.g. prescriber cancelled the
+ *               prescription after routing.
+ */
 export type PharmacyInboxStatus =
-  | "new"
-  | "viewed"
+  | "received"
+  | "accepted"
+  | "rejected"
   | "preparing"
-  | "waiting_patient_choice"
-  | "partially_fulfilled"
-  | "fulfilled"
-  | "cancelled"
-  | "transferred";
+  | "ready"
+  | "dispensed"
+  | "cancelled";
+
+export const ALL_PHARMACY_INBOX_STATUSES: readonly PharmacyInboxStatus[] = [
+  "received",
+  "accepted",
+  "rejected",
+  "preparing",
+  "ready",
+  "dispensed",
+  "cancelled",
+] as const;
 
 export type PharmacyOrderStatus =
   | "draft"
@@ -252,6 +277,7 @@ export type DomainEventType =
   | "prescription.draft_created"
   | "prescription.validated"
   | "prescription.signed"
+  | "prescription.routed_to_pharmacy"
   | "prescription.official_submission_pending"
   | "prescription.official_submission_succeeded"
   | "prescription.official_submission_failed"
@@ -259,6 +285,9 @@ export type DomainEventType =
   | "prescription.sent_to_pharmacy"
   | "prescription.cancelled"
   | "prescription.expired"
+  // Pharmacy inbox lifecycle
+  | "pharmacy.prescription_accepted"
+  | "pharmacy.prescription_rejected"
   // Refill
   | "refill.estimate_calculated"
   | "refill.request_created"

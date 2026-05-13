@@ -52,17 +52,76 @@ export interface StockMovement {
 }
 
 // ---------------------------------------------------------------------------
-// Pharmacy inbox
+// Pharmacy inbox (Phase 2 PR 3 — patient-controlled routing)
 // ---------------------------------------------------------------------------
 
+/**
+ * Mirrors `pharmacy_prescription_inbox` (migration_064 + migration_077).
+ *
+ * One row per (prescription, pharmacy) pair. The patient creates it via
+ * `POST /api/prescriptions/:id/route-to-pharmacy`; the pharmacy
+ * transitions it via accept / reject. Multi-pharmacy routing on
+ * rejection is allowed (a new row is inserted); routing to a second
+ * pharmacy once one has accepted is blocked at the service layer.
+ */
 export interface PharmacyInboxItem {
   id: string;
   prescriptionId: string;
   pharmacyTenantId: string;
+  /** The user who pushed the prescription here. Always the patient
+   *  for the PR 3 routing flow; preserved for legacy "prescriber
+   *  pushes to pharmacy" payloads. */
   sentByUserId: string;
+  /** Acting membership when the routing was created (Option C). Null
+   *  for legacy / pre-PR-3 rows. */
+  routedByMembershipId: string | null;
+  /** Denormalised from `prescriptions.patient_id` at routing time so
+   *  pharmacy reads can filter by patient without joining. */
+  patientId: string | null;
   status: PharmacyInboxStatus;
+  /** When the row was created (= when the patient routed it here). */
   createdAt: string;
+  /** Legacy column kept for backward compatibility — when the row was
+   *  first opened in the pharmacy UI. PR 3 doesn't write this. */
   viewedAt: string | null;
+  acceptedAt: string | null;
+  acceptedByMembershipId: string | null;
+  rejectedAt: string | null;
+  rejectedByMembershipId: string | null;
+  rejectionReason: string | null;
+  updatedAt: string;
+}
+
+/**
+ * Request body for `POST /api/prescriptions/:id/route-to-pharmacy`.
+ * Both fields optional — `pharmacyTenantId` overrides the patient's
+ * default for this one routing; no body falls back to
+ * `auth.users.preferred_pharmacy_tenant_id`.
+ */
+export interface RouteToPharmacyBody {
+  pharmacyTenantId?: string | null;
+}
+
+/**
+ * Service-layer command shape: the routing service builds this from
+ * the actor + body + patient preferences and hands it to the inbox
+ * repository.
+ */
+export interface CreatePharmacyInboxInput {
+  prescriptionId: string;
+  pharmacyTenantId: string;
+  patientId: string;
+  routedByUserId: string;
+  routedByMembershipId: string | null;
+}
+
+/**
+ * Body for `POST /api/pharmacy/prescriptions/:id/reject`. Reason is
+ * optional in this PR — future enhancement can require a structured
+ * reason code from an enum.
+ */
+export interface RejectPharmacyInboxBody {
+  reason?: string | null;
 }
 
 // ---------------------------------------------------------------------------

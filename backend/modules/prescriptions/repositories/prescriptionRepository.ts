@@ -282,6 +282,27 @@ export class PrescriptionRepository {
   }
 
   /**
+   * Guarded `signed → sent_to_pharmacy` transition used by Phase 2 PR 3
+   * when a pharmacy accepts an inbox row. Atomic with the inbox-row
+   * accept write via the supplied `runner`.
+   *
+   * Returns `null` if no row matches (`signed`) — caller surfaces as
+   * 409 `concurrent_status_change`.
+   */
+  async markSentToPharmacy(
+    id: string,
+    runner: Querier = postgresService,
+  ): Promise<Prescription | null> {
+    return this.transitionStatus(
+      id,
+      "signed",
+      "sent_to_pharmacy",
+      {},
+      runner,
+    );
+  }
+
+  /**
    * Flexible partial update. The service is responsible for whitelisting
    * which fields a given caller may patch (and for state guards like
    * "draft only"). This method just translates the patch dictionary into

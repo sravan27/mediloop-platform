@@ -6,3 +6,13 @@ export {
   PrescriptionSnapshotRepository,
   prescriptionSnapshotRepository,
 } from "./prescriptionSnapshotRepository.ts";
+export {
+  PharmacyInboxRepository,
+  pharmacyInboxRepository,
+} from "./pharmacyInboxRepository.ts";
+export {
+  TenantsLookupRepository,
+  tenantsLookupRepository,
+  UserPreferencesRepository,
+  userPreferencesRepository,
+} from "./routingLookupRepository.ts";

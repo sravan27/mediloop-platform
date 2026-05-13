@@ -197,6 +197,53 @@ Deno.test({
 });
 
 // ---------------------------------------------------------------------------
+// markSentToPharmacy (Phase 2 PR 3)
+// ---------------------------------------------------------------------------
+
+Deno.test({
+  ...testOpts,
+  name:
+    "markSentToPharmacy — UPDATEs with WHERE status='signed' → 'sent_to_pharmacy'",
+  async fn() {
+    const stub = stubPostgresQuery(() => ({
+      rows: [{ ...RX_ROW_BASE, status: "sent_to_pharmacy" }],
+    }));
+    try {
+      const repo = new PrescriptionRepository();
+      const updated = await repo.markSentToPharmacy(
+        "11111111-1111-4111-8111-111111111111",
+      );
+      assertEquals(updated?.status, "sent_to_pharmacy");
+
+      const call = stub.captured[0];
+      assertEquals(call.sql.includes("UPDATE prescriptions"), true);
+      assertEquals(call.params[0], "11111111-1111-4111-8111-111111111111");
+      assertEquals(call.params[1], "signed");
+      assertEquals(call.params[2], "sent_to_pharmacy");
+    } finally {
+      stub.restore();
+    }
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "markSentToPharmacy — returns null when prescription is not in 'signed'",
+  async fn() {
+    const stub = stubPostgresQuery(() => ({ rows: [] }));
+    try {
+      const repo = new PrescriptionRepository();
+      const result = await repo.markSentToPharmacy(
+        "11111111-1111-4111-8111-111111111111",
+      );
+      assertEquals(result, null);
+    } finally {
+      stub.restore();
+    }
+  },
+});
+
+// ---------------------------------------------------------------------------
 // PrescriptionSnapshotRepository
 // ---------------------------------------------------------------------------
 

@@ -397,7 +397,7 @@ export async function servePlatformClinicalStats(ctx: Context): Promise<void> {
   try {
     const r = await postgresService.query(
       `SELECT
-        (SELECT COUNT(*)::int FROM public.prescriptions) AS prescriptions_count,
+        (SELECT COUNT(*)::int FROM public.legacy_prescriptions_v1) AS prescriptions_count,
         (SELECT COUNT(*)::int FROM public.teleconsultations) AS teleconsultations_count,
         (SELECT COUNT(*)::int FROM public.doctor_patient_connections) AS connections_count,
         (SELECT COUNT(*)::int FROM public.orders) AS orders_count,
@@ -437,7 +437,7 @@ router.get("/api/prescriptions", async (ctx) => {
       const result = await postgresService.query(
         `SELECT p.*, doc.full_name AS doctor_full_name, pat.full_name AS patient_full_name,
             prof_t.name AS issued_by_workspace_name
-         FROM public.prescriptions p
+         FROM public.legacy_prescriptions_v1 p
          INNER JOIN auth.users doc ON doc.id = p.doctor_id
          INNER JOIN auth.users pat ON pat.id = p.patient_id
          LEFT JOIN public.tenants prof_t ON prof_t.id = p.professional_tenant_id
@@ -459,7 +459,7 @@ router.get("/api/prescriptions", async (ctx) => {
       }
       const result = await postgresService.query(
         `SELECT p.*, doc.full_name AS doctor_full_name, pat.full_name AS patient_full_name
-         FROM public.prescriptions p
+         FROM public.legacy_prescriptions_v1 p
          INNER JOIN auth.users doc ON doc.id = p.doctor_id
          INNER JOIN auth.users pat ON pat.id = p.patient_id
          WHERE p.doctor_id = $1::uuid
@@ -479,7 +479,7 @@ router.get("/api/prescriptions", async (ctx) => {
       }
       const result = await postgresService.query(
         `SELECT p.*, doc.full_name AS doctor_full_name, pat.full_name AS patient_full_name
-         FROM public.prescriptions p
+         FROM public.legacy_prescriptions_v1 p
          INNER JOIN auth.users doc ON doc.id = p.doctor_id
          INNER JOIN auth.users pat ON pat.id = p.patient_id
          WHERE 1=1
@@ -557,7 +557,7 @@ router.post("/api/prescriptions", async (ctx) => {
 
   try {
     const result = await postgresService.query(
-      `INSERT INTO public.prescriptions
+      `INSERT INTO public.legacy_prescriptions_v1
         (doctor_id, patient_id, medication_name, dosage, frequency, duration, notes, status,
          professional_tenant_id, created_by_membership_id)
        VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8::prescription_status, $9::uuid, $10::uuid)
@@ -646,7 +646,7 @@ router.put("/api/prescriptions/:id", async (ctx) => {
   try {
     const meta = await postgresService.query(
       `SELECT p.id, p.professional_tenant_id, p.attribution_status::text AS attribution_status
-       FROM public.prescriptions AS p
+       FROM public.legacy_prescriptions_v1 AS p
        WHERE p.id = $1::uuid AND p.doctor_id = $2::uuid`,
       [id, user.id],
     );
@@ -708,7 +708,7 @@ router.put("/api/prescriptions/:id", async (ctx) => {
     params.push(id, user.id, ac.tenantId);
 
     const sql =
-      `UPDATE public.prescriptions AS p SET ${sets.join(", ")}
+      `UPDATE public.legacy_prescriptions_v1 AS p SET ${sets.join(", ")}
        WHERE p.id = $${idParam}::uuid AND p.doctor_id = $${docParam}::uuid
        ${TENANT_SCOPE("p", tenParam)}
        RETURNING *`;
@@ -744,7 +744,7 @@ router.get("/api/prescriptions/:id", async (ctx) => {
   try {
     const select =
       `SELECT p.*, doc.full_name AS doctor_full_name, pat.full_name AS patient_full_name
-       FROM public.prescriptions p
+       FROM public.legacy_prescriptions_v1 p
        INNER JOIN auth.users doc ON doc.id = p.doctor_id
        INNER JOIN auth.users pat ON pat.id = p.patient_id
        WHERE p.id = $1::uuid`;
@@ -752,7 +752,7 @@ router.get("/api/prescriptions/:id", async (ctx) => {
     const selectPatient =
       `SELECT p.*, doc.full_name AS doctor_full_name, pat.full_name AS patient_full_name,
           prof_t.name AS issued_by_workspace_name
-       FROM public.prescriptions p
+       FROM public.legacy_prescriptions_v1 p
        INNER JOIN auth.users doc ON doc.id = p.doctor_id
        INNER JOIN auth.users pat ON pat.id = p.patient_id
        LEFT JOIN public.tenants prof_t ON prof_t.id = p.professional_tenant_id
@@ -860,7 +860,7 @@ router.delete("/api/prescriptions/:id", async (ctx) => {
   try {
     const meta = await postgresService.query(
       `SELECT p.id, p.professional_tenant_id, p.attribution_status::text AS attribution_status
-       FROM public.prescriptions AS p
+       FROM public.legacy_prescriptions_v1 AS p
        WHERE p.id = $1::uuid AND p.doctor_id = $2::uuid`,
       [id, user.id],
     );
@@ -887,7 +887,7 @@ router.delete("/api/prescriptions/:id", async (ctx) => {
     }
 
     const result = await postgresService.query(
-      `DELETE FROM public.prescriptions AS p
+      `DELETE FROM public.legacy_prescriptions_v1 AS p
        WHERE p.id = $1::uuid AND p.doctor_id = $2::uuid
        ${TENANT_SCOPE("p", 3)}
        RETURNING id`,
@@ -4169,12 +4169,12 @@ router.get("/api/clinical/pharmacy-dashboard-stats", async (ctx) => {
     const result = await postgresService.query(
       `SELECT
         (SELECT COUNT(DISTINCT p.patient_id)::int
-         FROM public.prescriptions p
+         FROM public.legacy_prescriptions_v1 p
          WHERE p.professional_tenant_id = $1::uuid
            AND p.attribution_status = 'attributed'::public.clinical_attribution_status)
           AS total_patients,
         (SELECT COUNT(*)::int
-         FROM public.prescriptions p
+         FROM public.legacy_prescriptions_v1 p
          WHERE p.professional_tenant_id = $1::uuid
            AND p.attribution_status = 'attributed'::public.clinical_attribution_status)
           AS total_prescriptions,
@@ -4182,7 +4182,7 @@ router.get("/api/clinical/pharmacy-dashboard-stats", async (ctx) => {
          FROM public.orders o
          WHERE LOWER(TRIM(COALESCE(o.status, ''))) = 'pending'
            AND EXISTS (
-             SELECT 1 FROM public.prescriptions p
+             SELECT 1 FROM public.legacy_prescriptions_v1 p
              WHERE p.patient_id = o.user_id
                AND p.professional_tenant_id = $1::uuid
                AND p.attribution_status = 'attributed'::public.clinical_attribution_status
@@ -4192,7 +4192,7 @@ router.get("/api/clinical/pharmacy-dashboard-stats", async (ctx) => {
          WHERE LOWER(TRIM(COALESCE(o.status, ''))) = 'delivered'
            AND o.created_at >= $2::timestamptz
            AND EXISTS (
-             SELECT 1 FROM public.prescriptions p
+             SELECT 1 FROM public.legacy_prescriptions_v1 p
              WHERE p.patient_id = o.user_id
                AND p.professional_tenant_id = $1::uuid
                AND p.attribution_status = 'attributed'::public.clinical_attribution_status
@@ -4240,7 +4240,7 @@ router.get("/api/clinical/pharmacy-patients", async (ctx) => {
        FROM auth.users u
        WHERE u.id IN (
          SELECT DISTINCT p.patient_id
-         FROM public.prescriptions p
+         FROM public.legacy_prescriptions_v1 p
          WHERE p.professional_tenant_id = $1::uuid
            AND p.attribution_status = 'attributed'::public.clinical_attribution_status
        )
@@ -4290,7 +4290,7 @@ router.get("/api/clinical/pharmacy-patients/:patientId", async (ctx) => {
        FROM auth.users u
        WHERE u.id = $2::uuid
          AND EXISTS (
-           SELECT 1 FROM public.prescriptions p
+           SELECT 1 FROM public.legacy_prescriptions_v1 p
            WHERE p.patient_id = u.id
              AND p.professional_tenant_id = $1::uuid
              AND p.attribution_status = 'attributed'::public.clinical_attribution_status
@@ -4523,7 +4523,7 @@ router.get("/api/clinical/doctor-home", async (ctx: Context) => {
         [doctorId, tenantId],
       ),
       postgresService.query(
-        `SELECT COUNT(*)::int AS n FROM public.prescriptions p
+        `SELECT COUNT(*)::int AS n FROM public.legacy_prescriptions_v1 p
          WHERE p.doctor_id = $1::uuid${TENANT_SCOPE("p", 2)}`,
         [doctorId, tenantId],
       ),

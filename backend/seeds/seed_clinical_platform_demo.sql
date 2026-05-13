@@ -11,7 +11,7 @@
 --
 -- Re-run: TRUNCATE the tables you want to refill (respect FKs), then execute again.
 -- Example (dev only):
---   TRUNCATE public.prescriptions, public.teleconsultations, public.doctor_patient_connections RESTART IDENTITY CASCADE;
+--   TRUNCATE public.legacy_prescriptions_v1, public.teleconsultations, public.doctor_patient_connections RESTART IDENTITY CASCADE;
 --   TRUNCATE public.orders RESTART IDENTITY CASCADE;
 --   DELETE FROM public.pharmacies WHERE TRUE;  -- only if no FKs point here
 --
@@ -53,7 +53,7 @@ BEGIN
 
   IF v_doctor IS NULL OR v_patient IS NULL THEN
     RAISE NOTICE 'seed_clinical_platform_demo: need at least one doctor and a second user (patient or another doctor). Skipping clinical inserts.';
-  ELSIF EXISTS (SELECT 1 FROM public.prescriptions LIMIT 1)
+  ELSIF EXISTS (SELECT 1 FROM public.legacy_prescriptions_v1 LIMIT 1)
      OR EXISTS (SELECT 1 FROM public.teleconsultations LIMIT 1)
      OR EXISTS (SELECT 1 FROM public.doctor_patient_connections LIMIT 1)
   THEN
@@ -74,7 +74,7 @@ BEGIN
       v_doctor, v_patient, 'accepted', v_tenant, v_member
     );
 
-    INSERT INTO public.prescriptions (
+    INSERT INTO public.legacy_prescriptions_v1 (
       doctor_id, patient_id, medication_name, dosage, frequency, duration, notes, status,
       professional_tenant_id, created_by_membership_id
     ) VALUES

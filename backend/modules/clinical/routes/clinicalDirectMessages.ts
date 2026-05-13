@@ -90,7 +90,7 @@ async function resolvePharmacistPatientTenant(
 ): Promise<string | null> {
   const r = await postgresService.query(
     `SELECT pr.professional_tenant_id::text AS tid
-       FROM public.prescriptions pr
+       FROM public.legacy_prescriptions_v1 pr
        INNER JOIN public.user_tenants ut
          ON ut.tenant_id = pr.professional_tenant_id AND ut.user_id = $1::uuid
        WHERE pr.patient_id = $2::uuid
@@ -252,7 +252,7 @@ router.get("/api/clinical/conversations", async (ctx) => {
                ))
                OR
                (c.context = 'pharmacist_patient'::public.clinical_conversation_context AND EXISTS (
-                 SELECT 1 FROM public.prescriptions pr
+                 SELECT 1 FROM public.legacy_prescriptions_v1 pr
                  INNER JOIN public.user_tenants ut ON ut.tenant_id = pr.professional_tenant_id
                    AND ut.user_id = c.professional_user_id
                  WHERE pr.patient_id = c.patient_user_id

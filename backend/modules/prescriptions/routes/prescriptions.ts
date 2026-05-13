@@ -1,19 +1,27 @@
 /**
  * Phase 2 PR 1 — Prescription drafting routes.
+ * Phase 2 PR 4 — Listing / read routes.
  *
  * Surface area:
  *   POST  /api/prescriptions            — create a draft prescription
  *   POST  /api/prescriptions/:id/items  — add a medication line to a draft
  *   PATCH /api/prescriptions/:id        — patch editable fields of a draft
+ *   GET   /api/prescriptions            — list (cursor-paginated, scoped)
+ *   GET   /api/prescriptions/:id        — single prescription (scoped)
+ *   GET   /api/prescriptions/:id/items  — items of a prescription (scoped)
  *
- * All three routes are protected by:
+ * All routes are protected by:
  *   1. The global `authMiddleware` (mounted in `backend/main.ts`) which
  *      populates `ctx.state.user`.
  *   2. The global `activeContextMiddleware` which resolves
  *      `ctx.state.activeContext = { tenantId, membershipId, tenantRole, source }`
  *      (and 403s before reaching this router if missing/invalid).
- *   3. A local `requireRole` guard restricted to prescriber role names —
- *      defence in depth on top of the service-level prescriber check.
+ *   3. POST/PATCH routes additionally use a local `requireRole` guard
+ *      restricted to prescriber role names — defence in depth on top of
+ *      the service-level prescriber check.
+ *   4. GET routes do NOT use a role guard — patients, doctors, vets,
+ *      dentists, midwives all need read access. The service decides what
+ *      scope each role gets (see `services/visibility.ts`).
  *
  * The handlers are exported individually so tests can exercise them with a
  * fabricated Oak `Context` without spinning up a server.
@@ -228,6 +236,102 @@ export function updateDraftHandler(service: PrescriptionService = prescriptionSe
 }
 
 // ---------------------------------------------------------------------------
+// GET /api/prescriptions
+// ---------------------------------------------------------------------------
+
+export function listPrescriptionsHandler(
+  service: PrescriptionService = prescriptionService,
+) {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      // Oak gives us `ctx.request.url.searchParams` — use the raw string
+      // values directly; the service parses + validates.
+      const sp = ctx.request.url.searchParams;
+      const page = await service.list(actor, {
+        limit: sp.get("limit"),
+        cursor: sp.get("cursor"),
+        status: sp.get("status"),
+        createdAfter: sp.get("createdAfter"),
+        createdBefore: sp.get("createdBefore"),
+      });
+
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = {
+        items: page.items,
+        nextCursor: page.nextCursor,
+      };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/prescriptions/:id
+// ---------------------------------------------------------------------------
+
+export function getPrescriptionHandler(
+  service: PrescriptionService = prescriptionService,
+) {
+  return async (ctx: RouterContext<"/api/prescriptions/:id">): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const rx = await service.getById(actor, ctx.params.id ?? "");
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { prescription: rx };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/prescriptions/:id/items
+// ---------------------------------------------------------------------------
+
+export function listPrescriptionItemsHandler(
+  service: PrescriptionService = prescriptionService,
+) {
+  return async (
+    ctx: RouterContext<"/api/prescriptions/:id/items">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const items = await service.listItems(actor, ctx.params.id ?? "");
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { items };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Router wiring
 // ---------------------------------------------------------------------------
 
@@ -245,6 +349,21 @@ router.patch(
   "/api/prescriptions/:id",
   prescriberGuard,
   updateDraftHandler(),
+);
+
+// GET routes have NO role guard — visibility is enforced by the service,
+// so patients (who don't carry a prescriber role) can also reach them.
+router.get(
+  "/api/prescriptions",
+  listPrescriptionsHandler(),
+);
+router.get(
+  "/api/prescriptions/:id",
+  getPrescriptionHandler(),
+);
+router.get(
+  "/api/prescriptions/:id/items",
+  listPrescriptionItemsHandler(),
 );
 
 export const prescriptionRoutes = router;

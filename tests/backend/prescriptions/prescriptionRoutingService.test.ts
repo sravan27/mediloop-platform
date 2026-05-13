@@ -108,6 +108,8 @@ function fakeInbox(overrides: Partial<PharmacyInboxItem> = {}): PharmacyInboxIte
     rejectedAt: null,
     rejectedByMembershipId: null,
     rejectionReason: null,
+    preparationStartedAt: null,
+    preparationStartedByMembershipId: null,
     updatedAt: "2026-05-13T02:00:00.000Z",
     ...overrides,
   };

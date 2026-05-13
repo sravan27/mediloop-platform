@@ -46,6 +46,7 @@ import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMidd
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
 import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
+import { pharmacyPreparationRoutes } from "./modules/prescriptions/routes/pharmacyPreparation.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -283,6 +284,8 @@ app.use(prescriptionRoutes.routes());
 app.use(prescriptionRoutes.allowedMethods());
 app.use(pharmacyInboxRoutes.routes());
 app.use(pharmacyInboxRoutes.allowedMethods());
+app.use(pharmacyPreparationRoutes.routes());
+app.use(pharmacyPreparationRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

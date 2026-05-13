@@ -288,6 +288,7 @@ export type DomainEventType =
   // Pharmacy inbox lifecycle
   | "pharmacy.prescription_accepted"
   | "pharmacy.prescription_rejected"
+  | "pharmacy.preparation_started"
   // Refill
   | "refill.estimate_calculated"
   | "refill.request_created"

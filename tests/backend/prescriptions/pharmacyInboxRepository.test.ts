@@ -427,6 +427,97 @@ Deno.test({
 });
 
 // ---------------------------------------------------------------------------
+// markPreparing (Phase 2 PR 4)
+// ---------------------------------------------------------------------------
+
+Deno.test({
+  ...testOpts,
+  name:
+    "markPreparing — UPDATE … SET status='preparing', preparation_started_at, preparation_started_by_membership_id; WHERE id AND status='accepted'",
+  async fn() {
+    const stub = stubPostgresQuery(() => ({
+      rows: [{
+        ...INBOX_ROW_BASE,
+        status: "preparing",
+        preparation_started_at: "2026-05-13T05:00:00.000Z",
+        preparation_started_by_membership_id:
+          "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      }],
+    }));
+    try {
+      const repo = new PharmacyInboxRepository();
+      const updated = await repo.markPreparing(
+        "99999999-9999-4999-8999-999999999999",
+        {
+          preparationStartedAt: "2026-05-13T05:00:00.000Z",
+          preparationStartedByMembershipId:
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        },
+      );
+      assertEquals(updated?.status, "preparing");
+      assertEquals(
+        updated?.preparationStartedAt,
+        "2026-05-13T05:00:00.000Z",
+      );
+      assertEquals(
+        updated?.preparationStartedByMembershipId,
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      );
+
+      const sql = stub.captured[0].sql;
+      assertEquals(sql.includes("SET status = 'preparing'"), true);
+      assertEquals(
+        sql.includes("preparation_started_at = $2::timestamptz"),
+        true,
+      );
+      assertEquals(
+        sql.includes("preparation_started_by_membership_id = $3"),
+        true,
+      );
+      assertEquals(sql.includes("WHERE id = $1"), true);
+      assertEquals(sql.includes("AND status = 'accepted'"), true);
+
+      assertEquals(
+        stub.captured[0].params[0],
+        "99999999-9999-4999-8999-999999999999",
+      );
+      assertEquals(
+        stub.captured[0].params[1],
+        "2026-05-13T05:00:00.000Z",
+      );
+      assertEquals(
+        stub.captured[0].params[2],
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      );
+    } finally {
+      stub.restore();
+    }
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "markPreparing — returns null when no row matches (race: status no longer 'accepted')",
+  async fn() {
+    const stub = stubPostgresQuery(() => ({ rows: [] }));
+    try {
+      const repo = new PharmacyInboxRepository();
+      const result = await repo.markPreparing(
+        "99999999-9999-4999-8999-999999999999",
+        {
+          preparationStartedAt: "2026-05-13T05:00:00.000Z",
+          preparationStartedByMembershipId: null,
+        },
+      );
+      assertEquals(result, null);
+    } finally {
+      stub.restore();
+    }
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Row mapping
 // ---------------------------------------------------------------------------
 
@@ -452,6 +543,8 @@ Deno.test({
       assertEquals(row?.acceptedByMembershipId, null);
       assertEquals(row?.rejectedAt, null);
       assertEquals(row?.rejectionReason, null);
+      assertEquals(row?.preparationStartedAt, null);
+      assertEquals(row?.preparationStartedByMembershipId, null);
       assertEquals(row?.createdAt, "2026-05-13T02:00:00.000Z");
       assertEquals(row?.updatedAt, "2026-05-13T02:00:00.000Z");
     } finally {

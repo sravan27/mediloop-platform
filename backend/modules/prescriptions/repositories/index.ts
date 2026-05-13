@@ -16,3 +16,7 @@ export {
   UserPreferencesRepository,
   userPreferencesRepository,
 } from "./routingLookupRepository.ts";
+export {
+  PharmacyStockRepository,
+  pharmacyStockRepository,
+} from "./pharmacyStockRepository.ts";

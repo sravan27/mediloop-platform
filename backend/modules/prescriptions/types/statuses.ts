@@ -216,6 +216,13 @@ export type PharmacyOrderItemStatus =
   | "unavailable"
   | "ordered_from_supplier"
   | "substituted"
+  /**
+   * Phase 2 PR 5 — pharmacist explicitly deferred this line (e.g.
+   * waiting for stock without placing a supplier order). Distinct
+   * from `ordered_from_supplier`, which implies a concrete restock
+   * commitment, and from `unavailable`, which is a hard refusal.
+   */
+  | "deferred"
   | "cancelled"
   | "dispensed";
 
@@ -289,6 +296,7 @@ export type DomainEventType =
   | "pharmacy.prescription_accepted"
   | "pharmacy.prescription_rejected"
   | "pharmacy.preparation_started"
+  | "pharmacy.order_assembled"
   // Refill
   | "refill.estimate_calculated"
   | "refill.request_created"

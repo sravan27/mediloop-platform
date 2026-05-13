@@ -185,6 +185,62 @@ export class PharmacyStockRepository {
   }
 
   /**
+   * Bulk-lookup pharmacy stock rows by id, scoped to the given
+   * pharmacy_tenant. Used by `PharmacyOrderAssemblyService` to
+   * validate generic stockItemIds before opening the assemble
+   * transaction.
+   *
+   * Cross-pharmacy ids are silently dropped from the result Map
+   * (NOT a 4xx — the validator surfaces them as
+   * `stock_item_not_in_pharmacy`).
+   */
+  async findByIds(
+    pharmacyTenantId: string,
+    ids: ReadonlyArray<string>,
+  ): Promise<Map<string, PharmacyStockItem>> {
+    const out = new Map<string, PharmacyStockItem>();
+    if (ids.length === 0) return out;
+
+    const params: unknown[] = [pharmacyTenantId];
+    const placeholders: string[] = [];
+    for (const id of ids) {
+      params.push(id);
+      placeholders.push(`$${params.length}`);
+    }
+
+    const { rows } = await postgresService.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         expiry_date,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE pharmacy_tenant_id = $1
+         AND id IN (${placeholders.join(", ")})`,
+      params,
+    );
+    for (const row of rows as Record<string, unknown>[]) {
+      const mapped = rowToStockItem(row);
+      out.set(mapped.id, mapped);
+    }
+    return out;
+  }
+
+  /**
    * Returns a `Set` of "code|codeSystem" keys for which at least one
    * supplier-order line is *in flight* (status in draft / submitted /
    * partially_received). Plus, for each in-flight code, the earliest

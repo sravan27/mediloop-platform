@@ -151,6 +151,10 @@ export interface PharmacyOrder {
   reimbursedAmount: number | null;
   patientDueAmount: number | null;
   currencyCode: string;
+  /** Phase 2 PR 5 — stamped on every basket save (idempotent). */
+  assembledAt: string | null;
+  /** Phase 2 PR 5 — acting pharmacist at last basket save. */
+  assembledByMembershipId: string | null;
   createdAt: string;
   updatedAt: string;
   paidAt: string | null;
@@ -171,7 +175,147 @@ export interface PharmacyOrderItem {
   reimbursementRate: number | null;
   status: PharmacyOrderItemStatus;
   unavailableReason: string | null;
+  /** Phase 2 PR 5 — recorded patient intent on this line. */
+  patientChoice: PatientChoice | null;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Basket / order assembly (Phase 2 PR 5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Pharmacist's dispense decision for a single prescription line.
+ *
+ *   exact       — dispense the exact medication the prescriber wrote.
+ *                 Quantity can be < prescribed for partial fulfilment.
+ *   generic     — dispense a generic of the same group (requires
+ *                 stockItemId so we can verify the SKU + group match).
+ *                 Quantity can be < prescribed for partial fulfilment.
+ *   unavailable — pharmacy cannot fulfil this line at all (qty = 0).
+ *   deferred    — pharmacy will revisit later (qty = 0). Distinct
+ *                 from `unavailable`: not a hard refusal, just held
+ *                 back (e.g. waiting on stock the pharmacist hopes
+ *                 to receive soon without yet placing a supplier
+ *                 order).
+ */
+export type FulfilmentKind =
+  | "exact"
+  | "generic"
+  | "unavailable"
+  | "deferred";
+
+export const ALL_FULFILMENT_KINDS: readonly FulfilmentKind[] = [
+  "exact",
+  "generic",
+  "unavailable",
+  "deferred",
+] as const;
+
+/**
+ * Recorded patient intent on a basket line. Orthogonal to
+ * `FulfilmentKind`:
+ *
+ *   accepted_generic                       — patient accepted the
+ *                                            pharmacist's generic
+ *                                            substitution (paired
+ *                                            with kind=generic).
+ *   refused_generic                        — patient refused; line
+ *                                            ends up kind=unavailable.
+ *   wants_later_delivery                   — patient prefers to wait
+ *                                            for full / restock
+ *                                            (paired with deferred /
+ *                                            unavailable / partial).
+ *   transfer_remaining_to_other_pharmacy   — patient wants the
+ *                                            shortfall routed to a
+ *                                            different pharmacy. PR 5
+ *                                            only RECORDS this
+ *                                            intent; the actual
+ *                                            re-route uses the
+ *                                            existing routing flow.
+ *
+ * `null` means no patient interaction was needed (typical case for
+ * `kind=exact` with the full prescribed quantity).
+ */
+export type PatientChoice =
+  | "accepted_generic"
+  | "refused_generic"
+  | "wants_later_delivery"
+  | "transfer_remaining_to_other_pharmacy";
+
+export const ALL_PATIENT_CHOICES: readonly PatientChoice[] = [
+  "accepted_generic",
+  "refused_generic",
+  "wants_later_delivery",
+  "transfer_remaining_to_other_pharmacy",
+] as const;
+
+/**
+ * Raw input line shape — the request body parses straight into this
+ * before validation. All fields except `prescriptionItemId` and
+ * `fulfilmentKind` are optional; the validator enforces the
+ * per-kind constraints (see backend/.../services/orderAssemblyValidator.ts).
+ */
+export interface AssembleOrderInputLine {
+  prescriptionItemId: string;
+  fulfilmentKind: FulfilmentKind;
+  /** Defaults to 0 for unavailable / deferred; required > 0 for
+   *  exact / generic. Never > the prescribed quantity. */
+  quantity?: number;
+  /** Required for kind=generic. Validated to belong to this pharmacy
+   *  AND share the prescription line's `genericGroupCode`. */
+  stockItemId?: string | null;
+  /** Defaults to the prescription item's medication code when kind
+   *  is `exact`; required when kind=generic (looked up via stockItemId). */
+  dispensedMedicationCode?: string | null;
+  dispensedMedicationName?: string | null;
+  unitPrice?: number | null;
+  reimbursementRate?: number | null;
+  unavailableReason?: string | null;
+  patientChoice?: PatientChoice | null;
+}
+
+export interface AssembleOrderInput {
+  /** Full snapshot of every prescription line. PR 5 enforces
+   *  "every prescription_item_id present" — partial submissions
+   *  surface as 400 missing_prescription_items. */
+  items: AssembleOrderInputLine[];
+}
+
+/**
+ * Normalised, fully-resolved line ready to be UPSERTed. Produced by
+ * `validateAssembleInput`. Carries explicit nulls for fields the
+ * input left blank, plus the computed `pharmacy_order_items.status`
+ * derived from `fulfilmentKind`.
+ */
+export interface NormalisedOrderLine {
+  prescriptionItemId: string;
+  fulfilmentKind: FulfilmentKind;
+  quantity: number;
+  stockItemId: string | null;
+  dispensedMedicationCode: string;
+  dispensedMedicationName: string;
+  isGenericSubstitution: boolean;
+  status: PharmacyOrderItemStatus;
+  unavailableReason: string | null;
+  patientChoice: PatientChoice | null;
+  unitPrice: number | null;
+  reimbursementRate: number | null;
+}
+
+/**
+ * Top-level response shape for both `POST assemble-order` and
+ * `GET order`. Bundles the order + items + a per-line "did this
+ * fulfilment match what the pharmacy actually had?" flag so the UI
+ * can surface "this generic is no longer in stock" warnings when
+ * the basket is opened a second time.
+ */
+export interface AssembledOrderSummary {
+  order: PharmacyOrder;
+  items: PharmacyOrderItem[];
+  /** Roll-up counts surfaced for both UI and the outbox payload. */
+  kindCounts: Record<FulfilmentKind, number>;
+  patientChoiceCounts: Record<PatientChoice, number>;
 }
 
 // ---------------------------------------------------------------------------

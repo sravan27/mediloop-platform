@@ -158,16 +158,79 @@ export interface PaymentSessionSummary {
 }
 
 /**
+ * Patient-facing slim view of a locked `pharmacy_orders` row.
+ *
+ * Deliberately omits operational details the patient should never
+ * see on the payment endpoint:
+ *   - createdByMembershipId / assembledByMembershipId /
+ *     lockedByMembershipId — pharmacist identities. The patient
+ *     UI does not need to know which specific employee assembled
+ *     their order.
+ *   - assembledAt / updatedAt — internal workflow timestamps.
+ *   - partialOrderReason — operational note for the pharmacy.
+ *   - refillRequestId / paymentId — internal FK pointers.
+ *
+ * Kept fields are exactly what the payment UI needs for the "you
+ * owe X" header, the receipt timestamps, and the next-step
+ * cancellation hint.
+ */
+export interface PatientOrderView {
+  id: string;
+  prescriptionId: string;
+  pharmacyTenantId: string;
+  status: import("./statuses.ts").PharmacyOrderStatus;
+  totalAmount: number | null;
+  reimbursedAmount: number | null;
+  patientDueAmount: number | null;
+  currencyCode: string;
+  lockedForPaymentAt: string | null;
+  paidAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  createdAt: string;
+}
+
+/**
+ * Patient-facing slim view of a `pharmacy_order_items` row.
+ *
+ * Deliberately omits:
+ *   - stockItemId         — internal SKU pointer (operational).
+ *   - dispensedMedicationCode — clinical/billing code the patient
+ *                          doesn't need; medication NAME is what
+ *                          they see on the label.
+ *   - reimbursementRate   — per-line bookkeeping; the order-level
+ *                          `reimbursedAmount` is sufficient.
+ *   - createdAt           — internal workflow timestamp.
+ *
+ * Kept fields are exactly what an itemised invoice needs.
+ */
+export interface PatientOrderItemView {
+  id: string;
+  prescriptionItemId: string;
+  dispensedMedicationName: string;
+  isGenericSubstitution: boolean;
+  quantity: number;
+  unitPrice: number | null;
+  status: import("./statuses.ts").PharmacyOrderItemStatus;
+  unavailableReason: string | null;
+  patientChoice: import("./pharmacy.ts").PatientChoice | null;
+}
+
+/**
  * Returned by `GET /api/prescriptions/orders/:orderId/payment-info`
  * and by both action endpoints. Bundles the locked order, its
  * items, and the current active session (null when no open session
  * exists — patient should call request-payment to refresh).
+ *
+ * The order + item shapes are deliberately slim patient-facing
+ * views; see PatientOrderView / PatientOrderItemView for the
+ * exclusions and the rationale behind each.
  */
 export interface OrderPaymentInfo {
-  /** Re-export of the locked `pharmacy_orders` row. */
-  order: import("./pharmacy.ts").PharmacyOrder;
-  /** Frozen basket lines. */
-  items: import("./pharmacy.ts").PharmacyOrderItem[];
+  /** Patient-facing slim view of `pharmacy_orders`. */
+  order: PatientOrderView;
+  /** Patient-facing slim view of `pharmacy_order_items`. */
+  items: PatientOrderItemView[];
   /** Current active session, or null if none. */
   paymentSession: PaymentSessionSummary | null;
 }

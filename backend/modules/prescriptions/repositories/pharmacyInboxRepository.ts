@@ -196,23 +196,60 @@ export class PharmacyInboxRepository {
     if (rows.length === 0) return null;
     return rowToInbox(rows[0] as Record<string, unknown>);
   }
+
+  /**
+   * Phase 2 PR 4 — guarded `accepted -> preparing` transition.
+   * Stamps `preparation_started_at` and the acting membership in
+   * the same UPDATE so the audit trail and the row stay in sync.
+   *
+   * Returns `null` when no row matches the (id, status='accepted')
+   * pair — caller surfaces as 409 `concurrent_status_change` (or
+   * `invalid_inbox_status` if the row pre-check already covered it).
+   */
+  async markPreparing(
+    id: string,
+    input: {
+      preparationStartedAt: string;
+      preparationStartedByMembershipId: string | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<PharmacyInboxItem | null> {
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_prescription_inbox
+          SET status = 'preparing',
+              preparation_started_at = $2::timestamptz,
+              preparation_started_by_membership_id = $3
+        WHERE id = $1
+          AND status = 'accepted'
+        RETURNING ${INBOX_COLUMNS}`,
+      [
+        id,
+        input.preparationStartedAt,
+        input.preparationStartedByMembershipId,
+      ],
+    );
+    if (rows.length === 0) return null;
+    return rowToInbox(rows[0] as Record<string, unknown>);
+  }
 }
 
 const INBOX_COLUMNS = `
-  id::text                              AS id,
-  prescription_id::text                 AS prescription_id,
-  pharmacy_tenant_id::text              AS pharmacy_tenant_id,
-  sent_by_user_id::text                 AS sent_by_user_id,
-  routed_by_membership_id::text         AS routed_by_membership_id,
-  patient_id::text                      AS patient_id,
+  id::text                                       AS id,
+  prescription_id::text                          AS prescription_id,
+  pharmacy_tenant_id::text                       AS pharmacy_tenant_id,
+  sent_by_user_id::text                          AS sent_by_user_id,
+  routed_by_membership_id::text                  AS routed_by_membership_id,
+  patient_id::text                               AS patient_id,
   status,
   created_at,
   viewed_at,
   accepted_at,
-  accepted_by_membership_id::text       AS accepted_by_membership_id,
+  accepted_by_membership_id::text                AS accepted_by_membership_id,
   rejected_at,
-  rejected_by_membership_id::text       AS rejected_by_membership_id,
+  rejected_by_membership_id::text                AS rejected_by_membership_id,
   rejection_reason,
+  preparation_started_at,
+  preparation_started_by_membership_id::text     AS preparation_started_by_membership_id,
   updated_at
 `;
 
@@ -242,6 +279,11 @@ function rowToInbox(row: Record<string, unknown>): PharmacyInboxItem {
         : String(row.rejected_by_membership_id),
     rejectionReason:
       row.rejection_reason == null ? null : String(row.rejection_reason),
+    preparationStartedAt: toIso(row.preparation_started_at),
+    preparationStartedByMembershipId:
+      row.preparation_started_by_membership_id == null
+        ? null
+        : String(row.preparation_started_by_membership_id),
     updatedAt: toIso(row.updated_at) ?? "",
   };
 }

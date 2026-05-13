@@ -76,6 +76,8 @@ const MIGRATIONS = [
   "migration_076_prescription_signed_snapshots.sql",
   // Prescription workflow — Phase 2 (pharmacy inbox + patient routing)
   "migration_077_pharmacy_inbox_routing.sql",
+  // Prescription workflow — Phase 2 (pharmacy preparation start)
+  "migration_078_pharmacy_preparation_columns.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

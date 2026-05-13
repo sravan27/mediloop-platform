@@ -89,6 +89,10 @@ export interface PharmacyInboxItem {
   rejectedAt: string | null;
   rejectedByMembershipId: string | null;
   rejectionReason: string | null;
+  /** Phase 2 PR 4 — stamped on `accepted -> preparing`. */
+  preparationStartedAt: string | null;
+  /** Phase 2 PR 4 — acting pharmacist membership at preparation-start. */
+  preparationStartedByMembershipId: string | null;
   updatedAt: string;
 }
 
@@ -241,4 +245,162 @@ export interface MedicationStockAvailability {
   expectedRestockDate: string | null;
   reason: string | null;
   genericOptions: GenericMedicationOption[];
+}
+
+// ---------------------------------------------------------------------------
+// Pharmacy preparation (Phase 2 PR 4)
+//
+// The "preparation" is the read-only step the pharmacist takes between
+// `accepted` and basket assembly: they open the prescription, the
+// pharmacy looks up each item against current stock, and surfaces
+// per-item availability tags (+ generic alternatives where relevant).
+//
+// Tags exposed at the API boundary are the seven values the product
+// spec defines. They are deliberately a *separate* enum from
+// `MedicationAvailabilityStatus` (which lives on `pharmacy_stock_items`
+// rows): the stock-row enum describes the long-lived inventory state
+// of a single SKU, while `PreparationAvailabilityTag` describes the
+// derived state of a single prescription line against the pharmacy's
+// current stock + supplier-order backlog.
+// ---------------------------------------------------------------------------
+
+/**
+ * Wire-format availability tag. See `computeItemAvailability` for the
+ * rules that map (prescribed qty, on-hand qty, reorder threshold,
+ * pending supplier orders, discontinued flag, generic alternatives)
+ * onto these tags.
+ */
+export type PreparationAvailabilityTag =
+  | "in_stock"
+  | "low_stock"
+  | "partially_available"
+  | "out_of_stock"
+  | "under_order"
+  | "discontinued_or_unavailable"
+  | "generic_available";
+
+export const ALL_PREPARATION_AVAILABILITY_TAGS: readonly PreparationAvailabilityTag[] =
+  [
+    "in_stock",
+    "low_stock",
+    "partially_available",
+    "out_of_stock",
+    "under_order",
+    "discontinued_or_unavailable",
+    "generic_available",
+  ] as const;
+
+/**
+ * The five tags that act as an item's *primary* state — exactly one
+ * applies per prescription line. `generic_available` is modelled as
+ * an orthogonal flag (it can co-occur with any of these), and
+ * `under_order` is a refinement of `out_of_stock` (we surface it
+ * instead of `out_of_stock` when there is a pending supplier order).
+ *
+ * `low_stock` semantics: the pharmacy has enough to dispense the
+ * prescribed quantity, but the on-hand qty after dispense would
+ * drop below the SKU's `reorder_threshold`. Distinct from
+ * `partially_available`, which means we can only fulfil part of the
+ * prescribed quantity.
+ */
+export type PreparationPrimaryTag =
+  | "in_stock"
+  | "low_stock"
+  | "partially_available"
+  | "out_of_stock"
+  | "under_order"
+  | "discontinued_or_unavailable";
+
+/**
+ * Snapshot of a single stock row's relevant fields at preparation
+ * time. We surface only what the pharmacist UI needs — no batch
+ * tracking, no reserved counts. The full `PharmacyStockItem` row
+ * stays internal.
+ */
+export interface PreparationExactStock {
+  stockItemId: string;
+  quantityAvailable: number;
+  reorderThreshold: number;
+  expiryDate: string | null;
+  unitCost: number | null;
+  salePrice: number | null;
+  reimbursementRate: number | null;
+}
+
+/**
+ * Generic alternative for a single prescription line. Always
+ * surfaced when at least one generic is in stock, regardless of the
+ * exact-medication availability — gives the pharmacist a substitution
+ * option in one place.
+ */
+export interface PreparationGenericAlternative {
+  stockItemId: string;
+  medicationCode: string;
+  medicationCodeSystem: MedicationCodeSystem;
+  medicationName: string;
+  activeSubstance: string | null;
+  quantityAvailable: number;
+  unitCost: number | null;
+  salePrice: number | null;
+  reimbursementRate: number | null;
+}
+
+/**
+ * Per-prescription-line availability — the heart of the preparation
+ * response. `primaryTag` is one of the six mutually-exclusive states;
+ * `tags` is the de-normalised superset (primary + flags) the UI
+ * renders as chips.
+ */
+export interface PreparationItemAvailability {
+  prescriptionItemId: string;
+  medicationCode: string;
+  medicationCodeSystem: MedicationCodeSystem;
+  medicationName: string;
+  prescribedQuantity: number;
+
+  primaryTag: PreparationPrimaryTag;
+  tags: PreparationAvailabilityTag[];
+
+  hasGenericAlternative: boolean;
+  hasPendingSupplierOrder: boolean;
+
+  exactStock: PreparationExactStock | null;
+  genericAlternatives: PreparationGenericAlternative[];
+
+  /** Earliest expected restock date across pending supplier-order
+   *  lines for this medication. Null when no supplier order is
+   *  pending or none of them carry an expected_delivery_date. */
+  expectedRestockDate: string | null;
+}
+
+/**
+ * Top-level shape returned by both `POST start-preparation` and
+ * `GET preparation`. The inbox row + prescription are bundled so
+ * the pharmacist UI can render the order in one round-trip.
+ *
+ * `overallStatus`:
+ *   ready_to_assemble — every line is `in_stock` (or `low_stock`,
+ *     which still means we can dispense the prescribed quantity).
+ *   needs_attention   — at least one line is `partially_available`,
+ *     `out_of_stock`, `under_order`, or `discontinued_or_unavailable`.
+ */
+export interface PreparationSummary {
+  inbox: PharmacyInboxItem;
+  /** Compact prescription view — the routes that consume this DTO
+   *  surface the full Prescription via getById; here we keep just
+   *  what the preparation UI needs to render the header. */
+  prescription: {
+    id: string;
+    patientId: string;
+    professionalTenantId: string;
+    countryCode: string;
+    prescriberType: string;
+    prescriptionType: string;
+    signedAt: string | null;
+    status: string;
+  };
+  preparationStartedAt: string;
+  preparationStartedByMembershipId: string | null;
+  items: PreparationItemAvailability[];
+  overallStatus: "ready_to_assemble" | "needs_attention";
 }

@@ -44,6 +44,9 @@ const MIGRATIONS = [
   "migration_050_doctor_availability_tenant_id.sql",
   "migration_051_auth_users_profile_slice_7b.sql",
   "migration_052_role_change_guard_trigger.sql",
+  "migration_053_fhir_resource_links.sql",
+  "migration_054_patient_data_consents.sql",
+  "migration_055_clinical_audit_logs.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));
@@ -76,5 +79,5 @@ for (const name of MIGRATIONS) {
   await runPsql(path);
 }
 console.log(
-  "Applied clinical Option C migrations (through 051 auth.users profile Slice 7b).",
+  "Applied clinical Option C migrations (through 055 clinical_audit_logs).",
 );

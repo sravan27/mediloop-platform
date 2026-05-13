@@ -4,7 +4,7 @@ import { ChevronLeft, Gift, Share2, Copy, Users, CheckCircle2, Clock, Star, Mail
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Separator } from '../ui/separator';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 
 interface ReferralProgramScreenProps {
   darkMode: boolean;

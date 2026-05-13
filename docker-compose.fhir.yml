@@ -1,0 +1,49 @@
+services:
+  hapi-fhir:
+    image: hapiproject/hapi:latest
+    container_name: mediloop-hapi-fhir
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://hapi-postgres:5432/hapi
+      SPRING_DATASOURCE_USERNAME: hapi
+      SPRING_DATASOURCE_PASSWORD: hapi
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      # Explicit PostgreSQL dialect — HAPI's auto-detection fails on
+      # postgres:16's "(Debian ...)" version suffix and falls back to H2,
+      # which produces invalid `clob`/`blob` SQL types.
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgres94Dialect
+      HAPI_FHIR_VERSION: R4
+      HAPI_FHIR_ALLOW_EXTERNAL_REFERENCES: "false"
+    depends_on:
+      hapi-postgres:
+        condition: service_healthy
+    networks:
+      - mediloop-fhir
+    restart: unless-stopped
+
+  hapi-postgres:
+    image: postgres:16
+    container_name: mediloop-hapi-postgres
+    environment:
+      POSTGRES_DB: hapi
+      POSTGRES_USER: hapi
+      POSTGRES_PASSWORD: hapi
+    ports:
+      - "5433:5432"
+    volumes:
+      - hapi_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hapi"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - mediloop-fhir
+
+volumes:
+  hapi_postgres_data:
+
+networks:
+  mediloop-fhir:
+    driver: bridge

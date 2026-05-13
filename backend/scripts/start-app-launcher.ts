@@ -1,12 +1,13 @@
 /**
  * One-shot local dev: start Vault (Docker), seed secrets, Jitsi Meet (Docker), MinIO (Docker),
- * then run the Deno API (blocks).
+ * HAPI FHIR (Docker), then run the Deno API (blocks).
  *
  * Usage (from `backend/`):
  *   deno task start-app
  *
  * Prerequisites: Docker running; `docker-compose.vault.yml` in `backend/`; `infra/jitsi/.env` (from `jitsi.docker.env.example` + `gen-passwords.sh`).
  * MinIO: `infra/minio/docker-compose.yml` (S3-compatible API on 127.0.0.1:9000 when using `S3_COMPAT_ENDPOINT` in `.env.development`).
+ * HAPI FHIR: `docker-compose.fhir.yml` at repo root (FHIR R4 on http://localhost:8080, PostgreSQL on port 5433).
  */
 import { load } from "@std/dotenv";
 import { dirname, fromFileUrl, join } from "https://deno.land/std@0.208.0/path/mod.ts";
@@ -19,6 +20,7 @@ const infraMinio = join(repoRoot, "infra", "minio");
 const minioCompose = join(infraMinio, "docker-compose.yml");
 const jitsiEnvFile = join(infraJitsi, ".env");
 const vaultCompose = join(backendRoot, "docker-compose.vault.yml");
+const fhirCompose = join(repoRoot, "docker-compose.fhir.yml");
 
 const VAULT_URL = Deno.env.get("VAULT_URL") || "http://localhost:8200";
 
@@ -122,6 +124,27 @@ async function waitForMinioApiPort(maxSeconds: number): Promise<void> {
   );
 }
 
+async function waitForHapiFhir(maxSeconds: number): Promise<void> {
+  const url = "http://localhost:8080/fhir/metadata";
+  for (let i = 0; i < maxSeconds; i++) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) {
+        console.log("✅ HAPI FHIR is ready (http://localhost:8080)");
+        return;
+      }
+    } catch {
+      if (i === 0) {
+        console.log("⏳ Waiting for HAPI FHIR server on http://localhost:8080 (first boot can take 30–60s)…");
+      }
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  console.warn(
+    `⚠️ HAPI FHIR did not return OK on ${url} within ${maxSeconds}s — API will start anyway; check: docker compose -f docker-compose.fhir.yml logs hapi-fhir`,
+  );
+}
+
 async function runDockerComposeDetached(
   argsAfterCompose: string[],
   cwd: string,
@@ -154,7 +177,7 @@ async function printComposePs(
 }
 
 
-console.log("🔐 start-app — Vault + setup-vault + Jitsi + MinIO + API (foreground)\n");
+console.log("🔐 start-app — Vault + setup-vault + Jitsi + MinIO + HAPI FHIR + API (foreground)\n");
 
 await runDockerComposeDetached(
   ["-f", vaultCompose, "up", "-d"],
@@ -186,6 +209,13 @@ await runDockerComposeDetached(
 );
 await waitForMinioApiPort(45);
 await printComposePs(minioCompose, repoRoot, "MinIO");
+
+await runDockerComposeDetached(
+  ["-f", fhirCompose, "up", "-d"],
+  repoRoot,
+  "HAPI FHIR R4 (http://localhost:8080, PostgreSQL on port 5433)",
+);
+await waitForHapiFhir(180);
 
 console.log("\n🚀 Starting API (this process stays in the foreground)…\n");
 await run([Deno.execPath(), "task", "start-dev"], { cwd: backendRoot });

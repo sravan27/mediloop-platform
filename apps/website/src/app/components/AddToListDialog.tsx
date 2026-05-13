@@ -15,7 +15,7 @@ import { Textarea } from './ui/textarea';
 import { ScrollArea } from './ui/scroll-area';
 import { Badge } from './ui/badge';
 import { useLists, ProductList } from '../contexts/ListsContext';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 
 interface AddToListDialogProps {
   product: {

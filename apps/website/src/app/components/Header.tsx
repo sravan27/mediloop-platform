@@ -73,6 +73,8 @@ export function Header() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
+  const isPharmacist = user?.activeRole === 'pharmacist' || user?.roles?.includes('pharmacist');
+
   const handleChangePassword = async () => {
     if (newPassword !== confirmPassword) {
       toast.error("Passwords don't match");

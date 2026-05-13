@@ -1,6 +1,6 @@
 import { projectId, publicAnonKey } from '../utils/supabase/client';
 import { getSupabaseClient } from '../utils/supabase/client';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 import { AlertCircle, CheckCircle, Info } from 'lucide-react';
 
 export default function AuthTestPage() {

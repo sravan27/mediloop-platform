@@ -59,7 +59,7 @@ import { MedicalImageryScreen } from './MedicalImageryScreen';
 import { LoyaltyProgramScreen } from './LoyaltyProgramScreen';
 import { ReferralProgramScreen } from './ReferralProgramScreen';
 import { MessagingScreen } from './MessagingScreen';
-import { Toaster } from 'sonner@2.0.3';
+import { Toaster } from 'sonner';
 
 /**
  * Professional Mobile App Screens for Mediloop - Complete UX Design

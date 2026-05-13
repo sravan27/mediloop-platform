@@ -43,6 +43,7 @@ import { catalogPublicRouter } from "./modules/catalog/routes/catalogPublic.ts";
 import { publicDiscoverRouter } from "./modules/catalog/routes/publicDiscover.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
 import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
+import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -266,6 +267,9 @@ app.use(professionalAssetsRoutes.allowedMethods());
 
 app.use(avatarAssetRoutes.routes());
 app.use(avatarAssetRoutes.allowedMethods());
+
+app.use(fhirAdminRoutes.routes());
+app.use(fhirAdminRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

@@ -28,7 +28,7 @@ import {
 } from './ui/alert-dialog';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { useLists } from '../contexts/ListsContext';
-import { toast } from 'sonner@2.0.3';
+import { toast } from 'sonner';
 
 export function MyListsPage() {
   const navigate = useNavigate();

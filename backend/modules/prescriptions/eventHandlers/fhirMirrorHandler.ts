@@ -59,6 +59,7 @@ import {
   type MedicationRequestStatus,
   toFhirMedicationRequest,
 } from "../../fhir/resources/medication-request.mapper.ts";
+import type { FhirResource } from "../../fhir/fhir.types.ts";
 import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
 import type { Prescription } from "../types/index.ts";
 import type {
@@ -69,10 +70,21 @@ import type {
 /**
  * Minimal contract the handler needs from a FHIR client. Lets tests
  * supply a fake without standing up a real HTTP transport.
+ *
+ * Kept deliberately non-generic and `FhirResource`-typed so the real
+ * `FhirClient` (which is generic over `<T extends FhirResource>`) is
+ * trivially assignable to this interface — TypeScript can pick a single
+ * call signature without union-of-generics gymnastics. If a future
+ * handler needs a tighter return type, it can narrow with a type guard
+ * after the call rather than reintroducing a generic here.
  */
 export interface FhirCreateUpdateClient {
-  create<T>(resourceType: string, resource: unknown): Promise<T>;
-  update<T>(resourceType: string, id: string, resource: unknown): Promise<T>;
+  create(resourceType: string, resource: FhirResource): Promise<FhirResource>;
+  update(
+    resourceType: string,
+    id: string,
+    resource: FhirResource,
+  ): Promise<FhirResource>;
 }
 
 /**
@@ -216,19 +228,16 @@ export function createFhirMirrorHandler(
       });
 
       const client = options.fhirClient ?? createFhirClient();
-      let result: { id?: string };
+      let result: FhirResource;
       try {
         if (existingFhirId) {
-          result = await client.update<{ id?: string }>(
+          result = await client.update(
             "MedicationRequest",
             existingFhirId,
             fhirResource,
           );
         } else {
-          result = await client.create<{ id?: string }>(
-            "MedicationRequest",
-            fhirResource,
-          );
+          result = await client.create("MedicationRequest", fhirResource);
         }
       } catch (err) {
         // Network / 5xx / consent-denied: rethrow so outbox retries.
@@ -273,10 +282,15 @@ export function createFhirMirrorHandler(
 }
 
 /**
- * 4xx codes we treat as "the request is broken, never retry will help".
+ * 4xx codes we treat as "the request is broken, no retry will help".
  * `429` and `408` are deliberately omitted — those are retryable.
+ *
+ * `undefined` (no HTTP status at all — e.g. a connection reset or
+ * abort) is treated as **non-fatal** and will be retried. We never
+ * dead-letter on the basis of an absent status.
  */
-function isClientFatal(status: number): boolean {
+function isClientFatal(status: number | undefined): boolean {
+  if (status === undefined) return false;
   if (status < 400 || status >= 500) return false;
   if (status === 408 || status === 429) return false;
   return true;

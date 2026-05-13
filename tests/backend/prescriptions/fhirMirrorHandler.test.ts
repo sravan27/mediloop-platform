@@ -203,9 +203,12 @@ Deno.test({
       handler.supports(fakeRecord({ eventType: "prescription.signed" })),
       true,
     );
-    // Lifecycle events the mirror does NOT touch in this PR.
+    // Real DomainEventTypes the mirror does NOT touch in this PR. All
+    // three are valid enum values — using strings that don't exist in
+    // `DomainEventType` would mask a different bug (and break strict
+    // type-checking the second the OutboxRecord type tightens).
     assertEquals(
-      handler.supports(fakeRecord({ eventType: "prescription.draft_updated" })),
+      handler.supports(fakeRecord({ eventType: "prescription.cancelled" })),
       false,
     );
     assertEquals(

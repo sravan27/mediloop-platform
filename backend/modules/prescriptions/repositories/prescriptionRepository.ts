@@ -213,6 +213,75 @@ export class PrescriptionRepository {
   }
 
   /**
+   * Guarded status transition used by Phase 2 PR 2 (clinical validation
+   * + signing). Atomic on its own thanks to the `WHERE status = $expected`
+   * clause — two concurrent `validate` requests on the same draft will
+   * see exactly one row updated and the other zero. Callers must treat
+   * `null` as "row not in expected status" (the caller knows whether
+   * that means 404 or 409 based on whether a `findById` also returns
+   * null).
+   *
+   * The `runner` argument lets the service compose this transition with
+   * its audit-log + outbox writes in a single transaction so the row
+   * flip + event-publishing are all-or-nothing.
+   *
+   * `extra` is an optional patch applied in the same UPDATE — used by
+   * `markSigned` to set `signed_at` atomically with the status flip.
+   */
+  async transitionStatus(
+    id: string,
+    expected: PrescriptionStatus,
+    next: PrescriptionStatus,
+    extra: { signedAt?: string | null } = {},
+    runner: Querier = postgresService,
+  ): Promise<Prescription | null> {
+    const sets = ["status = $3"];
+    const params: unknown[] = [id, expected, next];
+    if (extra.signedAt !== undefined) {
+      params.push(extra.signedAt);
+      sets.push(`signed_at = $${params.length}`);
+    }
+
+    const { rows } = await runner.query(
+      `UPDATE prescriptions
+          SET ${sets.join(", ")}
+        WHERE id = $1
+          AND status = $2
+        RETURNING ${PRESCRIPTION_COLUMNS}`,
+      params,
+    );
+    if (rows.length === 0) return null;
+    return rowToPrescription(rows[0] as Record<string, unknown>);
+  }
+
+  async markValidated(
+    id: string,
+    runner: Querier = postgresService,
+  ): Promise<Prescription | null> {
+    return this.transitionStatus(
+      id,
+      "draft",
+      "clinically_validated",
+      {},
+      runner,
+    );
+  }
+
+  async markSigned(
+    id: string,
+    signedAt: string,
+    runner: Querier = postgresService,
+  ): Promise<Prescription | null> {
+    return this.transitionStatus(
+      id,
+      "clinically_validated",
+      "signed",
+      { signedAt },
+      runner,
+    );
+  }
+
+  /**
    * Flexible partial update. The service is responsible for whitelisting
    * which fields a given caller may patch (and for state guards like
    * "draft only"). This method just translates the patch dictionary into

@@ -62,6 +62,7 @@ import {
   ALL_PRESCRIPTION_STATUSES,
 } from "../types/statuses.ts";
 import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
+import { PrescriptionSnapshotRepository } from "../repositories/prescriptionSnapshotRepository.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
 import {
@@ -75,6 +76,10 @@ import {
   encodeListCursor,
   isVisibleToActor,
 } from "./visibility.ts";
+import {
+  buildSignedSnapshot,
+  hashSnapshot,
+} from "./signedSnapshotBuilder.ts";
 
 /**
  * Same signature as `withTransaction` but injectable so unit tests can
@@ -177,6 +182,8 @@ export class PrescriptionService {
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly snapshotRepo: PrescriptionSnapshotRepository =
+      new PrescriptionSnapshotRepository(),
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -494,6 +501,310 @@ export class PrescriptionService {
     });
 
     return updated;
+  }
+
+  // ---------------------------------------------------------------------------
+  // validate — POST /api/prescriptions/:id/validate (Phase 2 PR 2)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Transition `draft` → `clinically_validated`.
+   *
+   * Rules:
+   *   - Only the originating prescriber (same `prescriberUserId`,
+   *     same `professionalTenantId`) may validate.
+   *   - The prescription must currently be in `draft`.
+   *   - The prescription must have at least one item — clinical
+   *     validation of an empty prescription is nonsensical.
+   *
+   * Side-effects (all in one transaction):
+   *   - prescription row flips status `draft → clinically_validated`.
+   *   - `prescription.validated` event appended to the outbox.
+   *   - Clinical audit log entry written.
+   *
+   * Returns the freshly-validated prescription. `clinically_validated`
+   * is still patient-invisible (see `visibility.ts`), so pharmacy +
+   * patient flows remain unaffected until `sign` is called.
+   */
+  async validate(
+    actor: PrescriptionActor,
+    prescriptionId: string,
+  ): Promise<Prescription> {
+    this.requireActor(actor);
+    if (!isUuid(prescriptionId)) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_prescription_id",
+        "Prescription id must be a UUID.",
+      );
+    }
+
+    const rx = await this.repo.findById(prescriptionId);
+    if (!rx) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_not_found",
+        "Prescription does not exist.",
+      );
+    }
+
+    if (rolePrescriberType(actor.role) == null) {
+      throw PrescriptionServiceError.forbidden(
+        "role_cannot_prescribe",
+        "Only prescriber roles may clinically validate prescriptions.",
+        { role: actor.role },
+      );
+    }
+    this.assertOwnedByActor(rx, actor);
+
+    if (rx.status !== "draft") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_status_transition",
+        `Cannot clinically validate a prescription in status "${rx.status}". Required: draft.`,
+        { currentStatus: rx.status, expectedStatus: "draft" },
+      );
+    }
+
+    const items = await this.repo.listItems(prescriptionId);
+    if (items.length === 0) {
+      throw PrescriptionServiceError.conflict(
+        "no_items_to_validate",
+        "Cannot clinically validate a prescription with no items.",
+      );
+    }
+
+    return await this.txRunner(async (runner) => {
+      // Guarded transition: the WHERE status='draft' clause is what
+      // makes two concurrent validations safe — only one wins.
+      const updated = await this.repo.markValidated(prescriptionId, runner);
+      if (!updated) {
+        // Lost the race: somebody flipped status between our findById
+        // and the UPDATE. Re-read to give the caller an accurate code.
+        const current = await this.repo.findById(prescriptionId);
+        throw PrescriptionServiceError.conflict(
+          "concurrent_status_change",
+          "Prescription status changed concurrently; please reload.",
+          { currentStatus: current?.status ?? "unknown" },
+        );
+      }
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "prescription.validated",
+          aggregateType: "prescription",
+          aggregateId: updated.id,
+          tenantId: updated.professionalTenantId,
+          payload: {
+            previousStatus: "draft",
+            newStatus: "clinically_validated",
+            itemCount: items.length,
+          },
+          metadata: {
+            membershipId: actor.membershipId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: updated.patientId,
+          action: "update",
+          resourceType: "Prescription",
+          resourceId: updated.id,
+          purpose: "prescription.validated",
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: updated.id,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            membershipId: actor.membershipId,
+            previousStatus: "draft",
+            newStatus: "clinically_validated",
+            itemCount: items.length,
+          },
+        },
+        { runner, propagateErrors: true },
+      );
+
+      return updated;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // sign — POST /api/prescriptions/:id/sign (Phase 2 PR 2)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Transition `clinically_validated` → `signed`. Once a prescription
+   * is signed it crosses the legal threshold: pharmacy can act on it,
+   * the patient can see it, and the FHIR mirror will flip the
+   * `MedicationRequest` status to `active`.
+   *
+   * Rules:
+   *   - Only the originating prescriber may sign. (No countersigning
+   *     in this PR — a separate role/permission table for that lives
+   *     behind future work.)
+   *   - Status must be `clinically_validated`.
+   *   - Items must still exist (defensive — they can't disappear with
+   *     the current code, but the guard is cheap).
+   *
+   * Side-effects (all atomic):
+   *   - `prescriptions.signed_at` is set + status flips.
+   *   - `prescription_signed_snapshots` row is inserted with a fresh
+   *     JSON payload + SHA-256 hash for tamper detection.
+   *   - `prescription.signed` outbox event is appended; the FHIR mirror
+   *     handler will pick it up and PUT MedicationRequest with status
+   *     `active`.
+   *   - Audit log row records who signed, when, and from which tenant.
+   */
+  async sign(
+    actor: PrescriptionActor,
+    prescriptionId: string,
+  ): Promise<Prescription> {
+    this.requireActor(actor);
+    if (!isUuid(prescriptionId)) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_prescription_id",
+        "Prescription id must be a UUID.",
+      );
+    }
+
+    const rx = await this.repo.findById(prescriptionId);
+    if (!rx) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_not_found",
+        "Prescription does not exist.",
+      );
+    }
+
+    if (rolePrescriberType(actor.role) == null) {
+      throw PrescriptionServiceError.forbidden(
+        "role_cannot_prescribe",
+        "Only prescriber roles may sign prescriptions.",
+        { role: actor.role },
+      );
+    }
+    this.assertOwnedByActor(rx, actor);
+
+    if (rx.status !== "clinically_validated") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_status_transition",
+        `Cannot sign a prescription in status "${rx.status}". Required: clinically_validated.`,
+        {
+          currentStatus: rx.status,
+          expectedStatus: "clinically_validated",
+        },
+      );
+    }
+
+    const items = await this.repo.listItems(prescriptionId);
+    if (items.length === 0) {
+      throw PrescriptionServiceError.conflict(
+        "no_items_to_sign",
+        "Cannot sign a prescription with no items.",
+      );
+    }
+
+    // Capture `signedAt` once and reuse for both the row update and the
+    // snapshot — guarantees the snapshot's `signedAt` exactly matches
+    // the row's `signed_at`.
+    const signedAt = new Date().toISOString();
+
+    return await this.txRunner(async (runner) => {
+      const updated = await this.repo.markSigned(
+        prescriptionId,
+        signedAt,
+        runner,
+      );
+      if (!updated) {
+        const current = await this.repo.findById(prescriptionId);
+        throw PrescriptionServiceError.conflict(
+          "concurrent_status_change",
+          "Prescription status changed concurrently; please reload.",
+          { currentStatus: current?.status ?? "unknown" },
+        );
+      }
+
+      // Build + hash the snapshot from the freshly-updated row so the
+      // payload reflects the new `signed_at` value the prescriber is
+      // attesting to. Hashing is deterministic — same inputs always
+      // produce the same hash.
+      const snapshot = buildSignedSnapshot(updated, items, signedAt);
+      const snapshotHash = await hashSnapshot(snapshot);
+
+      // The repository's UNIQUE constraint on `prescription_id` is the
+      // last line of defence against double-signing. If we ever get a
+      // 23505 here, the snapshot insert will throw and the whole tx
+      // rolls back — leaving the row in `clinically_validated`.
+      await this.snapshotRepo.create(
+        {
+          prescriptionId: updated.id,
+          signedAt,
+          signedByUserId: actor.userId,
+          signedByTenantId: actor.tenantId,
+          signedByMembershipId: actor.membershipId,
+          snapshot,
+          snapshotHash,
+        },
+        runner,
+      );
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "prescription.signed",
+          aggregateType: "prescription",
+          aggregateId: updated.id,
+          tenantId: updated.professionalTenantId,
+          payload: {
+            previousStatus: "clinically_validated",
+            newStatus: "signed",
+            signedAt,
+            snapshotHash,
+            itemCount: items.length,
+          },
+          metadata: {
+            membershipId: actor.membershipId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: updated.patientId,
+          action: "update",
+          resourceType: "Prescription",
+          resourceId: updated.id,
+          purpose: "prescription.signed",
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: updated.id,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            membershipId: actor.membershipId,
+            previousStatus: "clinically_validated",
+            newStatus: "signed",
+            signedAt,
+            snapshotHash,
+            itemCount: items.length,
+          },
+        },
+        { runner, propagateErrors: true },
+      );
+
+      return updated;
+    });
   }
 
   // ---------------------------------------------------------------------------

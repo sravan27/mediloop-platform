@@ -67,6 +67,11 @@ const MIGRATIONS = [
   "migration_069_packages.sql",
   "migration_070_deliveries.sql",
   "migration_071_clinical_audit_logs_workflow_fks.sql",
+  // Prescription workflow — Phase 1 (recurring / refill + payment scaffold)
+  "migration_072_recurring_prescription_plans.sql",
+  "migration_073_refill_requests.sql",
+  "migration_074_medication_consumption_estimates.sql",
+  "migration_075_payment_provider_records.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

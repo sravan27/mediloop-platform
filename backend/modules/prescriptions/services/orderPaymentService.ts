@@ -78,6 +78,8 @@ import type {
   CreateCheckoutSessionInput,
   LockOrderForPaymentInput,
   OrderPaymentInfo,
+  PatientOrderItemView,
+  PatientOrderView,
   PaymentProviderAdapter,
   PaymentProviderRecord,
   PaymentSessionSummary,
@@ -135,6 +137,19 @@ export class OrderPaymentService {
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
+    /**
+     * Sink for orphan-Stripe-session reconciliation logs. Called
+     * exactly once per (orderId, providerRecordId) when the post-Stripe
+     * DB transaction fails. The default writes a structured warning to
+     * stderr; tests inject a recorder.
+     *
+     * The log entry is the audit trail an operator uses to find the
+     * orphan in the Stripe dashboard and either expire it manually or
+     * reuse it on the next attempt (Stripe's idempotency_key returns
+     * the same session). See README of PR 6a for the runbook.
+     */
+    private readonly orphanSessionLogger: OrphanSessionLogger =
+      defaultOrphanSessionLogger,
   ) {}
 
   // ===========================================================================
@@ -343,7 +358,22 @@ export class OrderPaymentService {
     });
 
     // ----- Tx: reservation + lock + payment record + outbox -------
-    const result = await this.txRunner(async (runner: QueryRunner) => {
+    // Stripe session was already created above (pre-tx). If anything
+    // inside the tx fails — guard mismatches, 23505, audit blowups —
+    // the session becomes an orphan on Stripe's side. We log a
+    // structured record before re-throwing so an operator can find
+    // and expire (or reuse) it. The session self-cleans after 24h
+    // either way.
+    const result = await this.runTxOrLogOrphan(
+      {
+        orderId: order.id,
+        providerRecordId: checkoutSession.providerRecordId,
+        checkoutUrl: checkoutSession.checkoutUrl,
+        provider: checkoutSession.provider,
+        idempotencyKey,
+        flow: "lock_for_payment",
+      },
+      async (runner: QueryRunner) => {
       // (a) Reserve stock + apply stock_item_id / unit_price fills.
       for (const plan of pricingPlan) {
         if (!plan.stockAlreadyAssigned) {
@@ -516,6 +546,7 @@ export class OrderPaymentService {
     return toSessionSummary(result.lockedOrder, result.paymentRecord);
   }
 
+
   // ===========================================================================
   // POST /api/prescriptions/orders/:orderId/request-payment
   // ===========================================================================
@@ -617,7 +648,19 @@ export class OrderPaymentService {
       },
     });
 
-    const result = await this.txRunner(async (runner: QueryRunner) => {
+    // Same orphan-session discipline as lockForPayment: Stripe call is
+    // already done above, so a tx failure leaves an orphan session on
+    // Stripe's side. Log before re-throwing.
+    const result = await this.runTxOrLogOrphan(
+      {
+        orderId: order.id,
+        providerRecordId: checkoutSession.providerRecordId,
+        checkoutUrl: checkoutSession.checkoutUrl,
+        provider: checkoutSession.provider,
+        idempotencyKey,
+        flow: "renew_payment",
+      },
+      async (runner: QueryRunner) => {
       let cancelledRecordId: string | null = null;
       if (existing) {
         const cancelled = await this.paymentRecordRepo.markCancelled(
@@ -755,8 +798,8 @@ export class OrderPaymentService {
     ]);
 
     return {
-      order,
-      items,
+      order: toPatientOrderView(order),
+      items: items.map(toPatientOrderItemView),
       paymentSession: openRecord ? toSessionSummary(order, openRecord) : null,
     };
   }
@@ -901,6 +944,91 @@ export class OrderPaymentService {
       );
     }
   }
+
+  /**
+   * Run a transaction that *follows* a successful Stripe API call. If
+   * the transaction body throws, the Stripe session becomes an orphan
+   * (we never persisted a reference to it in payment_provider_records).
+   * Log a structured warning before re-throwing so:
+   *
+   *   - operators can find the orphan in Stripe via providerRecordId,
+   *   - the next retry — same orderId, same flow — sees the same
+   *     Stripe idempotency_key and reuses the existing session
+   *     (i.e. orphans are naturally healed on retry without extra
+   *     Stripe charges).
+   *
+   * The logger is constructor-injected so tests assert on what gets
+   * recorded.
+   */
+  private async runTxOrLogOrphan<T>(
+    context: OrphanSessionContext,
+    fn: (runner: QueryRunner) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.txRunner(fn);
+    } catch (err) {
+      this.orphanSessionLogger({
+        ...context,
+        error: err instanceof Error ? err.message : String(err),
+        errorCode: extractErrorCode(err),
+        occurredAt: new Date().toISOString(),
+      });
+      throw err;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Orphan-Stripe-session reconciliation
+// ---------------------------------------------------------------------------
+
+/**
+ * Constructor input. We log everything an operator needs to identify
+ * the orphan in the Stripe dashboard:
+ *   - providerRecordId  -> the cs_xxx session id (also recorded by
+ *                          Stripe under its own metadata.order_id)
+ *   - checkoutUrl       -> direct link
+ *   - idempotencyKey    -> exact key the next retry will reuse
+ *   - flow              -> "lock_for_payment" or "renew_payment",
+ *                          drives which retry endpoint to call
+ *   - errorCode         -> PrescriptionServiceError.code when the tx
+ *                          failed for a domain reason; "unknown"
+ *                          otherwise
+ */
+export interface OrphanSessionContext {
+  orderId: string;
+  providerRecordId: string;
+  checkoutUrl: string;
+  provider: string;
+  idempotencyKey: string;
+  flow: "lock_for_payment" | "renew_payment";
+}
+
+export interface OrphanSessionLogEntry extends OrphanSessionContext {
+  error: string;
+  errorCode: string;
+  occurredAt: string;
+}
+
+export type OrphanSessionLogger = (entry: OrphanSessionLogEntry) => void;
+
+const defaultOrphanSessionLogger: OrphanSessionLogger = (entry) => {
+  // Single structured warn so log aggregators can index on the prefix.
+  // We deliberately don't include patient ids here — providerRecordId
+  // is enough to find the session, and the audit log carries patient
+  // ids when the tx commits.
+  console.warn(
+    "[OrderPayment][orphan-stripe-session]",
+    JSON.stringify(entry),
+  );
+};
+
+function extractErrorCode(err: unknown): string {
+  if (err && typeof err === "object" && "code" in err) {
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === "string" && code.length > 0) return code;
+  }
+  return "unknown";
 }
 
 // ---------------------------------------------------------------------------
@@ -959,6 +1087,52 @@ function toSessionSummary(
     checkoutUrl,
     expiresAt,
     createdAt: record.createdAt,
+  };
+}
+
+/**
+ * Project a PharmacyOrder onto the patient-facing slim view used by
+ * GET /payment-info. See PatientOrderView for the rationale behind
+ * each omitted field. Any new column added to pharmacy_orders must
+ * be explicitly opted in here.
+ */
+function toPatientOrderView(order: PharmacyOrder): PatientOrderView {
+  return {
+    id: order.id,
+    prescriptionId: order.prescriptionId,
+    pharmacyTenantId: order.pharmacyTenantId,
+    status: order.status,
+    totalAmount: order.totalAmount,
+    reimbursedAmount: order.reimbursedAmount,
+    patientDueAmount: order.patientDueAmount,
+    currencyCode: order.currencyCode,
+    lockedForPaymentAt: order.lockedForPaymentAt,
+    paidAt: order.paidAt,
+    cancelledAt: order.cancelledAt,
+    cancellationReason: order.cancellationReason,
+    createdAt: order.createdAt,
+  };
+}
+
+/**
+ * Project a PharmacyOrderItem onto the patient-facing slim view.
+ * See PatientOrderItemView for the rationale behind each omitted
+ * field. Any new column added to pharmacy_order_items must be
+ * explicitly opted in here.
+ */
+function toPatientOrderItemView(
+  item: import("../types/pharmacy.ts").PharmacyOrderItem,
+): PatientOrderItemView {
+  return {
+    id: item.id,
+    prescriptionItemId: item.prescriptionItemId,
+    dispensedMedicationName: item.dispensedMedicationName,
+    isGenericSubstitution: item.isGenericSubstitution,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    status: item.status,
+    unavailableReason: item.unavailableReason,
+    patientChoice: item.patientChoice,
   };
 }
 

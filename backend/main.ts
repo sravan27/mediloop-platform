@@ -45,6 +45,10 @@ import { requestTracingMiddleware } from "./shared/middleware/requestTracingMidd
 import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
+import {
+  createPrescriptionOutboxRuntime,
+  installOutboxShutdownHooks,
+} from "./modules/prescriptions/eventHandlers/index.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -319,6 +323,21 @@ Deno.cron("Token Rotation", "*/5 * * * *", async () => {
   console.log("[TokenRotation] Running scheduled token rotation check");
   await tokenRotationService.processScheduledRotations();
 });
+
+// ---------------------------------------------------------------------------
+// Prescription outbox publisher (Phase 2 PR 3)
+// ---------------------------------------------------------------------------
+//
+// Drains `domain_event_outbox` and routes events to the registered handlers.
+// At this point the only handler is the FHIR MedicationRequest mirror;
+// later PRs add WebSocket broadcast, push notifications, and pharmacy
+// inbox routing.
+//
+// The publisher itself never throws at boot. Set OUTBOX_PUBLISHER_DISABLED=1
+// to kill-switch the loop without removing the wiring.
+const prescriptionOutboxRuntime = createPrescriptionOutboxRuntime();
+prescriptionOutboxRuntime.start();
+installOutboxShutdownHooks(prescriptionOutboxRuntime);
 
 // Single listen — logs above run before the socket is bound; success means we own this port.
 try {

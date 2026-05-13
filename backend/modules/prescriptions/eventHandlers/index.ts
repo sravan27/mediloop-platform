@@ -4,3 +4,9 @@ export {
   type FhirMirrorHandlerOptions,
   type PrescriptionLookup,
 } from "./fhirMirrorHandler.ts";
+export {
+  createPrescriptionOutboxRuntime,
+  installOutboxShutdownHooks,
+  type PrescriptionOutboxRuntime,
+  type PrescriptionOutboxRuntimeOptions,
+} from "./prescriptionOutboxRuntime.ts";

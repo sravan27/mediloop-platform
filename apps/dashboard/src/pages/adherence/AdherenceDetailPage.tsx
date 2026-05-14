@@ -26,7 +26,7 @@
 
 import * as React from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ArrowLeft } from "lucide-react";
 
@@ -42,6 +42,8 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
+import { RecurringPlanActionsPanel } from "@/components/recurring/RecurringPlanActionsPanel";
+import { RefillRequestActions } from "@/components/recurring/RefillRequestActions";
 
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
@@ -56,6 +58,7 @@ import {
 } from "@/services/adherenceApi";
 import {
   listRefillRequests,
+  type ApiRecurringPlan,
   type ApiRefillRequest,
 } from "@/services/recurringApi";
 
@@ -219,7 +222,15 @@ function HistoryCard({ snapshots }: { snapshots: ApiAdherenceSnapshot[] }) {
 // Refill timeline
 // ---------------------------------------------------------------------------
 
-function RefillTimelineCard({ refills }: { refills: ApiRefillRequest[] }) {
+interface RefillTimelineCardProps {
+  refills: ApiRefillRequest[];
+  role: string | undefined;
+  onMutated?: () => void;
+}
+
+function RefillTimelineCard(
+  { refills, role, onMutated }: RefillTimelineCardProps,
+) {
   return (
     <Card data-testid="refill-timeline">
       <CardHeader>
@@ -237,15 +248,41 @@ function RefillTimelineCard({ refills }: { refills: ApiRefillRequest[] }) {
               <li
                 key={r.id}
                 data-refill-id={r.id}
-                className="flex items-center justify-between rounded-md border border-muted-foreground/15 px-3 py-2 text-sm"
+                className="rounded-md border border-muted-foreground/15 px-3 py-2 text-sm"
               >
-                <div className="flex flex-col">
-                  <span className="font-medium">{fmtDateTime(r.createdAt)}</span>
-                  <span className="text-xs text-muted-foreground">
-                    triggered by {r.triggeredBy}
-                  </span>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col">
+                    <span className="font-medium">
+                      {fmtDateTime(r.createdAt)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      triggered by {r.triggeredBy}
+                    </span>
+                    {/* Reason is only rendered for the prescriber's
+                        own decisions on rejected rows. Patients see
+                        the status badge, not the clinical reason
+                        free-text on this surface. */}
+                    {r.status === "rejected" && r.doctorRejectionReason &&
+                        isPrescriber(role)
+                      ? (
+                        <span className="mt-1 text-xs text-muted-foreground">
+                          Reason: {r.doctorRejectionReason}
+                        </span>
+                      )
+                      : null}
+                  </div>
+                  <RefillRequestBadge status={r.status} />
                 </div>
-                <RefillRequestBadge status={r.status} />
+                {/* Approve / reject CTAs collapse to null for
+                    non-prescribers and for refills outside the
+                    `pending_doctor_approval` status. */}
+                <div className="mt-2">
+                  <RefillRequestActions
+                    refill={r}
+                    role={role}
+                    onMutated={onMutated}
+                  />
+                </div>
               </li>
             ))}
           </ol>
@@ -253,6 +290,11 @@ function RefillTimelineCard({ refills }: { refills: ApiRefillRequest[] }) {
       </CardContent>
     </Card>
   );
+}
+
+function isPrescriber(role: string | undefined): boolean {
+  const r = (role ?? "").toLowerCase();
+  return r === "doctor" || r === "veterinarian" || r === "superadmin";
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +308,7 @@ function AdherenceDetailInner() {
   const role = (userRole ?? "").toLowerCase();
   const isDoctor = role === "doctor" || role === "veterinarian" ||
     role === "superadmin";
+  const queryClient = useQueryClient();
 
   const planQuery = useQuery({
     queryKey: ["recurring-plan", planId],
@@ -288,6 +331,16 @@ function AdherenceDetailInner() {
       listRefillRequests({ recurringPlanId: planId, limit: 50 }),
     enabled: !!planId,
   });
+
+  const handleMutated = React.useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: ["recurring-plan", planId],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["refills", planId] });
+    void queryClient.invalidateQueries({
+      queryKey: ["recurring-plans", "list"],
+    });
+  }, [queryClient, planId]);
 
   if (!planId) {
     return (
@@ -374,6 +427,14 @@ function AdherenceDetailInner() {
               </CardContent>
             </Card>
 
+            {/* Frontend PR 8 — prescriber-only lifecycle actions. Collapses
+                to null for patients and for terminal-status plans. */}
+            <RecurringPlanActionsPanel
+              plan={plan as ApiRecurringPlan}
+              role={userRole}
+              onMutated={handleMutated}
+            />
+
             {latestLoading ? (
               <LoadingPanel label="Loading adherence…" />
             ) : (
@@ -389,7 +450,11 @@ function AdherenceDetailInner() {
             {refillsLoading ? (
               <LoadingPanel label="Loading refills…" />
             ) : (
-              <RefillTimelineCard refills={refills} />
+              <RefillTimelineCard
+                refills={refills}
+                role={userRole}
+                onMutated={handleMutated}
+              />
             )}
           </>
         )}

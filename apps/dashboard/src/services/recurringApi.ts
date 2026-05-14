@@ -137,3 +137,119 @@ export async function listRefillRequests(
   );
   return body.requests;
 }
+
+// ---------------------------------------------------------------------------
+// Frontend PR 8 — write actions (prescriber-only)
+//
+// Backend endpoints (all pre-existing, no drift introduced in this PR):
+//
+//   POST /api/refill-requests/:id/approve         — doctor/vet approves
+//   POST /api/refill-requests/:id/reject          — doctor/vet rejects
+//   POST /api/recurring-plans/:planId/pause       — pause reminders
+//   POST /api/recurring-plans/:planId/resume      — resume reminders
+//   POST /api/recurring-plans/:planId/end         — end-of-treatment
+//   POST /api/recurring-plans/:planId/cancel      — cancel ("wrong plan")
+//
+// All routes are RBAC-guarded server-side to `doctor | veterinarian`
+// with a tenant check against `prescriptions.professional_tenant_id`.
+// The frontend hides actions for the wrong role, but ALWAYS treats
+// the backend as the source of truth — a stale cache that still
+// shows a button still receives a 403/404 if the actor lost access.
+// ---------------------------------------------------------------------------
+
+export interface ApproveRefillBody {
+  /** Optional override at decision time. Required by the backend
+   *  if neither the request nor the patient profile carries a
+   *  default pharmacy. Leave undefined for the typical case. */
+  pharmacyTenantId?: string | null;
+}
+
+export interface RejectRefillBody {
+  /** Free-form clinical reason; backend requires a non-empty value. */
+  reason: string;
+}
+
+export interface RefillDecisionResult {
+  request: ApiRefillRequest;
+}
+
+/** POST /api/refill-requests/:id/approve */
+export async function approveRefillRequest(
+  refillRequestId: string,
+  body: ApproveRefillBody = {},
+): Promise<ApiRefillRequest> {
+  const data = await fetchJson<RefillDecisionResult>(
+    `${MEDILOOP_API_BASE}/api/refill-requests/${
+      encodeURIComponent(refillRequestId)
+    }/approve`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return data.request;
+}
+
+/** POST /api/refill-requests/:id/reject */
+export async function rejectRefillRequest(
+  refillRequestId: string,
+  body: RejectRefillBody,
+): Promise<ApiRefillRequest> {
+  const data = await fetchJson<RefillDecisionResult>(
+    `${MEDILOOP_API_BASE}/api/refill-requests/${
+      encodeURIComponent(refillRequestId)
+    }/reject`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return data.request;
+}
+
+export interface LifecycleTransitionBody {
+  /** Free-form reason captured for End / Cancel; ignored by Pause / Resume. */
+  reason?: string | null;
+}
+
+export interface LifecycleResult {
+  plan: ApiRecurringPlan;
+}
+
+async function postPlanLifecycle(
+  planId: string,
+  action: "pause" | "resume" | "end" | "cancel",
+  body: LifecycleTransitionBody = {},
+): Promise<ApiRecurringPlan> {
+  const data = await fetchJson<LifecycleResult>(
+    `${MEDILOOP_API_BASE}/api/recurring-plans/${
+      encodeURIComponent(planId)
+    }/${action}`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return data.plan;
+}
+
+/** POST /api/recurring-plans/:planId/pause */
+export async function pauseRecurringPlan(
+  planId: string,
+): Promise<ApiRecurringPlan> {
+  return await postPlanLifecycle(planId, "pause", {});
+}
+
+/** POST /api/recurring-plans/:planId/resume */
+export async function resumeRecurringPlan(
+  planId: string,
+): Promise<ApiRecurringPlan> {
+  return await postPlanLifecycle(planId, "resume", {});
+}
+
+/** POST /api/recurring-plans/:planId/end */
+export async function endRecurringPlan(
+  planId: string,
+  reason?: string | null,
+): Promise<ApiRecurringPlan> {
+  return await postPlanLifecycle(planId, "end", { reason: reason ?? null });
+}
+
+/** POST /api/recurring-plans/:planId/cancel */
+export async function cancelRecurringPlan(
+  planId: string,
+  reason?: string | null,
+): Promise<ApiRecurringPlan> {
+  return await postPlanLifecycle(planId, "cancel", { reason: reason ?? null });
+}

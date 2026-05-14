@@ -59,6 +59,8 @@ import AdherenceDetailPage from "@/pages/adherence/AdherenceDetailPage";
 import PharmacyInboxListPage from "@/pages/pharmacy/PharmacyInboxListPage";
 import PharmacyPreparationPage from "@/pages/pharmacy/PharmacyPreparationPage";
 import PackageTimelinePage from "@/pages/pharmacy/PackageTimelinePage";
+import CreatePackagePage from "@/pages/pharmacy/CreatePackagePage";
+import DeliveryScanPage from "@/pages/delivery/DeliveryScanPage";
 import OrderStatusPage from "@/pages/orders/OrderStatusPage";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
 import { useAuth } from "@/hooks/auth/useAuth";
@@ -174,10 +176,18 @@ const AppRoutes = () => {
           element={<PackageTimelinePage />}
         />
         <Route
+          path="/pharmacy/orders/:orderId/package"
+          element={<CreatePackagePage />}
+        />
+        <Route
           path="/orders/:orderId/status"
           element={<OrderStatusPage />}
         />
       </Route>
+      {/* Delivery-provider scan page — intentionally OUTSIDE the
+          authenticated shell. The driver is not a Mediloop user;
+          they authenticate the API call via `x-delivery-provider-key`. */}
+      <Route path="/delivery/scan" element={<DeliveryScanPage />} />
       {/* Friendly paths → unified dashboard (role-specific sections resolved in DashboardRouter) */}
       <Route
         path="/patients"

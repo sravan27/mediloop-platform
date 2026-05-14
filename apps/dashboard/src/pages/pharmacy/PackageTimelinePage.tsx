@@ -41,6 +41,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { StatusTimeline } from "@/components/prescriptions/StatusTimeline";
+import { PackageActionsPanel } from "@/components/packaging/PackageActionsPanel";
 import {
   getPharmacyPackage,
   type ApiPharmacyPackageView,
@@ -83,7 +84,14 @@ function PackageTimelinePageInner() {
         ) : isError ? (
           <ErrorPanel error={error} onRetry={() => refetch()} />
         ) : data ? (
-          <PackageBody data={data} />
+          <>
+            <PackageActionsPanel
+              packageId={packageId}
+              data={data}
+              onMutated={() => void refetch()}
+            />
+            <PackageBody data={data} />
+          </>
         ) : null}
       </div>
     </div>

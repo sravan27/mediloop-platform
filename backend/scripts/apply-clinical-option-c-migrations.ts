@@ -84,6 +84,8 @@ const MIGRATIONS = [
   "migration_080_pharmacy_order_payment_lock.sql",
   // Prescription workflow — Phase 2 (Stripe webhook ledger + paid lifecycle)
   "migration_081_stripe_webhook_events.sql",
+  // Prescription workflow — Phase 2 (delivery providers + API keys)
+  "migration_082_delivery_providers.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

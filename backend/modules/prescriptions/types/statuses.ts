@@ -350,6 +350,11 @@ export type DomainEventType =
   | "delivery.qr_generated"
   | "delivery.provider_assigned"
   | "delivery.picked_up"
+  // PR 8 driver-scan terminology: pickup IS the start of transit.
+  // Both event names share the same lifecycle slot; PR 8 emits
+  // delivery.started, older spec entries retained for backward
+  // compatibility with planning docs.
+  | "delivery.started"
   | "delivery.in_transit"
   | "delivery.qr_verified"
   | "delivery.completed"

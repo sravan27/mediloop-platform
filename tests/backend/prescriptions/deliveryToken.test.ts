@@ -5,9 +5,11 @@ import {
   assertRejects,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
+  defaultDeliveryTokenLifetimeMs,
   generateDeliveryToken,
   hashDeliveryToken,
   looksLikeDeliveryToken,
+  MAX_DELIVERY_TOKEN_LIFETIME_MS,
 } from "../../../backend/modules/prescriptions/delivery/deliveryToken.ts";
 
 // No postgresService usage here, so we don't need sanitizeResources/Ops opt-out.
@@ -38,26 +40,59 @@ Deno.test("generateDeliveryToken — two calls produce different tokens & hashes
   assertNotEquals(a.tokenHash, b.tokenHash);
 });
 
-Deno.test("generateDeliveryToken — expiry defaults to ~24h", async () => {
+Deno.test("generateDeliveryToken — default lifetime is 14 days (PR 8)", async () => {
   const before = Date.now();
   const result = await generateDeliveryToken();
   const after = Date.now();
 
   const expiresAt = new Date(result.expiresAt).getTime();
-  // 24h = 86_400_000 ms; allow ±5s window.
-  assert(expiresAt - before >= 24 * 60 * 60 * 1000 - 5000);
-  assert(expiresAt - after <= 24 * 60 * 60 * 1000 + 5000);
+  const fourteenDays = 14 * 24 * 60 * 60 * 1000;
+  // Allow ±5s window for execution time.
+  assert(expiresAt - before >= fourteenDays - 5000);
+  assert(expiresAt - after <= fourteenDays + 5000);
 });
 
-Deno.test("generateDeliveryToken — lifetime is capped at 7 days", async () => {
-  const huge = 30 * 24 * 60 * 60 * 1000; // 30 days requested
+Deno.test("generateDeliveryToken — lifetime is capped at 30 days (PR 8)", async () => {
+  const huge = 365 * 24 * 60 * 60 * 1000; // 1 year requested
   const before = Date.now();
   const result = await generateDeliveryToken(huge);
   const expiresAt = new Date(result.expiresAt).getTime();
-  const sevenDays = 7 * 24 * 60 * 60 * 1000;
-  // Should be capped at ~7 days, not the full 30.
-  assert(expiresAt - before <= sevenDays + 5000);
-  assert(expiresAt - before >= sevenDays - 5000);
+  const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+  assert(expiresAt - before <= thirtyDays + 5000);
+  assert(expiresAt - before >= thirtyDays - 5000);
+});
+
+Deno.test("defaultDeliveryTokenLifetimeMs — honours DELIVERY_TOKEN_TTL_DAYS env", () => {
+  const original = Deno.env.get("DELIVERY_TOKEN_TTL_DAYS");
+  try {
+    Deno.env.set("DELIVERY_TOKEN_TTL_DAYS", "3");
+    assertEquals(defaultDeliveryTokenLifetimeMs(), 3 * 24 * 60 * 60 * 1000);
+  } finally {
+    if (original == null) Deno.env.delete("DELIVERY_TOKEN_TTL_DAYS");
+    else Deno.env.set("DELIVERY_TOKEN_TTL_DAYS", original);
+  }
+});
+
+Deno.test("defaultDeliveryTokenLifetimeMs — clamps env value at the 30-day cap", () => {
+  const original = Deno.env.get("DELIVERY_TOKEN_TTL_DAYS");
+  try {
+    Deno.env.set("DELIVERY_TOKEN_TTL_DAYS", "365");
+    assertEquals(defaultDeliveryTokenLifetimeMs(), MAX_DELIVERY_TOKEN_LIFETIME_MS);
+  } finally {
+    if (original == null) Deno.env.delete("DELIVERY_TOKEN_TTL_DAYS");
+    else Deno.env.set("DELIVERY_TOKEN_TTL_DAYS", original);
+  }
+});
+
+Deno.test("defaultDeliveryTokenLifetimeMs — falls back to 14 days for invalid env", () => {
+  const original = Deno.env.get("DELIVERY_TOKEN_TTL_DAYS");
+  try {
+    Deno.env.set("DELIVERY_TOKEN_TTL_DAYS", "not-a-number");
+    assertEquals(defaultDeliveryTokenLifetimeMs(), 14 * 24 * 60 * 60 * 1000);
+  } finally {
+    if (original == null) Deno.env.delete("DELIVERY_TOKEN_TTL_DAYS");
+    else Deno.env.set("DELIVERY_TOKEN_TTL_DAYS", original);
+  }
 });
 
 Deno.test("generateDeliveryToken — rejects non-positive lifetime", async () => {

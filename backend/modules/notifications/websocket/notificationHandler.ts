@@ -3,6 +3,12 @@
  * Real-time notification delivery to web browsers
  */
 
+import { enhancedJwtService } from "../../auth/services/enhancedJwtService.ts";
+import { postgresService } from "../../../shared/services/postgresService.ts";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 // Store active WebSocket connections
 const connections = new Map<string, Set<WebSocket>>();
 
@@ -110,6 +116,24 @@ export function sendNotificationToUser(
   };
 }
 
+function sendWsPayloadToUser(userId: string, payload: unknown): boolean {
+  const userConnections = connections.get(userId);
+  if (!userConnections || userConnections.size === 0) return false;
+  const message = JSON.stringify(payload);
+  let sent = false;
+  userConnections.forEach((ws) => {
+    try {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+        sent = true;
+      }
+    } catch {
+      userConnections.delete(ws);
+    }
+  });
+  return sent;
+}
+
 /**
  * Broadcast notification to all connected users
  */
@@ -189,12 +213,35 @@ export function isUserOnline(userId: string): boolean {
  */
 export function createWebSocketHandler() {
   return async (ctx: any) => {
-    // Get userId from query params or auth token
-    const userId = ctx.request.url.searchParams.get("userId");
+    const userIdRaw = ctx.request.url.searchParams.get("userId");
+    const token = ctx.request.url.searchParams.get("token");
 
-    if (!userId) {
+    if (!userIdRaw || !UUID_RE.test(userIdRaw.trim())) {
       ctx.response.status = 400;
-      ctx.response.body = { error: "userId parameter required" };
+      ctx.response.body = { error: "userId query parameter must be a valid UUID" };
+      return;
+    }
+    const userId = userIdRaw.trim();
+
+    if (!token) {
+      ctx.response.status = 401;
+      ctx.response.body = {
+        error: "token query parameter required (same JWT as Authorization)",
+      };
+      return;
+    }
+
+    const verification = await enhancedJwtService.verifyToken(
+      token,
+      "websocket",
+    );
+    if (
+      !verification.valid ||
+      !verification.payload ||
+      verification.payload.sub !== userId
+    ) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Invalid or expired token" };
       return;
     }
 
@@ -210,34 +257,97 @@ export function createWebSocketHandler() {
     // Register connection
     registerConnection(userId, ws);
 
-    // Send connection confirmation
-    ws.send(
-      JSON.stringify({
+    const sendJson = (payload: unknown) => {
+      try {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        ws.send(JSON.stringify(payload));
+      } catch (e) {
+        console.warn(
+          `[notifications] WebSocket send skipped for user ${userId}:`,
+          e,
+        );
+        unregisterConnection(userId, ws);
+      }
+    };
+
+    // Deno/Oak: socket may still be CONNECTING right after upgrade — wait for OPEN
+    // before sending, otherwise `InvalidStateError: readyState not OPEN`.
+    const sendConnected = () => {
+      sendJson({
         type: "connected",
         payload: {
           userId,
           timestamp: new Date().toISOString(),
         },
-      }),
-    );
+      });
+    };
+    if (ws.readyState === WebSocket.OPEN) {
+      sendConnected();
+    } else {
+      ws.addEventListener("open", () => sendConnected(), { once: true });
+    }
 
     // Handle incoming messages (e.g., acknowledgments, read receipts)
-    ws.addEventListener("message", (event) => {
+    ws.addEventListener("message", (event: MessageEvent) => {
       try {
-        const message = JSON.parse(event.data);
+        const message = JSON.parse(String(event.data));
 
         if (message.type === "ping") {
-          ws.send(
-            JSON.stringify({
-              type: "pong",
-              timestamp: new Date().toISOString(),
-            }),
-          );
+          sendJson({
+            type: "pong",
+            timestamp: new Date().toISOString(),
+          });
         } else if (message.type === "notification_read") {
           // Handle notification read receipt
           console.log(
             `📖 User ${userId} read notification: ${message.notificationId}`,
           );
+        } else if (message.type === "teleconsultation_typing") {
+          const payload = (message.payload ?? {}) as Record<string, unknown>;
+          const teleconsultationId = typeof payload.teleconsultationId === "string"
+            ? payload.teleconsultationId.trim()
+            : "";
+          const isTyping = Boolean(payload.isTyping);
+          if (!UUID_RE.test(teleconsultationId)) return;
+
+          void (async () => {
+            try {
+              const tc = await postgresService.query(
+                `SELECT id::text AS id, patient_id::text AS patient_id, doctor_id::text AS doctor_id
+                 FROM public.teleconsultations
+                 WHERE id = $1::uuid
+                 LIMIT 1`,
+                [teleconsultationId],
+              );
+              const row = tc.rows[0] as
+                | { patient_id?: string; doctor_id?: string }
+                | undefined;
+              if (!row) return;
+              const patientId = String(row.patient_id ?? "");
+              const doctorId = String(row.doctor_id ?? "");
+              const senderRole = userId === doctorId
+                ? "doctor"
+                : userId === patientId
+                ? "patient"
+                : null;
+              if (!senderRole) return;
+              const recipientUserId = senderRole === "doctor" ? patientId : doctorId;
+              if (!UUID_RE.test(recipientUserId)) return;
+
+              sendWsPayloadToUser(recipientUserId, {
+                type: "teleconsultation_typing",
+                payload: {
+                  teleconsultationId,
+                  senderUserId: userId,
+                  senderRole,
+                  isTyping,
+                  timestamp: new Date().toISOString(),
+                },
+              });
+            } catch (e) {
+              console.warn("[notifications] typing relay failed", e);
+            }
+          })();
         }
       } catch (error) {
         console.error(
@@ -247,9 +357,9 @@ export function createWebSocketHandler() {
       }
     });
 
-    // Handle errors
-    ws.addEventListener("error", (error) => {
-      console.error(`❌ WebSocket error for user ${userId}:`, error);
+    ws.addEventListener("error", (evt: Event) => {
+      console.error(`❌ WebSocket error for user ${userId}:`, evt);
+      unregisterConnection(userId, ws);
     });
   };
 }

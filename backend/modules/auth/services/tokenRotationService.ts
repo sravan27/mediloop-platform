@@ -127,13 +127,25 @@ export class TokenRotationService {
         entry.userId,
         profile.email,
         profile.role,
-        profile.tenant_id,
         entry.ipAddress,
         entry.userAgent
       )
 
-      // Blacklist old token
-      await enhancedJwtService.revokeToken(`dummy_token_${entry.tokenHash}`, entry.userId, 'AUTO_ROTATED')
+      // Blacklist the old access token (session row still points at it until deactivated)
+      const tenantId = activeSession.tenant_id
+      await sessionService.blacklistToken(
+        entry.tokenHash,
+        entry.userId,
+        tenantId,
+        "AUTO_ROTATED",
+        new Date(activeSession.expires_at),
+      )
+      await sessionService.deactivateSession(
+        entry.sessionId,
+        entry.userId,
+        tenantId,
+        "AUTO_ROTATED",
+      )
 
       // Store the new token rotation schedule
       await this.scheduleTokenRotation({

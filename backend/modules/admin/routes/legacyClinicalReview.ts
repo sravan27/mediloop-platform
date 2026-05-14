@@ -129,7 +129,7 @@ router.get("/api/admin/legacy-clinical", async (ctx: Context) => {
         doc.full_name AS clinician_display_name,
         p.medication_name::text AS summary,
         p.status::text AS detail_status
-      FROM public.prescriptions p
+      FROM public.legacy_prescriptions_v1 p
       INNER JOIN auth.users doc ON doc.id = p.doctor_id
       INNER JOIN auth.users pat ON pat.id = p.patient_id
       LEFT JOIN public.tenants ten ON ten.id = p.professional_tenant_id

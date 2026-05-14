@@ -9,7 +9,7 @@ export const appConfig = {
 
   // Service URLs
   urls: {
-    frontend: Deno.env.get('FRONTEND_URL') || 'http://localhost:5173',
+    frontend: Deno.env.get('FRONTEND_URL') || 'http://localhost:3000',
     service: Deno.env.get('SERVICE_URL') || 'http://localhost:8000',
   },
 

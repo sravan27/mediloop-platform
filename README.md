@@ -277,6 +277,63 @@ Once Vault is running, you can access the web UI at:
 - **URL**: http://localhost:8200
 - **Token**: `myroot`
 
+## HAPI FHIR Integration (Interoperability Layer)
+
+Mediloop uses **HAPI FHIR JPA Server** as the FHIR R4 interoperability repository. HAPI stores clinical resources (Patient, Practitioner, MedicationRequest, etc.) and is accessed **only** through the Mediloop backend — never directly from the frontend.
+
+### Local Startup
+
+```bash
+# Start HAPI FHIR + its PostgreSQL database
+docker compose -f docker-compose.fhir.yml up -d
+
+# Verify HAPI is running (returns a CapabilityStatement)
+curl http://localhost:8080/fhir/metadata
+```
+
+HAPI FHIR UI: http://localhost:8080  
+HAPI PostgreSQL: `localhost:5433` (user: `hapi`, password: `hapi`, db: `hapi`)
+
+### Environment Variables
+
+Add these to your `backend/.env` (or `.env.test` for testing):
+
+```env
+HAPI_FHIR_BASE_URL=http://localhost:8080/fhir
+HAPI_FHIR_INTERNAL_TOKEN=dev-internal-token
+FHIR_ENABLED=true
+FHIR_DEFAULT_VERSION=R4
+FHIR_AUDIT_ENABLED=true
+FHIR_CONSENT_REQUIRED=true
+```
+
+### Running FHIR Tests
+
+```bash
+deno test tests/backend/fhir/ --allow-env --allow-net --no-check
+```
+
+### Architecture
+
+```
+Frontend → Mediloop API → FHIR Adapter Module → HAPI FHIR JPA Server → PostgreSQL (port 5433)
+```
+
+The FHIR module lives at `backend/modules/fhir/` and includes:
+- `fhir.client.ts` — HTTP client for HAPI
+- `fhir.config.ts` — config loader + singleton client factory
+- `fhir.consent.ts` — consent enforcement before FHIR access
+- `fhir.audit.ts` — clinical audit logging
+- `fhir.service.ts` — high-level orchestrator (consent → write → audit)
+- `resources/` — mappers for each FHIR resource type
+
+### Admin Endpoints
+
+- `GET /api/admin/fhir/health` — HAPI server health check
+- `GET /api/admin/fhir/resources/:type/:id` — read a FHIR resource (debugging)
+
+---
+
 ## Database Setup
 
 How to clean up or start the project

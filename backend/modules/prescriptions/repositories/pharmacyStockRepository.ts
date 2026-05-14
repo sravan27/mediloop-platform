@@ -1,0 +1,605 @@
+import { postgresService } from "../../../shared/services/postgresService.ts";
+import type { QueryRunner } from "../../../shared/services/transaction.ts";
+import type {
+  MedicationAvailabilityStatus,
+  MedicationCodeSystem,
+  PharmacyStockItem,
+} from "../types/index.ts";
+
+type Querier = Pick<QueryRunner, "query">;
+
+/**
+ * Read-only data-access for `pharmacy_stock_items` and the
+ * supplier-order backlog. Used by `PharmacyPreparationService` to
+ * compute live availability for a prescription line.
+ *
+ * Three methods, all bulk-by-medication-code (a single prescription
+ * line maps to one (code, codeSystem) pair, but the typical scan is
+ * "all lines on this prescription at once"):
+ *
+ *   1. findExactByMedicationCodes   - one stock row per matching (code,
+ *      codeSystem) pair; sums quantity across batches.
+ *   2. findGenericAlternatives      - all stock rows in the same
+ *      `generic_group_code` as the requested medications, minus
+ *      the exact matches themselves.
+ *   3. findPendingSupplierOrderCodes - set of (code, codeSystem) pairs
+ *      that have at least one supplier order in flight (draft /
+ *      submitted / partially_received).
+ *
+ * PR 4 added the read-only surface (no stock mutation during
+ * preparation / basket assembly).
+ *
+ * PR 6a adds the write half — but only `reserveQuantity` and
+ * `findExactInPharmacyForReservation`. The actual deduct-on-sold
+ * pathway lives in PR 6b (webhook).
+ */
+export class PharmacyStockRepository {
+  /**
+   * Aggregates stock rows for each requested (code, codeSystem) pair
+   * down to one logical row per medication. We sum `quantity_available`
+   * across batches because a prescription line doesn't care which
+   * batch fulfils it; the most-recent updated row's metadata is
+   * surfaced for `availability_status` / `expiry_date` / `unit_cost`.
+   *
+   * `quantity_available` already excludes `quantity_reserved` at the
+   * column-level definition — we expose the raw `quantity_available`
+   * directly because PR 4 doesn't reserve anything yet.
+   *
+   * Empty / unknown medications return no rows; the caller surfaces
+   * those as `out_of_stock` (or `under_order` if a supplier order is
+   * pending).
+   */
+  async findExactByMedicationCodes(
+    pharmacyTenantId: string,
+    codes: ReadonlyArray<{
+      code: string;
+      codeSystem: MedicationCodeSystem;
+    }>,
+  ): Promise<PharmacyStockItem[]> {
+    if (codes.length === 0) return [];
+
+    // Build a `VALUES (...)` join: cleaner than a long IN with ROW.
+    // Param order: tenantId, then pairs of (code, codeSystem).
+    const params: unknown[] = [pharmacyTenantId];
+    const tuples: string[] = [];
+    for (const c of codes) {
+      params.push(c.code);
+      params.push(c.codeSystem);
+      tuples.push(`($${params.length - 1}, $${params.length})`);
+    }
+
+    const { rows } = await postgresService.query(
+      `WITH wanted(medication_code, medication_code_system) AS (
+         VALUES ${tuples.join(", ")}
+       ),
+       agg AS (
+         SELECT
+           si.pharmacy_tenant_id,
+           si.medication_code,
+           si.medication_code_system,
+           MAX(si.medication_name)             AS medication_name,
+           MAX(si.active_substance)            AS active_substance,
+           MAX(si.generic_group_code)          AS generic_group_code,
+           SUM(si.quantity_available)::numeric AS quantity_available,
+           SUM(si.quantity_reserved)::numeric  AS quantity_reserved,
+           MAX(si.reorder_threshold)           AS reorder_threshold,
+           MAX(si.reorder_quantity)            AS reorder_quantity,
+           -- Worst-case wins for availability_status — if any batch is
+           -- discontinued we surface that, else the most recent value.
+           CASE
+             WHEN bool_or(si.availability_status = 'not_stocked_anymore')
+               THEN 'not_stocked_anymore'
+             ELSE MAX(si.availability_status)
+           END                                  AS availability_status,
+           MIN(si.expiry_date)                  AS expiry_date,
+           MIN(si.unit_cost)                    AS unit_cost,
+           MIN(si.sale_price)                   AS sale_price,
+           MIN(si.reimbursement_rate)           AS reimbursement_rate,
+           MAX(si.created_at)                   AS created_at,
+           MAX(si.updated_at)                   AS updated_at,
+           -- A representative id; for PR 4 we don't pick a specific
+           -- batch, so any of them works for the UI. Future PRs that
+           -- reserve stock will resolve a concrete batch then.
+           MAX(si.id::text)                     AS id
+         FROM pharmacy_stock_items si
+         JOIN wanted w
+           ON w.medication_code        = si.medication_code
+          AND w.medication_code_system = si.medication_code_system
+         WHERE si.pharmacy_tenant_id = $1
+         GROUP BY si.pharmacy_tenant_id, si.medication_code, si.medication_code_system
+       )
+       SELECT * FROM agg`,
+      params,
+    );
+
+    return (rows as Record<string, unknown>[]).map(rowToStockItem);
+  }
+
+  /**
+   * All in-stock rows whose `generic_group_code` matches one of the
+   * requested medications' groups. We exclude rows whose (code,
+   * codeSystem) is the exact one the prescriber wrote so the caller
+   * doesn't get the same row back as an "alternative" to itself.
+   *
+   * `codes.length === 0` short-circuits to an empty array.
+   */
+  async findGenericAlternatives(
+    pharmacyTenantId: string,
+    exactCodes: ReadonlyArray<{
+      code: string;
+      codeSystem: MedicationCodeSystem;
+      genericGroupCode: string | null;
+    }>,
+  ): Promise<PharmacyStockItem[]> {
+    const codedGroups = exactCodes.filter(
+      (c) => c.genericGroupCode != null && c.genericGroupCode.length > 0,
+    );
+    if (codedGroups.length === 0) return [];
+
+    const params: unknown[] = [pharmacyTenantId];
+
+    const groupPlaceholders: string[] = [];
+    for (const c of codedGroups) {
+      params.push(c.genericGroupCode);
+      groupPlaceholders.push(`$${params.length}`);
+    }
+
+    const excludePairs: string[] = [];
+    for (const c of codedGroups) {
+      params.push(c.code);
+      params.push(c.codeSystem);
+      excludePairs.push(`($${params.length - 1}, $${params.length})`);
+    }
+
+    const { rows } = await postgresService.query(
+      `WITH excluded(medication_code, medication_code_system) AS (
+         VALUES ${excludePairs.join(", ")}
+       )
+       SELECT
+         si.id::text                          AS id,
+         si.pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         si.medication_code,
+         si.medication_code_system,
+         si.medication_name,
+         si.active_substance,
+         si.generic_group_code,
+         si.quantity_available,
+         si.quantity_reserved,
+         si.reorder_threshold,
+         si.reorder_quantity,
+         si.availability_status,
+         si.expiry_date,
+         si.unit_cost,
+         si.sale_price,
+         si.reimbursement_rate,
+         si.created_at,
+         si.updated_at
+       FROM pharmacy_stock_items si
+       WHERE si.pharmacy_tenant_id = $1
+         AND si.generic_group_code IN (${groupPlaceholders.join(", ")})
+         AND si.quantity_available > 0
+         AND si.availability_status <> 'not_stocked_anymore'
+         AND NOT EXISTS (
+           SELECT 1 FROM excluded e
+           WHERE e.medication_code        = si.medication_code
+             AND e.medication_code_system = si.medication_code_system
+         )
+       ORDER BY si.quantity_available DESC, si.medication_name ASC`,
+      params,
+    );
+
+    return (rows as Record<string, unknown>[]).map(rowToStockItem);
+  }
+
+  /**
+   * Bulk-lookup pharmacy stock rows by id, scoped to the given
+   * pharmacy_tenant. Used by `PharmacyOrderAssemblyService` to
+   * validate generic stockItemIds before opening the assemble
+   * transaction.
+   *
+   * Cross-pharmacy ids are silently dropped from the result Map
+   * (NOT a 4xx — the validator surfaces them as
+   * `stock_item_not_in_pharmacy`).
+   */
+  async findByIds(
+    pharmacyTenantId: string,
+    ids: ReadonlyArray<string>,
+  ): Promise<Map<string, PharmacyStockItem>> {
+    const out = new Map<string, PharmacyStockItem>();
+    if (ids.length === 0) return out;
+
+    const params: unknown[] = [pharmacyTenantId];
+    const placeholders: string[] = [];
+    for (const id of ids) {
+      params.push(id);
+      placeholders.push(`$${params.length}`);
+    }
+
+    const { rows } = await postgresService.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         expiry_date,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE pharmacy_tenant_id = $1
+         AND id IN (${placeholders.join(", ")})`,
+      params,
+    );
+    for (const row of rows as Record<string, unknown>[]) {
+      const mapped = rowToStockItem(row);
+      out.set(mapped.id, mapped);
+    }
+    return out;
+  }
+
+  /**
+   * Returns a `Set` of "code|codeSystem" keys for which at least one
+   * supplier-order line is *in flight* (status in draft / submitted /
+   * partially_received). Plus, for each in-flight code, the earliest
+   * `expected_delivery_date` across its open lines (used by the
+   * service to surface `expectedRestockDate`).
+   *
+   * Returning a Map keyed by "code|codeSystem" lets the service do
+   * an O(1) lookup per prescription line.
+   */
+  async findPendingSupplierOrderInfo(
+    pharmacyTenantId: string,
+    codes: ReadonlyArray<{
+      code: string;
+      codeSystem: MedicationCodeSystem;
+    }>,
+  ): Promise<Map<string, { expectedRestockDate: string | null }>> {
+    if (codes.length === 0) return new Map();
+
+    const params: unknown[] = [pharmacyTenantId];
+    const tuples: string[] = [];
+    for (const c of codes) {
+      params.push(c.code);
+      params.push(c.codeSystem);
+      tuples.push(`($${params.length - 1}, $${params.length})`);
+    }
+
+    const { rows } = await postgresService.query(
+      `WITH wanted(medication_code, medication_code_system) AS (
+         VALUES ${tuples.join(", ")}
+       )
+       SELECT
+         soi.medication_code,
+         soi.medication_code_system,
+         MIN(COALESCE(soi.expected_delivery_date, so.expected_delivery_date))
+           AS earliest_expected_delivery_date
+       FROM supplier_order_items soi
+       JOIN supplier_orders so ON so.id = soi.supplier_order_id
+       JOIN wanted w
+         ON w.medication_code        = soi.medication_code
+        AND w.medication_code_system = soi.medication_code_system
+       WHERE so.pharmacy_tenant_id = $1
+         AND so.status IN ('draft', 'submitted', 'partially_received')
+         AND soi.quantity_received < soi.quantity_ordered
+       GROUP BY soi.medication_code, soi.medication_code_system`,
+      params,
+    );
+
+    const out = new Map<string, { expectedRestockDate: string | null }>();
+    for (const row of rows as Record<string, unknown>[]) {
+      const key = `${String(row.medication_code)}|${String(row.medication_code_system)}`;
+      const date = row.earliest_expected_delivery_date;
+      out.set(key, {
+        expectedRestockDate: date == null
+          ? null
+          : date instanceof Date
+          ? date.toISOString().slice(0, 10)
+          : String(date),
+      });
+    }
+    return out;
+  }
+
+  // -------------------------------------------------------------------------
+  // PR 6a — reservation surface (only mutation methods on stock during the
+  // payment-request flow). Deduct-on-sold + release-on-failure live in PR 6b.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Atomically reserve `quantity` units of `stockItemId`. Implemented
+   * as a single UPDATE guarded by `WHERE quantity_available >= $qty`
+   * so the racer-loses semantics emerge from row-level locking in
+   * the same statement.
+   *
+   * Returns the updated row on success, or `null` when:
+   *   - the row does not exist
+   *   - the row exists but `quantity_available < qty`
+   *   - the row is in a different pharmacy_tenant
+   *
+   * The service can't tell those three apart from this method alone;
+   * it pre-fetches the stock map and surfaces 409 insufficient_stock
+   * regardless. This deliberate ambiguity keeps the SQL guard tight.
+   */
+  async reserveQuantity(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    if (!(quantity > 0)) return null;
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET quantity_available = quantity_available - $3,
+              quantity_reserved  = quantity_reserved  + $3
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND quantity_available >= $3
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          expiry_date,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [stockItemId, pharmacyTenantId, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Find a single batch that can fulfil an exact-medication line:
+   * matches (medication_code, medication_code_system) inside the
+   * given pharmacy, has at least `quantity` available, and picks
+   * the batch with the most available stock first (don't fragment
+   * small batches early).
+   *
+   * Used at lock-time to auto-assign an SKU for kind=exact basket
+   * lines (PR #33's validator leaves `stock_item_id` NULL for them).
+   * Returns null when no batch can satisfy the request — service
+   * surfaces 409 no_stock_available.
+   */
+  async findExactInPharmacyForReservation(
+    pharmacyTenantId: string,
+    medicationCode: string,
+    medicationCodeSystem: MedicationCodeSystem,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         expiry_date,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE pharmacy_tenant_id = $1
+         AND medication_code = $2
+         AND medication_code_system = $3
+         AND quantity_available >= $4
+       ORDER BY quantity_available DESC
+       LIMIT 1`,
+      [pharmacyTenantId, medicationCode, medicationCodeSystem, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  // --------------------------------------------------------------
+  // PR 6b — webhook lifecycle: finalize OR release a reservation.
+  //
+  // Recap of how stock counters move along an order lifecycle:
+  //
+  //   assemble basket    -> no change (PR #33)
+  //   lock for payment   -> available -= q ; reserved += q   (PR #34)
+  //   PAYMENT SUCCESS    -> reserved -= q                    (PR 6b, here)
+  //                         available stays as-is (was already
+  //                         deducted at reserve time)
+  //                         stock_movements row: kind=sold,
+  //                         delta=0 (the inventory effect was
+  //                         already booked at reservation; this
+  //                         row is the audit-trail link between
+  //                         the reservation and its terminal
+  //                         outcome)
+  //
+  //   PAYMENT FAILED/    -> reserved -= q ; available += q   (PR 6b, here)
+  //   EXPIRED               stock_movements row:
+  //                         kind=reservation_released, delta=+q
+  //
+  // Both methods are guarded WHERE quantity_reserved >= $qty so
+  // a double webhook delivery can't double-debit reserved.
+  // --------------------------------------------------------------
+
+  /**
+   * Convert a reservation to a finalized dispense.
+   *
+   *   quantity_reserved -= qty
+   *   quantity_available unchanged (was already debited at
+   *                                  reserveQuantity time)
+   *
+   * Guarded WHERE quantity_reserved >= qty so a re-delivered
+   * `checkout.session.completed` after a successful first
+   * settlement returns null (no-op).
+   */
+  async finalizeReservation(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    if (!(quantity > 0)) return null;
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET quantity_reserved  = quantity_reserved - $3
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND quantity_reserved >= $3
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          expiry_date,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [stockItemId, pharmacyTenantId, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Release a reservation back into the available pool. Used on
+   * the payment failure / expiry path so the patient (or a
+   * different patient) can buy the same SKU again.
+   *
+   *   quantity_reserved -= qty
+   *   quantity_available += qty   (this one was debited at
+   *                                reserve time and must come back)
+   *
+   * Guarded WHERE quantity_reserved >= qty for the same reason
+   * as finalizeReservation.
+   */
+  async releaseReservation(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    if (!(quantity > 0)) return null;
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET quantity_reserved  = quantity_reserved  - $3,
+              quantity_available = quantity_available + $3
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND quantity_reserved >= $3
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          expiry_date,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [stockItemId, pharmacyTenantId, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+}
+
+function toNumber(v: unknown): number {
+  if (v == null) return 0;
+  if (typeof v === "number") return v;
+  const n = Number.parseFloat(String(v));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function toNullableNumber(v: unknown): number | null {
+  if (v == null) return null;
+  if (typeof v === "number") return v;
+  const n = Number.parseFloat(String(v));
+  return Number.isFinite(n) ? n : null;
+}
+
+function toIso(v: unknown): string | null {
+  if (v == null) return null;
+  if (v instanceof Date) return v.toISOString();
+  return String(v);
+}
+
+function toDateOnly(v: unknown): string | null {
+  if (v == null) return null;
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v);
+}
+
+function rowToStockItem(row: Record<string, unknown>): PharmacyStockItem {
+  return {
+    id: String(row.id),
+    pharmacyTenantId: String(row.pharmacy_tenant_id),
+    medicationCode: String(row.medication_code),
+    medicationCodeSystem: row.medication_code_system as MedicationCodeSystem,
+    medicationName: String(row.medication_name),
+    activeSubstance: row.active_substance == null
+      ? null
+      : String(row.active_substance),
+    genericGroupCode: row.generic_group_code == null
+      ? null
+      : String(row.generic_group_code),
+    quantityAvailable: toNumber(row.quantity_available),
+    quantityReserved: toNumber(row.quantity_reserved),
+    reorderThreshold: toNumber(row.reorder_threshold),
+    reorderQuantity: toNumber(row.reorder_quantity),
+    availabilityStatus: row.availability_status as MedicationAvailabilityStatus,
+    supplierReference: null,
+    expiryDate: toDateOnly(row.expiry_date),
+    batchNumber: null,
+    unitCost: toNullableNumber(row.unit_cost),
+    salePrice: toNullableNumber(row.sale_price),
+    reimbursementRate: toNullableNumber(row.reimbursement_rate),
+    createdAt: toIso(row.created_at) ?? "",
+    updatedAt: toIso(row.updated_at) ?? "",
+  };
+}
+
+export const pharmacyStockRepository = new PharmacyStockRepository();

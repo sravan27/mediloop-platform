@@ -13,6 +13,7 @@
 import { postgresService } from "./postgresService.ts";
 import { crypto } from "https://deno.land/std@0.208.0/crypto/mod.ts";
 import { config } from "../config/env.ts";
+import { isOutboundEmailDisabled } from "../utils/emailPolicy.ts";
 
 interface SendEmailParams {
   userId?: string;
@@ -104,6 +105,21 @@ export class EmailTemplateService {
   }: SendEmailParams): Promise<{ success: boolean; error?: string }> {
     // Create SHA256 hash of the email content (no PHI stored)
     const emailHash = await this.createEmailHash(htmlContent);
+
+    if (isOutboundEmailDisabled()) {
+      console.log(
+        `[email] DISABLE_OUTBOUND_EMAILS: skipped Resend (${templateName} → ${recipient})`,
+      );
+      await this.logEmailAttempt({
+        user_id: userId,
+        recipient_email: recipient,
+        template_name: templateName,
+        status: "queued",
+        error_message: "DISABLE_OUTBOUND_EMAILS",
+        email_hash: emailHash,
+      });
+      return { success: true };
+    }
 
     try {
       // Send email with Resend

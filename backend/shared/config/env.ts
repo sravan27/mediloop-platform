@@ -18,10 +18,22 @@ class EnvironmentConfig {
       const oauthSecrets = await vaultService.getSecret("oauth");
       const legacySecrets = await vaultService.getSecret("legacy");
 
+      /** Optional KV `secret/data/jitsi` — e.g. JITSI_APP_SECRET (and optionally JITSI_DOMAIN, JITSI_APP_ID). */
+      let jitsiSecrets: Record<string, string> = {};
+      try {
+        const raw = await vaultService.getSecret("jitsi");
+        if (raw && typeof raw === "object") {
+          jitsiSecrets = raw as Record<string, string>;
+        }
+      } catch {
+        // Path absent or unreadable — not required for all environments.
+      }
+
       this.secrets = {
         ...authSecrets,
         ...oauthSecrets,
         ...legacySecrets,
+        ...jitsiSecrets,
       };
 
       console.log("✅ Secrets loaded from HashiCorp Vault");
@@ -75,6 +87,9 @@ class EnvironmentConfig {
         SMS_API_KEY: Deno.env.get("SMS_API_KEY") || "",
         SMS_API_SECRET: Deno.env.get("SMS_API_SECRET") || "",
         SMS_SENDER_ID: Deno.env.get("SMS_SENDER_ID") || "",
+        JITSI_DOMAIN: Deno.env.get("JITSI_DOMAIN") || "",
+        JITSI_APP_ID: Deno.env.get("JITSI_APP_ID") || "",
+        JITSI_APP_SECRET: Deno.env.get("JITSI_APP_SECRET") || "",
       };
 
       this.initialized = true;
@@ -236,14 +251,20 @@ class EnvironmentConfig {
 
       // Service URLs — read Deno.env after loadEnvironment() (appConfig.urls is
       // evaluated at import time, before dotenv runs).
-      FRONTEND_URL: Deno.env.get("FRONTEND_URL") || "http://localhost:5173",
+      // Default matches root `vite.config.ts` (port 3000 unless VITE_DEV_PORT is set).
+      FRONTEND_URL: Deno.env.get("FRONTEND_URL") || "http://localhost:3000",
       // HTTPS tunnel / public URL for links inside emails (password reset, verify, invites).
       // Falls back to FRONTEND_URL when unset. OAuth redirects still use FRONTEND_URL unless you register the tunnel with the IdP.
       PUBLIC_FRONTEND_URL:
         Deno.env.get("PUBLIC_FRONTEND_URL") ||
         Deno.env.get("FRONTEND_URL") ||
-        "http://localhost:5173",
+        "http://localhost:3000",
       SERVICE_URL: Deno.env.get("SERVICE_URL") || appConfig.urls.service,
+
+      // Self-hosted Jitsi (teleconsultation media plane). Optional Vault KV `secret/data/jitsi` + env fallback.
+      JITSI_DOMAIN: this.getSecret("JITSI_DOMAIN", Deno.env.get("JITSI_DOMAIN") || ""),
+      JITSI_APP_ID: this.getSecret("JITSI_APP_ID", Deno.env.get("JITSI_APP_ID") || ""),
+      JITSI_APP_SECRET: this.getSecret("JITSI_APP_SECRET", Deno.env.get("JITSI_APP_SECRET") || ""),
 
       // Application settings
       ENVIRONMENT: appConfig.app.environment,
@@ -288,6 +309,9 @@ type ConfigType = {
   FRONTEND_URL: string;
   PUBLIC_FRONTEND_URL: string;
   SERVICE_URL: string;
+  JITSI_DOMAIN: string;
+  JITSI_APP_ID: string;
+  JITSI_APP_SECRET: string;
   ENVIRONMENT: string;
   LOG_LEVEL: string;
   SUPABASE_URL: string;

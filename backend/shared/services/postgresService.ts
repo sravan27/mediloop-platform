@@ -1,6 +1,7 @@
 import { Client } from "https://deno.land/x/postgres@v0.19.3/mod.ts";
 import { config } from "../config/env.ts";
 import { configService } from "./configService.ts";
+import { findForbiddenCredentialKeysInBody } from "../utils/authUsersRequestBodyGuard.ts";
 
 // New modular services
 import { PostgresClient } from "./postgres/PostgresClient.ts";
@@ -184,7 +185,12 @@ export class PostgresService {
 
   // ========== MISSING CRITICAL METHODS ==========
 
-  async getClient(): Promise<Client | null> {
+  /**
+   * Slice 8.5: now returns `Promise<Client>` (was `Promise<Client | null>`).
+   * `PostgresClient.getClient()` throws if the underlying client isn't
+   * initialized, so callers can treat the resolved value as non-null.
+   */
+  async getClient(): Promise<Client> {
     await this.client.ensureConnection();
     return this.client.getClient();
   }
@@ -243,6 +249,14 @@ export class PostgresService {
     userId: string,
     updates: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
+    const bad = findForbiddenCredentialKeysInBody(updates, {
+      allowPlaintextPassword: false,
+    });
+    if (bad.length) {
+      throw new Error(
+        `updateUser: rejected credential field keys: ${bad.join(", ")}`,
+      );
+    }
     const columns = Object.keys(updates);
     const values = Object.values(updates);
     const setClause = columns

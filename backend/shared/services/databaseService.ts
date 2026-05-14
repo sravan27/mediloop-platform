@@ -12,6 +12,7 @@ import { Profile } from "../types/tenant.ts";
 
 // Import email verification service (you'll need to add this file)
 import { EmailVerificationService } from "../../modules/auth/services/emailVerificationService.ts";
+import { r2UrlForKey } from "./r2StorageService.ts";
 
 export class DatabaseService {
   private postgresService: PostgresService;
@@ -155,24 +156,165 @@ export class DatabaseService {
 
     try {
       // Neon Option C: session profile from auth.users only.
-      const uResult = await client.queryObject<{
+      type SessionUserRow = {
         id: string;
         email: string;
         full_name: string;
         role: string;
         role_id: string | null;
+        has_dashboard: boolean | null;
+        dashboard_route: string | null;
         email_verified?: boolean;
         created_at?: string;
         updated_at?: string;
-      }>(
-        `SELECT id, email, full_name, role, role_id, email_verified, created_at, updated_at
-         FROM auth.users WHERE id = $1 LIMIT 1`,
-        [userId],
-      );
+      };
+      // Performance — Slice "perf-1": this method used to fan out into 5
+      // sequential queries (user, role_permissions, user_pharmacies,
+      // email_verified, R2 keys). Each round-trip on Neon free-tier costs
+      // ~200–300ms, and they could starve `useDashboardAccess` behind them
+      // (manifesting as the "Loading your dashboard..." spinner hanging).
+      //
+      // We collapse all of it into one query using LATERAL subqueries:
+      //  - permissions are array-aggregated by role_id
+      //  - pharmacy_id is pulled from public.user_pharmacies
+      //  - R2 asset keys come straight off auth.users
+      // The redundant standalone `email_verified` query is dropped because
+      // the same column is already SELECTed from auth.users in the main row.
+      type ConsolidatedRow = SessionUserRow & {
+        avatar_r2_key: string | null;
+        doctor_logo_r2_key: string | null;
+        doctor_signature_r2_key: string | null;
+        pharmacist_stamp_r2_key: string | null;
+        pharmacist_signature_r2_key: string | null;
+        pharmacy_id: string | null;
+        permission_ids: string[] | null;
+        /** Slice 7b — optional until migration_051 applied */
+        date_of_birth?: unknown;
+        cns_number?: string | null;
+        cns_card_front_url?: string | null;
+        cns_card_back_url?: string | null;
+      };
+      let uResult: { rows: ConsolidatedRow[] };
+      try {
+        uResult = await client.queryObject<ConsolidatedRow>(
+          `SELECT
+             u.id,
+             u.email,
+             u.full_name,
+             u.role,
+             u.role_id,
+             (
+               COALESCE(r.has_dashboard, false)
+               OR LOWER(u.role) IN ('cabinet_owner', 'doctor_owner', 'pharmacy_owner')
+             ) AS has_dashboard,
+             COALESCE(
+               r.dashboard_route,
+               CASE LOWER(u.role)
+                 WHEN 'cabinet_owner' THEN '/doctor/dashboard'
+                 WHEN 'doctor_owner' THEN '/doctor/dashboard'
+                 WHEN 'pharmacy_owner' THEN '/pharmacy/dashboard'
+                 ELSE NULL
+               END
+             ) AS dashboard_route,
+             u.email_verified,
+             u.created_at,
+             u.updated_at,
+             u.date_of_birth,
+             u.cns_number,
+             u.cns_card_front_url,
+             u.cns_card_back_url,
+             u.avatar_r2_key,
+             u.doctor_logo_r2_key,
+             u.doctor_signature_r2_key,
+             u.pharmacist_stamp_r2_key,
+             u.pharmacist_signature_r2_key,
+             ph.pharmacy_id,
+             perms.permission_ids
+           FROM auth.users u
+           LEFT JOIN public.roles r
+             ON r.id = u.role_id OR LOWER(r.name) = LOWER(u.role)
+           LEFT JOIN LATERAL (
+             SELECT pharmacy_id
+             FROM public.user_pharmacies
+             WHERE user_id = u.id
+             LIMIT 1
+           ) ph ON TRUE
+           LEFT JOIN LATERAL (
+             SELECT array_agg(rp.permission_id) AS permission_ids
+             FROM public.role_permissions rp
+             WHERE rp.role_id = u.role_id
+           ) perms ON TRUE
+           WHERE u.id = $1
+           LIMIT 1`,
+          [userId],
+        );
+      } catch {
+        // Backward compatibility for databases where role dashboard columns
+        // (or the LATERAL-joined tables) are not migrated yet — infer defaults
+        // from auth.users.role and recover with side queries below. Note that
+        // the fallback row will not carry permission_ids / pharmacy_id / R2 keys
+        // — those stay null and we fill them in via the legacy side queries.
+        uResult = await client.queryObject<ConsolidatedRow>(
+          `SELECT
+             id,
+             email,
+             full_name,
+             role,
+             role_id,
+             CASE
+               WHEN LOWER(role) IN (
+                 'patient',
+                 'doctor',
+                 'pharmacist',
+                 'superadmin',
+                 'cabinet_owner',
+                 'doctor_owner',
+                 'pharmacy_owner'
+               ) THEN true
+               ELSE false
+             END AS has_dashboard,
+             CASE LOWER(role)
+               WHEN 'patient' THEN '/dashboard'
+               WHEN 'doctor' THEN '/doctor/dashboard'
+               WHEN 'pharmacist' THEN '/pharmacy/dashboard'
+               WHEN 'superadmin' THEN '/superadmin/dashboard'
+               WHEN 'cabinet_owner' THEN '/doctor/dashboard'
+               WHEN 'doctor_owner' THEN '/doctor/dashboard'
+               WHEN 'pharmacy_owner' THEN '/pharmacy/dashboard'
+               ELSE NULL
+             END AS dashboard_route,
+             email_verified,
+             created_at,
+             updated_at,
+             NULL::date AS date_of_birth,
+             NULL::text AS cns_number,
+             NULL::text AS cns_card_front_url,
+             NULL::text AS cns_card_back_url,
+             NULL::text AS avatar_r2_key,
+             NULL::text AS doctor_logo_r2_key,
+             NULL::text AS doctor_signature_r2_key,
+             NULL::text AS pharmacist_stamp_r2_key,
+             NULL::text AS pharmacist_signature_r2_key,
+             NULL::uuid AS pharmacy_id,
+             NULL::text[] AS permission_ids
+           FROM auth.users
+           WHERE id = $1
+           LIMIT 1`,
+          [userId],
+        );
+      }
       if (uResult.rows.length === 0) {
         throw new Error("User not found");
       }
       const u = uResult.rows[0];
+
+      const toDateOnlyString = (v: unknown): string | null => {
+        if (v == null || v === "") return null;
+        const d = v instanceof Date ? v : new Date(String(v));
+        if (Number.isNaN(d.getTime())) return null;
+        return d.toISOString().slice(0, 10);
+      };
+
       const roleId: string | null = u.role_id ?? null;
       const row: Record<string, unknown> = {
         id: u.id,
@@ -184,12 +326,12 @@ export class DatabaseService {
         auth_method: null,
         is_blocked: false,
         city: null,
-        date_of_birth: null,
+        date_of_birth: toDateOnlyString(u.date_of_birth),
         license_number: null,
-        cns_card_front: null,
-        cns_card_back: null,
-        cns_number: null,
-        doctor_stamp_url: null,
+        cns_card_front: u.cns_card_front_url ?? null,
+        cns_card_back: u.cns_card_back_url ?? null,
+        cns_number: u.cns_number ?? null,
+        doctor_logo_url: null,
         doctor_signature_url: null,
         pharmacist_stamp_url: null,
         pharmacist_signature_url: null,
@@ -198,10 +340,20 @@ export class DatabaseService {
         updated_at: u.updated_at ?? null,
         pharmacy_name: null,
         pharmacy_logo_url: null,
+        has_dashboard: Boolean(u.has_dashboard),
+        dashboard_route: u.dashboard_route ?? null,
       };
 
-      let permissions: string[] = [];
-      if (roleId) {
+      let permissions: string[] = Array.isArray(u.permission_ids)
+        ? u.permission_ids.filter((p): p is string => typeof p === "string")
+        : [];
+
+      // Fallback path: only fires when the consolidated query failed (e.g.
+      // missing R2 columns or pharmacy table) AND the row therefore arrived
+      // without the LATERAL-joined columns populated. In normal operation
+      // (every modern Mediloop schema) this whole block is a no-op and we
+      // pay exactly one round-trip.
+      if (roleId && permissions.length === 0 && u.permission_ids === null) {
         try {
           const permResult = await client.queryObject<{ permission_id: string }>(
             `SELECT permission_id FROM public.role_permissions WHERE role_id = $1`,
@@ -217,36 +369,125 @@ export class DatabaseService {
         }
       }
 
-      let pharmacyId: string | null = null;
-      try {
-        const phResult = await client.queryObject<{ pharmacy_id: string }>(
-          `SELECT pharmacy_id FROM public.user_pharmacies WHERE user_id = $1 LIMIT 1`,
-          [userId],
-        );
-        if (phResult.rows.length > 0) {
-          pharmacyId = phResult.rows[0].pharmacy_id;
+      let pharmacyId: string | null = u.pharmacy_id ?? null;
+      if (pharmacyId === null) {
+        try {
+          const phResult = await client.queryObject<{ pharmacy_id: string }>(
+            `SELECT pharmacy_id FROM public.user_pharmacies WHERE user_id = $1 LIMIT 1`,
+            [userId],
+          );
+          if (phResult.rows.length > 0) {
+            pharmacyId = phResult.rows[0].pharmacy_id;
+          }
+        } catch {
+          // table may be missing in some environments
         }
-      } catch {
-        // table may be missing in some environments
       }
 
-      let emailVerified = false;
+      const emailVerified = Boolean(u.email_verified);
+
+      // R2: avatar + stamp/signature preview URLs (signed GETs) from object keys.
+      // The keys themselves come from the consolidated SELECT above (no extra
+      // round-trip in the happy path); only the signed-URL generation runs here.
       try {
-        const evResult = await client.queryObject<{ email_verified: boolean }>(
-          `SELECT email_verified FROM auth.users WHERE id = $1 LIMIT 1`,
-          [userId],
-        );
-        if (evResult.rows.length > 0) {
-          emailVerified = Boolean(evResult.rows[0].email_verified);
+        const hasAnyR2Key =
+          u.avatar_r2_key !== null ||
+          u.doctor_logo_r2_key !== null ||
+          u.doctor_signature_r2_key !== null ||
+          u.pharmacist_stamp_r2_key !== null ||
+          u.pharmacist_signature_r2_key !== null;
+        if (hasAnyR2Key) {
+          row.avatar_url = await r2UrlForKey(u.avatar_r2_key);
+          row.doctor_logo_url = await r2UrlForKey(u.doctor_logo_r2_key);
+          row.doctor_signature_url = await r2UrlForKey(u.doctor_signature_r2_key);
+          row.pharmacist_stamp_url = await r2UrlForKey(u.pharmacist_stamp_r2_key);
+          row.pharmacist_signature_url = await r2UrlForKey(
+            u.pharmacist_signature_r2_key,
+          );
         }
-      } catch {
-        // ignore
+      } catch (e) {
+        console.warn(
+          "[fetchAppSessionProfile] R2 signed URL generation skipped:",
+          e,
+        );
       }
 
       return {
         profile: { ...row, pharmacy_id: pharmacyId, email_verified: emailVerified },
         permissions,
       };
+    } finally {
+      this.postgresService.releaseClient(client);
+    }
+  }
+
+  /**
+   * Slice 7b — PATCH /api/auth/profile: updates columns on auth.users.
+   * Email cannot be changed here (use account flows).
+   */
+  async updateAppProfile(
+    userId: string,
+    patch: {
+      full_name?: string;
+      date_of_birth?: string | null;
+      cns_number?: string | null;
+      cns_card_front_url?: string | null;
+      cns_card_back_url?: string | null;
+    },
+  ): Promise<{ profile: Record<string, unknown>; permissions: string[] }> {
+    const client = await this.postgresService.getClient();
+    try {
+      const fragments: string[] = [];
+      const params: unknown[] = [];
+      let n = 1;
+
+      if (patch.full_name !== undefined) {
+        const fn = String(patch.full_name).trim();
+        if (fn.length < 1 || fn.length > 200) {
+          throw new Error("full_name must be between 1 and 200 characters");
+        }
+        fragments.push(`full_name = $${n++}`);
+        params.push(fn);
+      }
+      if (patch.date_of_birth !== undefined) {
+        fragments.push(`date_of_birth = $${n++}`);
+        params.push(patch.date_of_birth);
+      }
+      if (patch.cns_number !== undefined) {
+        const cn = patch.cns_number === null
+          ? null
+          : String(patch.cns_number).trim().slice(0, 64);
+        fragments.push(`cns_number = $${n++}`);
+        params.push(cn);
+      }
+      if (patch.cns_card_front_url !== undefined) {
+        const u = patch.cns_card_front_url === null
+          ? null
+          : String(patch.cns_card_front_url).trim().slice(0, 2048);
+        fragments.push(`cns_card_front_url = $${n++}`);
+        params.push(u);
+      }
+      if (patch.cns_card_back_url !== undefined) {
+        const u = patch.cns_card_back_url === null
+          ? null
+          : String(patch.cns_card_back_url).trim().slice(0, 2048);
+        fragments.push(`cns_card_back_url = $${n++}`);
+        params.push(u);
+      }
+
+      if (fragments.length === 0) {
+        throw new Error("No updatable fields supplied");
+      }
+
+      fragments.push(`updated_at = NOW()`);
+      params.push(userId);
+
+      await client.queryObject(
+        `UPDATE auth.users SET ${fragments.join(", ")} WHERE id = $${n}`,
+        params,
+      );
+
+      return await this.fetchAppSessionProfile(userId);
     } finally {
       this.postgresService.releaseClient(client);
     }
@@ -419,7 +660,11 @@ export class DatabaseService {
       phone,
     );
 
-    // ✅ FIXED: Return dummy profile with correct date format (strings)
+    // Slice 8.5: align dummy timestamps with the `Profile.created_at: Date`
+    // type. The previous comment claimed "strings" but the interface in
+    // `shared/types/tenant.ts` types these as `Date`, so we hand back actual
+    // Date objects to keep TS honest. Live profile reads still serialize
+    // these to ISO strings at the response boundary.
     return {
       user,
       profile: {
@@ -428,9 +673,9 @@ export class DatabaseService {
         full_name: fullName,
         email: email,
         phone: phone,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      } as Profile,
+        created_at: new Date(),
+        updated_at: new Date(),
+      } satisfies Profile,
     };
   }
 

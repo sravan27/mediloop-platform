@@ -1,0 +1,316 @@
+/**
+ * Phase 2 PR 3 — patient-controlled pharmacy routing.
+ *
+ *   POST /api/prescriptions/:id/route-to-pharmacy
+ *   Body: { pharmacyTenantId?: string | null }
+ *
+ * Semantic model
+ * --------------
+ * Signing only makes a prescription "eligible for fulfilment"; it does
+ * NOT auto-populate any pharmacy's inbox. The patient explicitly picks
+ * the fulfilment pharmacy via this route:
+ *
+ *   targetPharmacyTenantId =
+ *     body.pharmacyTenantId
+ *     ?? auth.users.preferred_pharmacy_tenant_id (the patient's default)
+ *
+ * If both are missing the route returns 400 `no_pharmacy_selected` so
+ * the UI can prompt the patient. An override is *per-routing* — we
+ * deliberately do not mutate the stored default here. Surfacing
+ * "save as my default pharmacy" is a separate user-preferences route
+ * (out of scope for PR 3).
+ *
+ * Atomicity
+ * ---------
+ * The inbox row, the `prescription.routed_to_pharmacy` outbox event,
+ * and the `clinical_audit_logs` row all land in a single transaction.
+ * If any one fails the entire write rolls back, leaving no observable
+ * inbox row and no outbox event.
+ *
+ * The strict-handler-driven alternative (emit event, let an outbox
+ * handler create the inbox row) was considered and rejected: the
+ * service must enforce "no duplicate routing to the same pharmacy"
+ * and "block routing once one pharmacy has accepted", both of which
+ * read the inbox table — making async handler-driven inbox creation
+ * fragile under concurrent calls. Standard CQRS-with-outbox here:
+ * sync state write + event for downstream side-effects.
+ *
+ * Guards (in order)
+ * -----------------
+ *   1. actor.role is a patient role (`patient`)
+ *   2. prescription exists
+ *   3. actor.userId === prescription.patientId
+ *   4. prescription.status === 'signed'
+ *   5. target pharmacy resolves (body override, else patient default)
+ *   6. target tenant exists, is_active, is a pharmacy
+ *   7. no existing inbox row for this (prescription, pharmacy) pair
+ *   8. no other pharmacy already accepted this prescription
+ *
+ * 1 → 403 role_cannot_route
+ * 2 → 404 prescription_not_found
+ * 3 → 403 not_patient_of_prescription
+ * 4 → 409 prescription_not_signed
+ * 5 → 400 no_pharmacy_selected
+ * 6 → 400 invalid_target_pharmacy
+ * 7 → 409 already_routed_to_pharmacy
+ * 8 → 409 already_accepted_elsewhere
+ */
+
+import type {
+  CreatePharmacyInboxInput,
+  PharmacyInboxItem,
+  RouteToPharmacyBody,
+} from "../types/index.ts";
+import { PharmacyInboxRepository } from "../repositories/pharmacyInboxRepository.ts";
+import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
+import {
+  TenantsLookupRepository,
+  UserPreferencesRepository,
+} from "../repositories/routingLookupRepository.ts";
+import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
+import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
+import {
+  type QueryRunner,
+  withTransaction,
+} from "../../../shared/services/transaction.ts";
+import { PrescriptionServiceError } from "./errors.ts";
+import type { PrescriptionActor, WithTransactionFn } from "./prescriptionService.ts";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(v: unknown): v is string {
+  return typeof v === "string" && UUID_RE.test(v.trim());
+}
+
+export class PrescriptionRoutingService {
+  constructor(
+    private readonly prescriptionRepo: PrescriptionRepository =
+      new PrescriptionRepository(),
+    private readonly inboxRepo: PharmacyInboxRepository =
+      new PharmacyInboxRepository(),
+    private readonly userPrefsRepo: UserPreferencesRepository =
+      new UserPreferencesRepository(),
+    private readonly tenantsRepo: TenantsLookupRepository =
+      new TenantsLookupRepository(),
+    private readonly outbox: OutboxRepository = new OutboxRepository(),
+    private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
+    private readonly txRunner: WithTransactionFn = withTransaction,
+  ) {}
+
+  async routeToPharmacy(
+    actor: PrescriptionActor,
+    prescriptionId: string,
+    body: RouteToPharmacyBody = {},
+  ): Promise<PharmacyInboxItem> {
+    this.requirePatientActor(actor);
+
+    if (!isUuid(prescriptionId)) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_prescription_id",
+        "Prescription id must be a UUID.",
+      );
+    }
+
+    if (
+      body &&
+      body.pharmacyTenantId != null &&
+      !isUuid(body.pharmacyTenantId)
+    ) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_pharmacy_tenant_id",
+        "pharmacyTenantId must be a UUID when provided.",
+      );
+    }
+
+    const rx = await this.prescriptionRepo.findById(prescriptionId);
+    if (!rx) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_not_found",
+        "Prescription does not exist.",
+      );
+    }
+
+    if (rx.patientId !== actor.userId) {
+      // 403, not 404, because the patient role check has already
+      // narrowed by role — leaking "exists but not yours" here is
+      // acceptable since the patient role can't enumerate. If we
+      // ever expand routing to other roles, switch to 404.
+      throw PrescriptionServiceError.forbidden(
+        "not_patient_of_prescription",
+        "Only the patient on the prescription may route it.",
+      );
+    }
+
+    if (rx.status !== "signed") {
+      throw PrescriptionServiceError.conflict(
+        "prescription_not_signed",
+        `Only signed prescriptions may be routed to a pharmacy (current status: ${rx.status}).`,
+        { currentStatus: rx.status, expectedStatus: "signed" },
+      );
+    }
+
+    // Resolve target pharmacy: override first, default second.
+    let targetPharmacyTenantId: string | null =
+      body && body.pharmacyTenantId ? body.pharmacyTenantId : null;
+    const usedDefault = targetPharmacyTenantId == null;
+
+    if (!targetPharmacyTenantId) {
+      targetPharmacyTenantId = await this.userPrefsRepo
+        .findPreferredPharmacyTenantId(actor.userId);
+    }
+
+    if (!targetPharmacyTenantId) {
+      throw PrescriptionServiceError.badRequest(
+        "no_pharmacy_selected",
+        "No pharmacy was selected and the patient has no default pharmacy on file.",
+      );
+    }
+
+    const isValidTarget = await this.tenantsRepo.isActivePharmacyTenant(
+      targetPharmacyTenantId,
+    );
+    if (!isValidTarget) {
+      // Same error code whether the tenant doesn't exist, isn't a
+      // pharmacy, or isn't active. The patient doesn't need to
+      // distinguish; details go to the audit log.
+      throw PrescriptionServiceError.badRequest(
+        "invalid_target_pharmacy",
+        "Target pharmacy does not exist or is not currently active.",
+      );
+    }
+
+    // Duplicate-pair check (UNIQUE catches it too but a friendly 409
+    // beats a 500 from a unique_violation race).
+    const existing = await this.inboxRepo.findByPrescriptionAndPharmacy(
+      prescriptionId,
+      targetPharmacyTenantId,
+    );
+    if (existing) {
+      throw PrescriptionServiceError.conflict(
+        "already_routed_to_pharmacy",
+        "This prescription has already been routed to this pharmacy.",
+        {
+          inboxId: existing.id,
+          inboxStatus: existing.status,
+        },
+      );
+    }
+
+    // Block re-routing once any pharmacy has accepted responsibility.
+    // A *rejected* row does not block — the patient can pick another.
+    const accepted = await this.inboxRepo.findActiveAcceptedRow(prescriptionId);
+    if (accepted) {
+      throw PrescriptionServiceError.conflict(
+        "already_accepted_elsewhere",
+        "Another pharmacy has already accepted this prescription.",
+        {
+          acceptedByPharmacyTenantId: accepted.pharmacyTenantId,
+          inboxStatus: accepted.status,
+        },
+      );
+    }
+
+    const createInput: CreatePharmacyInboxInput = {
+      prescriptionId: rx.id,
+      pharmacyTenantId: targetPharmacyTenantId,
+      patientId: rx.patientId,
+      routedByUserId: actor.userId,
+      // Patients may or may not have an active membership context
+      // depending on how the patient tenant is wired. The service
+      // tolerates null but always logs the user id.
+      routedByMembershipId: actor.membershipId ?? null,
+    };
+
+    return await this.txRunner(async (runner: QueryRunner) => {
+      const inboxRow = await this.inboxRepo.create(createInput, runner);
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "prescription.routed_to_pharmacy",
+          aggregateType: "prescription",
+          aggregateId: rx.id,
+          // Use the prescription's professional tenant as the
+          // event's `tenantId` — keeps event partitioning aligned
+          // with prescription writes. The pharmacy tenant lives in
+          // the payload where downstream handlers can fan out on it.
+          tenantId: rx.professionalTenantId,
+          payload: {
+            prescriptionId: rx.id,
+            patientId: rx.patientId,
+            pharmacyTenantId: targetPharmacyTenantId,
+            inboxId: inboxRow.id,
+            usedDefaultPharmacy: usedDefault,
+          },
+          metadata: {
+            routedByUserId: actor.userId,
+            routedByMembershipId: actor.membershipId ?? null,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: rx.patientId,
+          action: "update",
+          resourceType: "Prescription",
+          resourceId: rx.id,
+          purpose: "prescription.routed_to_pharmacy",
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: rx.id,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            pharmacyTenantId: targetPharmacyTenantId,
+            inboxId: inboxRow.id,
+            usedDefaultPharmacy: usedDefault,
+          },
+        },
+        { runner, propagateErrors: true },
+      );
+
+      return inboxRow;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Guards
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Only the patient on the prescription may route it. We accept
+   * `role === 'patient'` here; the membership might be null on patients
+   * (depending on tenant wiring) so we don't 403 on missing membership.
+   * `tenantId` is required so the audit log can attribute the action.
+   */
+  private requirePatientActor(actor: PrescriptionActor): void {
+    if (!actor || !actor.userId || !actor.role) {
+      throw PrescriptionServiceError.unauthorized(
+        "missing_actor",
+        "Authenticated user is required.",
+      );
+    }
+    if (actor.role.toLowerCase() !== "patient") {
+      throw PrescriptionServiceError.forbidden(
+        "role_cannot_route",
+        "Only the patient on a prescription may route it to a pharmacy.",
+        { role: actor.role },
+      );
+    }
+    if (!actor.tenantId) {
+      throw PrescriptionServiceError.forbidden(
+        "missing_active_context",
+        "Active tenant context is required.",
+      );
+    }
+  }
+}
+
+export const prescriptionRoutingService = new PrescriptionRoutingService();

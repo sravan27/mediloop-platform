@@ -23,6 +23,67 @@ const MIGRATIONS = [
   "migration_025_auth_users_status.sql",
   "migration_030_doctor_availability.sql",
   "migration_031_plan_marketing_items.sql",
+  "migration_032_role_dashboard_access.sql",
+  "migration_033_patient_addresses.sql",
+  "migration_034_practice_invites.sql",
+  "migration_035_patient_primary_gp.sql",
+  "migration_036_tenant_practice_visit_location.sql",
+  "migration_037_teleconsultation_video_session.sql",
+  "migration_038_teleconsultation_reschedule_requests.sql",
+  "migration_039_teleconsultation_chat_messages.sql",
+  "migration_040_auth_users_r2_professional_assets.sql",
+  "migration_041_auth_users_r2_avatar.sql",
+  "migration_042_referral_letters_medical_imaging.sql",
+  "migration_043_referral_letter_recipient.sql",
+  "migration_044_doctor_logo_rename.sql",
+  "migration_045_doctor_metadata_doctor_id.sql",
+  "migration_046_clinical_direct_messages.sql",
+  "migration_047_owner_roles_dashboard_access.sql",
+  "migration_048_auth_users_password_hash_guard.sql",
+  "migration_049_tenant_type_backfill.sql",
+  "migration_050_doctor_availability_tenant_id.sql",
+  "migration_051_auth_users_profile_slice_7b.sql",
+  "migration_052_role_change_guard_trigger.sql",
+  "migration_053_fhir_resource_links.sql",
+  "migration_054_patient_data_consents.sql",
+  "migration_055_clinical_audit_logs.sql",
+  // Prescription workflow — Phase 1 (foundation)
+  "migration_056_clinical_audit_logs_prescription_columns.sql",
+  "migration_057_domain_event_outbox.sql",
+  "migration_058_medication_catalog.sql",
+  // Prescription workflow — Phase 1 (prescription core)
+  "migration_059_prescriptions.sql",
+  "migration_060_prescription_items.sql",
+  "migration_061_prescription_item_fulfilment_status.sql",
+  // Prescription workflow — Phase 1 (pharmacy / order / stock)
+  "migration_062_pharmacy_stock_items.sql",
+  "migration_063_stock_movements.sql",
+  "migration_064_pharmacy_prescription_inbox.sql",
+  "migration_065_pharmacy_orders.sql",
+  "migration_066_pharmacy_order_items.sql",
+  "migration_067_supplier_orders.sql",
+  "migration_068_reorder_proposals.sql",
+  // Prescription workflow — Phase 1 (packaging / delivery)
+  "migration_069_packages.sql",
+  "migration_070_deliveries.sql",
+  "migration_071_clinical_audit_logs_workflow_fks.sql",
+  // Prescription workflow — Phase 1 (recurring / refill + payment scaffold)
+  "migration_072_recurring_prescription_plans.sql",
+  "migration_073_refill_requests.sql",
+  "migration_074_medication_consumption_estimates.sql",
+  "migration_075_payment_provider_records.sql",
+  // Prescription workflow — Phase 2 (clinical validation + signing)
+  "migration_076_prescription_signed_snapshots.sql",
+  // Prescription workflow — Phase 2 (pharmacy inbox + patient routing)
+  "migration_077_pharmacy_inbox_routing.sql",
+  // Prescription workflow — Phase 2 (pharmacy preparation start)
+  "migration_078_pharmacy_preparation_columns.sql",
+  // Prescription workflow — Phase 2 (basket / order assembly)
+  "migration_079_pharmacy_order_basket.sql",
+  // Prescription workflow — Phase 2 (lock order for payment + first session)
+  "migration_080_pharmacy_order_payment_lock.sql",
+  // Prescription workflow — Phase 2 (Stripe webhook ledger + paid lifecycle)
+  "migration_081_stripe_webhook_events.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));
@@ -55,5 +116,5 @@ for (const name of MIGRATIONS) {
   await runPsql(path);
 }
 console.log(
-  "Applied clinical Option C migrations (includes doctor_availability 030 and plan_marketing_items 031).",
+  "Applied clinical Option C migrations (through 055 clinical_audit_logs).",
 );

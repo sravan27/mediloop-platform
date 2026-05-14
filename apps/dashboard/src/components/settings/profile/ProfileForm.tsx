@@ -1,0 +1,158 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { format } from "date-fns";
+import { toast } from "@/components/ui/use-toast";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CalendarIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { patchAppProfile } from "@/services/profileApi";
+
+/**
+ * Slice 7b — profile edits persist to Neon via `PATCH /api/auth/profile`
+ * (`auth.users`: full_name, date_of_birth). Email is display-only here.
+ */
+
+interface ProfileFormProps {
+  initialData: {
+    full_name: string;
+    email: string;
+    date_of_birth: Date | null;
+  };
+  onCancel: () => void;
+  /** Called after a successful save (e.g. exit edit mode). */
+  onSaved?: () => void;
+}
+
+function toIsoDateOnly(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export const ProfileForm = ({
+  initialData,
+  onCancel,
+  onSaved,
+}: ProfileFormProps) => {
+  const [formData, setFormData] = useState(initialData);
+  const queryClient = useQueryClient();
+
+  const updateProfileMutation = useMutation({
+    mutationFn: async (data: typeof formData) => {
+      if (!data.date_of_birth) {
+        throw new Error("Date of birth is required");
+      }
+      return patchAppProfile({
+        full_name: data.full_name.trim(),
+        date_of_birth: toIsoDateOnly(data.date_of_birth),
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
+      toast({
+        title: "Profile updated",
+        description: "Your changes have been saved.",
+      });
+      onSaved?.();
+    },
+    onError: (error: unknown) => {
+      const message =
+        error instanceof Error ? error.message : "Failed to update profile";
+      toast({
+        variant: "destructive",
+        title: "Could not save profile",
+        description: message,
+      });
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.date_of_birth) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Date of birth is required",
+      });
+      return;
+    }
+    updateProfileMutation.mutate(formData);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div>
+        <Label htmlFor="full_name">Full Name</Label>
+        <Input
+          id="full_name"
+          value={formData.full_name}
+          onChange={(e) =>
+            setFormData((prev) => ({ ...prev, full_name: e.target.value }))
+          }
+          required
+        />
+      </div>
+      <div>
+        <Label htmlFor="email">Email</Label>
+        <Input
+          id="email"
+          type="email"
+          value={formData.email}
+          readOnly
+          className="bg-muted cursor-not-allowed"
+          aria-readonly="true"
+        />
+        <p className="text-xs text-muted-foreground mt-1">
+          Email changes use the account security flow; contact support if you need to change it.
+        </p>
+      </div>
+      <div>
+        <Label>Date of Birth</Label>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              variant="outline"
+              className={cn(
+                "w-full justify-start text-left font-normal",
+                !formData.date_of_birth && "text-muted-foreground",
+              )}
+            >
+              <CalendarIcon className="mr-2 h-4 w-4" />
+              {formData.date_of_birth ? (
+                format(formData.date_of_birth, "PPP")
+              ) : (
+                <span>Pick a date</span>
+              )}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0" align="start">
+            <Calendar
+              mode="single"
+              selected={formData.date_of_birth || undefined}
+              onSelect={(date) =>
+                setFormData((prev) => ({ ...prev, date_of_birth: date ?? null }))
+              }
+              disabled={(date) =>
+                date > new Date() || date < new Date("1900-01-01")
+              }
+              initialFocus
+            />
+          </PopoverContent>
+        </Popover>
+      </div>
+      <div className="flex space-x-2">
+        <Button type="submit" disabled={updateProfileMutation.isPending}>
+          {updateProfileMutation.isPending ? "Saving..." : "Save Changes"}
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+};

@@ -1,4 +1,3 @@
-
 project_id = "hrrlefgnhkbzuwyklejj"
 
 [api]
@@ -20,8 +19,7 @@ max_client_conn = 100
 
 [realtime]
 enabled = true
-port = 54323
-ip_version = "ipv4"
+ip_version = "IPv4"
 
 [studio]
 enabled = true
@@ -37,13 +35,11 @@ pop3_port = 54327
 
 [storage]
 enabled = true
-port = 54328
 file_size_limit = "50MiB"
 image_transformation = { enabled = true }
 
 [auth]
 enabled = true
-port = 54329
 site_url = "http://127.0.0.1:3000"
 additional_redirect_urls = ["https://127.0.0.1:3000"]
 jwt_expiry = 3600
@@ -55,11 +51,7 @@ enable_signup = true
 double_confirm_changes = true
 enable_confirmations = false
 
-[edge_functions]
-enabled = true
-port = 54330
-ip_version = "ipv4"
-
+[functions]
 [functions.luxtrust-service]
 verify_jwt = false
 
@@ -68,6 +60,3 @@ verify_jwt = false
 
 [functions.token-rotation]
 verify_jwt = false
-
-[global.env_variables]
-MAPBOX_TOKEN = "pk.eyJ1Ijoic2Jlbm91IiwiYSI6ImNtODNzbWIyZzBwenQyaXM3MG53b2w0a2sifQ.HJnB_hJ0GtKEudKAGO3GtA"

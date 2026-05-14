@@ -18,6 +18,7 @@ import emailTemplateRoutes from "./shared/routes/emailTemplates.ts";
 import { invitationRoutes } from "./modules/auth/routes/invitation.ts";
 import loginEmailRoutes from "./shared/routes/loginEmails.ts";
 import { passwordResetRoutes } from "./modules/auth/routes/passwordReset.ts";
+import { accountManagementRoutes } from "./modules/auth/routes/accountManagement.ts";
 import { wearablesRoutes } from "./modules/wearables/routes/wearables.ts";
 import {
   clinicalRoutes,
@@ -26,8 +27,11 @@ import {
 import { legacyClinicalAdminRoutes } from "./modules/admin/routes/legacyClinicalReview.ts";
 import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatform.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
+import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
+import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
+import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 
 // ✅ Load repo-root `.env.test` (cwd is usually `backend/` when spawned by TestServer)
 const envTestPath = await resolveEnvTestPath();
@@ -54,11 +58,32 @@ publicClinicalRouter.get(
 
 const app = new Application();
 
+// Error handling (outermost)
+app.use(async (ctx: Context, next: () => Promise<void>) => {
+  try {
+    await next();
+  } catch (err) {
+    console.error("Global error handler:", err);
+    ctx.response.status = err.status || 500;
+    ctx.response.body = {
+      error: err.message || "Internal Server Error",
+      requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
+    };
+    ctx.response.type = "json";
+  }
+});
+
+// Request tracing
+app.use(requestTracingMiddleware);
+
 // Logger
 app.use(async (ctx, next) => {
   await next();
   const rt = ctx.response.headers.get("X-Response-Time");
-  console.log(`${ctx.request.method} ${ctx.request.url} - ${rt}`);
+  const requestId = ctx.response.headers.get("X-Request-Id");
+  console.log(
+    `${ctx.request.method} ${ctx.request.url} - ${rt} [requestId=${requestId}]`,
+  );
 });
 
 // Timing
@@ -84,17 +109,8 @@ app.use(
   }),
 );
 
-// Error handling
-app.use(async (ctx: Context, next: () => Promise<void>) => {
-  try {
-    await next();
-  } catch (err) {
-    console.error("Global error handler:", err);
-    ctx.response.status = err.status || 500;
-    ctx.response.body = { error: err.message || "Internal Server Error" };
-    ctx.response.type = "json";
-  }
-});
+// Cache selected public GET endpoints only.
+app.use(publicGetCacheMiddleware);
 
 // Middleware to check for blacklisted tokens
 app.use(tokenBlacklistMiddleware);
@@ -149,8 +165,14 @@ app.use(legacyClinicalAdminRoutes.allowedMethods());
 app.use(superadminPlatformRoutes.routes());
 app.use(superadminPlatformRoutes.allowedMethods());
 
+app.use(meActivitiesRoutes.routes());
+app.use(meActivitiesRoutes.allowedMethods());
+
 app.use(notificationRouter.routes());
 app.use(notificationRouter.allowedMethods());
+
+app.use(accountManagementRoutes.routes());
+app.use(accountManagementRoutes.allowedMethods());
 
 // Health check route
 const router = new Router();
@@ -160,6 +182,20 @@ router.get("/health", (ctx) => {
 
 app.use(router.routes());
 app.use(router.allowedMethods());
+
+// Explicit JSON 404 fallback.
+app.use((ctx) => {
+  const path = ctx.request.url.pathname;
+  if (ctx.response.status === 404 || !ctx.response.body) {
+    ctx.response.status = 404;
+    ctx.response.type = "json";
+    ctx.response.body = {
+      error: "Not Found",
+      path,
+      requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
+    };
+  }
+});
 
 // Start server
 const port = parseInt(Deno.env.get("TEST_PORT") || "8001");

@@ -105,7 +105,10 @@ export class SessionService {
 
       const result = await postgresService.query(query, params);
 
-      return result.rows[0] || null;
+      // Slice 8.5: `postgresService.query` returns `Record<string, unknown>[]`.
+      // Cast through `unknown` so the return type stays honest without
+      // refactoring every call site to `client.queryObject<SessionRecord>`.
+      return (result.rows[0] as unknown as SessionRecord) || null;
     } catch (error) {
       console.error("Error getting active session:", error);
       return null;
@@ -208,13 +211,15 @@ export class SessionService {
     userId: string,
     tenantId: string,
     reason: string = "REVOKED",
+    /** When the blacklisted access token is no longer valid; required by DB (partition TTL / cleanup). */
+    expiresAt: Date = new Date(Date.now() + 24 * 60 * 60 * 1000),
   ): Promise<void> {
     try {
       await postgresService.query(
-        `INSERT INTO ${this.AUTH_SCHEMA}.jwt_blacklist (tenant_id, token_hash, user_id, reason, blacklisted_at) 
-         VALUES ($1, $2, $3, $4, NOW())
+        `INSERT INTO ${this.AUTH_SCHEMA}.jwt_blacklist (tenant_id, token_hash, user_id, reason, blacklisted_at, expires_at) 
+         VALUES ($1, $2, $3, $4, NOW(), $5)
          ON CONFLICT (tenant_id, token_hash) DO NOTHING`,
-        [tenantId, tokenHash, userId, reason],
+        [tenantId, tokenHash, userId, reason, expiresAt.toISOString()],
       );
 
       await this.logSecurityEvent(
@@ -320,7 +325,7 @@ export class SessionService {
         [userId, tenantId],
       );
 
-      return result.rows;
+      return result.rows as unknown as SessionRecord[];
     } catch (error) {
       console.error("Error getting user sessions:", error);
       return [];
@@ -344,7 +349,7 @@ export class SessionService {
         [userId, tenantId, limit],
       );
 
-      return result.rows;
+      return result.rows as unknown as SecurityAuditLog[];
     } catch (error) {
       console.error("Error getting security audit log:", error);
       return [];

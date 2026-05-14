@@ -1,6 +1,10 @@
 {
   "tasks": {
     "seed-subscription-system": "deno run -A backend/scripts/seedSubscriptionSystem.ts",
-    "seed-subscription-plans-xlsx": "deno run -A backend/scripts/seedSubscriptionPlansFromXlsx.ts"
+    "seed-subscription-plans-xlsx": "deno run -A backend/scripts/seedSubscriptionPlansFromXlsx.ts",
+    "start-app": "deno task -c backend/deno.json start-app",
+    "start-dev": "deno task -c backend/deno.json start-dev",
+    "setup-vault": "deno task -c backend/deno.json setup-vault",
+    "wipe-auth-dev": "deno task -c backend/deno.json wipe-auth-dev"
   }
 }

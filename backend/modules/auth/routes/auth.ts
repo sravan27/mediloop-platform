@@ -62,6 +62,7 @@ authRoutes.post("/api/auth/register", registrationRateLimiter, async (ctx) => {
       role = "patient",
       workplaceName,
       pharmacyName,
+      workplaceKind,
     } = body;
 
     // Basic required field validation
@@ -110,7 +111,24 @@ authRoutes.post("/api/auth/register", registrationRateLimiter, async (ctx) => {
       role,
     );
 
-    // ✅ FIXED: registrationService now returns success info, not user profile
+    // Slice 9a: forward workplaceKind ('cabinet' | 'clinic' | 'pharmacy')
+    // so the new tenant gets the right tenant_type.
+    const allowedWorkplaceKinds = new Set([
+      "cabinet",
+      "clinic",
+      "pharmacy",
+      "personal_health",
+    ]);
+    const safeWorkplaceKind =
+      typeof workplaceKind === "string" &&
+      allowedWorkplaceKinds.has(workplaceKind)
+        ? (workplaceKind as
+            | "cabinet"
+            | "clinic"
+            | "pharmacy"
+            | "personal_health")
+        : undefined;
+
     const result = await registrationService.registerUser(
       email,
       password,
@@ -118,6 +136,7 @@ authRoutes.post("/api/auth/register", registrationRateLimiter, async (ctx) => {
       role,
       workplaceName,
       pharmacyName,
+      safeWorkplaceKind,
     );
 
     console.log("V3 Registration: Registration initiated for:", email);
@@ -809,6 +828,160 @@ authRoutes.get("/api/auth/profile", async (ctx) => {
 });
 
 /**
+ * PATCH /api/auth/profile
+ * Body: { full_name?, date_of_birth? (YYYY-MM-DD | null), cns_number?,
+ *         cns_card_front_url?, cns_card_back_url? }
+ * Email cannot be changed here.
+ */
+authRoutes.patch("/api/auth/profile", async (ctx) => {
+  try {
+    const authHeader = ctx.request.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Authorization header required" };
+      return;
+    }
+    const token = authHeader.substring(7);
+    const verification = await enhancedJwtService.verifyToken(token);
+    if (!verification.valid || !verification.payload?.sub) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: verification.error || "Invalid token" };
+      return;
+    }
+    const userId = verification.payload.sub;
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await ctx.request.body({ type: "json" }).value) as Record<
+        string,
+        unknown
+      >;
+    } catch {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Invalid JSON" };
+      return;
+    }
+
+    const patch: {
+      full_name?: string;
+      date_of_birth?: string | null;
+      cns_number?: string | null;
+      cns_card_front_url?: string | null;
+      cns_card_back_url?: string | null;
+    } = {};
+
+    if (body.full_name !== undefined) {
+      if (typeof body.full_name !== "string") {
+        ctx.response.status = 400;
+        ctx.response.body = { error: "full_name must be a string" };
+        return;
+      }
+      patch.full_name = body.full_name;
+    }
+    if (body.date_of_birth !== undefined) {
+      if (body.date_of_birth === null) {
+        patch.date_of_birth = null;
+      } else if (typeof body.date_of_birth === "string") {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date_of_birth)) {
+          ctx.response.status = 400;
+          ctx.response.body = {
+            error: "date_of_birth must be YYYY-MM-DD or null",
+          };
+          return;
+        }
+        const d = new Date(`${body.date_of_birth}T12:00:00Z`);
+        if (Number.isNaN(d.getTime())) {
+          ctx.response.status = 400;
+          ctx.response.body = { error: "Invalid date_of_birth" };
+          return;
+        }
+        if (d > new Date()) {
+          ctx.response.status = 400;
+          ctx.response.body = {
+            error: "date_of_birth cannot be in the future",
+          };
+          return;
+        }
+        if (d < new Date("1900-01-01T00:00:00Z")) {
+          ctx.response.status = 400;
+          ctx.response.body = { error: "date_of_birth is too far in the past" };
+          return;
+        }
+        patch.date_of_birth = body.date_of_birth;
+      } else {
+        ctx.response.status = 400;
+        ctx.response.body = { error: "date_of_birth must be a string or null" };
+        return;
+      }
+    }
+    if (body.cns_number !== undefined) {
+      if (body.cns_number !== null && typeof body.cns_number !== "string") {
+        ctx.response.status = 400;
+        ctx.response.body = { error: "cns_number must be a string or null" };
+        return;
+      }
+      patch.cns_number = body.cns_number === null
+        ? null
+        : String(body.cns_number);
+    }
+    if (body.cns_card_front_url !== undefined) {
+      if (
+        body.cns_card_front_url !== null &&
+        typeof body.cns_card_front_url !== "string"
+      ) {
+        ctx.response.status = 400;
+        ctx.response.body = {
+          error: "cns_card_front_url must be a string or null",
+        };
+        return;
+      }
+      patch.cns_card_front_url = body.cns_card_front_url === null
+        ? null
+        : String(body.cns_card_front_url);
+    }
+    if (body.cns_card_back_url !== undefined) {
+      if (
+        body.cns_card_back_url !== null &&
+        typeof body.cns_card_back_url !== "string"
+      ) {
+        ctx.response.status = 400;
+        ctx.response.body = {
+          error: "cns_card_back_url must be a string or null",
+        };
+        return;
+      }
+      patch.cns_card_back_url = body.cns_card_back_url === null
+        ? null
+        : String(body.cns_card_back_url);
+    }
+
+    try {
+      const result = await databaseService.updateAppProfile(userId, patch);
+      ctx.response.status = 200;
+      ctx.response.body = result;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Update failed";
+      if (
+        msg.includes("must be") ||
+        msg.includes("No updatable fields") ||
+        msg.includes("characters")
+      ) {
+        ctx.response.status = 400;
+        ctx.response.body = { error: msg };
+        return;
+      }
+      console.error("PATCH profile error:", e);
+      ctx.response.status = 500;
+      ctx.response.body = { error: "Failed to update profile" };
+    }
+  } catch (error) {
+    console.error("PATCH profile outer error:", error);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to update profile" };
+  }
+});
+
+/**
  * GET /api/auth/me/contexts
  * Workspace switcher source for Option C.
  */
@@ -896,6 +1069,46 @@ authRoutes.get("/api/auth/me/contexts", async (ctx) => {
     console.error("Auth me contexts error:", error);
     ctx.response.status = 500;
     ctx.response.body = { error: "Failed to load user contexts" };
+  }
+});
+
+/**
+ * GET /api/auth/me/dashboard-access
+ * Role dashboard flags from public.roles (has_dashboard, dashboard_route).
+ */
+authRoutes.get("/api/auth/me/dashboard-access", async (ctx) => {
+  try {
+    const authHeader = ctx.request.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Authorization header required" };
+      return;
+    }
+
+    const token = authHeader.substring(7);
+    const verification = await enhancedJwtService.verifyToken(token);
+    if (!verification.valid || !verification.payload?.sub) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: verification.error || "Invalid token" };
+      return;
+    }
+
+    const { profile } = await databaseService.fetchAppSessionProfile(
+      verification.payload.sub,
+    );
+
+    ctx.response.body = {
+      has_dashboard: Boolean(profile.has_dashboard),
+      dashboard_route:
+        typeof profile.dashboard_route === "string"
+          ? profile.dashboard_route
+          : null,
+      role: typeof profile.role === "string" ? profile.role : null,
+    };
+  } catch (error) {
+    console.error("dashboard-access error:", error);
+    ctx.response.status = 500;
+    ctx.response.body = { error: "Failed to load dashboard access" };
   }
 });
 

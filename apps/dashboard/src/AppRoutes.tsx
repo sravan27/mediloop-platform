@@ -51,6 +51,7 @@ import RequireRoleGuard from "@/components/auth/RequireRoleGuard";
 import CreatePrescription from "@/pages/CreatePrescription";
 import EditPrescription from "@/pages/EditPrescription";
 import PrescriptionDetail from "@/pages/PrescriptionDetail";
+import PrescriptionsListPage from "@/pages/prescriptions/PrescriptionsListPage";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
@@ -124,6 +125,11 @@ const AppRoutes = () => {
           }
         />
         <Route path="/edit-prescription/:id" element={<EditPrescription />} />
+        {/* Frontend PR 1 — doctor-side read-only prescription list lives
+            inside the dashboard shell so the sidebar / tenant switcher
+            stay visible. Pharmacy + patient list variants ship in PRs
+            2 and 3. */}
+        <Route path="/prescriptions" element={<PrescriptionsListPage />} />
         <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
         <Route path="/pharmacy/prescriptions/:id" element={<PrescriptionDetail />} />
       </Route>
@@ -131,10 +137,6 @@ const AppRoutes = () => {
       <Route
         path="/patients"
         element={<Navigate to="/dashboard?section=patients" replace />}
-      />
-      <Route
-        path="/prescriptions"
-        element={<Navigate to="/dashboard?section=prescriptions" replace />}
       />
       <Route path="/settings" element={<Settings />} />
       {/* <Route path="/logout" element={<Logout />} /> */}

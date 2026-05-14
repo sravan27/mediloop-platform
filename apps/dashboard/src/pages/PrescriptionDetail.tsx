@@ -1,161 +1,399 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+/**
+ * Frontend PR 1 — rewritten read-only prescription detail page.
+ *
+ * What changed vs. the legacy version
+ * ----------------------------------------------------------------------
+ * The previous page consumed `fetchPrescriptionByIdApi` which expected
+ * the legacy flat row (`medication_name`, `dosage`, `frequency`,
+ * `duration`). The current backend returns:
+ *
+ *   GET /api/prescriptions/:id        → { prescription }
+ *   GET /api/prescriptions/:id/items  → { items: PrescriptionItem[] }
+ *
+ * Each prescription can have N items, and each item may have an
+ * associated *active* recurring plan. The page now:
+ *
+ *   1. Fetches the prescription + its items in parallel via TanStack
+ *      Query.
+ *   2. Renders an items table.
+ *   3. For each item, attempts a thin lookup of the active recurring
+ *      plan via `GET /api/prescriptions/:rxId/items/:itemId/recurring-plan`
+ *      and shows a small "Recurring plan" strip when one exists.
+ *
+ * Why fetch the plan per row instead of a bulk list?
+ * ----------------------------------------------------------------------
+ * - Most prescriptions are one-off — most items will resolve to
+ *   `{ plan: null }`, which is a cheap SELECT on a partial unique
+ *   index.
+ * - It keeps PR 1 narrow: no new bulk listing endpoint on the backend,
+ *   no array-shape changes elsewhere.
+ * - PR 3 (recurring plans list) will introduce a proper bulk
+ *   `?prescriptionId=` query and we can swap this in later without
+ *   changing the UI.
+ *
+ * No write actions are wired in PR 1. The existing "Edit" button stays
+ * for doctors and routes to the legacy `/edit-prescription/:id` form;
+ * a future PR will retire that page in favour of a slot-based editor.
+ */
+
+import * as React from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { ArrowLeft, Pencil } from "lucide-react";
+
 import { useAuth } from "@/hooks/auth/useAuth";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { toast } from "@/components/ui/use-toast";
-import { ArrowLeft, Pencil } from "lucide-react";
 import {
-  fetchPrescriptionByIdApi,
-  type ApiPrescriptionRow,
-} from "@/services/clinicalApi";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+import { EmptyState } from "@/components/prescriptions/EmptyState";
+import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
+import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
+import { PrescriptionStatusBadge } from "@/components/prescriptions/PrescriptionStatusBadge";
+import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
+import {
+  getActivePlanForItem,
+  getPrescription,
+  listPrescriptionItems,
+  type ApiPrescription,
+  type ApiPrescriptionItem,
+  type ApiRecurringPlan,
+} from "@/services/prescriptionsApi";
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  try {
+    return format(new Date(iso), "PP");
+  } catch {
+    return iso;
+  }
+}
+
+function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  try {
+    return format(new Date(iso), "PPpp");
+  } catch {
+    return iso;
+  }
+}
+
+/**
+ * Renders the dosage line for a single item. Avoids the legacy
+ * "Dosage / Frequency / Duration" strings — those were free-text in
+ * the old schema. The new schema is structured: `prescribed_quantity`,
+ * `dose_amount`, `frequency_per_day`, `duration_days`.
+ */
+function describeDose(item: ApiPrescriptionItem): string {
+  const parts: string[] = [];
+  if (item.doseAmount != null) {
+    parts.push(`${item.doseAmount}${item.doseUnit ? ` ${item.doseUnit}` : ""}`);
+  } else if (item.strength) {
+    parts.push(item.strength);
+  }
+  if (item.frequencyPerDay != null && item.frequencyPerDay > 0) {
+    parts.push(`${item.frequencyPerDay}× / day`);
+  }
+  if (item.durationDays != null && item.durationDays > 0) {
+    parts.push(`${item.durationDays} day${item.durationDays === 1 ? "" : "s"}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "—";
+}
+
+interface RecurringStripProps {
+  rxId: string;
+  itemId: string;
+}
+
+/**
+ * One-line strip rendered under an item when an active recurring plan
+ * exists. Hidden entirely when the lookup returns `{ plan: null }` —
+ * the user shouldn't see "no plan" noise for every one-off item.
+ *
+ * Lookup failures (network, 4xx other than 404) fall through silently:
+ * the parent already renders the item; we'd rather skip the strip than
+ * blow up the whole page.
+ */
+function RecurringPlanStrip({ rxId, itemId }: RecurringStripProps) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["prescriptions", "item", itemId, "active-plan"],
+    queryFn: () => getActivePlanForItem(rxId, itemId),
+    // The endpoint is cheap and idempotent; cache for a minute so
+    // toggling between detail tabs doesn't refetch.
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  if (isLoading) {
+    return (
+      <p className="text-xs text-muted-foreground">Checking recurring plan…</p>
+    );
+  }
+  if (isError || !data) return null;
+  const plan: ApiRecurringPlan = data;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <RecurringPlanBadge status={plan.status} />
+      <span>
+        {plan.refillsUsed} of {plan.totalAllowedRefills} refills used
+      </span>
+      {plan.nextEligibleRefillDate ? (
+        <span>· Next eligible: {formatDate(plan.nextEligibleRefillDate)}</span>
+      ) : null}
+    </div>
+  );
+}
 
 function PrescriptionDetailInner() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { profile } = useAuth();
-  const [row, setRow] = useState<ApiPrescriptionRow | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const canEdit =
     profile?.role === "doctor" || profile?.role === "superadmin";
 
-  useEffect(() => {
-    if (!id) {
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        setLoading(true);
-        const p = await fetchPrescriptionByIdApi(id);
-        if (!cancelled) setRow(p);
-      } catch (e) {
-        console.error(e);
-        toast({
-          variant: "destructive",
-          title: "Could not open prescription",
-          description: e instanceof Error ? e.message : "Try again",
-        });
-        if (!cancelled) navigate(-1);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, navigate]);
+  const prescriptionQuery = useQuery({
+    queryKey: ["prescriptions", "detail", id],
+    queryFn: () => getPrescription(id!),
+    enabled: Boolean(id),
+  });
 
-  if (loading || !id) {
-    return (
-      <div className="min-h-screen bg-muted/30 flex items-center justify-center p-6">
-        <p className="text-muted-foreground">Loading…</p>
-      </div>
-    );
-  }
+  const itemsQuery = useQuery({
+    queryKey: ["prescriptions", "items", id],
+    queryFn: () => listPrescriptionItems(id!),
+    enabled: Boolean(id) && prescriptionQuery.isSuccess,
+  });
 
-  if (!row) return null;
-
-  const created = row.created_at
-    ? (() => {
-        try {
-          return format(new Date(row.created_at), "PPpp");
-        } catch {
-          return row.created_at;
-        }
-      })()
-    : "—";
+  if (!id) return null;
 
   return (
-    <div className="min-h-screen bg-muted/30 py-8 px-4">
-      <div className="max-w-2xl mx-auto space-y-6">
+    <div className="min-h-screen bg-muted/30 px-4 py-8">
+      <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
+            <ArrowLeft className="mr-2 h-4 w-4" />
             Back
           </Button>
-          {canEdit && (
+          {canEdit && prescriptionQuery.data?.status === "draft" ? (
             <Button
               size="sm"
               onClick={() => navigate(`/edit-prescription/${id}`)}
             >
-              <Pencil className="h-4 w-4 mr-2" />
+              <Pencil className="mr-2 h-4 w-4" />
               Edit
             </Button>
-          )}
+          ) : null}
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-xl">Prescription</CardTitle>
-            <p className="text-sm text-muted-foreground">Issued {created}</p>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  Patient
-                </p>
-                <p className="text-sm font-medium mt-1">
-                  {row.patient_full_name ?? row.patient_id ?? "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  Prescriber
-                </p>
-                <p className="text-sm font-medium mt-1">
-                  {row.doctor_full_name ?? row.doctor_id ?? "—"}
-                </p>
-              </div>
-            </div>
-
-            <div className="border-t pt-4 space-y-3">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  Medication
-                </p>
-                <p className="text-sm font-medium mt-1">{row.medication_name}</p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Dosage</p>
-                  <p className="text-sm">{row.dosage}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Frequency</p>
-                  <p className="text-sm">{row.frequency}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Duration</p>
-                  <p className="text-sm">{row.duration}</p>
-                </div>
-              </div>
-              {row.notes ? (
-                <div>
-                  <p className="text-xs text-muted-foreground">Notes</p>
-                  <p className="text-sm whitespace-pre-wrap">{row.notes}</p>
-                </div>
-              ) : null}
-              <div>
-                <p className="text-xs text-muted-foreground">Status</p>
-                <p className="text-sm capitalize">{row.status ?? "—"}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        {prescriptionQuery.isLoading ? (
+          <LoadingPanel label="Loading prescription…" />
+        ) : prescriptionQuery.isError ? (
+          <ErrorPanel
+            error={prescriptionQuery.error}
+            onRetry={() => prescriptionQuery.refetch()}
+          />
+        ) : !prescriptionQuery.data ? (
+          <EmptyState
+            title="Prescription not found"
+            description="It may have been cancelled or it belongs to a different workspace."
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate("/prescriptions")}
+              >
+                Back to prescriptions
+              </Button>
+            }
+          />
+        ) : (
+          <PrescriptionDetailBody
+            prescription={prescriptionQuery.data}
+            items={itemsQuery.data ?? null}
+            itemsLoading={itemsQuery.isLoading}
+            itemsError={itemsQuery.error}
+            onRefetchItems={() => itemsQuery.refetch()}
+          />
+        )}
       </div>
+    </div>
+  );
+}
+
+interface PrescriptionDetailBodyProps {
+  prescription: ApiPrescription;
+  items: ApiPrescriptionItem[] | null;
+  itemsLoading: boolean;
+  itemsError: unknown;
+  onRefetchItems: () => void;
+}
+
+function PrescriptionDetailBody({
+  prescription,
+  items,
+  itemsLoading,
+  itemsError,
+  onRefetchItems,
+}: PrescriptionDetailBodyProps) {
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-xl">Prescription</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Issued {formatDateTime(prescription.signedAt ?? prescription.createdAt)}
+              </p>
+            </div>
+            <PrescriptionStatusBadge status={prescription.status} />
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <KV label="Patient">
+              <Link
+                to={`/dashboard?section=patients&patientId=${prescription.patientId}`}
+                className="font-mono text-xs text-primary hover:underline"
+              >
+                {prescription.patientId}
+              </Link>
+            </KV>
+            <KV label="Prescriber">
+              <span className="font-mono text-xs">
+                {prescription.prescriberUserId}
+              </span>
+            </KV>
+            <KV label="Type" capitalize>
+              {prescription.prescriptionType.replace("_", " ")}
+            </KV>
+            <KV label="Recurrence" capitalize>
+              {prescription.recurrenceType === "recurring"
+                ? "Recurring"
+                : "One-off"}
+            </KV>
+            {prescription.clinicalContext ? (
+              <KV label="Clinical context" full>
+                <span className="whitespace-pre-wrap">
+                  {prescription.clinicalContext}
+                </span>
+              </KV>
+            ) : null}
+            <KV label="Expires">{formatDate(prescription.expiresAt)}</KV>
+            <KV label="Signed">{formatDateTime(prescription.signedAt)}</KV>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Items</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {itemsLoading ? (
+            <LoadingPanel label="Loading items…" />
+          ) : itemsError ? (
+            <ErrorPanel error={itemsError} onRetry={onRefetchItems} />
+          ) : !items || items.length === 0 ? (
+            <EmptyState
+              title="No items on this prescription"
+              description="Items will appear here once the prescription is drafted."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Medication</TableHead>
+                  <TableHead>Dose</TableHead>
+                  <TableHead>Quantity</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => (
+                  <TableRow key={item.id} data-item-id={item.id}>
+                    <TableCell>
+                      <div className="font-medium">{item.medicationName}</div>
+                      {item.activeSubstance ? (
+                        <div className="text-xs text-muted-foreground">
+                          {item.activeSubstance}
+                        </div>
+                      ) : null}
+                      {item.instructions ? (
+                        <div className="mt-1 text-xs text-muted-foreground whitespace-pre-wrap">
+                          {item.instructions}
+                        </div>
+                      ) : null}
+                      <RecurringPlanStrip
+                        rxId={prescription.id}
+                        itemId={item.id}
+                      />
+                    </TableCell>
+                    <TableCell className="align-top text-sm">
+                      {describeDose(item)}
+                    </TableCell>
+                    <TableCell className="align-top text-sm">
+                      {item.prescribedQuantity}
+                      {item.unit ? ` ${item.unit}` : ""}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+function KV({
+  label,
+  children,
+  full,
+  capitalize,
+}: {
+  label: string;
+  children: React.ReactNode;
+  full?: boolean;
+  capitalize?: boolean;
+}) {
+  return (
+    <div className={full ? "sm:col-span-2" : undefined}>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <p
+        className={
+          "mt-1 text-sm" + (capitalize ? " capitalize" : "")
+        }
+      >
+        {children}
+      </p>
     </div>
   );
 }
 
 const PrescriptionDetail = () => (
   <ProtectedRoute
-    allowedRoles={["patient", "doctor", "pharmacist", "superadmin"]}
+    allowedRoles={[
+      "patient",
+      "doctor",
+      "cabinet_owner",
+      "doctor_owner",
+      "veterinarian",
+      "pharmacist",
+      "pharmacy_owner",
+      "superadmin",
+    ]}
   >
     <PrescriptionDetailInner />
   </ProtectedRoute>

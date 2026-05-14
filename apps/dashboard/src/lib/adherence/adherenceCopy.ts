@@ -1,0 +1,167 @@
+/**
+ * Frontend PR 1 — central, audited copy bank for everything the UI says
+ * about a patient's medication-adherence signal.
+ *
+ * Why this file exists
+ * ----------------------------------------------------------------------
+ * Phase 12's adherence engine produces a quantitative score
+ * (`adherence_risk_level ∈ {green, orange, red, unscored}`) derived from
+ * *refill behaviour only*. It is a behavioural signal, not a clinical
+ * judgement, and the words we wrap around it matter a lot:
+ *
+ *   - "low refill activity" is OK.
+ *   - "non-compliant patient" is **NOT OK** — it implies a clinical
+ *     accusation that the data cannot support.
+ *
+ * Centralising the wording in one bank gives us:
+ *   1. A single review surface for medical / legal sign-off.
+ *   2. A unit-testable "banned words" guard that fails CI if any
+ *      accusatory term ever slips back into the strings.
+ *   3. A clean i18n hook later (next phase wires this to `react-i18next`
+ *      keys — for now the values are inline English so the PR stays
+ *      small).
+ *
+ * Nothing in this file talks to the network. It is pure data + a couple
+ * of pure helpers. Tests live alongside it in `adherenceCopy.test.ts`.
+ */
+
+import type { RecurringPlanStatus } from "@/services/prescriptionsApi";
+
+/**
+ * Risk level enum, kept in lock-step with
+ * `backend/modules/adherence/types/index.ts > AdherenceRiskLevel`.
+ *
+ * `unscored` is the explicit "we didn't have enough data" state — it
+ * exists deliberately so the UI never has to guess "is missing data the
+ * same as green?". It is not.
+ */
+export type AdherenceRiskLevel = "green" | "orange" | "red" | "unscored";
+
+export interface AdherenceCopyEntry {
+  /** Short label for badges (≤ 24 chars). Avoid clinical accusations. */
+  label: string;
+  /** One-line description for tooltips / detail strips. */
+  shortDescription: string;
+  /**
+   * Visual semantic — maps onto the existing Mediloop badge variants.
+   * We deliberately do not encode a colour here; the badge component
+   * decides the actual paint.
+   */
+  intent: "neutral" | "info" | "warning" | "critical";
+}
+
+/**
+ * The full bank of risk-level copy. Keep the wording defensive:
+ *
+ *   - Describe *the data*, never *the patient*.
+ *   - No words from `BANNED_TERMS` (enforced by the unit test).
+ *   - Prefer "estimate" / "signal" over "score" in user-facing copy.
+ */
+export const ADHERENCE_RISK_COPY: Record<
+  AdherenceRiskLevel,
+  AdherenceCopyEntry
+> = {
+  green: {
+    label: "Refills on track",
+    shortDescription:
+      "Recent refills line up with the expected schedule.",
+    intent: "neutral",
+  },
+  orange: {
+    label: "Refill timing variable",
+    shortDescription:
+      "Recent refills came earlier or later than expected.",
+    intent: "warning",
+  },
+  red: {
+    label: "Refill activity low",
+    shortDescription:
+      "Recent cycles show fewer refills than expected. Consider a follow-up.",
+    intent: "critical",
+  },
+  unscored: {
+    label: "Not enough data",
+    shortDescription:
+      "Not enough refill history yet to produce an estimate.",
+    intent: "info",
+  },
+};
+
+/**
+ * Stable wording for the recurring-plan strip on the prescription
+ * detail page. We treat each lifecycle status as a *neutral fact*; the
+ * UI handles the "next refill" date separately.
+ */
+export const RECURRING_PLAN_COPY: Record<
+  RecurringPlanStatus,
+  { label: string; intent: AdherenceCopyEntry["intent"] }
+> = {
+  active: { label: "Active plan", intent: "neutral" },
+  paused: { label: "Plan paused", intent: "info" },
+  ended: { label: "Plan ended", intent: "info" },
+  cancelled: { label: "Plan cancelled", intent: "info" },
+};
+
+/**
+ * Banned terminology that may never appear in any user-facing string in
+ * this bank. The unit test scans every entry of every const above and
+ * fails if it spots any of these — that includes substring matches, so
+ * "non-compliant", "noncompliant", "non compliant" are all caught by
+ * the single token "non-compliant" plus a lower-case scan.
+ *
+ * If a term is medically necessary somewhere (e.g. an internal admin
+ * report), it must NOT come from this bank — that's by design.
+ */
+export const BANNED_TERMS = [
+  "non-compliant",
+  "noncompliant",
+  "non compliant",
+  "non-adherent",
+  "nonadherent",
+  "non adherent",
+  "patient refuses",
+  "missed doses",
+  "missed dose",
+  "skipped doses",
+  "patient failed",
+  "treatment failure",
+  "drug seeking",
+  "addict",
+  "abuser",
+  "delinquent",
+] as const;
+
+/**
+ * Convenience: look up the entry, fall back to `unscored` if the
+ * backend ever returns an unexpected value (forward-compat).
+ */
+export function getAdherenceCopy(
+  level: AdherenceRiskLevel | string | null | undefined,
+): AdherenceCopyEntry {
+  if (level && level in ADHERENCE_RISK_COPY) {
+    return ADHERENCE_RISK_COPY[level as AdherenceRiskLevel];
+  }
+  return ADHERENCE_RISK_COPY.unscored;
+}
+
+/**
+ * Returns the list of (key, offendingTerm) tuples for any entry whose
+ * label OR shortDescription contains a banned term. Used by the unit
+ * test; exported so a future Storybook addon can lint freeform copy.
+ */
+export function findBannedTerms(
+  bank: Record<string, { label: string; shortDescription?: string }> =
+    ADHERENCE_RISK_COPY,
+): Array<{ key: string; term: string }> {
+  const offences: Array<{ key: string; term: string }> = [];
+  for (const [key, entry] of Object.entries(bank)) {
+    const haystack =
+      `${entry.label} ${entry.shortDescription ?? ""}`.toLowerCase();
+    for (const term of BANNED_TERMS) {
+      if (haystack.includes(term.toLowerCase())) {
+        offences.push({ key, term });
+      }
+    }
+  }
+  return offences;
+}

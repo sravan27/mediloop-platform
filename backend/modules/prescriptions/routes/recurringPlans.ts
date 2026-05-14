@@ -217,6 +217,80 @@ export function getPlanHandler() {
 }
 
 // ---------------------------------------------------------------------------
+// GET /api/prescriptions/:prescriptionId/items/:itemId/recurring-plan
+//
+// Frontend PR 1: lightweight lookup so the doctor's prescription
+// detail page can render an "active recurring plan" strip per item
+// without exposing the plan-id discovery problem to the client.
+//
+// This is intentionally SELECT-only — no service logic, no mutation,
+// no outbox, no audit. The handler:
+//   1. Loads the prescription (404 to avoid existence leak on
+//      tenant mismatch).
+//   2. Confirms the item belongs to it.
+//   3. Hits `recurringPlanRepository.findActiveByItemId` (the same
+//      partial-unique-index-backed lookup the reminder sweep uses).
+//   4. Returns `{ plan }` or `{ plan: null }`.
+// ---------------------------------------------------------------------------
+
+export function getActivePlanForItemHandler() {
+  return async (
+    ctx: RouterContext<
+      "/api/prescriptions/:prescriptionId/items/:itemId/recurring-plan"
+    >,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const { prescriptionRepository } = await import(
+        "../repositories/prescriptionRepository.ts"
+      );
+      const prescription = await prescriptionRepository.findById(
+        ctx.params.prescriptionId ?? "",
+      );
+      // Tenant-scope: 404 (not 403) on miss to avoid existence leak.
+      if (
+        !prescription ||
+        prescription.professionalTenantId !== actor.tenantId
+      ) {
+        ctx.response.status = 404;
+        ctx.response.type = "json";
+        ctx.response.body = {
+          error: "Prescription not found.",
+          code: "prescription_not_found",
+        };
+        return;
+      }
+
+      const item = await prescriptionRepository.findItemById(
+        ctx.params.itemId ?? "",
+      );
+      if (!item || item.prescriptionId !== prescription.id) {
+        ctx.response.status = 404;
+        ctx.response.type = "json";
+        ctx.response.body = {
+          error: "Prescription item not found.",
+          code: "prescription_item_not_found",
+        };
+        return;
+      }
+
+      const plan = await recurringPlanRepository.findActiveByItemId(item.id);
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { plan: plan ?? null };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Lifecycle (pause / resume / end / cancel)
 // ---------------------------------------------------------------------------
 
@@ -272,6 +346,13 @@ router.get(
   "/api/recurring-plans/:planId",
   prescriberGuard,
   getPlanHandler(),
+);
+// Frontend PR 1: doctor-side active-plan lookup per item.
+// Pure SELECT — no service logic, no writes, no outbox, no audit.
+router.get(
+  "/api/prescriptions/:prescriptionId/items/:itemId/recurring-plan",
+  prescriberGuard,
+  getActivePlanForItemHandler(),
 );
 router.post(
   "/api/recurring-plans/:planId/pause",

@@ -36,6 +36,7 @@ export type PrescriptionErrorField =
   | "medicationName"
   | "prescribedQuantity"
   | "unit"
+  | "pharmacyTenantId"
   | "_form";
 
 interface PrescriptionErrorEntry {
@@ -173,6 +174,55 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
     field: "unit",
   },
 
+  // ---- validate / sign transitions ----
+  no_items_to_validate: {
+    message: "Please add at least one medication before validating.",
+    field: "_form",
+  },
+  no_items_to_sign: {
+    message:
+      "This prescription has no medications to sign. Please add at least one before signing.",
+    field: "_form",
+  },
+
+  // ---- route-to-pharmacy ----
+  invalid_pharmacy_tenant_id: {
+    message: "Please choose a valid pharmacy.",
+    field: "pharmacyTenantId",
+  },
+  no_pharmacy_selected: {
+    message:
+      "Please choose a pharmacy. You haven't set a default pharmacy yet.",
+    field: "pharmacyTenantId",
+  },
+  invalid_target_pharmacy: {
+    message:
+      "That pharmacy is not available right now. Please choose another one.",
+    field: "pharmacyTenantId",
+  },
+  already_routed_to_pharmacy: {
+    message: "This prescription has already been sent to that pharmacy.",
+    field: "_form",
+  },
+  already_accepted_elsewhere: {
+    message:
+      "This prescription has already been accepted by another pharmacy and can no longer be re-routed.",
+    field: "_form",
+  },
+  prescription_not_signed: {
+    message:
+      "This prescription must be signed by the doctor before it can be sent to a pharmacy.",
+    field: "_form",
+  },
+  role_cannot_route: {
+    message: "Only the patient on the prescription can send it to a pharmacy.",
+    field: "_form",
+  },
+  not_patient_of_prescription: {
+    message: "Only the patient on the prescription can send it to a pharmacy.",
+    field: "_form",
+  },
+
   // ---- forward-compat: codes the service throws elsewhere that
   //      can land on the doctor's screen via shared error rendering ----
   missing_consumption_inputs: {
@@ -223,6 +273,7 @@ export function fieldErrorsFromApiError(
     medicationName: undefined,
     prescribedQuantity: undefined,
     unit: undefined,
+    pharmacyTenantId: undefined,
   };
   if (err instanceof PrescriptionsApiError) {
     const field = fieldForCode(err.code);

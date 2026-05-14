@@ -58,6 +58,7 @@ import {
 import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
+import { PrescriptionActionsPanel } from "@/components/prescriptions/PrescriptionActionsPanel";
 import { PrescriptionStatusBadge } from "@/components/prescriptions/PrescriptionStatusBadge";
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
 import {
@@ -159,7 +160,8 @@ function PrescriptionDetailInner() {
   const { profile } = useAuth();
 
   const canEdit =
-    profile?.role === "doctor" || profile?.role === "superadmin";
+    profile?.role === "doctor" || profile?.role === "superadmin" ||
+    profile?.role === "veterinarian";
 
   const prescriptionQuery = useQuery({
     queryKey: ["prescriptions", "detail", id],
@@ -221,13 +223,23 @@ function PrescriptionDetailInner() {
             }
           />
         ) : (
-          <PrescriptionDetailBody
-            prescription={prescriptionQuery.data}
-            items={itemsQuery.data ?? null}
-            itemsLoading={itemsQuery.isLoading}
-            itemsError={itemsQuery.error}
-            onRefetchItems={() => itemsQuery.refetch()}
-          />
+          <>
+            <PrescriptionActionsPanel
+              prescription={prescriptionQuery.data}
+              role={profile?.role}
+              userId={profile?.id}
+              onMutated={() => {
+                void prescriptionQuery.refetch();
+              }}
+            />
+            <PrescriptionDetailBody
+              prescription={prescriptionQuery.data}
+              items={itemsQuery.data ?? null}
+              itemsLoading={itemsQuery.isLoading}
+              itemsError={itemsQuery.error}
+              onRefetchItems={() => itemsQuery.refetch()}
+            />
+          </>
         )}
       </div>
     </div>

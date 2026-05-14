@@ -417,6 +417,140 @@ export async function cancelPrescriptionDraft(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Frontend PR 5 — validate / sign / route-to-pharmacy + directory reads
+//
+// Validate and sign are doctor-only state transitions. Route is
+// patient-only by backend design (`patientGuard` on the Oak route).
+// The two GET helpers below back the routing card so it can render
+// the patient's default pharmacy by name and offer a directory
+// picker as override.
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/prescriptions/:id/validate
+ *
+ * Transitions `draft → clinically_validated`. The body is intentionally
+ * empty — the backend accepts (and ignores) a JSON object for
+ * forward-compat. Prescriber-only on the server side.
+ */
+export async function validatePrescription(
+  prescriptionId: string,
+): Promise<ApiPrescription> {
+  const body = await fetchJson<{ prescription: ApiPrescription }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/validate`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return body.prescription;
+}
+
+/**
+ * POST /api/prescriptions/:id/sign
+ *
+ * Transitions `clinically_validated → signed`. Same body shape as
+ * `validate`. The UI MUST wrap this call in a confirmation modal
+ * (see `SignConfirmationModal`) — the backend will happily sign
+ * straight through.
+ */
+export async function signPrescription(
+  prescriptionId: string,
+): Promise<ApiPrescription> {
+  const body = await fetchJson<{ prescription: ApiPrescription }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/sign`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return body.prescription;
+}
+
+export interface RouteToPharmacyBody {
+  /**
+   * Optional override. Send `null` (or omit) to use the patient's
+   * stored default pharmacy on file. The backend ALWAYS treats this
+   * as per-routing — it never mutates `auth.users.preferred_pharmacy_tenant_id`.
+   */
+  pharmacyTenantId?: string | null;
+}
+
+export interface ApiPharmacyInboxItemSlim {
+  id: string;
+  prescriptionId: string;
+  pharmacyTenantId: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * POST /api/prescriptions/:id/route-to-pharmacy
+ *
+ * Patient-only on the backend (`patientGuard`). Returns the new
+ * pharmacy-inbox row. We surface it as a slim shape — the full
+ * inbox view is fetched separately on the pharmacy side.
+ */
+export async function routeToPharmacy(
+  prescriptionId: string,
+  body: RouteToPharmacyBody = {},
+): Promise<ApiPharmacyInboxItemSlim> {
+  const out = await fetchJson<{ inbox: ApiPharmacyInboxItemSlim }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/route-to-pharmacy`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return out.inbox;
+}
+
+export interface ApiPharmacyDirectoryEntry {
+  tenantId: string;
+  displayName: string;
+}
+
+export interface ListPharmaciesParams {
+  search?: string;
+  /** 1..50, clamped server-side. Default 20. */
+  limit?: number;
+}
+
+export interface ListPharmaciesResponse {
+  items: ApiPharmacyDirectoryEntry[];
+  hasMore: boolean;
+}
+
+/** GET /api/pharmacies — thin SELECT-only directory. */
+export async function listPharmacies(
+  params: ListPharmaciesParams = {},
+): Promise<ListPharmaciesResponse> {
+  const url = new URL(`${MEDILOOP_API_BASE}/api/pharmacies`);
+  if (params.search) url.searchParams.set("search", params.search);
+  if (params.limit != null) url.searchParams.set("limit", String(params.limit));
+  return await fetchJson<ListPharmaciesResponse>(url.toString(), {
+    method: "GET",
+  });
+}
+
+/**
+ * GET /api/me/preferred-pharmacy
+ *
+ * Returns `{ pharmacy: ... | null }`. Patient-scoped to self on the
+ * server. The UI uses this to render the "Send to my default
+ * pharmacy" copy with the actual pharmacy name.
+ */
+export async function getMyPreferredPharmacy(): Promise<
+  ApiPharmacyDirectoryEntry | null
+> {
+  const body = await fetchJson<{
+    pharmacy: ApiPharmacyDirectoryEntry | null;
+  }>(
+    `${MEDILOOP_API_BASE}/api/me/preferred-pharmacy`,
+    { method: "GET" },
+  );
+  return body.pharmacy;
+}
+
 /** GET /api/refill-requests/:requestId. */
 export async function getRefillRequest(
   requestId: string,

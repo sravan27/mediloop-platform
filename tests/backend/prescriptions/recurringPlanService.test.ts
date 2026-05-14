@@ -160,6 +160,19 @@ interface Calls {
   estimateCreate: number;
   outbox: Array<{ eventType: string; aggregateId: string }>;
   outboxPayloads: Array<Record<string, unknown>>;
+  audits: Array<{
+    purpose: string;
+    resourceType: string;
+    resourceId: string | undefined;
+    actorUserId: string;
+    actorRole: string | undefined;
+    tenantId: string | undefined;
+    patientId: string | undefined;
+    prescriptionId: string | undefined;
+    metadata: Record<string, unknown> | undefined;
+    propagateErrors: boolean | undefined;
+    hasRunner: boolean;
+  }>;
   tx: number;
 }
 
@@ -171,6 +184,10 @@ function makeService(opts: {
   createdPlan?: RecurringPrescriptionPlan;
   refreshedPlan?: RecurringPrescriptionPlan;
   transitionReturns?: RecurringPrescriptionPlan | null;
+  /** When set, the audit stub throws this error on its Nth call
+   *  (1-indexed). Lets tests prove that an audit-write failure
+   *  rolls the surrounding transaction back. */
+  throwOnAuditCall?: { callIndex: number; error: Error };
 } = {}): { service: RecurringPlanService; calls: Calls } {
   const calls: Calls = {
     planCreate: 0,
@@ -183,6 +200,7 @@ function makeService(opts: {
     estimateCreate: 0,
     outbox: [],
     outboxPayloads: [],
+    audits: [],
     tx: 0,
   };
 
@@ -254,12 +272,50 @@ function makeService(opts: {
     return await fn({} as QueryRunner);
   }) as unknown as ConstructorParameters<typeof RecurringPlanService>[4];
 
+  const auditFn = ((
+    input: {
+      purpose: string;
+      resourceType: string;
+      resourceId?: string;
+      actorUserId: string;
+      actorRole?: string;
+      tenantId?: string;
+      patientId?: string;
+      prescriptionId?: string;
+      metadata?: Record<string, unknown>;
+    },
+    options?: { runner?: unknown; propagateErrors?: boolean },
+  ) => {
+    const idx = calls.audits.length + 1;
+    calls.audits.push({
+      purpose: input.purpose,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId,
+      actorUserId: input.actorUserId,
+      actorRole: input.actorRole,
+      tenantId: input.tenantId,
+      patientId: input.patientId,
+      prescriptionId: input.prescriptionId,
+      metadata: input.metadata,
+      propagateErrors: options?.propagateErrors,
+      hasRunner: options?.runner != null,
+    });
+    if (
+      opts.throwOnAuditCall &&
+      opts.throwOnAuditCall.callIndex === idx
+    ) {
+      return Promise.reject(opts.throwOnAuditCall.error);
+    }
+    return Promise.resolve();
+  }) as unknown as ConstructorParameters<typeof RecurringPlanService>[5];
+
   const service = new RecurringPlanService(
     planRepo,
     rxRepo,
     estimateSvc,
     outbox,
     tx,
+    auditFn,
   );
   return { service, calls };
 }
@@ -669,4 +725,167 @@ Deno.test("lifecycle — patient role rejected (only prescribers can lifecycle)"
     PrescriptionServiceError,
   );
   assertEquals((err as PrescriptionServiceError).code, "role_cannot_recur");
+});
+
+// =========================================================
+// Audit logging
+// =========================================================
+
+Deno.test("createPlan — writes clinical_audit_logs row (purpose recurring_plan.created) inside the tx", testOpts, async () => {
+  const { service, calls } = makeService();
+  await service.createPlan(
+    DOCTOR_ACTOR,
+    RX_ID,
+    ITEM_ID,
+    { cycleType: "days_supply", cycleDays: 30, totalAllowedRefills: 5 },
+  );
+  // exactly one audit row for the plan creation (the
+  // computeAndPersist hop runs in a separate transaction
+  // post-commit and is stubbed at the estimateSvc boundary, so
+  // it doesn't show up here).
+  assertEquals(calls.audits.length, 1);
+  const audit = calls.audits[0];
+  assertEquals(audit.purpose, "recurring_plan.created");
+  assertEquals(audit.resourceType, "RecurringPrescriptionPlan");
+  assertEquals(audit.resourceId, PLAN_ID);
+  assertEquals(audit.actorUserId, DOCTOR_ACTOR.userId);
+  assertEquals(audit.actorRole, DOCTOR_ACTOR.role);
+  assertEquals(audit.tenantId, DOCTOR_ACTOR.tenantId);
+  assertEquals(audit.patientId, PATIENT_ID);
+  assertEquals(audit.prescriptionId, RX_ID);
+  assertEquals(audit.propagateErrors, true);
+  assertEquals(audit.hasRunner, true);
+  // Metadata fingerprint.
+  assertEquals(audit.metadata?.recurringPlanId, PLAN_ID);
+  assertEquals(audit.metadata?.prescriptionItemId, ITEM_ID);
+  assertEquals(audit.metadata?.actorMembershipId, DOCTOR_ACTOR.membershipId);
+  assertEquals(audit.metadata?.cycleType, "days_supply");
+  assertEquals(audit.metadata?.totalAllowedRefills, 5);
+  assertEquals(audit.metadata?.animalId, null);
+});
+
+Deno.test("createPlan — vet on animal Rx: audit carries animalId + prescriber_type=veterinarian", testOpts, async () => {
+  const { service, calls } = makeService({
+    prescription: fakePrescription({
+      animalId: ANIMAL_ID,
+      prescriberType: "veterinarian",
+      prescriberUserId: "vet-1",
+    }),
+  });
+  await service.createPlan(
+    VET_ACTOR,
+    RX_ID,
+    ITEM_ID,
+    { cycleType: "days_supply", cycleDays: 7, totalAllowedRefills: 3 },
+  );
+  const audit = calls.audits[0];
+  assertEquals(audit.actorRole, "veterinarian");
+  assertEquals(audit.metadata?.animalId, ANIMAL_ID);
+  assertEquals(audit.metadata?.prescriberType, "veterinarian");
+});
+
+Deno.test("createPlan — audit failure rolls back: outbox event NOT visible past the tx boundary", testOpts, async () => {
+  // We model rollback via thrown propagation: when auditFn throws,
+  // the awaited txRunner promise rejects, so the .then() initial-
+  // estimate hop never runs and createPlan rejects with the audit
+  // error.
+  const { service, calls } = makeService({
+    throwOnAuditCall: { callIndex: 1, error: new Error("audit DB write failed") },
+  });
+  const err = await assertRejects(
+    () =>
+      service.createPlan(DOCTOR_ACTOR, RX_ID, ITEM_ID, {
+        cycleType: "days_supply",
+        cycleDays: 30,
+        totalAllowedRefills: 5,
+      }),
+    Error,
+  );
+  assertEquals((err as Error).message, "audit DB write failed");
+  // The audit stub recorded the attempt before throwing.
+  assertEquals(calls.audits.length, 1);
+  // The plan create + outbox append happened inside the same tx
+  // (so they ran), but the tx is supposed to roll back — in this
+  // mock we can't undo the count, but we CAN prove the audit was
+  // invoked with propagateErrors:true and that the consumption
+  // estimator (which runs only after a successful commit) NEVER
+  // executed.
+  assertEquals(calls.audits[0].propagateErrors, true);
+  assertEquals(calls.estimateCreate, 0);
+});
+
+Deno.test("pausePlan — writes audit (purpose recurring_plan.paused) with action=update", testOpts, async () => {
+  const { service, calls } = makeService({
+    refreshedPlan: fakePlan(),
+    transitionReturns: fakePlan({ status: "paused" }),
+  });
+  await service.pausePlan(DOCTOR_ACTOR, PLAN_ID);
+  assertEquals(calls.audits.length, 1);
+  const audit = calls.audits[0];
+  assertEquals(audit.purpose, "recurring_plan.paused");
+  assertEquals(audit.resourceType, "RecurringPrescriptionPlan");
+  assertEquals(audit.resourceId, PLAN_ID);
+  assertEquals(audit.propagateErrors, true);
+  assertEquals(audit.hasRunner, true);
+  assertEquals(audit.metadata?.newStatus, "paused");
+});
+
+Deno.test("resumePlan — writes audit (purpose recurring_plan.resumed)", testOpts, async () => {
+  const { service, calls } = makeService({
+    refreshedPlan: fakePlan({ status: "paused" }),
+    transitionReturns: fakePlan({ status: "active" }),
+  });
+  await service.resumePlan(DOCTOR_ACTOR, PLAN_ID);
+  assertEquals(calls.audits[0].purpose, "recurring_plan.resumed");
+  assertEquals(calls.audits[0].metadata?.newStatus, "active");
+});
+
+Deno.test("endPlan — writes audit (purpose recurring_plan.ended) with reason", testOpts, async () => {
+  const { service, calls } = makeService({
+    refreshedPlan: fakePlan(),
+    transitionReturns: fakePlan({ status: "ended" }),
+  });
+  await service.endPlan(DOCTOR_ACTOR, PLAN_ID, "patient discontinued");
+  assertEquals(calls.audits[0].purpose, "recurring_plan.ended");
+  assertEquals(calls.audits[0].metadata?.reason, "patient discontinued");
+});
+
+Deno.test("cancelPlan — writes audit (purpose recurring_plan.cancelled)", testOpts, async () => {
+  const { service, calls } = makeService({
+    refreshedPlan: fakePlan(),
+    transitionReturns: fakePlan({ status: "cancelled" }),
+  });
+  await service.cancelPlan(DOCTOR_ACTOR, PLAN_ID, "wrong patient");
+  assertEquals(calls.audits[0].purpose, "recurring_plan.cancelled");
+  assertEquals(calls.audits[0].metadata?.reason, "wrong patient");
+});
+
+Deno.test("lifecycle — audit failure on pause rolls back: error propagates to caller", testOpts, async () => {
+  const { service, calls } = makeService({
+    refreshedPlan: fakePlan(),
+    transitionReturns: fakePlan({ status: "paused" }),
+    throwOnAuditCall: { callIndex: 1, error: new Error("audit DB write failed") },
+  });
+  const err = await assertRejects(
+    () => service.pausePlan(DOCTOR_ACTOR, PLAN_ID),
+    Error,
+  );
+  assertEquals((err as Error).message, "audit DB write failed");
+  assertEquals(calls.audits[0].propagateErrors, true);
+});
+
+Deno.test("lifecycle — guarded UPDATE miss (409) SHORT-CIRCUITS audit", testOpts, async () => {
+  // When transitionStatus returns null the service throws before
+  // appending the outbox or audit, so the rollback semantics still
+  // hold: nothing to undo.
+  const { service, calls } = makeService({
+    refreshedPlan: fakePlan({ status: "ended" }),
+    transitionReturns: null,
+  });
+  await assertRejects(
+    () => service.pausePlan(DOCTOR_ACTOR, PLAN_ID),
+    PrescriptionServiceError,
+  );
+  assertEquals(calls.audits.length, 0);
+  assertEquals(calls.outbox.length, 0);
 });

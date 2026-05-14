@@ -61,6 +61,7 @@ import {
   type QueryRunner,
   withTransaction,
 } from "../../../shared/services/transaction.ts";
+import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 import type { PrescriptionActor } from "./prescriptionService.ts";
 import type {
@@ -158,6 +159,7 @@ export class RefillApprovalService {
       userPreferencesRepository,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
   ) {
     this.createInboxForRefill = makeInboxCreateForRefill(this.inboxRepo);
   }
@@ -368,6 +370,41 @@ export class RefillApprovalService {
         );
       }
 
+      // Audit. Inside the same tx + propagateErrors so a failed audit
+      // row rolls back the approval, the inbox routing, and the
+      // refills_used bump together.
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: plan.patientId,
+          action: "update",
+          resourceType: "RefillRequest",
+          resourceId: sent.id,
+          purpose: "refill.approved",
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: prescription.id,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            refillRequestId: sent.id,
+            recurringPlanId: plan.id,
+            prescriptionItemId: plan.prescriptionItemId,
+            pharmacyTenantId,
+            pharmacyInboxItemId: inboxItemId,
+            actorMembershipId: actor.membershipId,
+            planRefillsUsed: bumped.refillsUsed,
+            planRefillsRemaining:
+              bumped.totalAllowedRefills - bumped.refillsUsed,
+            planEndedNow: planEnded,
+            triggeredBy: sent.triggeredBy,
+          },
+        },
+        { runner, propagateErrors: true },
+      );
+
       return {
         request: sent,
         plan: bumped,
@@ -468,6 +505,33 @@ export class RefillApprovalService {
           },
         },
         runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: plan.patientId,
+          action: "update",
+          resourceType: "RefillRequest",
+          resourceId: rejected.id,
+          purpose: "refill.rejected",
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: prescription.id,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            refillRequestId: rejected.id,
+            recurringPlanId: plan.id,
+            prescriptionItemId: plan.prescriptionItemId,
+            actorMembershipId: actor.membershipId,
+            reason: body.reason,
+            triggeredBy: rejected.triggeredBy,
+          },
+        },
+        { runner, propagateErrors: true },
       );
 
       return { request: rejected, plan };

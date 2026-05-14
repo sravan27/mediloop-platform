@@ -49,6 +49,7 @@ import {
   type QueryRunner,
   withTransaction,
 } from "../../../shared/services/transaction.ts";
+import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 import type { PrescriptionActor } from "./prescriptionService.ts";
 import type {
@@ -95,6 +96,7 @@ export class RecurringPlanService {
       ),
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
   ) {}
 
   // -------------------------------------------------------------
@@ -270,6 +272,39 @@ export class RecurringPlanService {
           },
         },
         runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: prescription.patientId,
+          action: "create",
+          resourceType: "RecurringPrescriptionPlan",
+          resourceId: plan.id,
+          purpose: "recurring_plan.created",
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: prescription.id,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            recurringPlanId: plan.id,
+            prescriptionItemId: item.id,
+            animalId: prescription.animalId,
+            actorMembershipId: actor.membershipId,
+            cycleType: plan.cycleType,
+            cycleDays: plan.cycleDays,
+            totalAllowedRefills: plan.totalAllowedRefills,
+            startDate: plan.startDate,
+            endDate: plan.endDate,
+            prescriberType: prescription.prescriberType,
+            requiresDoctorApprovalEachTime:
+              plan.requiresDoctorApprovalEachTime,
+          },
+        },
+        { runner, propagateErrors: true },
       );
 
       return plan;
@@ -449,6 +484,35 @@ export class RecurringPlanService {
           },
         },
         runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          patientId: transitioned.patientId,
+          action: "update",
+          resourceType: "RecurringPrescriptionPlan",
+          resourceId: transitioned.id,
+          // purpose mirrors the outbox event name 1:1 so the audit
+          // ledger and the event log are correlatable on a string
+          // join.
+          purpose: eventType,
+          outcome: "success",
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+          prescriptionId: transitioned.prescriptionId,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          metadata: {
+            recurringPlanId: transitioned.id,
+            actorMembershipId: actor.membershipId,
+            newStatus,
+            previousStatuses: expectedIn,
+            reason,
+          },
+        },
+        { runner, propagateErrors: true },
       );
 
       return transitioned;

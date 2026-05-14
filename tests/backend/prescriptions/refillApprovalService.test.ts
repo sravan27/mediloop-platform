@@ -161,6 +161,19 @@ interface Calls {
   preferredPharmacyLookup: number;
   inboxInsertSql: number;
   outbox: Array<{ eventType: string }>;
+  audits: Array<{
+    purpose: string;
+    resourceType: string;
+    resourceId: string | undefined;
+    actorUserId: string;
+    actorRole: string | undefined;
+    tenantId: string | undefined;
+    patientId: string | undefined;
+    prescriptionId: string | undefined;
+    metadata: Record<string, unknown> | undefined;
+    propagateErrors: boolean | undefined;
+    hasRunner: boolean;
+  }>;
   tx: number;
 }
 
@@ -179,6 +192,9 @@ function makeService(opts: {
   /** Make the inbox-insert query throw. The service catches 23505
    *  and maps to 409 inbox_row_exists. */
   inboxInsertThrows?: Error;
+  /** When set, the audit stub throws this error on its Nth call
+   *  (1-indexed) to prove rollback semantics. */
+  throwOnAuditCall?: { callIndex: number; error: Error };
 }): { service: RefillApprovalService; calls: Calls } {
   const calls: Calls = {
     requestFindById: 0,
@@ -191,6 +207,7 @@ function makeService(opts: {
     preferredPharmacyLookup: 0,
     inboxInsertSql: 0,
     outbox: [],
+    audits: [],
     tx: 0,
   };
 
@@ -299,6 +316,43 @@ function makeService(opts: {
     return await fn(fakeRunner);
   }) as unknown as ConstructorParameters<typeof RefillApprovalService>[6];
 
+  const auditFn = ((
+    input: {
+      purpose: string;
+      resourceType: string;
+      resourceId?: string;
+      actorUserId: string;
+      actorRole?: string;
+      tenantId?: string;
+      patientId?: string;
+      prescriptionId?: string;
+      metadata?: Record<string, unknown>;
+    },
+    options?: { runner?: unknown; propagateErrors?: boolean },
+  ) => {
+    const idx = calls.audits.length + 1;
+    calls.audits.push({
+      purpose: input.purpose,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId,
+      actorUserId: input.actorUserId,
+      actorRole: input.actorRole,
+      tenantId: input.tenantId,
+      patientId: input.patientId,
+      prescriptionId: input.prescriptionId,
+      metadata: input.metadata,
+      propagateErrors: options?.propagateErrors,
+      hasRunner: options?.runner != null,
+    });
+    if (
+      opts.throwOnAuditCall &&
+      opts.throwOnAuditCall.callIndex === idx
+    ) {
+      return Promise.reject(opts.throwOnAuditCall.error);
+    }
+    return Promise.resolve();
+  }) as unknown as ConstructorParameters<typeof RefillApprovalService>[7];
+
   const service = new RefillApprovalService(
     requestRepo,
     planRepo,
@@ -307,6 +361,7 @@ function makeService(opts: {
     userPrefsRepo,
     outbox,
     tx,
+    auditFn,
   );
   return { service, calls };
 }
@@ -661,4 +716,157 @@ Deno.test("rejectRequest — wrong tenant -> 404 (no leak)", testOpts, async () 
     (err as PrescriptionServiceError).code,
     "refill_request_not_found",
   );
+});
+
+// =========================================================
+// Audit logging
+// =========================================================
+
+Deno.test("approveRequest — writes clinical_audit_logs row (purpose refill.approved) inside the tx", testOpts, async () => {
+  const { service, calls } = makeService({});
+  await service.approveRequest(DOCTOR, REQUEST_ID, {
+    pharmacyTenantId: PHARMACY_TENANT,
+  });
+  assertEquals(calls.audits.length, 1);
+  const audit = calls.audits[0];
+  assertEquals(audit.purpose, "refill.approved");
+  assertEquals(audit.resourceType, "RefillRequest");
+  assertEquals(audit.resourceId, REQUEST_ID);
+  assertEquals(audit.actorUserId, DOCTOR.userId);
+  assertEquals(audit.actorRole, DOCTOR.role);
+  assertEquals(audit.tenantId, DOCTOR.tenantId);
+  assertEquals(audit.patientId, PATIENT_ID);
+  assertEquals(audit.prescriptionId, RX_ID);
+  assertEquals(audit.propagateErrors, true);
+  assertEquals(audit.hasRunner, true);
+  assertEquals(audit.metadata?.refillRequestId, REQUEST_ID);
+  assertEquals(audit.metadata?.recurringPlanId, PLAN_ID);
+  assertEquals(audit.metadata?.prescriptionItemId, ITEM_ID);
+  assertEquals(audit.metadata?.pharmacyTenantId, PHARMACY_TENANT);
+  assertEquals(audit.metadata?.pharmacyInboxItemId, INBOX_ID);
+  assertEquals(audit.metadata?.actorMembershipId, DOCTOR.membershipId);
+  assertEquals(audit.metadata?.planEndedNow, false);
+});
+
+Deno.test("approveRequest — audit captures plan-end-on-cap flag", testOpts, async () => {
+  const { service, calls } = makeService({
+    plan: fakePlan({ refillsUsed: 4 }),
+    bumpedPlan: fakePlan({ refillsUsed: 5, status: "ended" }),
+  });
+  await service.approveRequest(DOCTOR, REQUEST_ID, {
+    pharmacyTenantId: PHARMACY_TENANT,
+  });
+  assertEquals(calls.audits[0].metadata?.planEndedNow, true);
+  assertEquals(calls.audits[0].metadata?.planRefillsRemaining, 0);
+});
+
+Deno.test("approveRequest — vet + animal: audit carries vet role", testOpts, async () => {
+  const { service, calls } = makeService({
+    prescription: fakePrescription({ animalId: ANIMAL_ID }),
+  });
+  await service.approveRequest(VET, REQUEST_ID, {
+    pharmacyTenantId: PHARMACY_TENANT,
+  });
+  assertEquals(calls.audits[0].actorRole, "veterinarian");
+});
+
+Deno.test("approveRequest — audit failure rolls back: error propagates to caller", testOpts, async () => {
+  const { service, calls } = makeService({
+    throwOnAuditCall: {
+      callIndex: 1,
+      error: new Error("audit DB write failed"),
+    },
+  });
+  const err = await assertRejects(
+    () =>
+      service.approveRequest(DOCTOR, REQUEST_ID, {
+        pharmacyTenantId: PHARMACY_TENANT,
+      }),
+    Error,
+  );
+  assertEquals((err as Error).message, "audit DB write failed");
+  assertEquals(calls.audits.length, 1);
+  assertEquals(calls.audits[0].propagateErrors, true);
+});
+
+Deno.test("approveRequest — guarded miss (markApproved -> null) SHORT-CIRCUITS audit", testOpts, async () => {
+  // If the approval guarded UPDATE doesn't match, we throw 409
+  // before reaching the audit call. The audit ledger must NOT
+  // capture a phantom "approved" event in that case.
+  const { service, calls } = makeService({
+    approvedReturns: null,
+  });
+  await assertRejects(
+    () =>
+      service.approveRequest(DOCTOR, REQUEST_ID, {
+        pharmacyTenantId: PHARMACY_TENANT,
+      }),
+    PrescriptionServiceError,
+  );
+  assertEquals(calls.audits.length, 0);
+});
+
+Deno.test("approveRequest — inbox 23505 SHORT-CIRCUITS audit (inbox_row_exists)", testOpts, async () => {
+  const { service, calls } = makeService({
+    inboxInsertThrows: new Error(
+      "duplicate key value violates unique constraint (SQLSTATE 23505)",
+    ),
+  });
+  await assertRejects(
+    () =>
+      service.approveRequest(DOCTOR, REQUEST_ID, {
+        pharmacyTenantId: PHARMACY_TENANT,
+      }),
+    PrescriptionServiceError,
+  );
+  assertEquals(calls.audits.length, 0);
+});
+
+Deno.test("rejectRequest — writes clinical_audit_logs row (purpose refill.rejected)", testOpts, async () => {
+  const { service, calls } = makeService({});
+  await service.rejectRequest(DOCTOR, REQUEST_ID, {
+    reason: "Dosage needs review",
+  });
+  assertEquals(calls.audits.length, 1);
+  const audit = calls.audits[0];
+  assertEquals(audit.purpose, "refill.rejected");
+  assertEquals(audit.resourceType, "RefillRequest");
+  assertEquals(audit.resourceId, REQUEST_ID);
+  assertEquals(audit.actorUserId, DOCTOR.userId);
+  assertEquals(audit.tenantId, DOCTOR.tenantId);
+  assertEquals(audit.patientId, PATIENT_ID);
+  assertEquals(audit.prescriptionId, RX_ID);
+  assertEquals(audit.propagateErrors, true);
+  assertEquals(audit.hasRunner, true);
+  assertEquals(audit.metadata?.refillRequestId, REQUEST_ID);
+  assertEquals(audit.metadata?.recurringPlanId, PLAN_ID);
+  assertEquals(audit.metadata?.actorMembershipId, DOCTOR.membershipId);
+  assertEquals(audit.metadata?.reason, "Dosage needs review");
+});
+
+Deno.test("rejectRequest — audit failure rolls back: error propagates", testOpts, async () => {
+  const { service, calls } = makeService({
+    throwOnAuditCall: {
+      callIndex: 1,
+      error: new Error("audit DB write failed"),
+    },
+  });
+  const err = await assertRejects(
+    () => service.rejectRequest(DOCTOR, REQUEST_ID, { reason: "n/a" }),
+    Error,
+  );
+  assertEquals((err as Error).message, "audit DB write failed");
+  assertEquals(calls.audits.length, 1);
+  assertEquals(calls.audits[0].propagateErrors, true);
+});
+
+Deno.test("rejectRequest — guarded miss (markRejected -> null) SHORT-CIRCUITS audit", testOpts, async () => {
+  const { service, calls } = makeService({
+    rejectedReturns: null,
+  });
+  await assertRejects(
+    () => service.rejectRequest(DOCTOR, REQUEST_ID, { reason: "n/a" }),
+    PrescriptionServiceError,
+  );
+  assertEquals(calls.audits.length, 0);
 });

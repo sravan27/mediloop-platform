@@ -1,0 +1,881 @@
+/**
+ * Phase 2 PR 6b — unit tests for PaymentWebhookService.
+ *
+ * Everything below the service (repos, outbox, tx) is stubbed so we
+ * exercise the orchestrator in isolation. Topics covered:
+ *
+ *   - idempotency: duplicate event_id -> `{ outcome: "duplicate" }`,
+ *     NO domain side effects
+ *   - unhandled event types: marked processed, `{ outcome: "ignored" }`,
+ *     no domain side effects
+ *   - paid path (checkout.session.completed): mark record succeeded,
+ *     mark order paid, finalize stock per line, emit order.paid
+ *   - paid path (payment_intent.succeeded): lookup by orderId, same
+ *     effects as session.completed
+ *   - paid path with no order metadata: no-op, ledger still marked
+ *     processed (Stripe shouldn't retry)
+ *   - paid path with already-paid order (status guard): no-op
+ *   - paid path skips lines with no stockItemId or zero quantity
+ *   - paid path: finalizeReservation returns null -> still records
+ *     audit-only stock_movements row tagged with a warning
+ *   - failed path (payment_intent.payment_failed): mark record failed,
+ *     release stock per line, emit order.payment_failed
+ *   - expired path (checkout.session.expired): mark record expired
+ *     (cancelled), release stock, reason="checkout_expired"
+ *   - handler throws -> outcome=failed, ledger marked failed
+ */
+
+import {
+  assert,
+  assertEquals,
+  assertStrictEquals,
+} from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { PaymentWebhookService } from "../../../backend/modules/prescriptions/services/paymentWebhookService.ts";
+import type {
+  PaymentProviderRecord,
+  PaymentWebhookInput,
+  PharmacyOrder,
+  PharmacyOrderItem,
+  StripeWebhookEventRow,
+} from "../../../backend/modules/prescriptions/types/index.ts";
+import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
+
+const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
+
+// ---------------------------------------------------------------------------
+// Constants + factories
+// ---------------------------------------------------------------------------
+
+const ORDER_ID = "11111111-1111-4111-8111-111111111111";
+const RX_ID = "22222222-2222-4222-8222-222222222222";
+const PATIENT_ID = "33333333-3333-4333-8333-333333333333";
+const PHARMACY_TENANT = "44444444-4444-4444-8444-444444444444";
+const RECORD_ID = "55555555-5555-4555-8555-555555555555";
+const STOCK_A = "aa000000-0000-4000-8000-000000000001";
+const STOCK_B = "bb000000-0000-4000-8000-000000000002";
+const ORDER_ITEM_A = "cc000000-0000-4000-8000-000000000001";
+const ORDER_ITEM_B = "cc000000-0000-4000-8000-000000000002";
+const EVT = "evt_test_111";
+
+function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
+  return {
+    id: ORDER_ID,
+    prescriptionId: RX_ID,
+    refillRequestId: null,
+    pharmacyTenantId: PHARMACY_TENANT,
+    createdByMembershipId: null,
+    patientId: PATIENT_ID,
+    status: "awaiting_payment",
+    partialOrderReason: null,
+    paymentId: null,
+    totalAmount: 75,
+    reimbursedAmount: 0,
+    patientDueAmount: 75,
+    currencyCode: "EUR",
+    assembledAt: "2026-05-13T04:00:00.000Z",
+    assembledByMembershipId: null,
+    lockedForPaymentAt: "2026-05-13T05:00:00.000Z",
+    lockedByMembershipId: null,
+    createdAt: "2026-05-13T04:00:00.000Z",
+    updatedAt: "2026-05-13T05:00:00.000Z",
+    paidAt: null,
+    cancelledAt: null,
+    cancellationReason: null,
+    ...overrides,
+  };
+}
+
+function fakeOrderItem(
+  overrides: Partial<PharmacyOrderItem> = {},
+): PharmacyOrderItem {
+  return {
+    id: ORDER_ITEM_A,
+    orderId: ORDER_ID,
+    prescriptionItemId: "rx-item-1",
+    stockItemId: STOCK_A,
+    dispensedMedicationCode: "CIS-12345",
+    dispensedMedicationName: "Doliprane 500mg",
+    isGenericSubstitution: false,
+    quantity: 30,
+    unitPrice: 2.5,
+    reimbursementRate: null,
+    status: "dispensed",
+    unavailableReason: null,
+    patientChoice: null,
+    createdAt: "2026-05-13T04:30:00.000Z",
+    ...overrides,
+  };
+}
+
+function fakeRecord(
+  overrides: Partial<PaymentProviderRecord> = {},
+): PaymentProviderRecord {
+  return {
+    id: RECORD_ID,
+    orderId: ORDER_ID,
+    patientId: PATIENT_ID,
+    pharmacyTenantId: PHARMACY_TENANT,
+    provider: "stripe",
+    providerRecordId: "cs_test_999",
+    providerRecordKind: "checkout_session",
+    status: "pending",
+    amount: 75,
+    refundedAmount: 0,
+    currencyCode: "EUR",
+    metadata: {},
+    authorizedAt: null,
+    succeededAt: null,
+    failedAt: null,
+    cancelledAt: null,
+    refundedAt: null,
+    createdAt: "2026-05-13T05:00:00.000Z",
+    updatedAt: "2026-05-13T05:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function fakeLedgerRow(overrides: Partial<StripeWebhookEventRow> = {}): StripeWebhookEventRow {
+  return {
+    eventId: EVT,
+    eventType: "checkout.session.completed",
+    provider: "stripe",
+    status: "received",
+    rawPayload: {},
+    attemptCount: 0,
+    lastError: null,
+    receivedAt: "2026-05-14T01:00:00.000Z",
+    processedAt: null,
+    updatedAt: "2026-05-14T01:00:00.000Z",
+    ...overrides,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Mock factory
+// ---------------------------------------------------------------------------
+
+interface MockCalls {
+  ledgerInsert: Array<{ eventId: string; eventType: string }>;
+  ledgerProcessed: string[];
+  ledgerFailed: Array<{ eventId: string; error: string }>;
+  recordSucceeded: Array<{ id: string; paymentIntentId: string | null | undefined }>;
+  recordFailed: Array<{ id: string; failureReason: string | null | undefined }>;
+  recordExpired: string[];
+  recordLookupBySession: Array<{ provider: string; providerRecordId: string }>;
+  recordLookupByOrder: string[];
+  orderFindById: string[];
+  orderListItems: string[];
+  orderMarkPaid: Array<{ orderId: string; paymentRecordId: string }>;
+  stockFinalize: Array<{ stockItemId: string; quantity: number }>;
+  stockRelease: Array<{ stockItemId: string; quantity: number }>;
+  stockDispensed: Array<{ stockItemId: string; quantity: number; paymentRecordId: string; metadata?: Record<string, unknown> }>;
+  stockReleased: Array<{ stockItemId: string; quantity: number; reason: string }>;
+  outbox: Array<{ eventType: string; payload: Record<string, unknown> }>;
+  tx: { started: number };
+}
+
+interface MakeServiceOpts {
+  /** Result for tryInsertReceived; default = inserted=true. */
+  ledgerInsertResult?: { inserted: boolean; row: StripeWebhookEventRow };
+  /** Result for findOpenByProviderRecordId. */
+  recordBySession?: PaymentProviderRecord | null;
+  /** Result for findOpenForOrder. */
+  recordByOrder?: PaymentProviderRecord | null;
+  /** What orderRepo.findById returns. */
+  order?: PharmacyOrder | null;
+  /** What orderRepo.listItems returns. */
+  items?: PharmacyOrderItem[];
+  /** What orderRepo.markPaid returns. Default: a "paid" version of `order`. */
+  markPaidReturns?: PharmacyOrder | null;
+  /** What stockRepo.finalizeReservation returns. Default: a stock-shaped object. */
+  finalizeReturns?: unknown;
+  /** What stockRepo.releaseReservation returns. */
+  releaseReturns?: unknown;
+  /** Throw inside the tx body (after lookups). */
+  txThrows?: unknown;
+}
+
+function makeService(opts: MakeServiceOpts = {}): {
+  service: PaymentWebhookService;
+  calls: MockCalls;
+} {
+  const calls: MockCalls = {
+    ledgerInsert: [],
+    ledgerProcessed: [],
+    ledgerFailed: [],
+    recordSucceeded: [],
+    recordFailed: [],
+    recordExpired: [],
+    recordLookupBySession: [],
+    recordLookupByOrder: [],
+    orderFindById: [],
+    orderListItems: [],
+    orderMarkPaid: [],
+    stockFinalize: [],
+    stockRelease: [],
+    stockDispensed: [],
+    stockReleased: [],
+    outbox: [],
+    tx: { started: 0 },
+  };
+
+  const webhookEventRepo = {
+    tryInsertReceived: (input: { eventId: string; eventType: string }) => {
+      calls.ledgerInsert.push({
+        eventId: input.eventId,
+        eventType: input.eventType,
+      });
+      return Promise.resolve(
+        opts.ledgerInsertResult ?? {
+          inserted: true,
+          row: fakeLedgerRow({ eventId: input.eventId, eventType: input.eventType }),
+        },
+      );
+    },
+    markProcessed: (eventId: string) => {
+      calls.ledgerProcessed.push(eventId);
+      return Promise.resolve(fakeLedgerRow({ eventId, status: "processed" }));
+    },
+    markFailed: (eventId: string, error: string) => {
+      calls.ledgerFailed.push({ eventId, error });
+      return Promise.resolve(fakeLedgerRow({ eventId, status: "failed", lastError: error }));
+    },
+    findById: () => Promise.resolve(null),
+  } as unknown as ConstructorParameters<typeof PaymentWebhookService>[0];
+
+  const paymentRecordRepo = {
+    findOpenByProviderRecordId: (provider: string, providerRecordId: string) => {
+      calls.recordLookupBySession.push({ provider, providerRecordId });
+      return Promise.resolve(
+        opts.recordBySession === undefined ? null : opts.recordBySession,
+      );
+    },
+    findOpenForOrder: (orderId: string) => {
+      calls.recordLookupByOrder.push(orderId);
+      return Promise.resolve(
+        opts.recordByOrder === undefined ? null : opts.recordByOrder,
+      );
+    },
+    markSucceeded: (
+      id: string,
+      options: { paymentIntentId?: string | null },
+    ) => {
+      calls.recordSucceeded.push({ id, paymentIntentId: options.paymentIntentId });
+      return Promise.resolve(fakeRecord({ id, status: "succeeded" }));
+    },
+    markFailed: (id: string, options: { failureReason?: string | null }) => {
+      calls.recordFailed.push({ id, failureReason: options.failureReason });
+      return Promise.resolve(fakeRecord({ id, status: "failed" }));
+    },
+    markExpired: (id: string) => {
+      calls.recordExpired.push(id);
+      return Promise.resolve(fakeRecord({ id, status: "cancelled" }));
+    },
+  } as unknown as ConstructorParameters<typeof PaymentWebhookService>[1];
+
+  const orderRepo = {
+    findById: (id: string) => {
+      calls.orderFindById.push(id);
+      return Promise.resolve(opts.order === undefined ? null : opts.order);
+    },
+    listItems: (id: string) => {
+      calls.orderListItems.push(id);
+      return Promise.resolve(opts.items ?? []);
+    },
+    markPaid: (orderId: string, lock: { paymentRecordId: string }) => {
+      calls.orderMarkPaid.push({ orderId, paymentRecordId: lock.paymentRecordId });
+      if (opts.markPaidReturns === undefined) {
+        return Promise.resolve(fakeOrder({ status: "paid", paidAt: "2026-05-14T01:01:00.000Z" }));
+      }
+      return Promise.resolve(opts.markPaidReturns);
+    },
+  } as unknown as ConstructorParameters<typeof PaymentWebhookService>[2];
+
+  const stockRepo = {
+    finalizeReservation: (
+      stockItemId: string,
+      _pharmacyTenantId: string,
+      quantity: number,
+    ) => {
+      calls.stockFinalize.push({ stockItemId, quantity });
+      if (opts.finalizeReturns === undefined) {
+        return Promise.resolve({ id: stockItemId } as unknown);
+      }
+      return Promise.resolve(opts.finalizeReturns);
+    },
+    releaseReservation: (
+      stockItemId: string,
+      _pharmacyTenantId: string,
+      quantity: number,
+    ) => {
+      calls.stockRelease.push({ stockItemId, quantity });
+      if (opts.releaseReturns === undefined) {
+        return Promise.resolve({ id: stockItemId } as unknown);
+      }
+      return Promise.resolve(opts.releaseReturns);
+    },
+  } as unknown as ConstructorParameters<typeof PaymentWebhookService>[3];
+
+  const stockMovementRepo = {
+    recordDispensed: (input: {
+      stockItemId: string;
+      quantity: number;
+      paymentRecordId: string;
+      metadata?: Record<string, unknown>;
+    }) => {
+      calls.stockDispensed.push({
+        stockItemId: input.stockItemId,
+        quantity: input.quantity,
+        paymentRecordId: input.paymentRecordId,
+        metadata: input.metadata,
+      });
+      return Promise.resolve();
+    },
+    recordReleased: (input: {
+      stockItemId: string;
+      quantity: number;
+      reason: string;
+    }) => {
+      calls.stockReleased.push({
+        stockItemId: input.stockItemId,
+        quantity: input.quantity,
+        reason: input.reason,
+      });
+      return Promise.resolve();
+    },
+  } as unknown as ConstructorParameters<typeof PaymentWebhookService>[4];
+
+  const outbox = {
+    appendEvent: (event: { eventType: string; payload: Record<string, unknown> }) => {
+      calls.outbox.push({ eventType: event.eventType, payload: event.payload });
+      return Promise.resolve({} as unknown);
+    },
+  } as unknown as ConstructorParameters<typeof PaymentWebhookService>[5];
+
+  const txRunner = (async <T>(
+    fn: (r: QueryRunner) => Promise<T>,
+  ): Promise<T> => {
+    calls.tx.started++;
+    if (opts.txThrows) {
+      // Run fn first so calls populate, then throw — mimics handler
+      // running to a certain point then blowing up.
+      try {
+        await fn({} as QueryRunner);
+      } catch {
+        /* swallow inner; outer throw is the canonical one */
+      }
+      throw opts.txThrows;
+    }
+    return fn({} as QueryRunner);
+  }) as ConstructorParameters<typeof PaymentWebhookService>[6];
+
+  const service = new PaymentWebhookService(
+    webhookEventRepo,
+    paymentRecordRepo,
+    orderRepo,
+    stockRepo,
+    stockMovementRepo,
+    outbox,
+    txRunner,
+  );
+
+  return { service, calls };
+}
+
+// ---------------------------------------------------------------------------
+// Input factories — fabricated Stripe events
+// ---------------------------------------------------------------------------
+
+function checkoutCompletedEvent(
+  overrides: {
+    eventId?: string;
+    sessionId?: string;
+    orderId?: string | null;
+    paymentIntentId?: string | null;
+  } = {},
+): PaymentWebhookInput {
+  const sessionId = overrides.sessionId ?? "cs_test_999";
+  const orderIdEntry = overrides.orderId === null
+    ? {}
+    : { order_id: overrides.orderId ?? ORDER_ID };
+  return {
+    eventId: overrides.eventId ?? EVT,
+    eventType: "checkout.session.completed",
+    rawEvent: {
+      id: overrides.eventId ?? EVT,
+      type: "checkout.session.completed",
+    },
+    object: {
+      id: sessionId,
+      payment_intent: overrides.paymentIntentId ?? "pi_test_888",
+      metadata: orderIdEntry,
+    },
+  };
+}
+
+function paymentIntentSucceededEvent(
+  overrides: { orderId?: string; paymentIntentId?: string } = {},
+): PaymentWebhookInput {
+  return {
+    eventId: EVT,
+    eventType: "payment_intent.succeeded",
+    rawEvent: {
+      id: EVT,
+      type: "payment_intent.succeeded",
+    },
+    object: {
+      id: overrides.paymentIntentId ?? "pi_test_888",
+      metadata: { order_id: overrides.orderId ?? ORDER_ID },
+    },
+  };
+}
+
+function checkoutExpiredEvent(): PaymentWebhookInput {
+  return {
+    eventId: EVT,
+    eventType: "checkout.session.expired",
+    rawEvent: { id: EVT, type: "checkout.session.expired" },
+    object: {
+      id: "cs_test_999",
+      metadata: { order_id: ORDER_ID },
+    },
+  };
+}
+
+function paymentFailedEvent(
+  overrides: { failureCode?: string } = {},
+): PaymentWebhookInput {
+  return {
+    eventId: EVT,
+    eventType: "payment_intent.payment_failed",
+    rawEvent: { id: EVT, type: "payment_intent.payment_failed" },
+    object: {
+      id: "pi_test_888",
+      metadata: { order_id: ORDER_ID },
+      last_payment_error: { code: overrides.failureCode ?? "card_declined" },
+    },
+  };
+}
+
+// ===========================================================================
+// Idempotency
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — duplicate delivery (ledger insert returns inserted=false) -> { duplicate }, no domain side effects",
+  async fn() {
+    const { service, calls } = makeService({
+      ledgerInsertResult: {
+        inserted: false,
+        row: fakeLedgerRow({ status: "processed" }),
+      },
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals(outcome, { outcome: "duplicate", eventId: EVT });
+    assertStrictEquals(calls.ledgerInsert.length, 1);
+    assertStrictEquals(calls.ledgerProcessed.length, 0);
+    assertStrictEquals(calls.tx.started, 0);
+    assertStrictEquals(calls.orderFindById.length, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+  },
+});
+
+// ===========================================================================
+// Ignored events
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — unhandled event type (e.g. invoice.created) -> { ignored }, ledger marked processed, no domain side effects",
+  async fn() {
+    const { service, calls } = makeService();
+    const outcome = await service.handleEvent({
+      eventId: EVT,
+      eventType: "invoice.created",
+      rawEvent: { id: EVT, type: "invoice.created" },
+      object: {},
+    });
+    assertEquals(outcome, {
+      outcome: "ignored",
+      eventType: "invoice.created",
+      reason: "not_handled_in_pr_6b",
+    });
+    assertStrictEquals(calls.ledgerProcessed.length, 1);
+    assertStrictEquals(calls.tx.started, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+  },
+});
+
+// ===========================================================================
+// PAID — checkout.session.completed
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (checkout.session.completed) — happy path: succeeded record + paid order + finalized stock + order.paid outbox",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder({ status: "awaiting_payment" }),
+      items: [fakeOrderItem({ stockItemId: STOCK_A, quantity: 30 })],
+    });
+
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+
+    assertEquals(outcome, {
+      outcome: "processed",
+      orderId: ORDER_ID,
+      transition: "marked_paid",
+    });
+
+    // Lookup by session id, NOT by order id.
+    assertEquals(calls.recordLookupBySession, [
+      { provider: "stripe", providerRecordId: "cs_test_999" },
+    ]);
+    assertStrictEquals(calls.recordLookupByOrder.length, 0);
+
+    // Payment record flipped + pi_xxx recorded.
+    assertEquals(calls.recordSucceeded, [
+      { id: RECORD_ID, paymentIntentId: "pi_test_888" },
+    ]);
+
+    // Order flipped.
+    assertEquals(calls.orderMarkPaid, [
+      { orderId: ORDER_ID, paymentRecordId: RECORD_ID },
+    ]);
+
+    // Stock finalized.
+    assertEquals(calls.stockFinalize, [
+      { stockItemId: STOCK_A, quantity: 30 },
+    ]);
+    assertEquals(calls.stockDispensed, [
+      {
+        stockItemId: STOCK_A,
+        quantity: 30,
+        paymentRecordId: RECORD_ID,
+        metadata: undefined,
+      },
+    ]);
+
+    // Outbox emitted with the right payload shape.
+    assertStrictEquals(calls.outbox.length, 1);
+    assertStrictEquals(calls.outbox[0].eventType, "order.paid");
+    const payload = calls.outbox[0].payload;
+    assertStrictEquals(payload.orderId, ORDER_ID);
+    assertStrictEquals(payload.paymentRecordId, RECORD_ID);
+    assertStrictEquals(payload.paymentIntentId, "pi_test_888");
+    assertStrictEquals(payload.providerSessionId, "cs_test_999");
+    assert(Array.isArray(payload.lineItems));
+    assertStrictEquals((payload.lineItems as unknown[]).length, 1);
+
+    // Ledger ends at processed.
+    assertEquals(calls.ledgerProcessed, [EVT]);
+    assertStrictEquals(calls.ledgerFailed.length, 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (checkout.session.completed) — order status NOT awaiting_payment -> no-op, no tx, no outbox",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      // Already paid by a prior delivery.
+      order: fakeOrder({ status: "paid" }),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals(outcome, {
+      outcome: "processed",
+      orderId: ORDER_ID,
+      transition: "no_op",
+    });
+    assertStrictEquals(calls.tx.started, 0);
+    assertStrictEquals(calls.orderMarkPaid.length, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+    // Ledger still marked processed so Stripe doesn't retry.
+    assertEquals(calls.ledgerProcessed, [EVT]);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (checkout.session.completed) — open record not found (already settled) -> no-op",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: null,
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals(outcome.outcome, "processed");
+    assertEquals((outcome as { transition: string }).transition, "no_op");
+    assertStrictEquals(calls.tx.started, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (checkout.session.completed) — no order_id in metadata -> no-op, ledger still processed",
+  async fn() {
+    const { service, calls } = makeService();
+    const outcome = await service.handleEvent(
+      checkoutCompletedEvent({ orderId: null }),
+    );
+    assertEquals(outcome, {
+      outcome: "processed",
+      orderId: null,
+      transition: "no_op",
+    });
+    assertStrictEquals(calls.orderFindById.length, 0);
+    assertStrictEquals(calls.tx.started, 0);
+    assertEquals(calls.ledgerProcessed, [EVT]);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (paid path) — lines with stockItemId=null or quantity=0 are SKIPPED for finalize",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [
+        fakeOrderItem({ id: ORDER_ITEM_A, stockItemId: STOCK_A, quantity: 30 }),
+        // Deferred line: no SKU.
+        fakeOrderItem({ id: ORDER_ITEM_B, stockItemId: null, quantity: 10 }),
+        // Zero-qty line.
+        fakeOrderItem({
+          id: "skip-zero",
+          stockItemId: STOCK_B,
+          quantity: 0,
+        }),
+      ],
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals((outcome as { transition: string }).transition, "marked_paid");
+    // Only ONE finalize call — for the priced/sku'd line.
+    assertEquals(calls.stockFinalize, [
+      { stockItemId: STOCK_A, quantity: 30 },
+    ]);
+    assertEquals(calls.stockDispensed.length, 1);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (paid path) — finalizeReservation returns null -> still records audit row with warning metadata",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem({ stockItemId: STOCK_A, quantity: 30 })],
+      finalizeReturns: null,
+    });
+    await service.handleEvent(checkoutCompletedEvent());
+    assertEquals(calls.stockDispensed, [
+      {
+        stockItemId: STOCK_A,
+        quantity: 30,
+        paymentRecordId: RECORD_ID,
+        metadata: { warning: "finalize_returned_null" },
+      },
+    ]);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (paid path) — order.markPaid returns null (race) -> no outbox, transition=no_op",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder({ status: "awaiting_payment" }),
+      items: [fakeOrderItem()],
+      markPaidReturns: null,
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals((outcome as { transition: string }).transition, "no_op");
+    assertStrictEquals(calls.outbox.length, 0);
+  },
+});
+
+// ===========================================================================
+// PAID — payment_intent.succeeded (lookup by orderId)
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (payment_intent.succeeded) — looks up record by orderId, NOT by session id",
+  async fn() {
+    const { service, calls } = makeService({
+      recordByOrder: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(paymentIntentSucceededEvent());
+    assertEquals((outcome as { transition: string }).transition, "marked_paid");
+    assertStrictEquals(calls.recordLookupBySession.length, 0);
+    assertEquals(calls.recordLookupByOrder, [ORDER_ID]);
+    // paymentIntentId derived from object.id directly.
+    assertEquals(calls.recordSucceeded, [
+      { id: RECORD_ID, paymentIntentId: "pi_test_888" },
+    ]);
+    // Outbox carries the PI id but providerSessionId=null.
+    assertStrictEquals(calls.outbox[0].payload.providerSessionId, null);
+    assertStrictEquals(calls.outbox[0].payload.paymentIntentId, "pi_test_888");
+  },
+});
+
+// ===========================================================================
+// FAILED — payment_intent.payment_failed
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (payment_intent.payment_failed) — record marked failed with code, stock released, order.payment_failed outbox",
+  async fn() {
+    const { service, calls } = makeService({
+      recordByOrder: fakeRecord(),
+      order: fakeOrder({ status: "awaiting_payment" }),
+      items: [fakeOrderItem({ stockItemId: STOCK_A, quantity: 30 })],
+    });
+
+    const outcome = await service.handleEvent(paymentFailedEvent());
+    assertEquals(outcome, {
+      outcome: "processed",
+      orderId: ORDER_ID,
+      transition: "marked_payment_failed",
+    });
+
+    assertEquals(calls.recordFailed, [
+      { id: RECORD_ID, failureReason: "card_declined" },
+    ]);
+    // Order stays awaiting_payment — markPaid never called.
+    assertStrictEquals(calls.orderMarkPaid.length, 0);
+
+    assertEquals(calls.stockRelease, [
+      { stockItemId: STOCK_A, quantity: 30 },
+    ]);
+    assertEquals(calls.stockReleased, [
+      { stockItemId: STOCK_A, quantity: 30, reason: "payment_failed" },
+    ]);
+
+    assertStrictEquals(calls.outbox[0].eventType, "order.payment_failed");
+    const payload = calls.outbox[0].payload;
+    assertStrictEquals(payload.reason, "payment_failed");
+    assertStrictEquals(payload.failureReason, "card_declined");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (payment_intent.payment_failed) — releaseReservation returns null -> NO stock_movements row for that line",
+  async fn() {
+    const { service, calls } = makeService({
+      recordByOrder: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem({ stockItemId: STOCK_A, quantity: 30 })],
+      releaseReturns: null,
+    });
+    await service.handleEvent(paymentFailedEvent());
+    // Release was attempted...
+    assertEquals(calls.stockRelease.length, 1);
+    // ...but no ledger row was written because the guard said
+    // "no actual stock came back" — writing a +30 row anyway
+    // would distort cumulative-sum reconciliation.
+    assertEquals(calls.stockReleased.length, 0);
+  },
+});
+
+// ===========================================================================
+// EXPIRED — checkout.session.expired
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (checkout.session.expired) — record marked expired (cancelled), stock released with reason=checkout_expired",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem({ stockItemId: STOCK_A, quantity: 30 })],
+    });
+
+    const outcome = await service.handleEvent(checkoutExpiredEvent());
+    assertEquals((outcome as { transition: string }).transition, "marked_payment_failed");
+
+    // markExpired (not markFailed) is used.
+    assertEquals(calls.recordExpired, [RECORD_ID]);
+    assertStrictEquals(calls.recordFailed.length, 0);
+
+    assertEquals(calls.stockReleased, [
+      { stockItemId: STOCK_A, quantity: 30, reason: "checkout_expired" },
+    ]);
+
+    const payload = calls.outbox[0].payload;
+    assertStrictEquals(payload.reason, "checkout_expired");
+    assertStrictEquals(payload.failureReason, null);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent (failure path) — order already moved out of awaiting_payment -> no-op (cannot revert paid order's reservation)",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder({ status: "paid" }),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(checkoutExpiredEvent());
+    assertEquals((outcome as { transition: string }).transition, "no_op");
+    assertStrictEquals(calls.recordExpired.length, 0);
+    assertStrictEquals(calls.stockRelease.length, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+  },
+});
+
+// ===========================================================================
+// Error path — handler throws
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — tx body throws -> outcome=failed, ledger marked failed with error message, error never propagates",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+      txThrows: new Error("simulated DB failure"),
+    });
+
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals(outcome.outcome, "failed");
+    assertStrictEquals(
+      (outcome as { error: string }).error,
+      "simulated DB failure",
+    );
+    assertStrictEquals(calls.ledgerFailed.length, 1);
+    assertStrictEquals(calls.ledgerFailed[0].error, "simulated DB failure");
+    assertStrictEquals(calls.ledgerProcessed.length, 0);
+  },
+});

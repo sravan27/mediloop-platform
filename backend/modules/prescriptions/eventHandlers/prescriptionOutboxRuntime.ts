@@ -29,6 +29,7 @@
 import { OutboxPublisher } from "../../shared/events/outboxPublisher.ts";
 import { createFhirMirrorHandler } from "./fhirMirrorHandler.ts";
 import { createPaymentRequestedNotificationHandler } from "./paymentRequestedNotificationHandler.ts";
+import { createFhirMedicationDispenseHandler } from "./fhirMedicationDispenseHandler.ts";
 import type { OutboxEventHandler } from "../../shared/events/outbox.types.ts";
 
 export interface PrescriptionOutboxRuntimeOptions {
@@ -62,6 +63,14 @@ export interface PrescriptionOutboxRuntimeOptions {
    * notificationService-backed factory).
    */
   paymentRequestedHandler?: OutboxEventHandler;
+  /**
+   * Override the FHIR MedicationDispense handler (currently a
+   * STUB — see fhirMedicationDispenseHandler.ts header). The real
+   * implementation is a follow-up PR; this slot is reserved now
+   * so registering it from day-1 keeps the runtime wiring stable
+   * across the cutover.
+   */
+  fhirMedicationDispenseHandler?: OutboxEventHandler;
 }
 
 export interface PrescriptionOutboxRuntime {
@@ -98,6 +107,8 @@ export function createPrescriptionOutboxRuntime(
     options.fhirMirrorHandler ?? createFhirMirrorHandler(),
     options.paymentRequestedHandler ??
       createPaymentRequestedNotificationHandler(),
+    options.fhirMedicationDispenseHandler ??
+      createFhirMedicationDispenseHandler(),
     ...(options.extraHandlers ?? []),
   ];
   for (const handler of handlers) {

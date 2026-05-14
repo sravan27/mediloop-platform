@@ -14,3 +14,7 @@ export {
   createPaymentRequestedNotificationHandler,
   type PaymentRequestedNotificationHandlerOptions,
 } from "./paymentRequestedNotificationHandler.ts";
+export {
+  createFhirMedicationDispenseHandler,
+  type FhirMedicationDispenseHandlerOptions,
+} from "./fhirMedicationDispenseHandler.ts";

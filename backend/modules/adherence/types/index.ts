@@ -249,3 +249,40 @@ export interface CreateDoseConfirmation {
   note: string | null;
   source: DoseConfirmationSource;
 }
+
+// ---------------------------------------------------------------------------
+// Frontend PR 9 — wire body for POST /api/adherence/dose-confirmations.
+//
+// Scaffold-only contract:
+//   - `prescriptionItemId`, `patientId`, `animalId` are NOT carried over
+//     the wire; the service resolves them server-side from the plan
+//     so a patient can't cross-reference another plan's item.
+//   - `source` is forced to `"patient_app"` server-side.
+//   - `no_response` is not accepted from the wire; that value is
+//     reserved for a future Phase-C cron sweep.
+//   - `scheduledAt` may be supplied if the FE knew about a prompted
+//     time; otherwise the row is a free-form "I took this just now"
+//     entry with NULL `scheduled_at`.
+//   - `confirmedAt` defaults to `now()` server-side if omitted.
+// ---------------------------------------------------------------------------
+
+export type DoseConfirmationActionWire =
+  | "taken"
+  | "skipped"
+  | "snoozed"
+  | "side_effect"
+  | "paused_by_doctor"
+  | "ran_out"
+  | "other";
+
+export interface CreateDoseConfirmationBody {
+  recurringPlanId: string;
+  action: DoseConfirmationActionWire;
+  /** Optional free-text patient note. Truncated server-side at 280 chars. */
+  note?: string | null;
+  /** Optional — if the FE knows the prompted dose time, it can echo it
+   *  back so Phase C scoring can pair this row with the schedule. */
+  scheduledAt?: string | null;
+  /** Optional — defaults to "now" server-side. */
+  confirmedAt?: string | null;
+}

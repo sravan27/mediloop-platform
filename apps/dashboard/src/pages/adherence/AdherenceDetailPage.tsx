@@ -38,6 +38,8 @@ import { AdherenceRiskBadge } from "@/components/adherence/AdherenceRiskBadge";
 import { ScoreBar } from "@/components/adherence/ScoreBar";
 import { ComponentsPresentNote } from "@/components/adherence/ComponentsPresentNote";
 import { RefillRequestBadge } from "@/components/adherence/RefillRequestBadge";
+import { DoseConfirmationLogCard } from "@/components/adherence/DoseConfirmationLogCard";
+import { DoseConfirmationTimelineCard } from "@/components/adherence/DoseConfirmationTimelineCard";
 import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
@@ -53,6 +55,7 @@ import {
 import { getRecurringPlan } from "@/services/prescriptionsApi";
 import {
   getLatestSnapshot,
+  listDoseConfirmations,
   listSnapshotHistory,
   type ApiAdherenceSnapshot,
 } from "@/services/adherenceApi";
@@ -332,6 +335,29 @@ function AdherenceDetailInner() {
     enabled: !!planId,
   });
 
+  // PR 9 — patient-reported dose log. Backend visibility is patient
+  // + prescriber-of-record + superadmin (pharmacist/delivery get a
+  // 404 from the route guard), so we only run the query for those
+  // roles. A 404 surfaces as `data: []` via the catch below to keep
+  // the page graceful when the patient has never logged anything.
+  const isDoseViewer = role === "patient" || role === "doctor" ||
+    role === "veterinarian" || role === "superadmin";
+  const doseQuery = useQuery({
+    queryKey: ["dose-confirmations", planId],
+    queryFn: async () => {
+      try {
+        return await listDoseConfirmations(planId ?? "", { limit: 50 });
+      } catch (_err) {
+        // Cross-patient / wrong-tenant get a 404 from the backend.
+        // The parent page already gates the surface; if a future
+        // routing regression leaks through, we still keep the page
+        // usable by returning an empty timeline.
+        return [];
+      }
+    },
+    enabled: !!planId && isDoseViewer,
+  });
+
   const handleMutated = React.useCallback(() => {
     void queryClient.invalidateQueries({
       queryKey: ["recurring-plan", planId],
@@ -339,6 +365,12 @@ function AdherenceDetailInner() {
     void queryClient.invalidateQueries({ queryKey: ["refills", planId] });
     void queryClient.invalidateQueries({
       queryKey: ["recurring-plans", "list"],
+    });
+  }, [queryClient, planId]);
+
+  const handleDoseLogged = React.useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: ["dose-confirmations", planId],
     });
   }, [queryClient, planId]);
 
@@ -360,6 +392,7 @@ function AdherenceDetailInner() {
   const latest = latestQuery.data ?? null;
   const history = historyQuery.data ?? [];
   const refills = refillsQuery.data ?? [];
+  const doseEntries = doseQuery.data ?? [];
 
   return (
     <div className="min-h-screen bg-muted/30 px-4 py-8">
@@ -446,6 +479,34 @@ function AdherenceDetailInner() {
             ) : (
               <HistoryCard snapshots={history} />
             )}
+
+            {/* PR 9 — patient-only "log a dose" entry point. The
+                component itself collapses to null for non-patients,
+                so the parent can render it unconditionally. The
+                disclaimer that dose logs don't yet feed the score
+                lives inside the card. */}
+            <DoseConfirmationLogCard
+              planId={planId}
+              role={userRole}
+              onLogged={handleDoseLogged}
+            />
+
+            {/* PR 9 — read-only timeline. Patients see "Your dose
+                log"; prescribers see "Patient-reported dose log"
+                with a read-only hint. Pharmacist + delivery roles
+                never reach this page; the timeline component also
+                collapses to null for unsupported roles as
+                defence-in-depth. */}
+            {isDoseViewer
+              ? doseQuery.isLoading
+                ? <LoadingPanel label="Loading dose log…" />
+                : (
+                  <DoseConfirmationTimelineCard
+                    role={userRole}
+                    entries={doseEntries}
+                  />
+                )
+              : null}
 
             {refillsLoading ? (
               <LoadingPanel label="Loading refills…" />

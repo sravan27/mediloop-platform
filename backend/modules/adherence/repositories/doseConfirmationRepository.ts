@@ -134,6 +134,37 @@ export class DoseConfirmationRepository {
     );
     return rows.map(rowToConfirmation);
   }
+
+  /**
+   * Frontend PR 9 — UI timeline. Returns the most recent
+   * confirmations for a plan, **including** free-form (NULL
+   * `scheduled_at`) entries so the patient can see everything
+   * they've logged. Newest-first; bounded by `limit` so the
+   * read can't be turned into a pagination-bypass.
+   *
+   * Sort uses `COALESCE(scheduled_at, confirmed_at, created_at)`
+   * so unscheduled entries still appear in chronological order.
+   */
+  async listForPlan(
+    recurringPlanId: string,
+    options: { limit?: number } = {},
+    runner?: Querier,
+  ): Promise<DoseConfirmation[]> {
+    const exec = runner ?? this.db;
+    const limit = Math.min(
+      Math.max(1, Math.trunc(options.limit ?? 50)),
+      200,
+    );
+    const { rows } = await exec.query(
+      `SELECT ${COLS}
+         FROM dose_confirmations
+         WHERE recurring_plan_id = $1::uuid
+         ORDER BY COALESCE(scheduled_at, confirmed_at, created_at) DESC
+         LIMIT ${limit}`,
+      [recurringPlanId],
+    );
+    return rows.map(rowToConfirmation);
+  }
 }
 
 export const doseConfirmationRepository = new DoseConfirmationRepository();

@@ -1,23 +1,28 @@
 /**
- * Frontend PR 2 — pharmacy inbox list.
+ * Frontend PR 2 + PR 6 — pharmacy inbox list with operational actions.
  *
  * Backed by `GET /api/pharmacy/prescriptions` (tenant-scoped). The
  * existing `/pharmacy/prescriptions` redirect in `AppRoutes` is
  * replaced by this page, mounted inside the authenticated shell so
  * the sidebar / workspace switcher stay visible.
  *
- * Read-only — no accept / reject / start-preparation actions in PR 2.
- * The "Open preparation" link routes to the new
- * `/pharmacy/prescriptions/:inboxId/preparation` page.
+ * PR 6 layers in per-row write actions:
+ *   - received  → Accept / Reject
+ *   - accepted  → Open preparation (the preparation page owns the
+ *                 "Start preparation" CTA)
+ *   - preparing → Open preparation
+ *   - ready     → Open preparation
+ *
+ * Heavier write actions (assemble basket, lock for payment) live on
+ * the preparation page so the inbox stays scannable.
  */
 
 import * as React from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { useQuery, keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -39,6 +44,7 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { PharmacyInboxStatusBadge } from "@/components/prescriptions/PharmacyInboxStatusBadge";
+import { PharmacyInboxRowActions } from "@/components/prescriptions/PharmacyInboxRowActions";
 import {
   listPharmacyInbox,
   type ApiPharmacyInboxItem,
@@ -71,8 +77,8 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 function PharmacyInboxListInner() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
 
   const statusParam = searchParams.get("status") ?? "all";
   const status: PharmacyInboxStatus | "all" =
@@ -99,6 +105,10 @@ function PharmacyInboxListInner() {
     setSearchParams(params, { replace: true });
   };
 
+  const invalidateInbox = React.useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["pharmacy", "inbox"] });
+  }, [queryClient]);
+
   return (
     <div className="min-h-screen bg-muted/30 px-4 py-8">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -106,9 +116,9 @@ function PharmacyInboxListInner() {
           <div>
             <h1 className="text-2xl font-semibold">Pharmacy inbox</h1>
             <p className="text-sm text-muted-foreground">
-              Prescriptions routed to this pharmacy. Read-only view —
-              accept / reject and assembly actions are not part of
-              this release.
+              Prescriptions routed to this pharmacy. Accept or reject from
+              this screen; basket assembly and payment lock live inside
+              the preparation view.
             </p>
           </div>
           <Select
@@ -169,45 +179,28 @@ function PharmacyInboxListInner() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((row) => {
-                    const canOpenPreparation =
-                      row.status === "preparing" || row.status === "ready";
-                    return (
-                      <TableRow key={row.id} data-inbox-id={row.id}>
-                        <TableCell className="font-mono text-xs">
-                          {row.id.slice(0, 8)}…
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {row.patientId ? `${row.patientId.slice(0, 8)}…` : "—"}
-                        </TableCell>
-                        <TableCell>
-                          <PharmacyInboxStatusBadge status={row.status} />
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {formatDate(row.createdAt)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {canOpenPreparation ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                navigate(
-                                  `/pharmacy/prescriptions/${row.id}/preparation`,
-                                )
-                              }
-                            >
-                              View preparation
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">
-                              —
-                            </span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                  {items.map((row) => (
+                    <TableRow key={row.id} data-inbox-id={row.id}>
+                      <TableCell className="font-mono text-xs">
+                        {row.id.slice(0, 8)}…
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {row.patientId ? `${row.patientId.slice(0, 8)}…` : "—"}
+                      </TableCell>
+                      <TableCell>
+                        <PharmacyInboxStatusBadge status={row.status} />
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {formatDate(row.createdAt)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <PharmacyInboxRowActions
+                          inbox={row}
+                          onMutated={invalidateInbox}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             )}

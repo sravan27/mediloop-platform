@@ -1,28 +1,39 @@
 /**
- * Frontend PR 2 — read-only pharmacy preparation snapshot.
+ * Frontend PR 2 + PR 6 — pharmacy preparation page.
  *
- *   GET /api/pharmacy/prescriptions/:inboxId/preparation
+ * Hosts the full preparation workflow for one inbox row:
  *
- * Renders the per-line availability table the pharmacist uses to
- * decide what they can fulfil. Strictly read-only:
+ *   inbox.status === "accepted"   → "Start preparation" CTA
+ *   inbox.status === "preparing"  → preparation snapshot + assemble
+ *                                    basket form. If an order is
+ *                                    already assembled, also expose
+ *                                    "Request payment". Once locked,
+ *                                    show the slim payment-session
+ *                                    status (no Stripe URL).
+ *   inbox.status === "ready"      → read-only snapshot (kept from
+ *                                    PR 2). PR 6 doesn't add
+ *                                    actions here.
  *
- *   - no "Assemble order" CTA
- *   - no "Start preparation" CTA
- *   - no quantity override controls
- *   - no patient-substitution prompts
+ * UI principle: one primary action at a time. The page hides
+ * downstream actions until the upstream state is reached, so the
+ * pharmacist never sees both "Save basket" and "Request payment"
+ * competing for attention.
  *
- * The backend only returns this snapshot once the inbox row has been
- * transitioned to `preparing` (POST start-preparation). If the inbox
- * is still `received` / `accepted`, the backend responds with a 4xx
- * carrying `code = "inbox_not_in_preparation"` and we render a clean
- * empty state telling the user the snapshot isn't available yet.
+ * Hard rules respected by this page:
+ *   - no package-sealing / delivery / QR controls or copy
+ *   - no "Mark as paid" CTA
+ *   - the Stripe checkout URL is never rendered to the pharmacist
+ *   - medication details stay inside this pharmacy prescription
+ *     context (we only show them within the preparation card)
  */
 
 import * as React from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ArrowLeft } from "lucide-react";
+
+import { toast } from "sonner";
 
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import { Button } from "@/components/ui/button";
@@ -41,11 +52,24 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { PharmacyInboxStatusBadge } from "@/components/prescriptions/PharmacyInboxStatusBadge";
+import { AssembleBasketForm } from "@/components/prescriptions/AssembleBasketForm";
+import { RequestPaymentModal } from "@/components/prescriptions/RequestPaymentModal";
 import {
+  assemblePharmacyOrder,
+  getPharmacyAssembledOrder,
+  getPharmacyInboxRow,
   getPreparationSnapshot,
+  lockOrderForPayment,
+  startPharmacyPreparation,
+  type ApiAssembledOrderSummary,
+  type ApiPaymentSessionSummary,
+  type ApiPharmacyInboxItem,
   type ApiPreparationItemAvailability,
+  type ApiPreparationSummary,
+  type AssembleOrderInput,
 } from "@/services/pharmacyApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+import { pageErrorMessage } from "@/lib/prescriptions/prescriptionErrorMessages";
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -59,13 +83,130 @@ function formatDate(iso: string | null | undefined): string {
 function PreparationPageInner() {
   const { inboxId } = useParams<{ inboxId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["pharmacy", "preparation", inboxId],
-    queryFn: () => getPreparationSnapshot(inboxId!),
+  // -- 1) Always load the inbox row so we know the current status.
+  //    Bypassing this and going straight to the preparation snapshot
+  //    means we can't show the "Start preparation" CTA when status is
+  //    still "accepted".
+  const inboxQuery = useQuery({
+    queryKey: ["pharmacy", "inbox-row", inboxId],
+    queryFn: () => getPharmacyInboxRow(inboxId!),
     enabled: Boolean(inboxId),
     retry: false,
   });
+
+  const inbox = inboxQuery.data?.inbox ?? null;
+  const status = inbox?.status ?? null;
+  const isPreparing = status === "preparing" || status === "ready";
+  const isAccepted = status === "accepted";
+
+  // -- 2) Conditionally load preparation snapshot once preparing.
+  const prepQuery = useQuery<ApiPreparationSummary>({
+    queryKey: ["pharmacy", "preparation", inboxId],
+    queryFn: () => getPreparationSnapshot(inboxId!),
+    enabled: Boolean(inboxId) && isPreparing,
+    retry: false,
+  });
+
+  // -- 3) Conditionally load any existing assembled draft order so
+  //    the form can hydrate from previously-saved decisions.
+  const orderQuery = useQuery<ApiAssembledOrderSummary | null>({
+    queryKey: ["pharmacy", "order", inboxId],
+    queryFn: () => getPharmacyAssembledOrder(inboxId!),
+    enabled: Boolean(inboxId) && isPreparing,
+    retry: false,
+  });
+
+  // -- 4) Local state for write actions
+  const [starting, setStarting] = React.useState(false);
+  const [assembling, setAssembling] = React.useState(false);
+  const [assembleError, setAssembleError] = React.useState<string | null>(null);
+  const [paymentOpen, setPaymentOpen] = React.useState(false);
+  const [requestingPayment, setRequestingPayment] = React.useState(false);
+  const [paymentError, setPaymentError] = React.useState<string | null>(null);
+  const [paymentSession, setPaymentSession] = React.useState<
+    ApiPaymentSessionSummary | null
+  >(null);
+
+  const refetchAll = React.useCallback(() => {
+    void inboxQuery.refetch();
+    void prepQuery.refetch();
+    void orderQuery.refetch();
+    void queryClient.invalidateQueries({ queryKey: ["pharmacy", "inbox"] });
+  }, [inboxQuery, prepQuery, orderQuery, queryClient]);
+
+  async function handleStartPreparation() {
+    if (!inboxId) return;
+    setStarting(true);
+    try {
+      const snapshot = await startPharmacyPreparation(inboxId);
+      // Optimistically seed the cache so the page re-renders
+      // immediately without waiting for the GET round-trip.
+      queryClient.setQueryData(
+        ["pharmacy", "preparation", inboxId],
+        snapshot,
+      );
+      queryClient.setQueryData(
+        ["pharmacy", "inbox-row", inboxId],
+        { inbox: snapshot.inbox },
+      );
+      toast.success("Preparation started");
+      refetchAll();
+    } catch (err) {
+      toast.error(
+        err instanceof PrescriptionsApiError
+          ? pageErrorMessage(err) ?? "Could not start preparation."
+          : "Could not start preparation.",
+      );
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function handleAssemble(input: AssembleOrderInput) {
+    if (!inboxId) return;
+    setAssembling(true);
+    setAssembleError(null);
+    try {
+      const summary = await assemblePharmacyOrder(inboxId, input);
+      queryClient.setQueryData(["pharmacy", "order", inboxId], summary);
+      toast.success("Basket saved");
+    } catch (err) {
+      if (err instanceof PrescriptionsApiError) {
+        setAssembleError(
+          pageErrorMessage(err) ?? "Could not save the basket.",
+        );
+      } else {
+        setAssembleError("Could not save the basket.");
+      }
+    } finally {
+      setAssembling(false);
+    }
+  }
+
+  async function handleRequestPayment() {
+    if (!inboxId) return;
+    setRequestingPayment(true);
+    setPaymentError(null);
+    try {
+      const session = await lockOrderForPayment(inboxId);
+      setPaymentSession(session);
+      setPaymentOpen(false);
+      toast.success("Payment session created");
+      refetchAll();
+    } catch (err) {
+      if (err instanceof PrescriptionsApiError) {
+        setPaymentError(
+          pageErrorMessage(err) ?? "Could not request payment.",
+        );
+      } else {
+        setPaymentError("Could not request payment.");
+      }
+    } finally {
+      setRequestingPayment(false);
+    }
+  }
 
   if (!inboxId) return null;
 
@@ -83,35 +224,156 @@ function PreparationPageInner() {
           </Button>
         </div>
 
-        {isLoading ? (
-          <LoadingPanel label="Loading preparation snapshot…" />
-        ) : isError ? (
-          // Friendly empty-state for the "snapshot doesn't exist yet"
-          // case (inbox row still in `received` / `accepted`).
-          error instanceof PrescriptionsApiError &&
-          error.code === "inbox_not_in_preparation" ? (
-            <EmptyState
-              title="Preparation hasn't started yet"
-              description="This inbox item is still waiting to be moved into preparation by the pharmacist. The snapshot will appear here once started."
+        {inboxQuery.isLoading
+          ? <LoadingPanel label="Loading inbox row…" />
+          : inboxQuery.isError
+          ? (
+            <ErrorPanel
+              error={inboxQuery.error}
+              onRetry={() => inboxQuery.refetch()}
             />
-          ) : (
-            <ErrorPanel error={error} onRetry={() => refetch()} />
           )
-        ) : !data ? null : (
-          <PreparationBody data={data} formatDate={formatDate} />
-        )}
+          : !inbox
+          ? (
+            <EmptyState
+              title="Inbox row not found"
+              description="This pharmacy inbox item could not be found in the current workspace."
+            />
+          )
+          : (
+            <PreparationBody
+              inbox={inbox}
+              isPreparing={isPreparing}
+              isAccepted={isAccepted}
+              prepQuery={prepQuery}
+              orderQuery={orderQuery}
+              paymentSession={paymentSession}
+              starting={starting}
+              assembling={assembling}
+              assembleError={assembleError}
+              onStartPreparation={() => void handleStartPreparation()}
+              onAssemble={handleAssemble}
+              onOpenRequestPayment={() => {
+                setPaymentError(null);
+                setPaymentOpen(true);
+              }}
+            />
+          )}
+
+        <RequestPaymentModal
+          open={paymentOpen}
+          submitting={requestingPayment}
+          errorMessage={paymentError}
+          patientDueAmount={orderQuery.data?.order.patientDueAmount ?? null}
+          currencyCode={orderQuery.data?.order.currencyCode ?? null}
+          onClose={() => {
+            if (!requestingPayment) {
+              setPaymentOpen(false);
+              setPaymentError(null);
+            }
+          }}
+          onConfirm={handleRequestPayment}
+        />
       </div>
     </div>
   );
 }
 
-function PreparationBody({
-  data,
-  formatDate,
-}: {
-  data: Awaited<ReturnType<typeof getPreparationSnapshot>>;
-  formatDate: (iso: string | null | undefined) => string;
+// ---------------------------------------------------------------------------
+// Workflow body — split out to keep PreparationPageInner readable.
+// ---------------------------------------------------------------------------
+
+function PreparationBody(props: {
+  inbox: ApiPharmacyInboxItem;
+  isPreparing: boolean;
+  isAccepted: boolean;
+  prepQuery: ReturnType<typeof useQuery<ApiPreparationSummary>>;
+  orderQuery: ReturnType<typeof useQuery<ApiAssembledOrderSummary | null>>;
+  paymentSession: ApiPaymentSessionSummary | null;
+  starting: boolean;
+  assembling: boolean;
+  assembleError: string | null;
+  onStartPreparation: () => void;
+  onAssemble: (input: AssembleOrderInput) => Promise<void>;
+  onOpenRequestPayment: () => void;
 }) {
+  const {
+    inbox,
+    isPreparing,
+    isAccepted,
+    prepQuery,
+    orderQuery,
+    paymentSession,
+    starting,
+    assembling,
+    assembleError,
+    onStartPreparation,
+    onAssemble,
+    onOpenRequestPayment,
+  } = props;
+
+  // -- Accept → Start preparation
+  if (isAccepted) {
+    return (
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-xl">
+                Ready to start preparation
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Move this prescription into preparation to load the
+                availability snapshot and begin basket assembly.
+              </p>
+            </div>
+            <PharmacyInboxStatusBadge status={inbox.status} />
+          </div>
+        </CardHeader>
+        <CardContent>
+          <Button
+            onClick={onStartPreparation}
+            disabled={starting}
+            data-testid="start-preparation-confirm"
+          >
+            {starting ? "Starting…" : "Start preparation"}
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // -- Outside the preparing window (still received, or already
+  //    dispensed / cancelled / rejected) → friendly empty-state.
+  if (!isPreparing) {
+    return (
+      <EmptyState
+        title="Preparation isn't available"
+        description={`Inbox status "${inbox.status}" does not allow preparation actions. Please reload or use the inbox view.`}
+      />
+    );
+  }
+
+  // -- preparing / ready: render snapshot + assemble + lock.
+  if (prepQuery.isLoading) {
+    return <LoadingPanel label="Loading preparation snapshot…" />;
+  }
+  if (prepQuery.isError) {
+    return (
+      <ErrorPanel
+        error={prepQuery.error}
+        onRetry={() => prepQuery.refetch()}
+      />
+    );
+  }
+  if (!prepQuery.data) return null;
+
+  const order = orderQuery.data ?? null;
+  const orderStatus = order?.order.status ?? null;
+  const isOrderLocked = orderStatus === "awaiting_payment" ||
+    orderStatus === "paid" ||
+    (order?.order.lockedForPaymentAt != null);
+
   return (
     <>
       <Card>
@@ -120,10 +382,10 @@ function PreparationBody({
             <div>
               <CardTitle className="text-xl">Preparation snapshot</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Started {formatDate(data.preparationStartedAt)}
+                Started {formatDate(prepQuery.data.preparationStartedAt)}
               </p>
             </div>
-            <PharmacyInboxStatusBadge status={data.inbox.status} />
+            <PharmacyInboxStatusBadge status={prepQuery.data.inbox.status} />
           </div>
         </CardHeader>
         <CardContent>
@@ -133,7 +395,7 @@ function PreparationBody({
                 Overall status
               </dt>
               <dd className="text-sm font-medium capitalize">
-                {data.overallStatus.replace(/_/g, " ")}
+                {prepQuery.data.overallStatus.replace(/_/g, " ")}
               </dd>
             </div>
             <div>
@@ -141,7 +403,10 @@ function PreparationBody({
                 Prescription type
               </dt>
               <dd className="text-sm font-medium capitalize">
-                {data.prescription.prescriptionType.replace(/_/g, " ")}
+                {prepQuery.data.prescription.prescriptionType.replace(
+                  /_/g,
+                  " ",
+                )}
               </dd>
             </div>
             <div>
@@ -149,7 +414,7 @@ function PreparationBody({
                 Prescriber type
               </dt>
               <dd className="text-sm font-medium capitalize">
-                {data.prescription.prescriberType}
+                {prepQuery.data.prescription.prescriberType}
               </dd>
             </div>
             <div>
@@ -157,7 +422,7 @@ function PreparationBody({
                 Patient
               </dt>
               <dd className="font-mono text-xs">
-                {data.prescription.patientId}
+                {prepQuery.data.prescription.patientId}
               </dd>
             </div>
           </dl>
@@ -169,64 +434,178 @@ function PreparationBody({
           <CardTitle className="text-lg">Items</CardTitle>
         </CardHeader>
         <CardContent>
-          {data.items.length === 0 ? (
-            <EmptyState
-              title="No items on this prescription"
-              description="The snapshot returned no line items — this typically only happens for malformed test data."
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Medication</TableHead>
-                  <TableHead>Prescribed</TableHead>
-                  <TableHead>Availability</TableHead>
-                  <TableHead>Restock</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((item: ApiPreparationItemAvailability) => (
-                  <TableRow
-                    key={item.prescriptionItemId}
-                    data-item-id={item.prescriptionItemId}
-                  >
-                    <TableCell>
-                      <div className="font-medium">{item.medicationName}</div>
-                      <div className="text-xs font-mono text-muted-foreground">
-                        {item.medicationCodeSystem}: {item.medicationCode}
-                      </div>
-                    </TableCell>
-                    <TableCell className="align-top text-sm">
-                      {item.prescribedQuantity}
-                    </TableCell>
-                    <TableCell className="align-top">
-                      <div className="flex flex-wrap gap-1">
-                        {/* Primary tag first, then orthogonal flags. */}
-                        <AvailabilityBadge tag={item.primaryTag} />
-                        {item.tags
-                          .filter((t) => t !== item.primaryTag)
-                          .map((t) => (
-                            <AvailabilityBadge key={t} tag={t} />
-                          ))}
-                      </div>
-                      {item.exactStock ? (
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          On hand: {item.exactStock.quantityAvailable}
-                        </div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="align-top text-xs text-muted-foreground">
-                      {item.expectedRestockDate
-                        ? formatDate(item.expectedRestockDate)
-                        : "—"}
-                    </TableCell>
+          {prepQuery.data.items.length === 0
+            ? (
+              <EmptyState
+                title="No items on this prescription"
+                description="The snapshot returned no line items — this typically only happens for malformed test data."
+              />
+            )
+            : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Medication</TableHead>
+                    <TableHead>Prescribed</TableHead>
+                    <TableHead>Availability</TableHead>
+                    <TableHead>Restock</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                </TableHeader>
+                <TableBody>
+                  {prepQuery.data.items.map(
+                    (item: ApiPreparationItemAvailability) => (
+                      <TableRow
+                        key={item.prescriptionItemId}
+                        data-item-id={item.prescriptionItemId}
+                      >
+                        <TableCell>
+                          <div className="font-medium">
+                            {item.medicationName}
+                          </div>
+                          <div className="text-xs font-mono text-muted-foreground">
+                            {item.medicationCodeSystem}: {item.medicationCode}
+                          </div>
+                        </TableCell>
+                        <TableCell className="align-top text-sm">
+                          {item.prescribedQuantity}
+                        </TableCell>
+                        <TableCell className="align-top">
+                          <div className="flex flex-wrap gap-1">
+                            <AvailabilityBadge tag={item.primaryTag} />
+                            {item.tags
+                              .filter((t) => t !== item.primaryTag)
+                              .map((t) => (
+                                <AvailabilityBadge key={t} tag={t} />
+                              ))}
+                          </div>
+                          {item.exactStock
+                            ? (
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                On hand: {item.exactStock.quantityAvailable}
+                              </div>
+                            )
+                            : null}
+                        </TableCell>
+                        <TableCell className="align-top text-xs text-muted-foreground">
+                          {item.expectedRestockDate
+                            ? formatDate(item.expectedRestockDate)
+                            : "—"}
+                        </TableCell>
+                      </TableRow>
+                    ),
+                  )}
+                </TableBody>
+              </Table>
+            )}
         </CardContent>
       </Card>
+
+      {/* Assembly form. Hidden once the order is locked for payment
+          so we don't tempt the pharmacist to "fix" a charged basket. */}
+      {!isOrderLocked && prepQuery.data.items.length > 0
+        ? (
+          <AssembleBasketForm
+            items={prepQuery.data.items}
+            existingOrder={order}
+            submitting={assembling}
+            pageError={assembleError}
+            onSubmit={onAssemble}
+          />
+        )
+        : null}
+
+      {/* Request payment (only after a basket is saved and before lock).
+          The locked state below replaces this card.
+
+          Note: the actual Stripe checkout URL is intentionally absent
+          from this UI — the patient receives it via their own flow,
+          and the pharmacist only sees that a session was created. */}
+      {order && !isOrderLocked
+        ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Request payment</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Once you've saved the basket above, request payment to
+                lock the order and open a secure payment link for the
+                patient.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <Button
+                onClick={onOpenRequestPayment}
+                data-testid="open-request-payment"
+              >
+                Request payment
+              </Button>
+            </CardContent>
+          </Card>
+        )
+        : null}
+
+      {isOrderLocked
+        ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Payment session</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                The basket is locked. The patient has been issued a
+                payment link via Stripe. This page does not show the
+                checkout URL — the patient receives it through their
+                own flow, and Stripe confirms the final payment.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-muted-foreground">
+                    Order status
+                  </dt>
+                  <dd
+                    className="text-sm font-medium"
+                    data-testid="locked-order-status"
+                  >
+                    {orderStatus ?? "—"}
+                  </dd>
+                </div>
+                {paymentSession
+                  ? (
+                    <>
+                      <div>
+                        <dt className="text-xs uppercase tracking-wide text-muted-foreground">
+                          Session status
+                        </dt>
+                        <dd
+                          className="text-sm font-medium"
+                          data-testid="payment-session-status"
+                        >
+                          {paymentSession.status}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs uppercase tracking-wide text-muted-foreground">
+                          Provider
+                        </dt>
+                        <dd className="text-sm font-medium capitalize">
+                          {paymentSession.provider}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs uppercase tracking-wide text-muted-foreground">
+                          Expires
+                        </dt>
+                        <dd className="text-sm font-medium">
+                          {formatDate(paymentSession.expiresAt)}
+                        </dd>
+                      </div>
+                    </>
+                  )
+                  : null}
+              </dl>
+            </CardContent>
+          </Card>
+        )
+        : null}
     </>
   );
 }

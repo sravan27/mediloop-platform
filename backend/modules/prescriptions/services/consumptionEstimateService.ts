@@ -63,17 +63,35 @@ import type {
   PrescriptionItem,
   RecurringPrescriptionPlan,
 } from "../types/index.ts";
+import {
+  MedicationRefillPolicyRepository,
+  medicationRefillPolicyRepository,
+} from "../../adherence/repositories/medicationRefillPolicyRepository.ts";
+import {
+  DEFAULT_BUFFER,
+  resolveRefillBuffer,
+} from "../../adherence/services/refillBufferResolver.ts";
 
 type WithTransactionFn = typeof withTransaction;
 
-/** Days before depletion the reminder should fire. PR 9 scope is 5. */
-export const REMINDER_LEAD_DAYS = 5;
+/**
+ * @deprecated Phase B replaces the hard-coded 5-day lead with the
+ * dynamic buffer resolved by `refillBufferResolver`. Kept exported
+ * so tests that captured the old constant continue to compile; the
+ * value is now the global minimum (still 5) per spec §2.3.
+ */
+export const REMINDER_LEAD_DAYS = DEFAULT_BUFFER.globalMinimumBufferDays;
 
 /** Default for `dose_amount` when missing on the prescription item. */
 const DEFAULT_DOSE_AMOUNT = 1;
 
 /** Pure-function depletion math. Exported separately so tests can
- *  hammer edge cases without needing a DB. */
+ *  hammer edge cases without needing a DB.
+ *
+ *  Phase B (PR 12) added an optional `reminderBufferDays` parameter
+ *  so callers can pass a dynamically-resolved buffer. The default
+ *  still matches the historical 5-day lead so existing callers and
+ *  tests are unchanged. */
 export function computeConsumption(
   inputs: {
     prescribedQuantity: number;
@@ -81,6 +99,7 @@ export function computeConsumption(
     frequencyPerDay: number | null;
   },
   dispensedAt: string,
+  reminderBufferDays: number = REMINDER_LEAD_DAYS,
 ): ComputedConsumption {
   if (!Number.isFinite(inputs.prescribedQuantity) || inputs.prescribedQuantity <= 0) {
     throw PrescriptionServiceError.badRequest(
@@ -104,7 +123,10 @@ export function computeConsumption(
   const daysRemaining = Math.max(0, Math.floor(unitsOnHand / unitsPerDay));
 
   const runOutDate = addDaysIso(dispensedAt, daysRemaining);
-  const nextEligibleRefillDate = addDaysIso(runOutDate, -REMINDER_LEAD_DAYS);
+  const safeBufferDays = Number.isFinite(reminderBufferDays) && reminderBufferDays >= 0
+    ? Math.floor(reminderBufferDays)
+    : REMINDER_LEAD_DAYS;
+  const nextEligibleRefillDate = addDaysIso(runOutDate, -safeBufferDays);
 
   return {
     unitsOnHand,
@@ -122,6 +144,12 @@ export class ConsumptionEstimateService {
     private readonly planRepo: RecurringPlanRepository = recurringPlanRepository,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
+    /** Phase B (PR 12) — when set, the service resolves the dynamic
+     *  refill buffer from `medication_refill_policy` before invoking
+     *  `computeConsumption`. Defaults to the live repository; tests
+     *  pass a fake or `null` to keep using the static fallback. */
+    private readonly policyRepo: MedicationRefillPolicyRepository | null =
+      medicationRefillPolicyRepository,
   ) {}
 
   /**
@@ -139,11 +167,29 @@ export class ConsumptionEstimateService {
     plan: RecurringPrescriptionPlan;
     item: Pick<
       PrescriptionItem,
-      "id" | "prescribedQuantity" | "doseAmount" | "frequencyPerDay" | "boxSize"
+      | "id"
+      | "prescribedQuantity"
+      | "doseAmount"
+      | "frequencyPerDay"
+      | "boxSize"
+      | "medicationCode"
+      | "genericGroupCode"
     >;
     dispensedAt: string;
     estimateSource: ConsumptionEstimateSource;
   }): Promise<MedicationConsumptionEstimate> {
+    // Phase B: resolve the dynamic refill buffer for this medication
+    // BEFORE the depletion math runs. Falls back to the global default
+    // when no policy repository was injected (tests) or no row matches.
+    let bufferDays: number = REMINDER_LEAD_DAYS;
+    if (this.policyRepo) {
+      const policy = await this.policyRepo.findApplicable({
+        drugCode: input.item.medicationCode,
+        genericGroupCode: input.item.genericGroupCode,
+      });
+      bufferDays = resolveRefillBuffer(policy).bufferDays;
+    }
+
     const computed = computeConsumption(
       {
         prescribedQuantity: input.item.prescribedQuantity,
@@ -151,6 +197,7 @@ export class ConsumptionEstimateService {
         frequencyPerDay: input.item.frequencyPerDay,
       },
       input.dispensedAt,
+      bufferDays,
     );
 
     return await this.txRunner(async (runner) => {

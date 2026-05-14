@@ -32,6 +32,7 @@ import { createPaymentRequestedNotificationHandler } from "./paymentRequestedNot
 import { createFhirMedicationDispenseHandler } from "./fhirMedicationDispenseHandler.ts";
 import { createRecurringPlanNotificationHandler } from "./recurringPlanNotificationHandler.ts";
 import { createRefillNotificationHandler } from "./refillNotificationHandler.ts";
+import { createAdherenceTriggerHandler } from "../../adherence/eventHandlers/adherenceTriggerHandler.ts";
 import type { OutboxEventHandler } from "../../shared/events/outbox.types.ts";
 
 export interface PrescriptionOutboxRuntimeOptions {
@@ -84,6 +85,13 @@ export interface PrescriptionOutboxRuntimeOptions {
    * real notificationService + topic-broadcast-backed factory.
    */
   refillNotificationHandler?: OutboxEventHandler;
+  /**
+   * Override the adherence trigger handler (Phase B / PR 12 —
+   * subscribes to `delivery.completed`, builds an adherence
+   * snapshot). Tests inject a recording fake; production uses the
+   * default `createAdherenceTriggerHandler()`.
+   */
+  adherenceTriggerHandler?: OutboxEventHandler;
 }
 
 export interface PrescriptionOutboxRuntime {
@@ -125,6 +133,7 @@ export function createPrescriptionOutboxRuntime(
     options.recurringPlanNotificationHandler ??
       createRecurringPlanNotificationHandler(),
     options.refillNotificationHandler ?? createRefillNotificationHandler(),
+    options.adherenceTriggerHandler ?? createAdherenceTriggerHandler(),
     ...(options.extraHandlers ?? []),
   ];
   for (const handler of handlers) {

@@ -332,6 +332,13 @@ export type DomainEventType =
   | "recurring_plan.resumed"
   | "recurring_plan.ended"
   | "recurring_plan.cancelled"
+  // Adherence engine — Phase B (PR 12). All three events are
+  // emitted to the outbox for audit + future-frontend subscription
+  // but no notification handler is registered yet (Choice 3.A —
+  // safe data path while we tune false positives).
+  | "adherence.snapshot_created"
+  | "adherence.severe_risk_detected"
+  | "adherence.cycle_late"
   // Pharmacy
   | "pharmacy.prescription_received"
   | "pharmacy.prescription_viewed"

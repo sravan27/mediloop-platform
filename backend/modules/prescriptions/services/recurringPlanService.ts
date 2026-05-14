@@ -325,6 +325,8 @@ export class RecurringPlanService {
             doseAmount: item.doseAmount,
             frequencyPerDay: item.frequencyPerDay,
             boxSize: item.boxSize,
+            medicationCode: item.medicationCode,
+            genericGroupCode: item.genericGroupCode,
           },
           dispensedAt,
           estimateSource: "dosage_formula",

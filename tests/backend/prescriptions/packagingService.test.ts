@@ -693,6 +693,45 @@ Deno.test("getPackage — wrong tenant -> 404", testOpts, async () => {
   assertEquals((err as PrescriptionServiceError).status, 404);
 });
 
+Deno.test("getPackage — response NEVER contains rawToken, token, or any 'mlp-' plaintext", testOpts, async () => {
+  // Hardens the spec promise that the raw QR token is one-shot:
+  // surfaced ONLY at POST /seal, never echoed by GET endpoints.
+  const { service } = makeService({
+    packageById: fakePackage({ status: "sealed" }),
+    delivery: fakeDelivery({
+      // Even if a bogus raw-token-shaped value somehow ended up in
+      // the hash column, this assert would still pass because we
+      // also reject any 'mlp-...' substring anywhere in the JSON.
+      deliveryVerificationTokenHash: "abc123hashonly",
+    }),
+  });
+  const view = await service.getPackage(PHARMACIST_ACTOR, PACKAGE_ID);
+
+  // 1. Structural: no top-level token / rawToken / qrPayload field.
+  const topKeys = Object.keys(view);
+  assert(!topKeys.includes("rawToken"));
+  assert(!topKeys.includes("token"));
+  assert(!topKeys.includes("qrPayload"));
+
+  // 2. Defense in depth: serialised view must not contain the
+  //    Mediloop delivery-token prefix anywhere (a stray field
+  //    accidentally carrying the token would surface here).
+  const serialised = JSON.stringify(view);
+  assert(
+    !serialised.includes("mlp-"),
+    `getPackage view leaked something token-shaped: ${serialised}`,
+  );
+
+  // 3. The hash IS present (so downstream readers can correlate
+  //    with the scan-attempt audit table) — but that's a one-way
+  //    digest of the token, not the token itself.
+  assert(view.delivery !== null);
+  assertEquals(
+    typeof view.delivery!.deliveryVerificationTokenHash,
+    "string",
+  );
+});
+
 Deno.test("getPackage — non-pharmacist role rejected with 403", testOpts, async () => {
   const { service } = makeService({ packageById: fakePackage() });
   const err = await assertRejects(

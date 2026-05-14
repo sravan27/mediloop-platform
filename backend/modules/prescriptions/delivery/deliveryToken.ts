@@ -7,8 +7,10 @@
  *      It is NOT the official prescription QR.
  *   3. Tokens are single-use; verification flips the delivery to a terminal
  *      state which prevents replay.
- *   4. Tokens expire (default 24h). A background job also purges hashes for
- *      completed deliveries to limit blast radius.
+ *   4. Tokens expire. The default lifetime is configurable via
+ *      `DELIVERY_TOKEN_TTL_DAYS` (defaults to 14 days), capped at 30 days at
+ *      the lib level. A background job also purges hashes for completed
+ *      deliveries to limit blast radius.
  *
  * Token format: 256-bit (32-byte) random value, encoded as base64url with
  * a 4-letter "mlp-" prefix so misrouted tokens are obvious in logs.
@@ -16,6 +18,48 @@
 
 const TOKEN_PREFIX = "mlp-";
 const TOKEN_RANDOM_BYTES = 32;
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Phase 2 PR 8 — fallback lifetime when neither
+ * `DELIVERY_TOKEN_TTL_DAYS` env nor a per-call override is set.
+ */
+const DEFAULT_TOKEN_LIFETIME_DAYS = 14;
+/**
+ * Hard upper bound for ANY token lifetime, including the env override.
+ * Tokens valid longer than this should be re-sealed instead.
+ */
+const MAX_TOKEN_LIFETIME_DAYS = 30;
+const MAX_TOKEN_LIFETIME_MS = MAX_TOKEN_LIFETIME_DAYS * ONE_DAY_MS;
+
+/**
+ * Returns the configured default token lifetime in milliseconds.
+ *
+ * Priority:
+ *   1. `DELIVERY_TOKEN_TTL_DAYS` env (parsed as integer days)
+ *   2. {@link DEFAULT_TOKEN_LIFETIME_DAYS}
+ *
+ * Always clamped to (0, MAX_TOKEN_LIFETIME_MS].
+ */
+export function defaultDeliveryTokenLifetimeMs(): number {
+  const raw = Deno.env.get("DELIVERY_TOKEN_TTL_DAYS");
+  if (raw && raw.trim().length > 0) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.min(parsed * ONE_DAY_MS, MAX_TOKEN_LIFETIME_MS);
+    }
+    console.warn(
+      `[deliveryToken] invalid DELIVERY_TOKEN_TTL_DAYS=${raw}; falling back to ${DEFAULT_TOKEN_LIFETIME_DAYS} days`,
+    );
+  }
+  return DEFAULT_TOKEN_LIFETIME_DAYS * ONE_DAY_MS;
+}
+
+/**
+ * The absolute upper bound used when callers ask for a custom TTL,
+ * exposed so the service layer doesn't have to hardcode the cap.
+ */
+export const MAX_DELIVERY_TOKEN_LIFETIME_MS = MAX_TOKEN_LIFETIME_MS;
 
 export interface GeneratedDeliveryToken {
   /** Plaintext token to embed in the QR. Show once, never persist. */
@@ -29,16 +73,18 @@ export interface GeneratedDeliveryToken {
 /**
  * Create a fresh single-use delivery token with the given lifetime.
  *
- * @param lifetimeMs Token lifetime in milliseconds. Defaults to 24h. Cap at
- *   7d — tokens that live longer should be re-issued rather than long-lived.
+ * @param lifetimeMs Token lifetime in milliseconds. Defaults to the value
+ *   from {@link defaultDeliveryTokenLifetimeMs} (env-driven, 14 days
+ *   fallback). Hard-capped at {@link MAX_DELIVERY_TOKEN_LIFETIME_MS} —
+ *   tokens that live longer should be re-issued rather than long-lived.
  */
 export async function generateDeliveryToken(
-  lifetimeMs: number = 24 * 60 * 60 * 1000,
+  lifetimeMs: number = defaultDeliveryTokenLifetimeMs(),
 ): Promise<GeneratedDeliveryToken> {
   if (lifetimeMs <= 0) {
     throw new Error("Delivery token lifetime must be positive");
   }
-  const capped = Math.min(lifetimeMs, 7 * 24 * 60 * 60 * 1000);
+  const capped = Math.min(lifetimeMs, MAX_TOKEN_LIFETIME_MS);
 
   const bytes = new Uint8Array(TOKEN_RANDOM_BYTES);
   crypto.getRandomValues(bytes);

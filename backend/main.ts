@@ -56,6 +56,7 @@ import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.
 import { recurringPlanRoutes } from "./modules/prescriptions/routes/recurringPlans.ts";
 import { refillRequestRoutes } from "./modules/prescriptions/routes/refillRequests.ts";
 import { adherenceReadsRoutes } from "./modules/adherence/routes/adherenceReads.ts";
+import { pharmacyDirectoryRoutes } from "./modules/prescriptions/routes/pharmacyDirectory.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -314,6 +315,10 @@ app.use(refillRequestRoutes.allowedMethods());
 // Frontend PR 3 — adherence read-only routes (latest + history per plan).
 app.use(adherenceReadsRoutes.routes());
 app.use(adherenceReadsRoutes.allowedMethods());
+// Frontend PR 5 — thin SELECT-only directory routes powering the
+// patient routing card (pharmacy chooser + default pharmacy display).
+app.use(pharmacyDirectoryRoutes.routes());
+app.use(pharmacyDirectoryRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

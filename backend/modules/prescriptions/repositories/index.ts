@@ -37,3 +37,7 @@ export {
   StockMovementRepository,
   stockMovementRepository,
 } from "./stockMovementRepository.ts";
+export {
+  StripeWebhookEventRepository,
+  stripeWebhookEventRepository,
+} from "./stripeWebhookEventRepository.ts";

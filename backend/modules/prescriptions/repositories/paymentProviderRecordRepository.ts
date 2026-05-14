@@ -174,6 +174,154 @@ export class PaymentProviderRecordRepository {
     if (rows.length === 0) return null;
     return rowToRecord(rows[0] as Record<string, unknown>);
   }
+
+  // --------------------------------------------------------------
+  // PR 6b — webhook lifecycle methods.
+  //
+  // All three transitions below share the same shape: a guarded
+  // UPDATE that only matches if the row is currently open. That
+  // makes them safe to call from a re-delivered webhook — a second
+  // `payment_intent.succeeded` for the same record finds status
+  // already `succeeded` and returns null (no rows). The service
+  // treats null as a no-op (already terminal). This is the same
+  // pattern as markCancelled.
+  // --------------------------------------------------------------
+
+  /**
+   * Flip an open row to `succeeded`. Sets succeeded_at = now().
+   * Optionally records the provider's payment-intent id in
+   * metadata (Stripe sends the PI id on
+   * `checkout.session.completed`; we want it for later
+   * reconciliation / refund flows).
+   *
+   * Returns null when no row matched — interpreted by the service
+   * as "already succeeded or cancelled" and treated as a no-op.
+   */
+  async markSucceeded(
+    id: string,
+    options: { paymentIntentId?: string | null } = {},
+    runner: Querier = postgresService,
+  ): Promise<PaymentProviderRecord | null> {
+    // jsonb_set is null-safe: if metadata is null/empty, the
+    // result is `{"paymentIntentId": "pi_..."}`. We only patch
+    // when an id was given; otherwise leave metadata untouched.
+    const patchClause = options.paymentIntentId
+      ? `, metadata = COALESCE(metadata, '{}'::jsonb)
+                       || jsonb_build_object('paymentIntentId', $2::text)`
+      : "";
+    const params: unknown[] = [id];
+    if (options.paymentIntentId) params.push(options.paymentIntentId);
+
+    const { rows } = await runner.query(
+      `UPDATE payment_provider_records
+          SET status       = 'succeeded',
+              succeeded_at = now()
+              ${patchClause}
+        WHERE id = $1
+          AND status IN ('requires_action', 'pending', 'authorized')
+        RETURNING ${COLUMNS}`,
+      params,
+    );
+    if (rows.length === 0) return null;
+    return rowToRecord(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Flip an open row to `failed`. Sets failed_at = now() and
+   * stamps a short failure reason into metadata under
+   * `failureReason` (e.g. "card_declined", "expired_card") so
+   * patient-side UI can surface a hint without round-tripping to
+   * Stripe.
+   *
+   * Returns null when no row matched.
+   */
+  async markFailed(
+    id: string,
+    options: { failureReason?: string | null } = {},
+    runner: Querier = postgresService,
+  ): Promise<PaymentProviderRecord | null> {
+    const patchClause = options.failureReason
+      ? `, metadata = COALESCE(metadata, '{}'::jsonb)
+                       || jsonb_build_object('failureReason', $2::text)`
+      : "";
+    const params: unknown[] = [id];
+    if (options.failureReason) params.push(options.failureReason);
+
+    const { rows } = await runner.query(
+      `UPDATE payment_provider_records
+          SET status    = 'failed',
+              failed_at = now()
+              ${patchClause}
+        WHERE id = $1
+          AND status IN ('requires_action', 'pending', 'authorized')
+        RETURNING ${COLUMNS}`,
+      params,
+    );
+    if (rows.length === 0) return null;
+    return rowToRecord(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Flip an open row to `cancelled` with `metadata.failureReason
+   * = "expired"`. This is structurally the same transition as
+   * markCancelled — we use the cancelled status because Stripe's
+   * `checkout.session.expired` is not a payment failure (no card
+   * was even attempted), it's a session timeout. Patient can
+   * renew via OrderPaymentService.renewPaymentSession.
+   *
+   * Kept as a distinct method (rather than re-using
+   * markCancelled) so the calling service reads cleanly:
+   *
+   *   await paymentRecordRepo.markExpired(record.id, runner);
+   *
+   * vs an opaque markCancelled() call from a webhook handler.
+   */
+  async markExpired(
+    id: string,
+    runner: Querier = postgresService,
+  ): Promise<PaymentProviderRecord | null> {
+    const { rows } = await runner.query(
+      `UPDATE payment_provider_records
+          SET status       = 'cancelled',
+              cancelled_at = now(),
+              metadata     = COALESCE(metadata, '{}'::jsonb)
+                              || jsonb_build_object('failureReason', 'expired')
+        WHERE id = $1
+          AND status IN ('requires_action', 'pending', 'authorized')
+        RETURNING ${COLUMNS}`,
+      [id],
+    );
+    if (rows.length === 0) return null;
+    return rowToRecord(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Look up the OPEN record for an order by (provider, providerRecordId).
+   * Used by the webhook service: Stripe events carry the
+   * checkout-session id, not our internal record id, so we need
+   * this lookup to find the row to transition.
+   *
+   * Returns null when no open row matched — interpreted by the
+   * service as "session already settled or never existed" which
+   * is a 200-OK no-op (a duplicate webhook delivery would land here).
+   */
+  async findOpenByProviderRecordId(
+    provider: PaymentProvider,
+    providerRecordId: string,
+    runner: Querier = postgresService,
+  ): Promise<PaymentProviderRecord | null> {
+    const { rows } = await runner.query(
+      `SELECT ${COLUMNS}
+         FROM payment_provider_records
+        WHERE provider = $1
+          AND provider_record_id = $2
+          AND status IN ('requires_action', 'pending', 'authorized')
+        LIMIT 1`,
+      [provider, providerRecordId],
+    );
+    if (rows.length === 0) return null;
+    return rowToRecord(rows[0] as Record<string, unknown>);
+  }
 }
 
 export const paymentProviderRecordRepository =

@@ -297,10 +297,18 @@ export type DomainEventType =
   | "pharmacy.prescription_rejected"
   | "pharmacy.preparation_started"
   | "pharmacy.order_assembled"
-  // Payment request side (Phase 2 PR 6a). The paid / failed events
-  // land in the next PR (webhook).
+  // Payment request side (Phase 2 PR 6a).
   | "order.payment_requested"
   | "order.payment_session_renewed"
+  // Payment confirmation side (Phase 2 PR 6b — Stripe webhook lifecycle).
+  // `order.paid` is the canonical "money received, stock finalized,
+  // order may now move toward packaging" signal. `order.payment_failed`
+  // covers expired-checkout, payment-intent failure, and any other
+  // terminal not-going-to-be-paid transition; on this event the order
+  // returns to a renewable awaiting_payment state with the reservation
+  // released.
+  | "order.paid"
+  | "order.payment_failed"
   // Refill
   | "refill.estimate_calculated"
   | "refill.request_created"

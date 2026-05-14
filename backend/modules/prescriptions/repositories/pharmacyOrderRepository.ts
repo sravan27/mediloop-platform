@@ -256,6 +256,47 @@ export class PharmacyOrderRepository {
    * because the lock action is the canonical moment those numbers
    * become immutable. The service computes them upstream.
    */
+  /**
+   * Phase 2 PR 6b — Stripe webhook lifecycle.
+   *
+   * Transition `awaiting_payment` -> `paid`. Guarded WHERE
+   * status='awaiting_payment' so:
+   *
+   *   - a duplicate webhook delivery finds the order already
+   *     paid, returns null, and the service treats it as a no-op
+   *   - an order that was cancelled / expired between the
+   *     webhook arriving and this UPDATE running is left alone
+   *     (which is the correct outcome — the patient already
+   *     gave up on this session before we found out it succeeded)
+   *
+   * Also links the `payment_id` (our internal
+   * payment_provider_records.id, NOT the Stripe pi_xxx — we keep
+   * that in metadata on the payment record itself) so reads can
+   * navigate order -> settled payment without a join through
+   * provider_record_id.
+   *
+   * Returns null when no row matched. Service interprets null
+   * as a no-op success path.
+   */
+  async markPaid(
+    orderId: string,
+    input: { paymentRecordId: string },
+    runner: Querier = postgresService,
+  ): Promise<PharmacyOrder | null> {
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_orders
+          SET status     = 'paid',
+              paid_at    = now(),
+              payment_id = $2
+        WHERE id = $1
+          AND status = 'awaiting_payment'
+        RETURNING ${ORDER_COLUMNS}`,
+      [orderId, input.paymentRecordId],
+    );
+    if (rows.length === 0) return null;
+    return rowToOrder(rows[0] as Record<string, unknown>);
+  }
+
   async lockForPayment(
     orderId: string,
     input: {

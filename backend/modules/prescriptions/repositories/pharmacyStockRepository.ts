@@ -420,6 +420,131 @@ export class PharmacyStockRepository {
     if (rows.length === 0) return null;
     return rowToStockItem(rows[0] as Record<string, unknown>);
   }
+
+  // --------------------------------------------------------------
+  // PR 6b — webhook lifecycle: finalize OR release a reservation.
+  //
+  // Recap of how stock counters move along an order lifecycle:
+  //
+  //   assemble basket    -> no change (PR #33)
+  //   lock for payment   -> available -= q ; reserved += q   (PR #34)
+  //   PAYMENT SUCCESS    -> reserved -= q                    (PR 6b, here)
+  //                         available stays as-is (was already
+  //                         deducted at reserve time)
+  //                         stock_movements row: kind=sold,
+  //                         delta=0 (the inventory effect was
+  //                         already booked at reservation; this
+  //                         row is the audit-trail link between
+  //                         the reservation and its terminal
+  //                         outcome)
+  //
+  //   PAYMENT FAILED/    -> reserved -= q ; available += q   (PR 6b, here)
+  //   EXPIRED               stock_movements row:
+  //                         kind=reservation_released, delta=+q
+  //
+  // Both methods are guarded WHERE quantity_reserved >= $qty so
+  // a double webhook delivery can't double-debit reserved.
+  // --------------------------------------------------------------
+
+  /**
+   * Convert a reservation to a finalized dispense.
+   *
+   *   quantity_reserved -= qty
+   *   quantity_available unchanged (was already debited at
+   *                                  reserveQuantity time)
+   *
+   * Guarded WHERE quantity_reserved >= qty so a re-delivered
+   * `checkout.session.completed` after a successful first
+   * settlement returns null (no-op).
+   */
+  async finalizeReservation(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    if (!(quantity > 0)) return null;
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET quantity_reserved  = quantity_reserved - $3
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND quantity_reserved >= $3
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          expiry_date,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [stockItemId, pharmacyTenantId, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Release a reservation back into the available pool. Used on
+   * the payment failure / expiry path so the patient (or a
+   * different patient) can buy the same SKU again.
+   *
+   *   quantity_reserved -= qty
+   *   quantity_available += qty   (this one was debited at
+   *                                reserve time and must come back)
+   *
+   * Guarded WHERE quantity_reserved >= qty for the same reason
+   * as finalizeReservation.
+   */
+  async releaseReservation(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    quantity: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    if (!(quantity > 0)) return null;
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET quantity_reserved  = quantity_reserved  - $3,
+              quantity_available = quantity_available + $3
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND quantity_reserved >= $3
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          expiry_date,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [stockItemId, pharmacyTenantId, quantity],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
 }
 
 function toNumber(v: unknown): number {

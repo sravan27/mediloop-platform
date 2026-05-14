@@ -13,14 +13,30 @@
  *      A second call returns 409 `package_already_exists`.
  *
  *   2. `sealPackage(actor, packageId, body)`
- *      Pre-condition: the package is in status `created` and belongs
- *      to the calling tenant. Order must still be `paid` (we don't
- *      let a cancelled/refunded order be sealed).
- *      Effect: transition `created` -> `sealed`, generate a fresh
- *      delivery token (default 14 days, env-configurable, per-call
- *      override capped at 30 days), persist its hash to a new
- *      `deliveries` row, return the RAW token + expiry exactly once.
- *      Emits `package.sealed`.
+ *      Pre-condition: the package belongs to the calling tenant and
+ *      the order is `paid`.
+ *
+ *      Two valid transitions:
+ *
+ *      A. Initial seal (`package.status = 'created'`):
+ *         Transition `created` -> `sealed`, generate a fresh delivery
+ *         token (default 14 days, env-configurable, per-call override
+ *         capped at 30 days), insert a new `deliveries` row, return
+ *         the RAW token + expiry exactly ONCE. Emits `package.sealed`.
+ *
+ *      B. Re-seal after token expiry (`package.status = 'sealed'`):
+ *         Allowed only when the package's most-recent delivery has an
+ *         EXPIRED token AND is still in a pre-pickup state
+ *         (`pending_assignment` | `assigned`). The pharmacist needs a
+ *         fresh QR because the old one cannot be honoured anymore.
+ *         Effect: leave the package row untouched (it's physically
+ *         sealed already; `sealed_at` keeps the original timestamp),
+ *         mark the stale delivery as `returned_to_pharmacy`, insert
+ *         a NEW deliveries row with a fresh token, and emit a new
+ *         `package.sealed` event with `reseal: true`. Re-seal is
+ *         REJECTED with 409 if the existing delivery is still
+ *         active (token not expired) or already picked up / delivered
+ *         / failed.
  *
  *   3. `getPackage(actor, packageId)`
  *      Reads the package + (if sealed) the delivery view. NEVER
@@ -259,51 +275,142 @@ export class PackagingService {
       );
     }
 
+    // ----- Re-seal eligibility check (outside tx) -----------------
+    // For an already-sealed package the caller must be re-issuing
+    // a QR for an EXPIRED token whose delivery never started. Any
+    // other state is a 409 and we never mint a new token.
+    let prevDeliveryForReseal: Delivery | null = null;
+    if (pkg.status === "sealed") {
+      const existingDelivery = await this.deliveryRepo.findByPackageId(pkg.id);
+      if (!existingDelivery) {
+        // Schema invariant says a sealed package has a delivery;
+        // surface as a clear conflict rather than minting a phantom
+        // second one.
+        throw PrescriptionServiceError.conflict(
+          "delivery_missing_for_sealed_package",
+          "Sealed package has no delivery row; ops intervention required.",
+        );
+      }
+      if (Date.parse(existingDelivery.tokenExpiresAt) > Date.now()) {
+        throw PrescriptionServiceError.conflict(
+          "package_already_sealed",
+          "Package is already sealed and the current QR token is still valid.",
+          {
+            deliveryId: existingDelivery.id,
+            tokenExpiresAt: existingDelivery.tokenExpiresAt,
+          },
+        );
+      }
+      if (
+        existingDelivery.status !== "pending_assignment" &&
+        existingDelivery.status !== "assigned"
+      ) {
+        throw PrescriptionServiceError.conflict(
+          "delivery_in_progress",
+          `Cannot re-seal: delivery is in status "${existingDelivery.status}".`,
+          { currentStatus: existingDelivery.status },
+        );
+      }
+      prevDeliveryForReseal = existingDelivery;
+    } else if (pkg.status !== "created") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_package_status",
+        `Cannot seal: package is in status "${pkg.status}".`,
+        { currentStatus: pkg.status, expectedStatus: "created" },
+      );
+    }
+
     // ----- Token generation: external CSPRNG, NEVER inside the tx
     const lifetimeMs = this.resolveTokenLifetimeMs(body.tokenTtlDays);
     const generated = await generateDeliveryToken(lifetimeMs);
 
+    const isReseal = prevDeliveryForReseal !== null;
+
     return await this.txRunner(async (runner) => {
-      // Guarded transition created -> sealed. Returns null if the
-      // package raced past us (someone else just sealed it).
-      const sealed = await this.packageRepo.markSealed(
-        {
-          packageId: pkg.id,
-          packedByUserId: actor.userId,
-          tamperEvidentSealCode: body.tamperEvidentSealCode ?? null,
-        },
-        runner,
-      );
-      if (!sealed) {
-        // Re-read so the 409 carries the actual current status.
-        const fresh = await this.packageRepo.findById(pkg.id, runner);
-        throw PrescriptionServiceError.conflict(
-          "invalid_package_status",
-          `Cannot seal: package is in status "${fresh?.status ?? "unknown"}".`,
-          { currentStatus: fresh?.status ?? "unknown", expectedStatus: "created" },
+      // Snapshot of the package row used to source recipient defaults
+      // and outbox payload tenant id. For initial seal it's the
+      // freshly-transitioned row; for re-seal it's the existing one.
+      let pkgRow: Package;
+      if (isReseal) {
+        // Don't touch the package row on re-seal. sealed_at + packed_by
+        // stay pointing at the original seal so the audit trail is
+        // truthful about who physically sealed the box.
+        const refreshed = await this.packageRepo.findById(pkg.id, runner);
+        if (!refreshed) {
+          throw PrescriptionServiceError.conflict(
+            "package_vanished",
+            "Package was deleted while re-sealing.",
+          );
+        }
+        // Invalidate the stale delivery. If the guarded UPDATE returns
+        // null someone raced us (driver picked it up between checks);
+        // surface a 409.
+        const invalidated = await this.deliveryRepo.markReturnedToPharmacy(
+          { deliveryId: prevDeliveryForReseal!.id },
+          runner,
         );
+        if (!invalidated) {
+          const fresh = await this.deliveryRepo.findById(
+            prevDeliveryForReseal!.id,
+            runner,
+          );
+          throw PrescriptionServiceError.conflict(
+            "delivery_in_progress",
+            `Cannot re-seal: delivery transitioned to "${
+              fresh?.status ?? "unknown"
+            }".`,
+            { currentStatus: fresh?.status ?? "unknown" },
+          );
+        }
+        pkgRow = refreshed;
+      } else {
+        // Initial seal: guarded transition created -> sealed.
+        const sealed = await this.packageRepo.markSealed(
+          {
+            packageId: pkg.id,
+            packedByUserId: actor.userId,
+            tamperEvidentSealCode: body.tamperEvidentSealCode ?? null,
+          },
+          runner,
+        );
+        if (!sealed) {
+          const fresh = await this.packageRepo.findById(pkg.id, runner);
+          throw PrescriptionServiceError.conflict(
+            "invalid_package_status",
+            `Cannot seal: package is in status "${fresh?.status ?? "unknown"}".`,
+            {
+              currentStatus: fresh?.status ?? "unknown",
+              expectedStatus: "created",
+            },
+          );
+        }
+        pkgRow = sealed;
       }
 
       const delivery = await this.deliveryRepo.create(
         {
-          orderId: sealed.orderId,
-          packageId: sealed.id,
+          orderId: pkgRow.orderId,
+          packageId: pkgRow.id,
           deliveryVerificationTokenHash: generated.tokenHash,
           tokenExpiresAt: generated.expiresAt,
           // Defaults: patient is the recipient. The pharmacist may
           // override at create-package time; we forward that through
           // package.metadata.
           recipientType:
-            (sealed.metadata.recipientTypeAtCreate as
+            (pkgRow.metadata.recipientTypeAtCreate as
               | "patient"
               | "trusted_person") ?? "patient",
-          recipientName: typeof sealed.metadata.recipientNameAtCreate ===
+          recipientName: typeof pkgRow.metadata.recipientNameAtCreate ===
               "string"
-            ? sealed.metadata.recipientNameAtCreate
+            ? pkgRow.metadata.recipientNameAtCreate
             : null,
           metadata: {
             sealedByMembershipId: actor.membershipId,
             tokenTtlDays: Math.round(lifetimeMs / ONE_DAY_MS),
+            reseal: isReseal,
+            ...(isReseal
+              ? { supersedesDeliveryId: prevDeliveryForReseal!.id }
+              : {}),
           },
         },
         runner,
@@ -313,25 +420,29 @@ export class PackagingService {
         {
           eventType: "package.sealed",
           aggregateType: "package",
-          aggregateId: sealed.id,
-          tenantId: sealed.pharmacyTenantId,
+          aggregateId: pkgRow.id,
+          tenantId: pkgRow.pharmacyTenantId,
           payload: {
-            packageId: sealed.id,
-            packageReference: sealed.packageReference,
-            orderId: sealed.orderId,
-            pharmacyTenantId: sealed.pharmacyTenantId,
+            packageId: pkgRow.id,
+            packageReference: pkgRow.packageReference,
+            orderId: pkgRow.orderId,
+            pharmacyTenantId: pkgRow.pharmacyTenantId,
             sealedByMembershipId: actor.membershipId,
-            sealedAt: sealed.sealedAt,
+            sealedAt: pkgRow.sealedAt,
             deliveryId: delivery.id,
             tokenExpiresAt: delivery.tokenExpiresAt,
+            reseal: isReseal,
             // DELIBERATELY no raw token in the event payload.
+            ...(isReseal
+              ? { supersedesDeliveryId: prevDeliveryForReseal!.id }
+              : {}),
           },
         },
         runner,
       );
 
       return {
-        package: sealed,
+        package: pkgRow,
         delivery,
         rawToken: generated.token,
         qrPayload: generated.token,

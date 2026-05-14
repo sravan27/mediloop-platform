@@ -15,7 +15,7 @@
  *   intent='pickup'
  *     pending_assignment | assigned -> picked_up
  *     also: packages.sealed -> picked_up (mirrored on the package row)
- *     outbox: delivery.picked_up
+ *     outbox: delivery.started
  *
  *   intent='deliver'
  *     picked_up | in_transit -> delivered
@@ -232,7 +232,7 @@ export class DeliveryScanService {
 
       await this.outbox.appendEvent(
         {
-          eventType: "delivery.picked_up",
+          eventType: "delivery.started",
           aggregateType: "delivery",
           aggregateId: transitioned.id,
           tenantId: pkg?.pharmacyTenantId ?? null,

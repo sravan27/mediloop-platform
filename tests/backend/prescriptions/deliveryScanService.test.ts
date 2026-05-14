@@ -4,7 +4,7 @@
  * Cases covered:
  *
  *   - pickup happy path: pending_assignment -> picked_up, package
- *     mirrored sealed -> picked_up, outbox delivery.picked_up
+ *     mirrored sealed -> picked_up, outbox delivery.started
  *   - deliver happy path: picked_up -> delivered, package mirrored
  *     picked_up -> delivered, outbox delivery.completed
  *   - fail happy path: any open -> failed, NO package mirror,
@@ -217,7 +217,7 @@ function makeService(opts: {
 // pickup
 // =============================================================
 
-Deno.test("handleScan(pickup) — happy path transitions, mirrors package, emits delivery.picked_up", testOpts, async () => {
+Deno.test("handleScan(pickup) — happy path transitions, mirrors package, emits delivery.started", testOpts, async () => {
   const token = (await generateDeliveryToken()).token;
   const delivery = fakeDelivery();
   const sealed = fakePackage({ status: "sealed" });
@@ -240,7 +240,7 @@ Deno.test("handleScan(pickup) — happy path transitions, mirrors package, emits
   assertEquals(calls.markPickedUp[0].deliveryProviderId, PROVIDER_ID);
   assertEquals(calls.packageTransition[0].expected, "sealed");
   assertEquals(calls.packageTransition[0].next, "picked_up");
-  assertEquals(calls.outbox[0].eventType, "delivery.picked_up");
+  assertEquals(calls.outbox[0].eventType, "delivery.started");
   assertEquals(calls.scanLog[0].outcome, "valid");
   assertEquals(result.deliveryStatus, "picked_up");
 });

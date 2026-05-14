@@ -119,8 +119,10 @@ interface Calls {
   packageMarkSealed: number;
   deliveryCreate: number;
   deliveryFindByPackageId: number;
+  deliveryMarkReturnedToPharmacy: number;
   orderFindById: number;
   outbox: Array<{ eventType: string; aggregateId: string }>;
+  outboxPayloads: Array<Record<string, unknown>>;
   tx: number;
 }
 
@@ -131,6 +133,14 @@ function makeService(opts: {
   packageById?: Package | null;
   markSealedReturns?: Package | null;
   delivery?: Delivery | null;
+  /** Return value of `deliveryRepo.markReturnedToPharmacy`. Null
+   *  simulates a guarded-UPDATE-missed race (driver picked up
+   *  between the read and the re-seal). */
+  markReturnedToPharmacyReturns?: Delivery | null;
+  /** Override what `deliveryRepo.findById` returns after a missed
+   *  `markReturnedToPharmacy` so the conflict carries the real
+   *  current status. */
+  deliveryFindByIdReturns?: Delivery | null;
 } = {}): { service: PackagingService; calls: Calls } {
   const calls: Calls = {
     packageCreate: 0,
@@ -139,8 +149,10 @@ function makeService(opts: {
     packageMarkSealed: 0,
     deliveryCreate: 0,
     deliveryFindByPackageId: 0,
+    deliveryMarkReturnedToPharmacy: 0,
     orderFindById: 0,
     outbox: [],
+    outboxPayloads: [],
     tx: 0,
   };
 
@@ -179,10 +191,14 @@ function makeService(opts: {
       calls.deliveryCreate++;
       return Promise.resolve(fakeDelivery());
     },
-    findById: () => Promise.resolve(null),
+    findById: () => Promise.resolve(opts.deliveryFindByIdReturns ?? null),
     findByPackageId: () => {
       calls.deliveryFindByPackageId++;
       return Promise.resolve(opts.delivery ?? null);
+    },
+    markReturnedToPharmacy: () => {
+      calls.deliveryMarkReturnedToPharmacy++;
+      return Promise.resolve(opts.markReturnedToPharmacyReturns ?? null);
     },
   } as unknown as ConstructorParameters<typeof PackagingService>[1];
 
@@ -194,11 +210,16 @@ function makeService(opts: {
   } as unknown as ConstructorParameters<typeof PackagingService>[2];
 
   const outbox = {
-    appendEvent: (input: { eventType: string; aggregateId: string }) => {
+    appendEvent: (input: {
+      eventType: string;
+      aggregateId: string;
+      payload?: Record<string, unknown>;
+    }) => {
       calls.outbox.push({
         eventType: input.eventType,
         aggregateId: input.aggregateId,
       });
+      calls.outboxPayloads.push(input.payload ?? {});
       return Promise.resolve(undefined as unknown);
     },
   } as unknown as ConstructorParameters<typeof PackagingService>[3];
@@ -451,11 +472,24 @@ Deno.test("sealPackage — order no longer paid -> 409 invalid_order_status", te
   assertEquals((err as PrescriptionServiceError).code, "invalid_order_status");
 });
 
-Deno.test("sealPackage — package already sealed -> 409 invalid_package_status", testOpts, async () => {
-  const sealed = fakePackage({ status: "sealed" });
+Deno.test("sealPackage — already sealed with VALID (unexpired) token -> 409 package_already_sealed", testOpts, async () => {
+  const farFuture = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   const { service } = makeService({
-    packageById: sealed,
-    markSealedReturns: null,
+    packageById: fakePackage({ status: "sealed" }),
+    delivery: fakeDelivery({ tokenExpiresAt: farFuture }),
+  });
+
+  const err = await assertRejects(
+    () => service.sealPackage(PHARMACIST_ACTOR, PACKAGE_ID, {}),
+    PrescriptionServiceError,
+  );
+  assertEquals((err as PrescriptionServiceError).status, 409);
+  assertEquals((err as PrescriptionServiceError).code, "package_already_sealed");
+});
+
+Deno.test("sealPackage — package in non-(created|sealed) status -> 409 invalid_package_status", testOpts, async () => {
+  const { service } = makeService({
+    packageById: fakePackage({ status: "delivered" }),
   });
 
   const err = await assertRejects(
@@ -464,6 +498,117 @@ Deno.test("sealPackage — package already sealed -> 409 invalid_package_status"
   );
   assertEquals((err as PrescriptionServiceError).status, 409);
   assertEquals((err as PrescriptionServiceError).code, "invalid_package_status");
+});
+
+// =============================================================
+// sealPackage — re-seal after token expiry
+// =============================================================
+
+Deno.test("sealPackage — re-seal happy path: expired token + pre-pickup delivery -> new token, package.sealed { reseal: true }", testOpts, async () => {
+  const expiredIso =
+    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const stale = fakeDelivery({
+    tokenExpiresAt: expiredIso,
+    status: "pending_assignment",
+  });
+
+  const { service, calls } = makeService({
+    packageById: fakePackage({
+      status: "sealed",
+      sealedAt: "2026-04-29T06:00:00.000Z",
+      packedByUserId: "user-1",
+      metadata: { recipientTypeAtCreate: "patient" },
+    }),
+    delivery: stale,
+    markReturnedToPharmacyReturns: { ...stale, status: "returned_to_pharmacy" },
+  });
+
+  const result = await service.sealPackage(PHARMACIST_ACTOR, PACKAGE_ID, {});
+
+  // Fresh token issued and surfaced exactly once.
+  assertEquals(typeof result.rawToken, "string");
+  assert(result.rawToken.startsWith("mlp-"));
+  assertEquals(result.rawToken, result.qrPayload);
+
+  // Package row NOT re-stamped — sealed_at keeps the original date.
+  assertEquals(result.package.sealedAt, "2026-04-29T06:00:00.000Z");
+
+  // Old delivery was invalidated; a new delivery row was created.
+  assertEquals(calls.deliveryMarkReturnedToPharmacy, 1);
+  assertEquals(calls.deliveryCreate, 1);
+  // packageRepo.markSealed must NOT be called on the re-seal path.
+  assertEquals(calls.packageMarkSealed, 0);
+
+  // Outbox event still package.sealed, but flagged reseal:true with
+  // a supersedesDeliveryId pointer so consumers can reconcile.
+  assertEquals(calls.outbox.length, 1);
+  assertEquals(calls.outbox[0].eventType, "package.sealed");
+  const payload = calls.outboxPayloads[0];
+  assertEquals(payload.reseal, true);
+  assertEquals(payload.supersedesDeliveryId, stale.id);
+  // Defensive: still no raw token in the payload.
+  assert(!Object.keys(payload).includes("rawToken"));
+  assert(!Object.keys(payload).includes("token"));
+});
+
+Deno.test("sealPackage — re-seal rejected when delivery already picked_up (409 delivery_in_progress)", testOpts, async () => {
+  const expiredIso =
+    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { service } = makeService({
+    packageById: fakePackage({ status: "sealed" }),
+    delivery: fakeDelivery({
+      tokenExpiresAt: expiredIso,
+      status: "picked_up",
+    }),
+  });
+
+  const err = await assertRejects(
+    () => service.sealPackage(PHARMACIST_ACTOR, PACKAGE_ID, {}),
+    PrescriptionServiceError,
+  );
+  assertEquals((err as PrescriptionServiceError).status, 409);
+  assertEquals((err as PrescriptionServiceError).code, "delivery_in_progress");
+});
+
+Deno.test("sealPackage — re-seal rejected when guarded UPDATE misses (driver picked up between checks)", testOpts, async () => {
+  const expiredIso =
+    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { service } = makeService({
+    packageById: fakePackage({ status: "sealed" }),
+    delivery: fakeDelivery({
+      tokenExpiresAt: expiredIso,
+      status: "pending_assignment",
+    }),
+    // Simulate the race: pre-tx check OKs the re-seal, but inside
+    // the tx the guarded UPDATE returns null because the row
+    // already transitioned to picked_up.
+    markReturnedToPharmacyReturns: null,
+    deliveryFindByIdReturns: fakeDelivery({ status: "picked_up" }),
+  });
+
+  const err = await assertRejects(
+    () => service.sealPackage(PHARMACIST_ACTOR, PACKAGE_ID, {}),
+    PrescriptionServiceError,
+  );
+  assertEquals((err as PrescriptionServiceError).status, 409);
+  assertEquals((err as PrescriptionServiceError).code, "delivery_in_progress");
+});
+
+Deno.test("sealPackage — sealed package with NO delivery row -> 409 delivery_missing_for_sealed_package", testOpts, async () => {
+  const { service } = makeService({
+    packageById: fakePackage({ status: "sealed" }),
+    delivery: null,
+  });
+
+  const err = await assertRejects(
+    () => service.sealPackage(PHARMACIST_ACTOR, PACKAGE_ID, {}),
+    PrescriptionServiceError,
+  );
+  assertEquals((err as PrescriptionServiceError).status, 409);
+  assertEquals(
+    (err as PrescriptionServiceError).code,
+    "delivery_missing_for_sealed_package",
+  );
 });
 
 Deno.test("sealPackage — invalid tokenTtlDays rejected with 400", testOpts, async () => {

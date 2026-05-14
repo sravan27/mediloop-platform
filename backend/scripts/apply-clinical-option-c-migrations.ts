@@ -86,6 +86,8 @@ const MIGRATIONS = [
   "migration_081_stripe_webhook_events.sql",
   // Prescription workflow — Phase 2 (delivery providers + API keys)
   "migration_082_delivery_providers.sql",
+  // Prescription workflow — Phase 2 (recurring refill → inbox link, PR 9)
+  "migration_083_pharmacy_inbox_refill_request_link.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

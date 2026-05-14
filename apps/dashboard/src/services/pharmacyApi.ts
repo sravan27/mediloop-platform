@@ -235,3 +235,237 @@ export async function getPreparationSnapshot(
     { method: "GET" },
   );
 }
+
+// ---------------------------------------------------------------------------
+// Frontend PR 6 — pharmacy operational write actions
+// ---------------------------------------------------------------------------
+//
+// Wire types + clients for accept / reject / start-preparation /
+// assemble-order / get-order / lock-for-payment. The patient-facing
+// renew + checkout-URL flow lives in a separate patient flow (out
+// of scope for PR 6); the pharmacist UI only sees that a payment
+// session was created and its status.
+// ---------------------------------------------------------------------------
+
+/**
+ * Fulfilment kind mirror of `backend/.../types/pharmacy.ts:FulfilmentKind`.
+ * The UI surfaces these per line during assembly.
+ */
+export type FulfilmentKind =
+  | "exact"
+  | "generic"
+  | "unavailable"
+  | "deferred";
+
+/** Recorded patient intent on a basket line. Mirror of backend. */
+export type PatientChoice =
+  | "accepted_generic"
+  | "refused_generic"
+  | "wants_later_delivery"
+  | "transfer_remaining_to_other_pharmacy";
+
+/** Per-line wire shape for `POST assemble-order`. Snake-case fields
+ *  are intentionally avoided — the backend repo enforces camelCase
+ *  in/out for prescription resources. */
+export interface AssembleOrderInputLine {
+  prescriptionItemId: string;
+  fulfilmentKind: FulfilmentKind;
+  /** Defaults to 0 for unavailable/deferred; required > 0 for exact/generic. */
+  quantity?: number;
+  /** Required when fulfilmentKind === "generic" — the chosen pharmacy
+   *  stock item to dispense. */
+  stockItemId?: string | null;
+  dispensedMedicationCode?: string | null;
+  dispensedMedicationName?: string | null;
+  unitPrice?: number | null;
+  reimbursementRate?: number | null;
+  unavailableReason?: string | null;
+  patientChoice?: PatientChoice | null;
+}
+
+export interface AssembleOrderInput {
+  /** Full snapshot — partial submissions surface as
+   *  400 `missing_prescription_items`. */
+  items: AssembleOrderInputLine[];
+}
+
+/** Order-side status mirror — narrower than the FE `PharmacyOrderStatus`
+ *  in ordersApi.ts, intentionally accepting any string so we don't break
+ *  if the backend adds a new status before we sync types. */
+export interface ApiPharmacyOrder {
+  id: string;
+  pharmacyTenantId: string;
+  patientId: string;
+  prescriptionId: string;
+  inboxId: string;
+  status: string;
+  patientDueAmount: number | null;
+  currencyCode: string | null;
+  partialOrderReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  assembledAt: string | null;
+  lockedForPaymentAt: string | null;
+  paidAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+}
+
+export type PharmacyOrderItemStatus =
+  | "fulfilled"
+  | "substituted"
+  | "unavailable"
+  | "deferred"
+  | "partial";
+
+export interface ApiPharmacyOrderItem {
+  id: string;
+  orderId: string;
+  prescriptionItemId: string;
+  stockItemId: string | null;
+  fulfilmentKind: FulfilmentKind;
+  isGenericSubstitution: boolean;
+  status: PharmacyOrderItemStatus;
+  quantity: number;
+  dispensedMedicationCode: string;
+  dispensedMedicationName: string;
+  unitPrice: number | null;
+  reimbursementRate: number | null;
+  unavailableReason: string | null;
+  patientChoice: PatientChoice | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiAssembledOrderSummary {
+  order: ApiPharmacyOrder;
+  items: ApiPharmacyOrderItem[];
+  /** Roll-up counts surfaced for the UI status strip. */
+  kindCounts: Record<FulfilmentKind, number>;
+  patientChoiceCounts: Record<PatientChoice, number>;
+}
+
+/** Slim view of the payment session returned by lock-for-payment.
+ *  We intentionally do NOT surface `checkoutUrl` to the pharmacist
+ *  in the UI — the patient receives the link via their own flow.
+ *  Keeping it on the wire type is fine: the response carries it,
+ *  but the pharmacist page never renders it. */
+export type ApiPaymentProvider = "stripe" | "mollie" | "adyen" | "other";
+export type ApiPaymentProviderRecordStatus =
+  | "pending"
+  | "open"
+  | "completed"
+  | "expired"
+  | "cancelled"
+  | "failed"
+  | "refunded";
+
+export interface ApiPaymentSessionSummary {
+  orderId: string;
+  paymentRecordId: string;
+  provider: ApiPaymentProvider;
+  status: ApiPaymentProviderRecordStatus;
+  amount: number;
+  currencyCode: string;
+  /** Patient checkout URL — NEVER render this to the pharmacist UI. */
+  checkoutUrl: string;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+// ---- Endpoints ----
+
+/** POST /api/pharmacy/prescriptions/:id/accept — received → accepted. */
+export async function acceptPharmacyInbox(
+  inboxId: string,
+): Promise<ApiPharmacyInboxItem> {
+  const body = await fetchJson<{ inbox: ApiPharmacyInboxItem }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/accept`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return body.inbox;
+}
+
+/** POST /api/pharmacy/prescriptions/:id/reject — received → rejected. */
+export async function rejectPharmacyInbox(
+  inboxId: string,
+  reason: string | null,
+): Promise<ApiPharmacyInboxItem> {
+  const body = await fetchJson<{ inbox: ApiPharmacyInboxItem }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/reject`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+  return body.inbox;
+}
+
+/** POST /api/pharmacy/prescriptions/:inboxId/start-preparation —
+ *  accepted → preparing. Returns the fresh preparation summary so
+ *  the page can re-render without a second GET. */
+export async function startPharmacyPreparation(
+  inboxId: string,
+): Promise<ApiPreparationSummary> {
+  return await fetchJson<ApiPreparationSummary>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/start-preparation`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+/** POST /api/pharmacy/prescriptions/:inboxId/assemble-order */
+export async function assemblePharmacyOrder(
+  inboxId: string,
+  input: AssembleOrderInput,
+): Promise<ApiAssembledOrderSummary> {
+  return await fetchJson<ApiAssembledOrderSummary>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/assemble-order`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+/** GET /api/pharmacy/prescriptions/:inboxId/order */
+export async function getPharmacyAssembledOrder(
+  inboxId: string,
+): Promise<ApiAssembledOrderSummary | null> {
+  try {
+    return await fetchJson<ApiAssembledOrderSummary>(
+      `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+        encodeURIComponent(inboxId)
+      }/order`,
+      { method: "GET" },
+    );
+  } catch (err) {
+    if (
+      err instanceof PrescriptionsApiError && err.code === "order_not_found"
+    ) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * POST /api/pharmacy/prescriptions/:inboxId/lock-for-payment
+ *
+ * Locks the assembled basket and creates the first patient-facing
+ * payment session. The pharmacist UI must ONLY surface the session
+ * status — never the checkout URL — and must never present a
+ * "Mark as paid" CTA. The Stripe webhook is the single source of
+ * truth for payment state.
+ */
+export async function lockOrderForPayment(
+  inboxId: string,
+): Promise<ApiPaymentSessionSummary> {
+  return await fetchJson<ApiPaymentSessionSummary>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/lock-for-payment`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}

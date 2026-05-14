@@ -37,6 +37,12 @@ export type PrescriptionErrorField =
   | "prescribedQuantity"
   | "unit"
   | "pharmacyTenantId"
+  | "items"
+  | "stockItemId"
+  | "fulfilmentKind"
+  | "patientChoice"
+  | "quantity"
+  | "rejectionReason"
   | "_form";
 
 interface PrescriptionErrorEntry {
@@ -223,6 +229,224 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
     field: "_form",
   },
 
+  // ---------------------------------------------------------------
+  // Frontend PR 6 — pharmacy operational write actions
+  // ---------------------------------------------------------------
+  //
+  // The backend re-uses `invalid_inbox_status` for any "wrong state"
+  // transition (accept / start-preparation / assemble / lock). We
+  // surface a single safe message here; callers can override on a
+  // per-action basis if they want clearer context.
+  invalid_inbox_status: {
+    message:
+      "This prescription is not in a state that allows this action. Please reload and try again.",
+    field: "_form",
+  },
+  inbox_not_found: {
+    message: "This pharmacy inbox item could not be found.",
+    field: "_form",
+  },
+  // `concurrent_status_change` is shared with the doctor-side draft
+  // flow — the alias above (line 126) keeps the same friendly copy
+  // for both audiences.
+  prescription_not_in_signed_state: {
+    message:
+      "The prescription is no longer signed and cannot be accepted by this pharmacy.",
+    field: "_form",
+  },
+  invalid_reason: {
+    message: "Please write a short reason before rejecting.",
+    field: "rejectionReason",
+  },
+  reason_too_long: {
+    message:
+      "The reason is too long — please shorten it to under 1,000 characters.",
+    field: "rejectionReason",
+  },
+
+  // ---- FE-side aliases the spec mentions explicitly ----
+  // The backend never emits these strings, but if a future refactor
+  // ever does, the FE renders them with friendly, action-aware copy
+  // rather than the generic `invalid_inbox_status` fallback.
+  prescription_already_accepted: {
+    message:
+      "This prescription has already been accepted. Reload to see its current status.",
+    field: "_form",
+  },
+  prescription_not_accepted: {
+    message:
+      "Please accept this prescription before starting preparation.",
+    field: "_form",
+  },
+  prescription_not_in_preparing_state: {
+    message:
+      "Preparation must be in progress before assembling the basket or requesting payment.",
+    field: "_form",
+  },
+  invalid_generic_substitution: {
+    message:
+      "The selected generic substitution is not valid for this prescription line.",
+    field: "stockItemId",
+  },
+
+  // ---- Assemble-order validation ----
+  // (`invalid_body` is shared with add-item — see above.)
+  missing_prescription_items: {
+    message:
+      "Please make a fulfilment decision for every prescription item before assembling.",
+    field: "items",
+  },
+  invalid_prescription_item_id: {
+    message: "One of the prescription items is invalid. Please reload.",
+    field: "items",
+  },
+  duplicate_prescription_item: {
+    message: "Each prescription item can only appear once in the basket.",
+    field: "items",
+  },
+  unknown_prescription_item: {
+    message:
+      "One of the basket lines refers to a prescription item that no longer exists. Please reload.",
+    field: "items",
+  },
+  invalid_fulfilment_kind: {
+    message:
+      "Please choose how this item is being fulfilled (exact, generic, unavailable, or deferred).",
+    field: "fulfilmentKind",
+  },
+  invalid_patient_choice: {
+    message: "Please pick a valid patient option.",
+    field: "patientChoice",
+  },
+  invalid_patient_choice_for_kind: {
+    message:
+      "The selected patient option is not valid for this fulfilment kind.",
+    field: "patientChoice",
+  },
+  patient_choice_requires_partial_quantity: {
+    message:
+      "This patient option only applies to partial fulfilment (quantity below the prescribed amount).",
+    field: "patientChoice",
+  },
+  invalid_quantity: {
+    message: "Please enter a valid quantity (> 0 for exact / generic items).",
+    field: "quantity",
+  },
+  quantity_exceeds_prescribed: {
+    message: "The dispensed quantity cannot exceed the prescribed quantity.",
+    field: "quantity",
+  },
+  stock_item_required_for_generic: {
+    message: "Please pick a generic stock item to substitute with.",
+    field: "stockItemId",
+  },
+  stock_item_not_in_pharmacy: {
+    message:
+      "The selected stock item does not belong to this pharmacy. Please reload.",
+    field: "stockItemId",
+  },
+  stock_item_wrong_generic_group: {
+    message:
+      "The selected stock item is not in the same generic group as the prescribed medication.",
+    field: "stockItemId",
+  },
+  no_generic_group_on_prescription_item: {
+    message:
+      "Generic substitution is not allowed for this prescription line.",
+    field: "stockItemId",
+  },
+  stock_item_not_allowed: {
+    message:
+      "A stock item should not be supplied for this fulfilment kind.",
+    field: "stockItemId",
+  },
+  dispensed_code_mismatch_for_exact: {
+    message:
+      "The dispensed medication code must match the prescribed code for exact fulfilment.",
+    field: "_form",
+  },
+  invalid_money_field: {
+    message: "Please enter a valid non-negative amount.",
+    field: "_form",
+  },
+  order_locked_for_assembly: {
+    message:
+      "This basket has already been locked for payment and can no longer be re-assembled.",
+    field: "_form",
+  },
+  concurrent_assembly: {
+    message:
+      "Another pharmacist started a basket for this prescription. Please reload.",
+    field: "_form",
+  },
+
+  // ---- Lock-for-payment ----
+  order_not_found: {
+    message: "No assembled basket exists for this prescription yet.",
+    field: "_form",
+  },
+  payment_session_missing: {
+    message:
+      "This order is awaiting payment but has no open session. Please ask the patient to request a new payment link.",
+    field: "_form",
+  },
+  invalid_order_status: {
+    message:
+      "This order cannot be locked for payment in its current state. Please reload.",
+    field: "_form",
+  },
+  no_priced_lines: {
+    message:
+      "This basket has no priced lines — nothing to charge. Please review the items.",
+    field: "_form",
+  },
+  missing_price: {
+    message:
+      "At least one item has no price. Please set a unit price during assembly before requesting payment.",
+    field: "_form",
+  },
+  invalid_total: {
+    message:
+      "The basket total is invalid. Please review item prices and reimbursement rates.",
+    field: "_form",
+  },
+  concurrent_payment_request: {
+    message:
+      "A payment session is already in progress for this order. Please reload.",
+    field: "_form",
+  },
+  insufficient_stock: {
+    message:
+      "Stock dropped below the requested quantity between assembly and payment. Please re-assemble the basket.",
+    field: "_form",
+  },
+  no_stock_available: {
+    message:
+      "No stock batch can satisfy the requested quantity for one of the lines.",
+    field: "_form",
+  },
+  stock_item_not_found: {
+    message:
+      "A stock item referenced by the basket is no longer available. Please re-assemble.",
+    field: "_form",
+  },
+  prescription_item_missing: {
+    message:
+      "An order line refers to a prescription item that no longer exists. Please reload.",
+    field: "_form",
+  },
+  payment_provider_error: {
+    message:
+      "The payment provider could not create a session. Please try again in a moment.",
+    field: "_form",
+  },
+
+  // ---- Auth / context ----
+  role_cannot_access_pharmacy_inbox: {
+    message: "Your account is not allowed to access this pharmacy inbox.",
+    field: "_form",
+  },
+
   // ---- forward-compat: codes the service throws elsewhere that
   //      can land on the doctor's screen via shared error rendering ----
   missing_consumption_inputs: {
@@ -274,6 +498,12 @@ export function fieldErrorsFromApiError(
     prescribedQuantity: undefined,
     unit: undefined,
     pharmacyTenantId: undefined,
+    items: undefined,
+    stockItemId: undefined,
+    fulfilmentKind: undefined,
+    patientChoice: undefined,
+    quantity: undefined,
+    rejectionReason: undefined,
   };
   if (err instanceof PrescriptionsApiError) {
     const field = fieldForCode(err.code);

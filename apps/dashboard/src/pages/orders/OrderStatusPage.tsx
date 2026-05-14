@@ -39,6 +39,14 @@ function OrderStatusPageInner() {
     queryFn: () => getOrderStatus(orderId!),
     enabled: Boolean(orderId),
     staleTime: 15_000,
+    // Frontend PR 6 — poll while the order is awaiting payment so the
+    // Stripe webbook's `paid` transition surfaces without a manual
+    // reload. Once paid (or any later stage), we drop back to the
+    // default staleTime to avoid hammering the API.
+    refetchInterval: (query) => {
+      const s = query.state.data?.status;
+      return s === "awaiting_payment" ? 5_000 : false;
+    },
   });
 
   if (!orderId) return null;

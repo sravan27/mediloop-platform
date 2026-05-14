@@ -1,133 +1,105 @@
 /**
  * FHIR R4 `MedicationDispense` mapper.
  *
- * Extended in Phase 2 PR 7 (MedicationDispense mirror) to support:
+ * Used by the prescription-side `fhirMedicationDispenseHandler` to
+ * mirror each PAID + DISPENSED `pharmacy_order_item` into HAPI FHIR.
  *
- *   - numeric `quantity.value` (the legacy `quantityText` field is
- *     kept for backward compat — existing callers/tests still work)
- *   - optional `quantityUnit` to round-trip "30 tablets"
- *   - optional `practitionerFhirId` so the performer list can carry
- *     both Organization (pharmacy) and Practitioner (dispenser)
- *     references when a mapping exists
- *   - optional coded `medicationCodeableConcept.coding[]` so a
- *     receiving FHIR system can pivot on CIP / ATC / internal codes
- *     instead of free-text search
+ * Backwards compatibility
+ * -----------------------
+ * The legacy fields `quantityText` and the no-Practitioner shape
+ * remain accepted so older callers (and the pre-PR-7 mapper test)
+ * keep working. The new PR-7 fields are STRICTLY ADDITIVE:
  *
- * The mapper deliberately does NOT reach into the database or read
- * env — it is a pure transformation. The handler (`fhirMedicationDispenseHandler`)
- * owns all the lookups and policy decisions.
+ *   - `practitionerFhirId`
+ *       Optional Practitioner performer. When present, the
+ *       performer array becomes `[Organization, Practitioner]`.
+ *       Absent -> Organization-only (still valid: performer is
+ *       cardinality 1..*).
+ *
+ *   - `medicationCode: { system, code }`
+ *       When supplied, the medicationCodeableConcept gets a
+ *       `coding[]` entry. `display` is auto-populated from
+ *       `medicationName` so downstream consumers don't have to
+ *       cross-reference a code system to render a human-readable
+ *       label.
+ *
+ *   - `quantity` (number) + optional `quantityUnit`
+ *       New structured quantity path. The legacy `quantityText`
+ *       path (value=1, unit=text) is kept for backwards compat.
  */
-
-export type MediloopMedicationDispenseCodeSystem =
-  | "CIS"
-  | "CIP"
-  | "CIP13"
-  | "ATC"
-  | "UCD"
-  | "LU_NATIONAL"
-  | "internal";
-
-/**
- * Mediloop-side code system value mapped to a FHIR `system` URI.
- *
- * Where a canonical OID/URL exists for the registry, we use it
- * (ATC → WHO). For the French CIP / CIS we use a Mediloop-namespaced
- * URI to make the source unambiguous on the receiving end without
- * pretending we own the ANSM OID. A future PR can swap these for
- * the official OIDs once the receiving FHIR server is configured
- * to recognise them.
- */
-export const MEDICATION_CODE_SYSTEM_URIS: Record<
-  MediloopMedicationDispenseCodeSystem,
-  string
-> = {
-  CIS: "https://mediloop.com/fhir/CodeSystem/fr-cis",
-  CIP: "https://mediloop.com/fhir/CodeSystem/fr-cip",
-  CIP13: "https://mediloop.com/fhir/CodeSystem/fr-cip13",
-  ATC: "http://www.whocc.no/atc",
-  UCD: "https://mediloop.com/fhir/CodeSystem/fr-ucd",
-  LU_NATIONAL: "https://mediloop.com/fhir/CodeSystem/lu-national",
-  internal: "https://mediloop.com/fhir/CodeSystem/internal",
-};
 
 export type MediloopMedicationDispenseInput = {
-  /** Mediloop-side identifier. PR 7 uses `pharmacy_order_item.id`
-   *  so the same outbox replay PUTs the same FHIR resource. */
+  /**
+   * The Mediloop identifier we want to anchor the FHIR resource on.
+   * For PR 7 this is `pharmacy_order_item.id` (NOT `pharmacy_order.id`)
+   * because we emit one MedicationDispense per dispensed line.
+   */
   id: string;
   tenantId: string;
   patientFhirId: string;
-  /** Pharmacy `Organization` FHIR id. Required — a MedicationDispense
-   *  without a performer Organization isn't meaningful for clinical
-   *  audit. The handler skips the whole event with a warning when
-   *  the mapping is missing. */
   pharmacyOrganizationFhirId: string;
-  /** Optional dispensing practitioner. When present, added as an
-   *  additional `performer` entry alongside the pharmacy Organization. */
+  /** Optional pharmacist Practitioner performer (PR 7). */
   practitionerFhirId?: string;
-  /** Optional MedicationRequest link. When the source prescription
-   *  has been mirrored already, the handler supplies its FHIR id
-   *  here; otherwise the dispense ships without the link and emits
-   *  a warning (see PR 7 design doc). */
+  /** Optional `authorizingPrescription` link. */
   medicationRequestFhirId?: string;
-  /** Free-text display name. Always present. */
   medicationName: string;
-  /** Optional coded representation. When present, `coding[]` is
-   *  added to medicationCodeableConcept alongside `text`. */
-  medicationCode?: {
-    system: MediloopMedicationDispenseCodeSystem;
-    code: string;
-  };
-  /** Preferred numeric quantity (e.g. 30). When set, takes precedence
-   *  over `quantityText`. */
+  /** Optional structured coding (PR 7). When present we emit a
+   *  single `coding[0]` entry with `display = medicationName`. */
+  medicationCode?: { system: string; code: string };
+
+  // Quantity (PR 7 structured path)
   quantity?: number;
-  /** Optional unit string paired with `quantity` (e.g. "tablets").
-   *  Ignored when `quantity` is absent. */
   quantityUnit?: string;
-  /** LEGACY — kept so the original mapper test keeps passing.
-   *  When `quantity` is not provided and `quantityText` is, we emit
-   *  `{ value: 1, unit: quantityText }` exactly as before. */
+  /** @deprecated Legacy text-only path: emits `value=1, unit=quantityText`.
+   *  Prefer the structured `quantity` + optional `quantityUnit`. */
   quantityText?: string;
-  /** ISO timestamp the medication was handed to the patient. PR 7
-   *  passes `pharmacy_order.paid_at`. */
+
   whenHandedOver?: string;
 };
 
-export function toFhirMedicationDispense(
-  input: MediloopMedicationDispenseInput,
-) {
+export function toFhirMedicationDispense(input: MediloopMedicationDispenseInput) {
+  const performer: Array<{ actor: { reference: string } }> = [
+    {
+      actor: {
+        reference: `Organization/${input.pharmacyOrganizationFhirId}`,
+      },
+    },
+  ];
+  if (input.practitionerFhirId) {
+    performer.push({
+      actor: {
+        reference: `Practitioner/${input.practitionerFhirId}`,
+      },
+    });
+  }
+
   const medicationCodeableConcept: {
     text: string;
     coding?: Array<{ system: string; code: string; display?: string }>;
-  } = {
-    text: input.medicationName,
-  };
+  } = { text: input.medicationName };
   if (input.medicationCode) {
     medicationCodeableConcept.coding = [
       {
-        system: MEDICATION_CODE_SYSTEM_URIS[input.medicationCode.system],
+        system: input.medicationCode.system,
         code: input.medicationCode.code,
         display: input.medicationName,
       },
     ];
   }
 
-  const performer: Array<{ actor: { reference: string } }> = [
-    { actor: { reference: `Organization/${input.pharmacyOrganizationFhirId}` } },
-  ];
-  if (input.practitionerFhirId) {
-    performer.push({
-      actor: { reference: `Practitioner/${input.practitionerFhirId}` },
-    });
-  }
-
-  let quantity: { value: number; unit?: string } | undefined;
-  if (typeof input.quantity === "number" && Number.isFinite(input.quantity)) {
+  // Quantity resolution. Order of precedence:
+  //   1. quantity (+ optional quantityUnit) — new structured path
+  //   2. quantityText                       — legacy fallback
+  //   3. neither                            — omit `quantity`
+  let quantity:
+    | { value: number; unit?: string }
+    | { value: 1; unit: string }
+    | undefined;
+  if (typeof input.quantity === "number") {
     quantity = input.quantityUnit
       ? { value: input.quantity, unit: input.quantityUnit }
       : { value: input.quantity };
   } else if (input.quantityText) {
-    // Legacy shape preserved for callers that pre-dated the numeric
-    // quantity. The receiving FHIR server gets free-text only.
     quantity = { value: 1, unit: input.quantityText };
   }
 

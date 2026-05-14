@@ -311,7 +311,16 @@ export type DomainEventType =
   | "order.payment_failed"
   // Refill
   | "refill.estimate_calculated"
+  // System sweep emits this once per due plan to drive doctor + patient
+  // notifications. Phase 2 PR 10: replaces the earlier "request_created
+  // + doctor_notified" pair for system-triggered reminders so the
+  // doctor isn't pushed twice.
+  | "refill.reminder_due"
+  // Patient-initiated (or pharmacist-assisted) request creation.
   | "refill.request_created"
+  // Deprecated by PR 10 — no longer emitted; kept for back-compat with
+  // any in-flight outbox rows that pre-date the rename. Safe to remove
+  // once the outbox has fully drained the older rows in production.
   | "refill.doctor_notified"
   | "refill.approved"
   | "refill.rejected"

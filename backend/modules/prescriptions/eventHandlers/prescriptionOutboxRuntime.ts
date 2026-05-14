@@ -30,6 +30,8 @@ import { OutboxPublisher } from "../../shared/events/outboxPublisher.ts";
 import { createFhirMirrorHandler } from "./fhirMirrorHandler.ts";
 import { createPaymentRequestedNotificationHandler } from "./paymentRequestedNotificationHandler.ts";
 import { createFhirMedicationDispenseHandler } from "./fhirMedicationDispenseHandler.ts";
+import { createRecurringPlanNotificationHandler } from "./recurringPlanNotificationHandler.ts";
+import { createRefillNotificationHandler } from "./refillNotificationHandler.ts";
 import type { OutboxEventHandler } from "../../shared/events/outbox.types.ts";
 
 export interface PrescriptionOutboxRuntimeOptions {
@@ -70,6 +72,18 @@ export interface PrescriptionOutboxRuntimeOptions {
    * PR 7 turned this from a stub into a real mirror.
    */
   fhirMedicationDispenseHandler?: OutboxEventHandler;
+  /**
+   * Override the recurring-plan lifecycle notification handler
+   * (Phase 2 PR 10). Tests inject a recording fake; production
+   * uses the real notificationService-backed factory.
+   */
+  recurringPlanNotificationHandler?: OutboxEventHandler;
+  /**
+   * Override the refill lifecycle notification handler (Phase 2
+   * PR 10). Tests inject a recording fake; production uses the
+   * real notificationService + topic-broadcast-backed factory.
+   */
+  refillNotificationHandler?: OutboxEventHandler;
 }
 
 export interface PrescriptionOutboxRuntime {
@@ -108,6 +122,9 @@ export function createPrescriptionOutboxRuntime(
       createPaymentRequestedNotificationHandler(),
     options.fhirMedicationDispenseHandler ??
       createFhirMedicationDispenseHandler(),
+    options.recurringPlanNotificationHandler ??
+      createRecurringPlanNotificationHandler(),
+    options.refillNotificationHandler ?? createRefillNotificationHandler(),
     ...(options.extraHandlers ?? []),
   ];
   for (const handler of handlers) {

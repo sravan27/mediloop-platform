@@ -35,6 +35,8 @@ import {
 import {
   prescriptionRepository,
 } from "../repositories/prescriptionRepository.ts";
+import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
+import { withTransaction } from "../../../shared/services/transaction.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 import type {
@@ -42,6 +44,8 @@ import type {
   CreateRefillRequestBody,
   RejectRefillBody,
 } from "../types/index.ts";
+
+const outboxRepository = new OutboxRepository();
 
 const router = new Router();
 const prescriberGuard = requireRole(["doctor", "veterinarian"]);
@@ -156,12 +160,64 @@ export function createPatientRequestHandler() {
           { existingRequestId: existingOpen.id, status: existingOpen.status },
         );
       }
-      const created = await refillRequestRepository.create({
-        recurringPlanId: plan.id,
-        prescriptionItemId: plan.prescriptionItemId,
-        patientId: plan.patientId,
-        triggeredBy: "patient",
-        pharmacyTenantId: body.pharmacyTenantId ?? null,
+
+      // Look up the prescription so the outbox payload can carry the
+      // prescriber identity. The notification handler (PR 10) reads
+      // `prescriberUserId` to route the doctor-side push without an
+      // additional DB hop. Lookup is read-only and we can do it
+      // outside the tx; if the prescription is missing we fail loudly
+      // since a refill against a non-existent prescription is a bug.
+      const prescription = await prescriptionRepository.findById(
+        plan.prescriptionId,
+      );
+      if (!prescription) {
+        throw PrescriptionServiceError.notFound(
+          "prescription_not_found",
+          "Underlying prescription could not be located.",
+        );
+      }
+
+      // PR 10 wraps insert + outbox emit in one transaction so the
+      // notification event is never persisted without the
+      // refill_request row (or vice versa).
+      const pharmacyTenantId = body.pharmacyTenantId ?? null;
+      const created = await withTransaction(async (runner) => {
+        const row = await refillRequestRepository.create(
+          {
+            recurringPlanId: plan.id,
+            prescriptionItemId: plan.prescriptionItemId,
+            patientId: plan.patientId,
+            triggeredBy: "patient",
+            pharmacyTenantId,
+          },
+          runner,
+        );
+        await outboxRepository.appendEvent(
+          {
+            eventType: "refill.request_created",
+            aggregateType: "refill_request",
+            aggregateId: row.id,
+            tenantId: prescription.professionalTenantId,
+            payload: {
+              refillRequestId: row.id,
+              recurringPlanId: plan.id,
+              prescriptionId: prescription.id,
+              prescriptionItemId: plan.prescriptionItemId,
+              patientId: plan.patientId,
+              animalId: prescription.animalId,
+              prescriberUserId: prescription.prescriberUserId,
+              prescriberType: prescription.prescriberType,
+              professionalTenantId: prescription.professionalTenantId,
+              cycleType: plan.cycleType,
+              triggeredBy: "patient",
+              pharmacyTenantId,
+              planRefillsRemaining:
+                plan.totalAllowedRefills - plan.refillsUsed,
+            },
+          },
+          runner,
+        );
+        return row;
       });
       ctx.response.status = 201;
       ctx.response.type = "json";

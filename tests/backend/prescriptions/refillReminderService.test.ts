@@ -1,19 +1,29 @@
 /**
- * Phase 2 PR 9 — unit tests for RefillReminderService.
+ * Phase 2 PR 9 + PR 10 — unit tests for RefillReminderService.
  *
  * Focus: Choice 3.B idempotency cursor. The reminder sweep MUST NOT
  * create duplicate refill_requests when run twice for the same
  * due plan.
  *
+ * PR 10 changed the outbox emission policy (Choice B): the sweep now
+ * emits exactly ONE `refill.reminder_due` event per created request
+ * (instead of `refill.request_created` + `refill.doctor_notified`).
+ * The handler reads the single event and fans out to BOTH patient
+ * and prescriber. Payload is enriched with prescriber + prescription
+ * metadata pulled from a `PrescriptionRepository` lookup.
+ *
  * Coverage:
  *   - happy path: due plan, no open request -> creates one + clears
- *     next_eligible_refill_date + emits two outbox events.
+ *     next_eligible_refill_date + emits exactly one outbox event
+ *     (`refill.reminder_due`) with the enriched payload.
  *   - duplicate reminder: plan already has an open request ->
  *     no-op skip, outbox is silent.
  *   - exhausted plan (refillsUsed >= totalAllowedRefills) -> skip.
  *   - paused / ended plan slipped through -> skip without error.
  *   - sweep continues past per-plan errors (independence guarantee).
  *   - cutoffDate filter is forwarded to the repository.
+ *   - missing prescription row -> payload falls back to nulls but
+ *     the request is still created (handler surfaces as failure).
  */
 
 import {
@@ -22,6 +32,7 @@ import {
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { RefillReminderService } from "../../../backend/modules/prescriptions/services/refillReminderService.ts";
 import type {
+  Prescription,
   RecurringPrescriptionPlan,
   RefillRequest,
 } from "../../../backend/modules/prescriptions/types/index.ts";
@@ -33,11 +44,32 @@ const PLAN_ID = "11111111-1111-4111-8111-111111111111";
 const ITEM_ID = "22222222-2222-4222-8222-222222222222";
 const PATIENT_ID = "33333333-3333-4333-8333-333333333333";
 const REQUEST_ID = "44444444-4444-4444-8444-444444444444";
+const RX_ID = "55555555-5555-4555-8555-555555555555";
+const PRESCRIBER_ID = "66666666-6666-4666-8666-666666666666";
+const PROFESSIONAL_TENANT_ID = "77777777-7777-4777-8777-777777777777";
+
+function fakePrescription(
+  overrides: Partial<Prescription> = {},
+): Prescription {
+  // The repo type carries many fields the reminder service does not
+  // read; we cast a minimal happy-path shape through `unknown` to
+  // avoid wiring every column.
+  const base = {
+    id: RX_ID,
+    patientId: PATIENT_ID,
+    animalId: null,
+    prescriberUserId: PRESCRIBER_ID,
+    prescriberType: "doctor",
+    professionalTenantId: PROFESSIONAL_TENANT_ID,
+    ...overrides,
+  };
+  return base as unknown as Prescription;
+}
 
 function fakePlan(overrides: Partial<RecurringPrescriptionPlan> = {}): RecurringPrescriptionPlan {
   return {
     id: PLAN_ID,
-    prescriptionId: "rx-1",
+    prescriptionId: RX_ID,
     prescriptionItemId: ITEM_ID,
     patientId: PATIENT_ID,
     cycleType: "days_supply",
@@ -80,9 +112,17 @@ interface Calls {
   findOpenForPlan: number;
   requestCreate: number;
   setNextEligible: Array<string | null>;
-  outbox: Array<{ eventType: string; aggregateId: string }>;
+  outbox: Array<
+    {
+      eventType: string;
+      aggregateId: string;
+      tenantId: string | null;
+      payload: Record<string, unknown>;
+    }
+  >;
   tx: number;
   cutoffDate: string | null;
+  prescriptionLookups: string[];
 }
 
 function makeService(opts: {
@@ -95,6 +135,9 @@ function makeService(opts: {
   /** Make `requestRepo.create` throw on the Nth call (1-indexed) so
    *  we can exercise the sweep's error tolerance. */
   throwOnCreateForPlanId?: string;
+  /** Override what `prescriptionRepo.findById` returns. Default:
+   *  fakePrescription(). Pass `null` to simulate a missing row. */
+  prescription?: Prescription | null;
 }): { service: RefillReminderService; calls: Calls } {
   const calls: Calls = {
     listDueForReminder: 0,
@@ -104,6 +147,7 @@ function makeService(opts: {
     outbox: [],
     tx: 0,
     cutoffDate: null,
+    prescriptionLookups: [],
   };
 
   const sequence = opts.openForPlanSequence ?? [];
@@ -143,10 +187,14 @@ function makeService(opts: {
     appendEvent: (input: {
       eventType: string;
       aggregateId: string;
+      tenantId?: string | null;
+      payload?: Record<string, unknown>;
     }) => {
       calls.outbox.push({
         eventType: input.eventType,
         aggregateId: input.aggregateId,
+        tenantId: input.tenantId ?? null,
+        payload: input.payload ?? {},
       });
       return Promise.resolve(undefined as unknown);
     },
@@ -157,13 +205,29 @@ function makeService(opts: {
     return await fn({} as QueryRunner);
   }) as unknown as ConstructorParameters<typeof RefillReminderService>[3];
 
-  const service = new RefillReminderService(planRepo, requestRepo, outbox, tx);
+  const prescriptionRepo = {
+    findById: (id: string) => {
+      calls.prescriptionLookups.push(id);
+      const value = opts.prescription === undefined
+        ? fakePrescription()
+        : opts.prescription;
+      return Promise.resolve(value);
+    },
+  } as unknown as ConstructorParameters<typeof RefillReminderService>[4];
+
+  const service = new RefillReminderService(
+    planRepo,
+    requestRepo,
+    outbox,
+    tx,
+    prescriptionRepo,
+  );
   return { service, calls };
 }
 
 // =========================================================
 
-Deno.test("runSweep — due plan, no open request: creates request + 2 outbox events + clears next_eligible_refill_date", testOpts, async () => {
+Deno.test("runSweep — due plan, no open request: creates request + exactly 1 refill.reminder_due event + clears next_eligible_refill_date", testOpts, async () => {
   const { service, calls } = makeService({
     due: [fakePlan()],
     openForPlanSequence: [null, null], // outside-tx + inside-tx checks
@@ -175,10 +239,73 @@ Deno.test("runSweep — due plan, no open request: creates request + 2 outbox ev
   assertEquals(result.errors.length, 0);
   assertEquals(calls.requestCreate, 1);
   assertEquals(calls.setNextEligible[0], null);
-  assertEquals(calls.outbox.length, 2);
-  assertEquals(calls.outbox[0].eventType, "refill.request_created");
-  assertEquals(calls.outbox[1].eventType, "refill.doctor_notified");
+  // PR 10 Choice B: exactly ONE outbox event. The notification
+  // handler fans out to patient + doctor from this single event.
+  assertEquals(calls.outbox.length, 1);
+  assertEquals(calls.outbox[0].eventType, "refill.reminder_due");
   assertEquals(calls.cutoffDate, "2026-05-14");
+});
+
+Deno.test("runSweep — refill.reminder_due payload carries prescriber + prescription metadata for the notification handler", testOpts, async () => {
+  const { service, calls } = makeService({
+    due: [fakePlan()],
+    openForPlanSequence: [null, null],
+  });
+  await service.runSweep({});
+  assertEquals(calls.prescriptionLookups, [RX_ID]);
+  assertEquals(calls.outbox.length, 1);
+  const event = calls.outbox[0];
+  assertEquals(event.eventType, "refill.reminder_due");
+  assertEquals(event.tenantId, PROFESSIONAL_TENANT_ID);
+  const p = event.payload;
+  assertEquals(p.refillRequestId, REQUEST_ID);
+  assertEquals(p.recurringPlanId, PLAN_ID);
+  assertEquals(p.prescriptionId, RX_ID);
+  assertEquals(p.prescriptionItemId, ITEM_ID);
+  assertEquals(p.patientId, PATIENT_ID);
+  assertEquals(p.animalId, null);
+  assertEquals(p.prescriberUserId, PRESCRIBER_ID);
+  assertEquals(p.prescriberType, "doctor");
+  assertEquals(p.professionalTenantId, PROFESSIONAL_TENANT_ID);
+  assertEquals(p.cycleType, "days_supply");
+  assertEquals(p.triggeredBy, "system");
+  assertEquals(p.pharmacyTenantId, null);
+  assertEquals(p.planRefillsRemaining, 5);
+});
+
+Deno.test("runSweep — animal prescription propagates animalId + prescriberType=veterinarian on the outbox payload", testOpts, async () => {
+  const { service, calls } = makeService({
+    due: [fakePlan()],
+    openForPlanSequence: [null, null],
+    prescription: fakePrescription({
+      animalId: "animal-1",
+      prescriberType: "veterinarian",
+    }),
+  });
+  await service.runSweep({});
+  const p = calls.outbox[0].payload;
+  assertEquals(p.animalId, "animal-1");
+  assertEquals(p.prescriberType, "veterinarian");
+});
+
+Deno.test("runSweep — missing prescription: refill still created, payload falls back to nulls (handler surfaces as failure)", testOpts, async () => {
+  const { service, calls } = makeService({
+    due: [fakePlan()],
+    openForPlanSequence: [null, null],
+    prescription: null,
+  });
+  const result = await service.runSweep({});
+  assertEquals(result.created, 1);
+  assertEquals(calls.outbox.length, 1);
+  const p = calls.outbox[0].payload;
+  assertEquals(p.prescriberUserId, null);
+  assertEquals(p.prescriberType, null);
+  assertEquals(p.professionalTenantId, null);
+  assertEquals(p.animalId, null);
+  // Other fields still populated from the plan.
+  assertEquals(p.refillRequestId, REQUEST_ID);
+  assertEquals(p.recurringPlanId, PLAN_ID);
+  assertEquals(p.patientId, PATIENT_ID);
 });
 
 Deno.test("runSweep — Choice 3.B: duplicate reminder is a no-op (existing open request)", testOpts, async () => {

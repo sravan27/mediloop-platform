@@ -1,5 +1,5 @@
 /**
- * RefillReminderService — Phase 2 PR 9.
+ * RefillReminderService — Phase 2 PR 9, updated in PR 10.
  *
  * Engine that turns "depletion is ~5 days away" into a `refill_request`
  * in `pending_doctor_approval` status. PR 9 design Choice B3: the
@@ -32,19 +32,31 @@
  *   successful enqueue so subsequent sweeps don't re-evaluate the
  *   same plan until the next dispense recomputes a fresh date.
  *
- * Notifications
- * -------------
- *   No direct notification calls; the outbox events drive a future
- *   notification handler:
- *     - `refill.request_created` (system-triggered)
- *     - `refill.doctor_notified` (lets a notification handler know to
- *       page the prescribing doctor/vet)
- *   This is consistent with the existing pharmacy/payment/packaging
- *   flows that also emit outbox events for the notification layer
- *   instead of calling notification services synchronously.
+ * Notifications (PR 10 Choice B)
+ * ------------------------------
+ *   The sweep emits exactly ONE outbox event per created refill
+ *   request: `refill.reminder_due`. The notification handler reads
+ *   this single event and fans out to BOTH the patient and the
+ *   prescribing doctor/vet. This replaces the earlier
+ *   "request_created + doctor_notified" pair so the doctor never
+ *   receives two pushes for the same depletion cycle.
+ *
+ *   `refill.request_created` is reserved for the patient-initiated
+ *   create path (`POST /api/refill-requests`), which has different
+ *   audience semantics (patient confirmation + doctor action-needed).
+ *
+ *   The payload is intentionally rich enough for the notification
+ *   handler to route + render without further DB lookups:
+ *
+ *     refillRequestId, recurringPlanId, prescriptionId,
+ *     prescriptionItemId, patientId, prescriberUserId,
+ *     prescriberType, professionalTenantId, animalId, cycleType,
+ *     triggeredBy, planRefillsRemaining, pharmacyTenantId
  */
 
 import {
+  PrescriptionRepository,
+  prescriptionRepository,
   RecurringPlanRepository,
   recurringPlanRepository,
   RefillRequestRepository,
@@ -91,6 +103,8 @@ export class RefillReminderService {
       refillRequestRepository,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly prescriptionRepo: PrescriptionRepository =
+      prescriptionRepository,
   ) {}
 
   async runSweep(options: {
@@ -163,6 +177,17 @@ export class RefillReminderService {
       };
     }
 
+    // Look up the prescription OUTSIDE the tx — it's read-only and
+    // immutable post-sign. The result feeds the enriched outbox
+    // payload (PR 10) so the notification handler can route to the
+    // prescriber without an extra DB hop. We tolerate a missing row
+    // (it would indicate data corruption) by emitting nulls; the
+    // notification handler's guard will surface that as a permanent
+    // failure for ops to investigate.
+    const prescription = await this.prescriptionRepo.findById(
+      plan.prescriptionId,
+    );
+
     return await this.txRunner(async (runner) => {
       const stillOpen = await this.requestRepo.findOpenForPlan(plan.id, runner);
       if (stillOpen) {
@@ -191,37 +216,29 @@ export class RefillReminderService {
       // recomputes a fresh date.
       await this.planRepo.setNextEligibleRefillDate(plan.id, null, runner);
 
-      // Two outbox events: one for the canonical creation, one
-      // dedicated to "notify the prescribing doctor / vet" so the
-      // notification handler can filter on it without parsing
-      // request_created payloads.
+      // PR 10 Choice B: one event drives both audiences. The handler
+      // fans out to patient + prescriber. We keep the payload small
+      // but include every safe field the handler needs.
       await this.outbox.appendEvent(
         {
-          eventType: "refill.request_created",
+          eventType: "refill.reminder_due",
           aggregateType: "refill_request",
           aggregateId: created.id,
-          tenantId: null,
+          tenantId: prescription?.professionalTenantId ?? null,
           payload: {
             refillRequestId: created.id,
             recurringPlanId: plan.id,
+            prescriptionId: plan.prescriptionId,
             prescriptionItemId: plan.prescriptionItemId,
             patientId: plan.patientId,
+            animalId: prescription?.animalId ?? null,
+            prescriberUserId: prescription?.prescriberUserId ?? null,
+            prescriberType: prescription?.prescriberType ?? null,
+            professionalTenantId: prescription?.professionalTenantId ?? null,
+            cycleType: plan.cycleType,
             triggeredBy: created.triggeredBy,
             pharmacyTenantId: null,
-          },
-        },
-        runner,
-      );
-      await this.outbox.appendEvent(
-        {
-          eventType: "refill.doctor_notified",
-          aggregateType: "refill_request",
-          aggregateId: created.id,
-          tenantId: null,
-          payload: {
-            refillRequestId: created.id,
-            recurringPlanId: plan.id,
-            patientId: plan.patientId,
+            planRefillsRemaining: plan.totalAllowedRefills - plan.refillsUsed,
           },
         },
         runner,

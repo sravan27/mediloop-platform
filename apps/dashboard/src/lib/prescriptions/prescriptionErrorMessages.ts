@@ -447,6 +447,126 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
     field: "_form",
   },
 
+  // ---------------------------------------------------------------
+  // Frontend PR 7 — pharmacy packaging + delivery scan
+  // ---------------------------------------------------------------
+  //
+  // Create + seal package
+  // `order_not_found` / `invalid_order_status` are shared with the
+  // PR 6 payment flow — see above for the friendly copy.
+  package_already_exists: {
+    message:
+      "A package already exists for this order. Open the package page to seal or re-seal it.",
+    field: "_form",
+  },
+  invalid_package_id: {
+    message: "This package id is invalid. Please reload.",
+    field: "_form",
+  },
+  package_not_found: {
+    message: "This package could not be found.",
+    field: "_form",
+  },
+  package_already_sealed: {
+    message:
+      "This package is already sealed and the current QR is still valid. Re-sealing is only allowed after the QR expires.",
+    field: "_form",
+  },
+  delivery_missing_for_sealed_package: {
+    message:
+      "This sealed package has no delivery row attached. Please contact support to recover it.",
+    field: "_form",
+  },
+  delivery_in_progress: {
+    message:
+      "The current delivery is already in progress and cannot be re-sealed. Please wait for it to complete or be returned.",
+    field: "_form",
+  },
+  invalid_package_status: {
+    message: "This package is not in a state that allows this action.",
+    field: "_form",
+  },
+  package_vanished: {
+    message:
+      "This package no longer exists. Please reload and try again.",
+    field: "_form",
+  },
+  invalid_token_ttl: {
+    message: "The QR validity period must be a positive whole number of days.",
+    field: "_form",
+  },
+  token_ttl_exceeds_cap: {
+    message: "The QR validity period cannot exceed 30 days.",
+    field: "_form",
+  },
+  role_cannot_package: {
+    message:
+      "Your account is not allowed to manage packages for this pharmacy.",
+    field: "_form",
+  },
+
+  // ---- Delivery scan (driver-facing) ----
+  invalid_provider_key: {
+    message:
+      "Invalid delivery-provider key. Please double-check the key supplied by your dispatch system.",
+    field: "_form",
+  },
+  invalid_token: {
+    message:
+      "This QR token is not valid. Please rescan the package or ask the pharmacy to re-issue the QR.",
+    field: "_form",
+  },
+  token_expired: {
+    message:
+      "This QR token has expired. Please ask the pharmacy to re-seal the package and issue a fresh QR.",
+    field: "_form",
+  },
+  missing_token: {
+    message: "Please scan or paste the QR token before submitting.",
+    field: "_form",
+  },
+  missing_intent: {
+    message: "Please pick a delivery action (pickup, deliver, or report failure).",
+    field: "_form",
+  },
+  invalid_intent: {
+    message: "The chosen delivery action is not recognised by the server.",
+    field: "_form",
+  },
+  missing_failure_reason: {
+    message:
+      "Please pick a failure reason when reporting a failed delivery.",
+    field: "_form",
+  },
+  // The scan service uses dynamic `delivery_<status>` codes for the
+  // "already past pickup / delivered / failed / returned" cases.
+  // Each of them is rendered with a clear, action-aware message.
+  delivery_picked_up: {
+    message:
+      "This package has already been picked up. No further pickup scans are needed.",
+    field: "_form",
+  },
+  delivery_in_transit: {
+    message:
+      "This package is in transit. The next valid scan is `deliver` or `fail`.",
+    field: "_form",
+  },
+  delivery_delivered: {
+    message:
+      "This package has already been delivered. No further scans are needed.",
+    field: "_form",
+  },
+  delivery_failed: {
+    message:
+      "This delivery is already marked as failed. Please contact the pharmacy if a new attempt is needed.",
+    field: "_form",
+  },
+  delivery_returned_to_pharmacy: {
+    message:
+      "This package has been returned to the pharmacy. Please ask them to re-seal before re-attempting.",
+    field: "_form",
+  },
+
   // ---- forward-compat: codes the service throws elsewhere that
   //      can land on the doctor's screen via shared error rendering ----
   missing_consumption_inputs: {

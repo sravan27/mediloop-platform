@@ -20,6 +20,7 @@ import { tokenRotationService } from "./modules/auth/services/tokenRotationServi
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
+import { notificationPreferencesRoutes } from "./modules/notifications/routes/notificationPreferences.ts";
 import {
   createWebSocketHandler,
   sendNotificationToUser,
@@ -243,6 +244,8 @@ app.use(subscriptionRouter.routes());
 app.use(subscriptionRouter.allowedMethods());
 app.use(notificationRouter.routes());
 app.use(notificationRouter.allowedMethods());
+app.use(notificationPreferencesRoutes.routes());
+app.use(notificationPreferencesRoutes.allowedMethods());
 
 app.use(wearablesRoutes.routes());
 app.use(wearablesRoutes.allowedMethods());

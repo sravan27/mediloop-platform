@@ -317,6 +317,12 @@ export type DomainEventType =
   | "refill.rejected"
   | "refill.sent_to_pharmacy"
   | "refill.fulfilled"
+  // Recurring plan lifecycle (Phase 2 PR 9 — prescriber-driven plans).
+  | "recurring_plan.created"
+  | "recurring_plan.paused"
+  | "recurring_plan.resumed"
+  | "recurring_plan.ended"
+  | "recurring_plan.cancelled"
   // Pharmacy
   | "pharmacy.prescription_received"
   | "pharmacy.prescription_viewed"

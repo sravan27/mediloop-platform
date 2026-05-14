@@ -1,0 +1,323 @@
+/**
+ * Phase 2 PR 9 — refill-request routes.
+ *
+ *   POST /api/refill-requests                   patient-triggered create
+ *   GET  /api/refill-requests/:id               read (patient or prescriber)
+ *   POST /api/refill-requests/:id/approve       doctor / vet approves
+ *                                                + auto-routes to pharmacy
+ *   POST /api/refill-requests/:id/reject        doctor / vet rejects
+ *
+ * Auth model
+ * ----------
+ * - Patient routes: `patient` role + active patient context.
+ * - Approve / reject: `doctor` | `veterinarian` + active prescriber
+ *   tenant matching the prescription's professional_tenant_id
+ *   (enforced inside `RefillApprovalService`).
+ *
+ * System-triggered refill requests
+ * --------------------------------
+ * `RefillReminderService.runSweep()` creates these from the cron
+ * (not in scope for PR 9); they share the same lifecycle from
+ * `pending_doctor_approval` onward and are decided through the
+ * approve / reject endpoints here.
+ */
+
+import { type Context, Router, type RouterContext } from "oak";
+import { requireRole } from "../../auth/middleware/roleMiddleware.ts";
+import type { ResolvedActiveContext } from "../../auth/types/activeContext.ts";
+import { RefillApprovalService } from "../services/refillApprovalService.ts";
+import {
+  refillRequestRepository,
+} from "../repositories/refillRequestRepository.ts";
+import {
+  recurringPlanRepository,
+} from "../repositories/recurringPlanRepository.ts";
+import {
+  prescriptionRepository,
+} from "../repositories/prescriptionRepository.ts";
+import { PrescriptionServiceError } from "../services/errors.ts";
+import type { PrescriptionActor } from "../services/prescriptionService.ts";
+import type {
+  ApproveRefillBody,
+  CreateRefillRequestBody,
+  RejectRefillBody,
+} from "../types/index.ts";
+
+const router = new Router();
+const prescriberGuard = requireRole(["doctor", "veterinarian"]);
+const patientGuard = requireRole(["patient"]);
+
+function buildActor(ctx: Context): PrescriptionActor | null {
+  const user = (ctx.state as { user?: { id?: string; role?: string } }).user;
+  const active = (ctx.state as { activeContext?: ResolvedActiveContext })
+    .activeContext;
+  if (!user?.id) return null;
+  return {
+    userId: user.id,
+    role: user.role ?? "",
+    tenantId: active?.tenantId ?? "",
+    membershipId: active?.membershipId ?? "",
+    ipAddress: ctx.request.ip ?? undefined,
+    userAgent: ctx.request.headers.get("user-agent") ?? undefined,
+    requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
+  };
+}
+
+function writeError(ctx: Context, err: unknown): void {
+  if (err instanceof PrescriptionServiceError) {
+    ctx.response.status = err.status;
+    ctx.response.type = "json";
+    ctx.response.body = {
+      error: err.message,
+      code: err.code,
+      details: err.details,
+    };
+    return;
+  }
+  console.error("[refillRequestsRoutes] unexpected error:", err);
+  ctx.response.status = 500;
+  ctx.response.type = "json";
+  ctx.response.body = { error: "Internal Server Error" };
+}
+
+async function readJsonBody<T>(ctx: Context): Promise<T> {
+  const contentLength = ctx.request.headers.get("content-length");
+  if (!contentLength || contentLength === "0") return {} as T;
+  try {
+    const value = await ctx.request.body({ type: "json" }).value;
+    return (value ?? {}) as T;
+  } catch {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_json",
+      "Request body must be valid JSON.",
+    );
+  }
+}
+
+let approvalSvcInstance: RefillApprovalService | null = null;
+function defaultApprovalService(): RefillApprovalService {
+  if (!approvalSvcInstance) approvalSvcInstance = new RefillApprovalService();
+  return approvalSvcInstance;
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/refill-requests — patient creates a refill request
+// ---------------------------------------------------------------------------
+
+export function createPatientRequestHandler() {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const body = await readJsonBody<CreateRefillRequestBody>(ctx);
+      if (!body.recurringPlanId) {
+        throw PrescriptionServiceError.badRequest(
+          "missing_plan_id",
+          "recurringPlanId is required.",
+        );
+      }
+      const plan = await recurringPlanRepository.findById(body.recurringPlanId);
+      if (!plan || plan.patientId !== actor.userId) {
+        // Same 404 whether the plan doesn't exist OR belongs to
+        // another patient — don't leak existence.
+        throw PrescriptionServiceError.notFound(
+          "plan_not_found",
+          "Recurring plan does not exist.",
+        );
+      }
+      if (plan.status !== "active") {
+        throw PrescriptionServiceError.conflict(
+          "plan_not_active",
+          `Cannot request a refill: plan is in status "${plan.status}".`,
+          { currentStatus: plan.status },
+        );
+      }
+      if (plan.refillsUsed >= plan.totalAllowedRefills) {
+        throw PrescriptionServiceError.conflict(
+          "plan_refills_exhausted",
+          "All refills on this plan have already been used.",
+        );
+      }
+      // Choice 3.B idempotency check — same cursor as the system
+      // sweep. The patient cannot double-submit while a previous
+      // request is still open.
+      const existingOpen = await refillRequestRepository.findOpenForPlan(
+        plan.id,
+      );
+      if (existingOpen) {
+        throw PrescriptionServiceError.conflict(
+          "open_request_exists",
+          "An open refill request already exists for this plan.",
+          { existingRequestId: existingOpen.id, status: existingOpen.status },
+        );
+      }
+      const created = await refillRequestRepository.create({
+        recurringPlanId: plan.id,
+        prescriptionItemId: plan.prescriptionItemId,
+        patientId: plan.patientId,
+        triggeredBy: "patient",
+        pharmacyTenantId: body.pharmacyTenantId ?? null,
+      });
+      ctx.response.status = 201;
+      ctx.response.type = "json";
+      ctx.response.body = { request: created };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/refill-requests/:id — patient or prescriber
+// ---------------------------------------------------------------------------
+
+export function getRequestHandler() {
+  return async (
+    ctx: RouterContext<"/api/refill-requests/:id">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const request = await refillRequestRepository.findById(
+        ctx.params.id ?? "",
+      );
+      if (!request) {
+        throw PrescriptionServiceError.notFound(
+          "refill_request_not_found",
+          "Refill request does not exist.",
+        );
+      }
+      // Patient sees their own; prescriber/vet sees if same tenant.
+      const role = actor.role.toLowerCase();
+      if (role === "patient") {
+        if (request.patientId !== actor.userId) {
+          throw PrescriptionServiceError.notFound(
+            "refill_request_not_found",
+            "Refill request does not exist.",
+          );
+        }
+      } else if (role === "doctor" || role === "veterinarian") {
+        const plan = await recurringPlanRepository.findById(
+          request.recurringPlanId,
+        );
+        const prescription = plan
+          ? await prescriptionRepository.findById(plan.prescriptionId)
+          : null;
+        if (
+          !prescription ||
+          prescription.professionalTenantId !== actor.tenantId
+        ) {
+          throw PrescriptionServiceError.notFound(
+            "refill_request_not_found",
+            "Refill request does not exist.",
+          );
+        }
+      } else {
+        // Other roles cannot read refill requests.
+        throw PrescriptionServiceError.forbidden(
+          "role_cannot_view_refill",
+          "Your role cannot view refill requests.",
+        );
+      }
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { request };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/refill-requests/:id/approve — doctor / vet
+// ---------------------------------------------------------------------------
+
+export function approveHandler(service?: RefillApprovalService) {
+  return async (
+    ctx: RouterContext<"/api/refill-requests/:id/approve">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const body = await readJsonBody<ApproveRefillBody>(ctx);
+      const resolved = service ?? defaultApprovalService();
+      const result = await resolved.approveRequest(
+        actor,
+        ctx.params.id ?? "",
+        body,
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/refill-requests/:id/reject — doctor / vet
+// ---------------------------------------------------------------------------
+
+export function rejectHandler(service?: RefillApprovalService) {
+  return async (
+    ctx: RouterContext<"/api/refill-requests/:id/reject">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const body = await readJsonBody<RejectRefillBody>(ctx);
+      const resolved = service ?? defaultApprovalService();
+      const result = await resolved.rejectRequest(
+        actor,
+        ctx.params.id ?? "",
+        body,
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+router.post("/api/refill-requests", patientGuard, createPatientRequestHandler());
+// GET allows patient OR prescriber roles — we authorise in-handler.
+router.get(
+  "/api/refill-requests/:id",
+  requireRole(["patient", "doctor", "veterinarian"]),
+  getRequestHandler(),
+);
+router.post(
+  "/api/refill-requests/:id/approve",
+  prescriberGuard,
+  approveHandler(),
+);
+router.post(
+  "/api/refill-requests/:id/reject",
+  prescriberGuard,
+  rejectHandler(),
+);
+
+export const refillRequestRoutes = router;

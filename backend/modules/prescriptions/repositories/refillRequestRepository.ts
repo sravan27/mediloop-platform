@@ -1,0 +1,317 @@
+import { postgresService } from "../../../shared/services/postgresService.ts";
+import type { QueryRunner } from "../../../shared/services/transaction.ts";
+import type {
+  RefillRequest,
+  RefillRequestStatus,
+  RefillTriggeredBy,
+} from "../types/index.ts";
+
+type Querier = Pick<QueryRunner, "query">;
+
+/**
+ * Data-access layer for `refill_requests` (migration_073).
+ *
+ * Scope (Phase 2 PR 9):
+ *   - create — INSERT a pending request (system- or patient-triggered).
+ *   - findById / findOpenForPlan — service reads. `findOpenForPlan` is
+ *     the idempotency cursor for the reminder sweep (Choice 3.B): a
+ *     plan with an OPEN request (not rejected/cancelled/fulfilled)
+ *     must not get a duplicate.
+ *   - listByPatient / listByPlan — patient + prescriber UIs.
+ *   - markApproved / markRejected — guarded `pending_doctor_approval`
+ *     transitions, stamping `doctor_decision_*`.
+ *   - markSentToPharmacy — guarded `approved` -> `sent_to_pharmacy`,
+ *     stamps the resulting pharmacy + inbox routing.
+ *   - markFulfilled — guarded `sent_to_pharmacy` -> `fulfilled` for
+ *     the future PR that closes the loop on order completion.
+ *   - markCancelled — guarded transition from any open state.
+ *
+ * All UPDATEs are guarded WHERE clauses on the expected source
+ * status so racers cannot reopen or skip a transition.
+ */
+
+const COLUMNS = `
+  id::text                                AS id,
+  recurring_plan_id::text                 AS recurring_plan_id,
+  prescription_item_id::text              AS prescription_item_id,
+  patient_id::text                        AS patient_id,
+  triggered_by,
+  status,
+  pharmacy_tenant_id::text                AS pharmacy_tenant_id,
+  resulting_order_id::text                AS resulting_order_id,
+  doctor_decision_user_id::text           AS doctor_decision_user_id,
+  doctor_decision_at,
+  doctor_rejection_reason,
+  created_at,
+  updated_at
+`;
+
+export interface CreateRefillRequestRow {
+  recurringPlanId: string;
+  prescriptionItemId: string;
+  patientId: string;
+  triggeredBy: RefillTriggeredBy;
+  pharmacyTenantId: string | null;
+}
+
+const NON_TERMINAL_STATUSES: ReadonlyArray<RefillRequestStatus> = [
+  "pending_doctor_approval",
+  "approved",
+  "sent_to_pharmacy",
+] as const;
+
+export class RefillRequestRepository {
+  async create(
+    input: CreateRefillRequestRow,
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest> {
+    const { rows } = await runner.query(
+      `INSERT INTO refill_requests (
+         recurring_plan_id,
+         prescription_item_id,
+         patient_id,
+         triggered_by,
+         pharmacy_tenant_id,
+         status
+       )
+       VALUES ($1, $2, $3, $4, $5, 'pending_doctor_approval')
+       RETURNING ${COLUMNS}`,
+      [
+        input.recurringPlanId,
+        input.prescriptionItemId,
+        input.patientId,
+        input.triggeredBy,
+        input.pharmacyTenantId,
+      ],
+    );
+    if (rows.length === 0) {
+      throw new Error("refill_requests.create: insert returned no row");
+    }
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  async findById(
+    id: string,
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `SELECT ${COLUMNS} FROM refill_requests WHERE id = $1 LIMIT 1`,
+      [id],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Choice 3.B idempotency cursor: "is there already a non-terminal
+   * refill request for this plan?" Used by the reminder sweep AND by
+   * patient-initiated refill creation to block duplicates without a
+   * new migration.
+   *
+   * Non-terminal = `pending_doctor_approval` | `approved` |
+   * `sent_to_pharmacy`. Once a request lands in
+   * `rejected` | `cancelled` | `fulfilled`, the plan is free to
+   * generate a new cycle.
+   */
+  async findOpenForPlan(
+    recurringPlanId: string,
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `SELECT ${COLUMNS}
+         FROM refill_requests
+        WHERE recurring_plan_id = $1
+          AND status IN ('pending_doctor_approval', 'approved', 'sent_to_pharmacy')
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [recurringPlanId],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  async listByPatient(
+    patientId: string,
+    options: { status?: RefillRequestStatus; limit?: number } = {},
+  ): Promise<RefillRequest[]> {
+    const params: unknown[] = [patientId];
+    let sql = `SELECT ${COLUMNS}
+                 FROM refill_requests
+                WHERE patient_id = $1`;
+    if (options.status) {
+      params.push(options.status);
+      sql += ` AND status = $${params.length}`;
+    }
+    params.push(options.limit ?? 100);
+    sql += ` ORDER BY created_at DESC LIMIT $${params.length}`;
+    const { rows } = await postgresService.query(sql, params);
+    return (rows as Record<string, unknown>[]).map(rowToRequest);
+  }
+
+  async listByPlan(recurringPlanId: string): Promise<RefillRequest[]> {
+    const { rows } = await postgresService.query(
+      `SELECT ${COLUMNS}
+         FROM refill_requests
+        WHERE recurring_plan_id = $1
+        ORDER BY created_at DESC`,
+      [recurringPlanId],
+    );
+    return (rows as Record<string, unknown>[]).map(rowToRequest);
+  }
+
+  /**
+   * Guarded transition `pending_doctor_approval` -> `approved`.
+   * Stamps the doctor's identity + decision timestamp.
+   */
+  async markApproved(
+    input: {
+      requestId: string;
+      doctorUserId: string;
+      pharmacyTenantId: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET status                  = 'approved',
+              doctor_decision_user_id = $2,
+              doctor_decision_at      = now(),
+              pharmacy_tenant_id      = $3
+        WHERE id = $1
+          AND status = 'pending_doctor_approval'
+        RETURNING ${COLUMNS}`,
+      [input.requestId, input.doctorUserId, input.pharmacyTenantId],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Guarded transition `pending_doctor_approval` -> `rejected`.
+   */
+  async markRejected(
+    input: {
+      requestId: string;
+      doctorUserId: string;
+      reason: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET status                  = 'rejected',
+              doctor_decision_user_id = $2,
+              doctor_decision_at      = now(),
+              doctor_rejection_reason = $3
+        WHERE id = $1
+          AND status = 'pending_doctor_approval'
+        RETURNING ${COLUMNS}`,
+      [input.requestId, input.doctorUserId, input.reason],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Guarded transition `approved` -> `sent_to_pharmacy`. Same SQL
+   * UPDATE bundles both: the inbox row is created inside the same
+   * service-level transaction, so a rollback unwinds both.
+   */
+  async markSentToPharmacy(
+    requestId: string,
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET status = 'sent_to_pharmacy'
+        WHERE id = $1
+          AND status = 'approved'
+        RETURNING ${COLUMNS}`,
+      [requestId],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Future-PR helper: `sent_to_pharmacy` -> `fulfilled` (when the
+   * resulting pharmacy_order completes). Included now so the
+   * service-layer plumbing is in place and the column is wired.
+   */
+  async markFulfilled(
+    input: { requestId: string; resultingOrderId: string },
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET status              = 'fulfilled',
+              resulting_order_id  = $2
+        WHERE id = $1
+          AND status = 'sent_to_pharmacy'
+        RETURNING ${COLUMNS}`,
+      [input.requestId, input.resultingOrderId],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Patient or system cancels an open request before approval. Any
+   * non-terminal status may transition to `cancelled`.
+   */
+  async markCancelled(
+    requestId: string,
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const placeholders = NON_TERMINAL_STATUSES.map((_, i) => `$${i + 2}`)
+      .join(", ");
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET status = 'cancelled'
+        WHERE id = $1
+          AND status IN (${placeholders})
+        RETURNING ${COLUMNS}`,
+      [requestId, ...NON_TERMINAL_STATUSES],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+}
+
+export const refillRequestRepository = new RefillRequestRepository();
+
+// ---------------------------------------------------------------------------
+// Row mapping
+// ---------------------------------------------------------------------------
+
+function toIso(v: unknown): string | null {
+  if (v == null) return null;
+  if (v instanceof Date) return v.toISOString();
+  return String(v);
+}
+
+function rowToRequest(row: Record<string, unknown>): RefillRequest {
+  return {
+    id: String(row.id),
+    recurringPlanId: String(row.recurring_plan_id),
+    prescriptionItemId: String(row.prescription_item_id),
+    patientId: String(row.patient_id),
+    triggeredBy: String(row.triggered_by) as RefillTriggeredBy,
+    status: String(row.status) as RefillRequestStatus,
+    pharmacyTenantId: row.pharmacy_tenant_id == null
+      ? null
+      : String(row.pharmacy_tenant_id),
+    resultingOrderId: row.resulting_order_id == null
+      ? null
+      : String(row.resulting_order_id),
+    doctorDecisionUserId: row.doctor_decision_user_id == null
+      ? null
+      : String(row.doctor_decision_user_id),
+    doctorDecisionAt: toIso(row.doctor_decision_at),
+    doctorRejectionReason: row.doctor_rejection_reason == null
+      ? null
+      : String(row.doctor_rejection_reason),
+    createdAt: toIso(row.created_at) ?? "",
+    updatedAt: toIso(row.updated_at) ?? "",
+  };
+}

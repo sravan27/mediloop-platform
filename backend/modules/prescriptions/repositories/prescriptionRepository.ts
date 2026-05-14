@@ -425,6 +425,18 @@ export class PrescriptionRepository {
     return (rows as Record<string, unknown>[]).map(rowToPrescriptionItem);
   }
 
+  async findItemById(itemId: string): Promise<PrescriptionItem | null> {
+    const { rows } = await postgresService.query(
+      `SELECT ${PRESCRIPTION_ITEM_COLUMNS}
+         FROM prescription_items
+        WHERE id = $1
+        LIMIT 1`,
+      [itemId],
+    );
+    if (rows.length === 0) return null;
+    return rowToPrescriptionItem(rows[0] as Record<string, unknown>);
+  }
+
   async deleteItem(itemId: string): Promise<void> {
     await postgresService.query(
       `DELETE FROM prescription_items WHERE id = $1`,

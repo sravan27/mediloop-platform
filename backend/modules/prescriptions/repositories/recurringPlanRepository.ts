@@ -157,6 +157,48 @@ export class RecurringPlanRepository {
     return (rows as Record<string, unknown>[]).map(rowToPlan);
   }
 
+  /**
+   * Frontend PR 3 — list plans visible to a prescribing tenant.
+   *
+   * Joins `prescriptions` so we can filter by
+   * `professional_tenant_id`. SELECT-only — no business rules.
+   * Optional `status` filter mirrors `listByPatient`.
+   */
+  async listForPrescribingTenant(
+    professionalTenantId: string,
+    options: { status?: RecurringPlanStatus; limit?: number } = {},
+  ): Promise<RecurringPrescriptionPlan[]> {
+    const params: unknown[] = [professionalTenantId];
+    let sql = `SELECT
+        rpp.id::text                                AS id,
+        rpp.prescription_id::text                   AS prescription_id,
+        rpp.prescription_item_id::text              AS prescription_item_id,
+        rpp.patient_id::text                        AS patient_id,
+        rpp.cycle_type,
+        rpp.cycle_days,
+        rpp.total_allowed_refills,
+        rpp.refills_used,
+        rpp.start_date,
+        rpp.end_date,
+        rpp.next_eligible_refill_date,
+        rpp.status,
+        rpp.requires_doctor_approval_each_time,
+        rpp.notes,
+        rpp.created_at,
+        rpp.updated_at
+       FROM recurring_prescription_plans rpp
+       JOIN prescriptions p ON p.id = rpp.prescription_id
+      WHERE p.professional_tenant_id = $1`;
+    if (options.status) {
+      params.push(options.status);
+      sql += ` AND rpp.status = $${params.length}`;
+    }
+    params.push(options.limit ?? 100);
+    sql += ` ORDER BY rpp.created_at DESC LIMIT $${params.length}`;
+    const { rows } = await postgresService.query(sql, params);
+    return (rows as Record<string, unknown>[]).map(rowToPlan);
+  }
+
   async listByPrescription(
     prescriptionId: string,
   ): Promise<RecurringPrescriptionPlan[]> {

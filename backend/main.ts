@@ -55,6 +55,7 @@ import { packagingRoutes } from "./modules/prescriptions/routes/packaging.ts";
 import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.ts";
 import { recurringPlanRoutes } from "./modules/prescriptions/routes/recurringPlans.ts";
 import { refillRequestRoutes } from "./modules/prescriptions/routes/refillRequests.ts";
+import { adherenceReadsRoutes } from "./modules/adherence/routes/adherenceReads.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -310,6 +311,9 @@ app.use(recurringPlanRoutes.routes());
 app.use(recurringPlanRoutes.allowedMethods());
 app.use(refillRequestRoutes.routes());
 app.use(refillRequestRoutes.allowedMethods());
+// Frontend PR 3 — adherence read-only routes (latest + history per plan).
+app.use(adherenceReadsRoutes.routes());
+app.use(adherenceReadsRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

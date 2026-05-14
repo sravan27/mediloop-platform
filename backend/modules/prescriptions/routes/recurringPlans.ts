@@ -41,9 +41,11 @@ import type {
 } from "../types/index.ts";
 
 const PRESCRIBER_ROLES = ["doctor", "veterinarian"];
+const PLAN_READER_ROLES = ["patient", "doctor", "veterinarian", "superadmin"];
 
 const router = new Router();
 const prescriberGuard = requireRole(PRESCRIBER_ROLES);
+const planReaderGuard = requireRole(PLAN_READER_ROLES);
 
 function buildActor(ctx: Context): PrescriptionActor | null {
   const user = (ctx.state as { user?: { id?: string; role?: string } }).user;
@@ -291,6 +293,111 @@ export function getActivePlanForItemHandler() {
 }
 
 // ---------------------------------------------------------------------------
+// GET /api/recurring-plans
+//
+// Frontend PR 3: role-aware list endpoint.
+//   - patient → plans where `patient_id = actor.userId`
+//   - doctor / veterinarian → plans in the prescriber's tenant (joined
+//     through `prescriptions.professional_tenant_id`)
+//   - superadmin → unrestricted (operational read)
+//
+// Optional query params: `status` (RecurringPlanStatus), `limit` (1-200).
+// SELECT-only — no service logic, no writes, no outbox, no audit.
+// ---------------------------------------------------------------------------
+
+const ALL_PLAN_STATUSES: readonly string[] = [
+  "active",
+  "paused",
+  "ended",
+  "cancelled",
+];
+
+function parseLimit(raw: string | null, fallback: number, max: number): number {
+  if (!raw) return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(n, max);
+}
+
+export function listPlansForActorHandler() {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const sp = ctx.request.url.searchParams;
+      const statusParam = sp.get("status");
+      const status = statusParam && ALL_PLAN_STATUSES.includes(statusParam)
+        ? (statusParam as "active" | "paused" | "ended" | "cancelled")
+        : undefined;
+      const limit = parseLimit(sp.get("limit"), 50, 200);
+
+      const role = actor.role.toLowerCase();
+      let plans;
+      if (role === "patient") {
+        plans = await recurringPlanRepository.listByPatient(actor.userId, {
+          status,
+          limit,
+        });
+      } else if (role === "doctor" || role === "veterinarian") {
+        if (!actor.tenantId) {
+          // Active prescribing tenant required for tenant-scoped read.
+          ctx.response.status = 400;
+          ctx.response.type = "json";
+          ctx.response.body = {
+            error: "Active tenant context required.",
+            code: "active_tenant_required",
+          };
+          return;
+        }
+        plans = await recurringPlanRepository.listForPrescribingTenant(
+          actor.tenantId,
+          { status, limit },
+        );
+      } else if (role === "superadmin") {
+        // Platform reads — surface the patient's-view subset so we
+        // can't accidentally expose other tenants' plans here. The
+        // superadmin operates against a specific patient by passing
+        // `?patientId=...` (no patient filter ⇒ 400, to keep the
+        // existence-leak surface tiny).
+        const patientId = sp.get("patientId");
+        if (!patientId) {
+          ctx.response.status = 400;
+          ctx.response.type = "json";
+          ctx.response.body = {
+            error: "patientId query parameter required for superadmin reads.",
+            code: "patient_id_required",
+          };
+          return;
+        }
+        plans = await recurringPlanRepository.listByPatient(patientId, {
+          status,
+          limit,
+        });
+      } else {
+        ctx.response.status = 403;
+        ctx.response.type = "json";
+        ctx.response.body = {
+          error: "Your role cannot list recurring plans.",
+          code: "role_cannot_list_plans",
+        };
+        return;
+      }
+
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { plans };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Lifecycle (pause / resume / end / cancel)
 // ---------------------------------------------------------------------------
 
@@ -341,6 +448,13 @@ router.post(
   "/api/prescriptions/:prescriptionId/items/:itemId/recurring-plan",
   prescriberGuard,
   createPlanHandler(),
+);
+// Frontend PR 3 — role-aware list. Must be declared BEFORE the
+// `/:planId` route or Oak greedy-matches the literal "?" path.
+router.get(
+  "/api/recurring-plans",
+  planReaderGuard,
+  listPlansForActorHandler(),
 );
 router.get(
   "/api/recurring-plans/:planId",

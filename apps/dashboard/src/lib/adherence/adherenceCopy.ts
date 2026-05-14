@@ -26,6 +26,11 @@
  */
 
 import type { RecurringPlanStatus } from "@/services/prescriptionsApi";
+import type {
+  AdherenceComponentKey,
+  AdherenceUnscoredReason,
+} from "@/services/adherenceApi";
+import type { RefillRequestStatus } from "@/services/recurringApi";
 
 /**
  * Risk level enum, kept in lock-step with
@@ -131,6 +136,108 @@ export const BANNED_TERMS = [
   "delinquent",
 ] as const;
 
+// ---------------------------------------------------------------------------
+// PR 3 — extended bank
+// ---------------------------------------------------------------------------
+
+/**
+ * Wording for the individual sub-scores that feed `adherence_score`.
+ * The detail page renders each as its own line, with the numeric value
+ * to the right. We deliberately avoid the term "compliance" everywhere.
+ */
+export const ADHERENCE_COMPONENT_COPY: Record<
+  AdherenceComponentKey,
+  { label: string; hint: string }
+> = {
+  timing: {
+    label: "Refill timing",
+    hint: "How closely recent refills matched the expected schedule.",
+  },
+  completion: {
+    label: "Refill completion",
+    hint: "Share of expected refill cycles that produced a fulfilled order.",
+  },
+  dose_confirmation: {
+    label: "Dose confirmation",
+    hint: "Reserved for future device + patient-app confirmation data.",
+  },
+  clinical_signal: {
+    label: "Clinical signal",
+    hint: "Reserved for future wearable correlation data.",
+  },
+};
+
+/**
+ * Why a snapshot is `unscored`. Each reason explains *the data*, never
+ * *the patient*.
+ */
+export const ADHERENCE_UNSCORED_REASON_COPY: Record<
+  AdherenceUnscoredReason,
+  string
+> = {
+  prn_medication:
+    "This is an as-needed (PRN) medication — refill timing isn't a meaningful indicator.",
+  no_completed_cycle:
+    "No completed refill cycle yet — there isn't enough history to estimate.",
+  missing_consumption_inputs:
+    "Some inputs needed to estimate were missing on this cycle.",
+  plan_inactive: "The plan is paused, ended, or cancelled.",
+};
+
+/**
+ * Stable wording for the refill-request lifecycle in the patient + doctor
+ * timeline. Status enums are role-neutral and non-accusatory.
+ */
+export const REFILL_REQUEST_COPY: Record<
+  RefillRequestStatus,
+  { label: string; intent: AdherenceCopyEntry["intent"] }
+> = {
+  pending_doctor_approval: {
+    label: "Awaiting prescriber approval",
+    intent: "info",
+  },
+  approved: { label: "Approved", intent: "neutral" },
+  rejected: { label: "Not approved this cycle", intent: "warning" },
+  sent_to_pharmacy: { label: "Sent to pharmacy", intent: "neutral" },
+  cancelled: { label: "Cancelled", intent: "info" },
+  fulfilled: { label: "Fulfilled", intent: "neutral" },
+};
+
+/**
+ * Discreet wording for the §11.2 severe-risk signal. By design this is
+ * NEVER rendered as an alert / push / banner — it sits inside the
+ * detail page as a small, neutral panel the doctor can act on if they
+ * want to. The patient-facing surface omits it entirely.
+ */
+export const SEVERE_RISK_COPY = {
+  label: "Refill pattern signal",
+  shortDescription:
+    "Recent cycles show fewer refills than expected. A follow-up conversation may help.",
+  patientHidden: true,
+} as const;
+
+/** Friendly note for the case where only refill-behaviour components
+ *  made it into `componentsPresent`. */
+export const REFILL_ONLY_NOTE =
+  "Score based on refill behaviour only — no dose-confirmation data available.";
+
+/** Builder for the "components present" caption shown next to the
+ *  aggregate score. Returns a sentence we know contains no banned
+ *  terms (covered by the copy-guard test). */
+export function describeComponentsPresent(
+  present: AdherenceComponentKey[],
+): string {
+  if (!present.length) {
+    return "No scored components on this snapshot yet.";
+  }
+  const refillOnly = present.length === 2 &&
+    present.includes("timing") &&
+    present.includes("completion");
+  if (refillOnly) return REFILL_ONLY_NOTE;
+  const labels = present.map((p) => ADHERENCE_COMPONENT_COPY[p].label);
+  return `Score combines: ${labels.join(", ")}.`;
+}
+
 /**
  * Convenience: look up the entry, fall back to `unscored` if the
  * backend ever returns an unexpected value (forward-compat).
@@ -146,17 +253,58 @@ export function getAdherenceCopy(
 
 /**
  * Returns the list of (key, offendingTerm) tuples for any entry whose
- * label OR shortDescription contains a banned term. Used by the unit
- * test; exported so a future Storybook addon can lint freeform copy.
+ * label / shortDescription / hint contains a banned term. Used by the
+ * unit test; exported so a future Storybook addon can lint freeform
+ * copy.
+ *
+ * The default bank is the union of every static const above. Pass an
+ * explicit `bank` to lint a custom map of strings.
  */
 export function findBannedTerms(
-  bank: Record<string, { label: string; shortDescription?: string }> =
-    ADHERENCE_RISK_COPY,
+  bank?: Record<
+    string,
+    { label?: string; shortDescription?: string; hint?: string }
+  >,
 ): Array<{ key: string; term: string }> {
   const offences: Array<{ key: string; term: string }> = [];
-  for (const [key, entry] of Object.entries(bank)) {
-    const haystack =
-      `${entry.label} ${entry.shortDescription ?? ""}`.toLowerCase();
+  const target = bank ?? {
+    ...Object.fromEntries(
+      Object.entries(ADHERENCE_RISK_COPY).map(([k, v]) => [`risk.${k}`, v]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(RECURRING_PLAN_COPY).map(([k, v]) => [
+        `plan.${k}`,
+        { label: v.label },
+      ]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(ADHERENCE_COMPONENT_COPY).map(([k, v]) => [
+        `component.${k}`,
+        v,
+      ]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(ADHERENCE_UNSCORED_REASON_COPY).map(([k, v]) => [
+        `unscored.${k}`,
+        { label: v },
+      ]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(REFILL_REQUEST_COPY).map(([k, v]) => [
+        `refill.${k}`,
+        { label: v.label },
+      ]),
+    ),
+    severeRisk: {
+      label: SEVERE_RISK_COPY.label,
+      shortDescription: SEVERE_RISK_COPY.shortDescription,
+    },
+    refillOnlyNote: { label: REFILL_ONLY_NOTE },
+  };
+  for (const [key, entry] of Object.entries(target)) {
+    const haystack = `${entry.label ?? ""} ${entry.shortDescription ?? ""} ${
+      entry.hint ?? ""
+    }`.toLowerCase();
     for (const term of BANNED_TERMS) {
       if (haystack.includes(term.toLowerCase())) {
         offences.push({ key, term });

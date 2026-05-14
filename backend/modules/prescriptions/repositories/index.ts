@@ -41,3 +41,8 @@ export {
   StripeWebhookEventRepository,
   stripeWebhookEventRepository,
 } from "./stripeWebhookEventRepository.ts";
+export {
+  MembershipUserLookupRepository,
+  membershipUserLookup,
+  type MembershipUserLookup,
+} from "./membershipUserLookup.ts";

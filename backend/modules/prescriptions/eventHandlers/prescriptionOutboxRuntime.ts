@@ -64,11 +64,10 @@ export interface PrescriptionOutboxRuntimeOptions {
    */
   paymentRequestedHandler?: OutboxEventHandler;
   /**
-   * Override the FHIR MedicationDispense handler (currently a
-   * STUB — see fhirMedicationDispenseHandler.ts header). The real
-   * implementation is a follow-up PR; this slot is reserved now
-   * so registering it from day-1 keeps the runtime wiring stable
-   * across the cutover.
+   * Override the FHIR MedicationDispense mirror handler (tests
+   * inject a recording fake; production uses the real
+   * fhir-resourceLinks + HAPI POST/PUT-backed factory). Phase 2
+   * PR 7 turned this from a stub into a real mirror.
    */
   fhirMedicationDispenseHandler?: OutboxEventHandler;
 }

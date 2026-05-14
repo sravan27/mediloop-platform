@@ -162,6 +162,64 @@ Deno.test("MedicationDispense mapper — with MedicationRequest link", () => {
   assertEquals(result.quantity!.unit, "21 capsules");
 });
 
+Deno.test("MedicationDispense mapper — numeric quantity + coded medication + Practitioner performer (PR 7)", () => {
+  const result = toFhirMedicationDispense({
+    id: "order-item-uuid-1",
+    tenantId: "tenant-uuid-1",
+    patientFhirId: "fhir-patient-123",
+    pharmacyOrganizationFhirId: "fhir-org-789",
+    practitionerFhirId: "fhir-pract-456",
+    medicationRequestFhirId: "fhir-medrx-456",
+    medicationName: "Doliprane 500mg",
+    medicationCode: { system: "CIS", code: "CIS-12345" },
+    quantity: 30,
+    quantityUnit: "tablets",
+    whenHandedOver: "2026-05-14T05:30:00Z",
+  });
+
+  // Performer list now carries Organization THEN Practitioner.
+  assertEquals(result.performer.length, 2);
+  assertEquals(result.performer[0].actor.reference, "Organization/fhir-org-789");
+  assertEquals(result.performer[1].actor.reference, "Practitioner/fhir-pract-456");
+  // Coded medication concept.
+  const med = result.medicationCodeableConcept as {
+    text: string;
+    coding: Array<{ system: string; code: string; display?: string }>;
+  };
+  assertEquals(med.text, "Doliprane 500mg");
+  assertEquals(med.coding[0].code, "CIS-12345");
+  assertEquals(med.coding[0].display, "Doliprane 500mg");
+  // Numeric quantity with explicit unit.
+  assertEquals(result.quantity!.value, 30);
+  assertEquals(result.quantity!.unit, "tablets");
+  // Identifier round-trips the Mediloop order-item id.
+  assertEquals(result.identifier[0].value, "order-item-uuid-1");
+});
+
+Deno.test("MedicationDispense mapper — numeric quantity without unit, no Practitioner, no MR (PR 7 graceful path)", () => {
+  const result = toFhirMedicationDispense({
+    id: "order-item-uuid-2",
+    tenantId: "tenant-uuid-1",
+    patientFhirId: "fhir-patient-123",
+    pharmacyOrganizationFhirId: "fhir-org-789",
+    medicationName: "Generic 500mg",
+    quantity: 14,
+  });
+
+  // No Practitioner performer when not provided.
+  assertEquals(result.performer.length, 1);
+  // No authorizingPrescription when MR mapping is absent.
+  assertEquals("authorizingPrescription" in result, false);
+  // Quantity carries value but no unit.
+  assertEquals(result.quantity!.value, 14);
+  assertEquals(result.quantity!.unit, undefined);
+  // No coding[] when no medicationCode supplied.
+  assertEquals(
+    "coding" in (result.medicationCodeableConcept as Record<string, unknown>),
+    false,
+  );
+});
+
 Deno.test("DocumentReference mapper — prescription PDF", () => {
   const result = toFhirDocumentReference({
     id: "doc-uuid-1",

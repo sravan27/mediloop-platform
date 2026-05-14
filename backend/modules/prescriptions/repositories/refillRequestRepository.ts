@@ -148,6 +148,53 @@ export class RefillRequestRepository {
     return (rows as Record<string, unknown>[]).map(rowToRequest);
   }
 
+  /**
+   * Frontend PR 3 — list refill requests for a prescribing tenant.
+   *
+   * Joins recurring_prescription_plans → prescriptions so we can
+   * filter by `professional_tenant_id`. SELECT-only.
+   */
+  async listForPrescribingTenant(
+    professionalTenantId: string,
+    options: {
+      status?: RefillRequestStatus;
+      recurringPlanId?: string;
+      limit?: number;
+    } = {},
+  ): Promise<RefillRequest[]> {
+    const params: unknown[] = [professionalTenantId];
+    let sql = `SELECT
+        rr.id::text                              AS id,
+        rr.recurring_plan_id::text               AS recurring_plan_id,
+        rr.prescription_item_id::text            AS prescription_item_id,
+        rr.patient_id::text                      AS patient_id,
+        rr.triggered_by,
+        rr.status,
+        rr.pharmacy_tenant_id::text              AS pharmacy_tenant_id,
+        rr.resulting_order_id::text              AS resulting_order_id,
+        rr.doctor_decision_user_id::text         AS doctor_decision_user_id,
+        rr.doctor_decision_at,
+        rr.doctor_rejection_reason,
+        rr.created_at,
+        rr.updated_at
+       FROM refill_requests rr
+       JOIN recurring_prescription_plans rpp ON rpp.id = rr.recurring_plan_id
+       JOIN prescriptions p ON p.id = rpp.prescription_id
+      WHERE p.professional_tenant_id = $1`;
+    if (options.status) {
+      params.push(options.status);
+      sql += ` AND rr.status = $${params.length}`;
+    }
+    if (options.recurringPlanId) {
+      params.push(options.recurringPlanId);
+      sql += ` AND rr.recurring_plan_id = $${params.length}`;
+    }
+    params.push(options.limit ?? 100);
+    sql += ` ORDER BY rr.created_at DESC LIMIT $${params.length}`;
+    const { rows } = await postgresService.query(sql, params);
+    return (rows as Record<string, unknown>[]).map(rowToRequest);
+  }
+
   async listByPlan(recurringPlanId: string): Promise<RefillRequest[]> {
     const { rows } = await postgresService.query(
       `SELECT ${COLUMNS}

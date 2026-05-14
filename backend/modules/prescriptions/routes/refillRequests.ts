@@ -229,6 +229,130 @@ export function createPatientRequestHandler() {
 }
 
 // ---------------------------------------------------------------------------
+// GET /api/refill-requests — role-aware list (Frontend PR 3)
+//
+//   - patient → `patient_id = actor.userId`
+//   - doctor / vet → tenant-scoped via prescription join
+//   - superadmin → requires `?patientId=...` to keep the existence
+//                  surface minimal
+//
+// Optional query params: `status`, `recurringPlanId`, `limit` (1-200).
+// SELECT-only.
+// ---------------------------------------------------------------------------
+
+const ALL_REFILL_STATUSES: readonly string[] = [
+  "pending_doctor_approval",
+  "approved",
+  "rejected",
+  "sent_to_pharmacy",
+  "cancelled",
+  "fulfilled",
+];
+
+function parseRefillLimit(
+  raw: string | null,
+  fallback: number,
+  max: number,
+): number {
+  if (!raw) return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(n, max);
+}
+
+export function listRefillRequestsForActorHandler() {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const sp = ctx.request.url.searchParams;
+      const statusParam = sp.get("status");
+      const status = statusParam && ALL_REFILL_STATUSES.includes(statusParam)
+        ? (statusParam as
+          | "pending_doctor_approval"
+          | "approved"
+          | "rejected"
+          | "sent_to_pharmacy"
+          | "cancelled"
+          | "fulfilled")
+        : undefined;
+      const recurringPlanId = sp.get("recurringPlanId") ?? undefined;
+      const limit = parseRefillLimit(sp.get("limit"), 50, 200);
+
+      const role = actor.role.toLowerCase();
+      let requests;
+      if (role === "patient") {
+        requests = await refillRequestRepository.listByPatient(actor.userId, {
+          status,
+          limit,
+        });
+        // Patient-side `recurringPlanId` filter: trim in-memory rather
+        // than adding a new repo overload — list is already bounded by
+        // `limit` and `patient_id`.
+        if (recurringPlanId) {
+          requests = requests.filter(
+            (r) => r.recurringPlanId === recurringPlanId,
+          );
+        }
+      } else if (role === "doctor" || role === "veterinarian") {
+        if (!actor.tenantId) {
+          ctx.response.status = 400;
+          ctx.response.type = "json";
+          ctx.response.body = {
+            error: "Active tenant context required.",
+            code: "active_tenant_required",
+          };
+          return;
+        }
+        requests = await refillRequestRepository.listForPrescribingTenant(
+          actor.tenantId,
+          { status, recurringPlanId, limit },
+        );
+      } else if (role === "superadmin") {
+        const patientId = sp.get("patientId");
+        if (!patientId) {
+          ctx.response.status = 400;
+          ctx.response.type = "json";
+          ctx.response.body = {
+            error: "patientId query parameter required for superadmin reads.",
+            code: "patient_id_required",
+          };
+          return;
+        }
+        requests = await refillRequestRepository.listByPatient(patientId, {
+          status,
+          limit,
+        });
+        if (recurringPlanId) {
+          requests = requests.filter(
+            (r) => r.recurringPlanId === recurringPlanId,
+          );
+        }
+      } else {
+        ctx.response.status = 403;
+        ctx.response.type = "json";
+        ctx.response.body = {
+          error: "Your role cannot list refill requests.",
+          code: "role_cannot_list_refill",
+        };
+        return;
+      }
+
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { requests };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // GET /api/refill-requests/:id — patient or prescriber
 // ---------------------------------------------------------------------------
 
@@ -359,6 +483,13 @@ export function rejectHandler(service?: RefillApprovalService) {
 }
 
 router.post("/api/refill-requests", patientGuard, createPatientRequestHandler());
+// Frontend PR 3 — role-aware list. Declared BEFORE the `/:id`
+// route to avoid Oak treating the literal path as a param.
+router.get(
+  "/api/refill-requests",
+  requireRole(["patient", "doctor", "veterinarian", "superadmin"]),
+  listRefillRequestsForActorHandler(),
+);
 // GET allows patient OR prescriber roles — we authorise in-handler.
 router.get(
   "/api/refill-requests/:id",

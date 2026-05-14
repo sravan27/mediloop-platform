@@ -9,11 +9,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ADHERENCE_COMPONENT_COPY,
   ADHERENCE_RISK_COPY,
+  ADHERENCE_UNSCORED_REASON_COPY,
   BANNED_TERMS,
+  describeComponentsPresent,
   findBannedTerms,
   getAdherenceCopy,
   RECURRING_PLAN_COPY,
+  REFILL_ONLY_NOTE,
+  REFILL_REQUEST_COPY,
+  SEVERE_RISK_COPY,
   type AdherenceRiskLevel,
 } from "./adherenceCopy";
 
@@ -57,5 +63,65 @@ describe("adherenceCopy", () => {
 
   it("the BANNED_TERMS list itself is non-empty", () => {
     expect(BANNED_TERMS.length).toBeGreaterThan(0);
+  });
+
+  // ---------------------------------------------------------------------------
+  // PR 3 extensions
+  // ---------------------------------------------------------------------------
+
+  it("the full bank (default arg) contains no banned terms", () => {
+    expect(findBannedTerms()).toEqual([]);
+  });
+
+  it("describeComponentsPresent: refill-only path returns the audited note", () => {
+    expect(describeComponentsPresent(["timing", "completion"])).toBe(
+      REFILL_ONLY_NOTE,
+    );
+  });
+
+  it("describeComponentsPresent: empty list is the explicit no-scored-components copy", () => {
+    expect(describeComponentsPresent([])).toMatch(/no scored components/i);
+  });
+
+  it("describeComponentsPresent: full set lists the components by audited label", () => {
+    const out = describeComponentsPresent([
+      "timing",
+      "completion",
+      "dose_confirmation",
+    ]);
+    expect(out).toContain(ADHERENCE_COMPONENT_COPY.timing.label);
+    expect(out).toContain(ADHERENCE_COMPONENT_COPY.completion.label);
+    expect(out).toContain(ADHERENCE_COMPONENT_COPY.dose_confirmation.label);
+  });
+
+  it("SEVERE_RISK_COPY is patient-hidden by default", () => {
+    expect(SEVERE_RISK_COPY.patientHidden).toBe(true);
+  });
+
+  it("every refill-request status has a copy entry", () => {
+    const expected = [
+      "pending_doctor_approval",
+      "approved",
+      "rejected",
+      "sent_to_pharmacy",
+      "cancelled",
+      "fulfilled",
+    ] as const;
+    for (const s of expected) {
+      expect(REFILL_REQUEST_COPY[s]).toBeDefined();
+      expect(REFILL_REQUEST_COPY[s].label.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("every unscored-reason has a copy entry", () => {
+    const expected = [
+      "prn_medication",
+      "no_completed_cycle",
+      "missing_consumption_inputs",
+      "plan_inactive",
+    ] as const;
+    for (const s of expected) {
+      expect(ADHERENCE_UNSCORED_REASON_COPY[s]).toBeDefined();
+    }
   });
 });

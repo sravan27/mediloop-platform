@@ -52,6 +52,8 @@ import CreatePrescription from "@/pages/CreatePrescription";
 import EditPrescription from "@/pages/EditPrescription";
 import PrescriptionDetail from "@/pages/PrescriptionDetail";
 import PrescriptionsListPage from "@/pages/prescriptions/PrescriptionsListPage";
+import RecurringPlansListPage from "@/pages/recurring/RecurringPlansListPage";
+import AdherenceDetailPage from "@/pages/adherence/AdherenceDetailPage";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
@@ -132,6 +134,14 @@ const AppRoutes = () => {
         <Route path="/prescriptions" element={<PrescriptionsListPage />} />
         <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
         <Route path="/pharmacy/prescriptions/:id" element={<PrescriptionDetail />} />
+        {/* Frontend PR 3 — recurring plans + adherence detail. Both
+            pages are read-only and role-aware on the backend, so the
+            same component serves patient and prescriber. */}
+        <Route
+          path="/recurring-prescriptions"
+          element={<RecurringPlansListPage />}
+        />
+        <Route path="/adherence/:planId" element={<AdherenceDetailPage />} />
       </Route>
       {/* Friendly paths → unified dashboard (role-specific sections resolved in DashboardRouter) */}
       <Route

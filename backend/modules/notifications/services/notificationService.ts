@@ -7,9 +7,37 @@
  * - Database (notification history)
  *
  * Uses BullMQ to queue notifications for reliable delivery.
+ *
+ * Issue #42 — preferences and opt-out
+ * -----------------------------------
+ *   Every send path now consults `notification_preferences` (table
+ *   created by migration 027) BEFORE enqueueing.
+ *
+ *   - `NotificationPayload.category` is REQUIRED. Handlers and
+ *     convenience helpers pass the canonical category they belong to
+ *     (`refill`, `recurring_plan`, `order_payment`, ...).
+ *   - `sendNotification` and `sendToMultipleUsers` filter the
+ *     requested channel set per user; if every channel is dropped
+ *     the function returns `{ success: true, skipped: true, ... }`
+ *     WITHOUT touching BullMQ.
+ *   - `sendToTopic` does NOT gate (the recipient set is unknown at
+ *     enqueue time). The payload now carries `category` so the Node
+ *     worker can apply per-recipient gating downstream.
+ *   - Quiet hours (push only) suppress the `fcm` channel; in-app
+ *     channels keep working so the user can catch up later.
  */
 
 import { notificationQueue } from "../queues/notificationQueue.ts";
+import {
+  type KnownPreferenceCategory,
+  notificationPreferenceRepository,
+  NotificationPreferenceRepository,
+} from "../repositories/notificationPreferenceRepository.ts";
+import {
+  type EffectiveChannels,
+  type InternalChannels,
+  resolveEffectiveChannels,
+} from "./preferenceResolver.ts";
 
 /** Optional DB row scope for `public.notifications` (migration 027). Worker resolves per user if omitted. */
 export interface NotificationDbScope {
@@ -22,6 +50,13 @@ export interface NotificationDbScope {
 }
 
 export interface NotificationPayload {
+  /**
+   * REQUIRED — canonical category used for preference / opt-out
+   * lookups in `public.notification_preferences`. Pass one of the
+   * `KnownPreferenceCategory` values or a free-form string for
+   * future categories (the DB does not constrain category strings).
+   */
+  category: KnownPreferenceCategory | string;
   title: string;
   body: string;
   imageUrl?: string;
@@ -38,29 +73,102 @@ export interface NotificationPayload {
 }
 
 export interface NotificationChannels {
-  fcm?: boolean; // Firebase Cloud Messaging (mobile)
-  websocket?: boolean; // WebSocket (web real-time)
-  database?: boolean; // Save to database (always true by default)
+  fcm?: boolean; // Firebase Cloud Messaging (mobile) <-> preference channel `push`
+  websocket?: boolean; // WebSocket (web real-time)   <-> preference channel `in_app`
+  database?: boolean; // Persist inbox row             <-> preference channel `in_app`
 }
 
-/**
- * Send notification to specific user
- */
+const DEFAULT_CHANNELS: NotificationChannels = {
+  fcm: true,
+  websocket: true,
+  database: true,
+};
+
+// ---------------------------------------------------------------------------
+// Preference repository injection (for tests)
+// ---------------------------------------------------------------------------
+
+let preferenceRepo: NotificationPreferenceRepository =
+  notificationPreferenceRepository;
+
+/** Test-only hook: swap the preference repository. */
+export function setPreferenceRepositoryForTests(
+  repo: NotificationPreferenceRepository,
+): void {
+  preferenceRepo = repo;
+}
+
+/** Test-only hook: restore the production singleton. */
+export function resetPreferenceRepositoryForTests(): void {
+  preferenceRepo = notificationPreferenceRepository;
+}
+
+// ---------------------------------------------------------------------------
+// Result shapes
+// ---------------------------------------------------------------------------
+
+export interface SendSuccessResult {
+  success: true;
+  jobId?: string | number;
+  message: string;
+  skipped?: false;
+}
+
+export interface SendSkippedResult {
+  success: true;
+  skipped: true;
+  reason: "preferences_all_channels_disabled";
+  /** Per-channel reasons (opted_out / quiet_hours). */
+  channelsDropped: EffectiveChannels["skipped"];
+  message: string;
+}
+
+export interface SendErrorResult {
+  success: false;
+  error: string;
+}
+
+export type SendResult = SendSuccessResult | SendSkippedResult | SendErrorResult;
+
+// ---------------------------------------------------------------------------
+// sendNotification — single user, gated
+// ---------------------------------------------------------------------------
+
 export async function sendNotification(
   userId: string,
   notification: NotificationPayload,
-  channels: NotificationChannels = {
-    fcm: true,
-    websocket: true,
-    database: true,
-  },
-) {
+  channels: NotificationChannels = DEFAULT_CHANNELS,
+  options: { now?: Date } = {},
+): Promise<SendResult> {
   try {
-    // Add job to notification queue
+    const prefs = await preferenceRepo.loadForUser(userId);
+    const effective = resolveEffectiveChannels(
+      prefs,
+      notification.category,
+      channels,
+      options.now ?? new Date(),
+    );
+
+    if (effective.allDropped) {
+      console.info(
+        `🔕 Notification skipped for user ${userId} (category=${notification.category}):`,
+        effective.skipped,
+      );
+      return {
+        success: true,
+        skipped: true,
+        reason: "preferences_all_channels_disabled",
+        channelsDropped: effective.skipped,
+        message: "All requested channels disabled by user preferences.",
+      };
+    }
+
     const job = await notificationQueue.add("send-notification", {
       userId,
       notification,
-      channels,
+      channels: effective.channels,
+      channelsDropped: effective.skipped,
+      category: notification.category,
       createdAt: new Date().toISOString(),
     });
 
@@ -80,20 +188,30 @@ export async function sendNotification(
   }
 }
 
+// ---------------------------------------------------------------------------
+// sendToTopic — broadcast, NOT gated at enqueue
+// ---------------------------------------------------------------------------
+
 /**
- * Send notification to topic (broadcast to multiple users)
+ * Send notification to topic (broadcast to multiple users).
+ *
+ * Per-recipient preferences are NOT enforced here because the
+ * recipient set is only known to the FCM topic + the Node worker's
+ * subscription tables. The Node worker is responsible for filtering
+ * each delivery against `notification_preferences` using the
+ * `category` we forward in the queue payload.
  */
 export async function sendToTopic(
   topic: string,
   notification: NotificationPayload,
   channels: NotificationChannels = { fcm: true, database: true },
-) {
+): Promise<SendResult> {
   try {
-    // Add job to notification queue
     const job = await notificationQueue.add("send-to-topic", {
       topic,
       notification,
       channels,
+      category: notification.category,
       createdAt: new Date().toISOString(),
     });
 
@@ -116,33 +234,91 @@ export async function sendToTopic(
   }
 }
 
-/**
- * Send notification to multiple users
- */
+// ---------------------------------------------------------------------------
+// sendToMultipleUsers — batch, gated per-recipient
+// ---------------------------------------------------------------------------
+
+export interface MultiSendResult {
+  success: boolean;
+  jobId?: string | number;
+  message?: string;
+  error?: string;
+  /** Users whose every channel was dropped by their preferences. */
+  skippedUsers?: string[];
+  /** User IDs that survived preference filtering. */
+  deliveredUsers?: string[];
+}
+
 export async function sendToMultipleUsers(
   userIds: string[],
   notification: NotificationPayload,
-  channels: NotificationChannels = {
-    fcm: true,
-    websocket: true,
-    database: true,
-  },
-) {
+  channels: NotificationChannels = DEFAULT_CHANNELS,
+  options: { now?: Date } = {},
+): Promise<MultiSendResult> {
   try {
-    // Add job to notification queue
+    if (userIds.length === 0) {
+      return {
+        success: true,
+        message: "No recipients after filtering",
+        skippedUsers: [],
+        deliveredUsers: [],
+      };
+    }
+
+    const prefMap = await preferenceRepo.loadForUsers(userIds);
+    const perUserChannels: Record<string, InternalChannels> = {};
+    const deliveredUsers: string[] = [];
+    const skippedUsers: string[] = [];
+    const now = options.now ?? new Date();
+
+    for (const uid of userIds) {
+      const prefs = prefMap.get(uid) ?? [];
+      const effective = resolveEffectiveChannels(
+        prefs,
+        notification.category,
+        channels,
+        now,
+      );
+      if (effective.allDropped) {
+        skippedUsers.push(uid);
+      } else {
+        deliveredUsers.push(uid);
+        perUserChannels[uid] = effective.channels;
+      }
+    }
+
+    if (deliveredUsers.length === 0) {
+      console.info(
+        `🔕 Multi-send skipped: every recipient opted out for category=${notification.category}`,
+      );
+      return {
+        success: true,
+        message: "All recipients opted out",
+        skippedUsers,
+        deliveredUsers,
+      };
+    }
+
     const job = await notificationQueue.add("send-to-multiple", {
-      userIds,
+      userIds: deliveredUsers,
+      perUserChannels,
       notification,
-      channels,
+      channels, // legacy field — workers may fall back to this
+      category: notification.category,
       createdAt: new Date().toISOString(),
     });
 
-    console.log(`✅ Notification queued for ${userIds.length} users:`, job.id);
+    console.log(
+      `✅ Notification queued for ${deliveredUsers.length}/${userIds.length} users:`,
+      job.id,
+    );
 
     return {
       success: true,
       jobId: job.id,
-      message: `Notification queued for ${userIds.length} users`,
+      message: `Notification queued for ${deliveredUsers.length} users (${skippedUsers.length} opted out)`,
+      skippedUsers,
+      deliveredUsers,
     };
   } catch (error: any) {
     console.error(`❌ Failed to queue notification for multiple users:`, error);
@@ -153,19 +329,16 @@ export async function sendToMultipleUsers(
   }
 }
 
-/**
- * Schedule notification for later delivery
- */
+// ---------------------------------------------------------------------------
+// scheduleNotification — single user, gated
+// ---------------------------------------------------------------------------
+
 export async function scheduleNotification(
   userId: string,
   notification: NotificationPayload,
   sendAt: Date,
-  channels: NotificationChannels = {
-    fcm: true,
-    websocket: true,
-    database: true,
-  },
-) {
+  channels: NotificationChannels = DEFAULT_CHANNELS,
+): Promise<SendResult> {
   try {
     const delay = sendAt.getTime() - Date.now();
 
@@ -173,19 +346,44 @@ export async function scheduleNotification(
       throw new Error("Send time must be in the future");
     }
 
-    // Add job with delay
+    // Gate against preferences at *schedule* time. This is a snapshot —
+    // if the user opts out between schedule and delivery, the job
+    // still fires (the worker can re-check at deliver time once
+    // issue #42's worker-side gate lands).
+    const prefs = await preferenceRepo.loadForUser(userId);
+    const effective = resolveEffectiveChannels(
+      prefs,
+      notification.category,
+      channels,
+      new Date(),
+    );
+
+    if (effective.allDropped) {
+      console.info(
+        `🔕 Scheduled notification skipped for user ${userId} (category=${notification.category}):`,
+        effective.skipped,
+      );
+      return {
+        success: true,
+        skipped: true,
+        reason: "preferences_all_channels_disabled",
+        channelsDropped: effective.skipped,
+        message: "All requested channels disabled by user preferences.",
+      };
+    }
+
     const job = await notificationQueue.add(
       "send-notification",
       {
         userId,
         notification,
-        channels,
+        channels: effective.channels,
+        channelsDropped: effective.skipped,
+        category: notification.category,
         scheduledFor: sendAt.toISOString(),
         createdAt: new Date().toISOString(),
       },
-      {
-        delay, // milliseconds
-      },
+      { delay },
     );
 
     console.log(
@@ -210,6 +408,10 @@ export async function scheduleNotification(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Convenience helpers (legacy in-product event funnels)
+// ---------------------------------------------------------------------------
+
 /**
  * Send appointment reminder (convenience function)
  */
@@ -227,6 +429,7 @@ export async function sendAppointmentReminder(
   );
 
   return await sendNotification(userId, {
+    category: "appointment",
     title: "📅 Appointment Reminder",
     body: `${appointment.type === "teleconsultation" ? "Teleconsultation" : "Appointment"} with ${appointment.doctorName} in ${minutesUntil} minutes`,
     data: {
@@ -259,6 +462,7 @@ export async function sendPrescriptionReady(
   },
 ) {
   return await sendNotification(userId, {
+    category: "prescription",
     title: "💊 Prescription Ready",
     body: `Your prescription is ready for pickup at ${prescription.pharmacyName}`,
     data: {
@@ -296,6 +500,7 @@ export async function sendNewMessage(
         : "👤";
 
   return await sendNotification(userId, {
+    category: "messaging",
     title: `${roleEmoji} ${message.senderName}`,
     body: message.preview,
     data: {
@@ -317,6 +522,7 @@ export async function sendMaintenanceAlert(
   duration: string,
 ) {
   return await sendToTopic("all_users", {
+    category: "system",
     title: "⚠️ System Maintenance",
     body: `Mediloop will be unavailable from ${scheduledAt.toLocaleTimeString()} for ${duration}`,
     data: {
@@ -336,6 +542,7 @@ export async function sendSecurityAlert(
   actionRequired?: string,
 ) {
   return await sendToTopic("all_healthcare_providers", {
+    category: "security",
     title: "🔒 Security Alert",
     body: message,
     data: {
@@ -361,6 +568,7 @@ export async function sendDrugShortageAlert(
   alternatives?: string[],
 ) {
   return await sendToTopic("pharmacists_all", {
+    category: "pharmacy_alert",
     title: "⚠️ Drug Shortage Alert",
     body: `${drugName} - Limited supply nationwide`,
     data: {
@@ -392,6 +600,7 @@ export async function alertDoctorsNewPatient(
         : "ℹ️";
 
   return await sendToTopic(`clinic_id_${clinicId}_doctors_online`, {
+    category: "clinic_alert",
     title: `${urgencyEmoji} New ${patient.urgency === "high" ? "Urgent " : ""}Patient`,
     body: `Patient waiting: ${patient.symptoms}`,
     data: {
@@ -422,6 +631,7 @@ export async function sendRegulatoryUpdate(
   },
 ) {
   return await sendToTopic(`doctors_region_${region}`, {
+    category: "regulatory",
     title: `📋 ${update.title}`,
     body: update.summary,
     data: {
@@ -447,6 +657,7 @@ export async function sendTrainingOpportunity(
   },
 ) {
   return await sendToTopic(`doctors_specialty_${specialty}`, {
+    category: "regulatory",
     title: `📚 ${training.title}`,
     body: `${training.datetime.toLocaleDateString()} - ${training.credits} CME credits`,
     data: {

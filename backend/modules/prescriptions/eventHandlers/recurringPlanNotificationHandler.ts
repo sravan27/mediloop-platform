@@ -147,6 +147,7 @@ export function createRecurringPlanNotificationHandler(
       const copy = copyFor(record.eventType, reason != null);
 
       await send(patientId, {
+        category: "recurring_plan",
         title: copy.title,
         body: copy.body,
         priority: "default",

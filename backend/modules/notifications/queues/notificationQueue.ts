@@ -17,6 +17,13 @@ export interface NotificationJobData {
   userIds?: string[];
   topic?: string;
   notification: {
+    /**
+     * Issue #42 — category propagated so the Node worker can apply
+     * its own per-recipient preference + quiet-hours gate (for
+     * topic broadcasts, where the recipient set is only known
+     * worker-side).
+     */
+    category?: string;
     title: string;
     body: string;
     imageUrl?: string;
@@ -31,6 +38,29 @@ export interface NotificationJobData {
     websocket?: boolean;
     database?: boolean;
   };
+  /**
+   * Issue #42 — when sendToMultipleUsers gates per-recipient, each
+   * surviving user gets their own trimmed channel mask. The worker
+   * should prefer `perUserChannels[userId]` over the top-level
+   * `channels` field when present.
+   */
+  perUserChannels?: Record<string, {
+    fcm?: boolean;
+    websocket?: boolean;
+    database?: boolean;
+  }>;
+  /**
+   * Issue #42 — top-level mirror of `notification.category` for
+   * cheap routing/dedup on the worker side.
+   */
+  category?: string;
+  /**
+   * Issue #42 — diagnostic record of which channels were dropped by
+   * the enqueue-time preference gate and why. Worker is free to log
+   * this alongside the per-channel delivery rows in
+   * `notification_deliveries`.
+   */
+  channelsDropped?: Record<string, "opted_out" | "quiet_hours">;
   scheduledFor?: string;
   createdAt: string;
 }

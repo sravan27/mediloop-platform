@@ -98,6 +98,19 @@ router.post("/api/notifications/send", notificationsWriteRateLimiter, async (ctx
       ctx.response.body = { error: "userId and notification are required" };
       return;
     }
+    if (
+      typeof notification.category !== "string" ||
+      notification.category.trim().length === 0
+    ) {
+      // Issue #42 — every payload MUST carry a category so the
+      // service can resolve user preferences / opt-outs.
+      ctx.response.status = 400;
+      ctx.response.body = {
+        error: "missing_category",
+        message: "notification.category is required (see /api/notification-preferences).",
+      };
+      return;
+    }
 
     const result = await notificationService.sendNotification(
       userId,
@@ -126,6 +139,17 @@ router.post("/api/notifications/send-to-topic", notificationsWriteRateLimiter, a
     if (!topic || !notification) {
       ctx.response.status = 400;
       ctx.response.body = { error: "topic and notification are required" };
+      return;
+    }
+    if (
+      typeof notification.category !== "string" ||
+      notification.category.trim().length === 0
+    ) {
+      ctx.response.status = 400;
+      ctx.response.body = {
+        error: "missing_category",
+        message: "notification.category is required.",
+      };
       return;
     }
 
@@ -160,6 +184,17 @@ router.post("/api/notifications/send-to-multiple", notificationsWriteRateLimiter
       };
       return;
     }
+    if (
+      typeof notification.category !== "string" ||
+      notification.category.trim().length === 0
+    ) {
+      ctx.response.status = 400;
+      ctx.response.body = {
+        error: "missing_category",
+        message: "notification.category is required.",
+      };
+      return;
+    }
 
     const result = await notificationService.sendToMultipleUsers(
       userIds,
@@ -189,6 +224,17 @@ router.post("/api/notifications/schedule", notificationsWriteRateLimiter, async 
       ctx.response.status = 400;
       ctx.response.body = {
         error: "userId, notification, and sendAt are required",
+      };
+      return;
+    }
+    if (
+      typeof notification.category !== "string" ||
+      notification.category.trim().length === 0
+    ) {
+      ctx.response.status = 400;
+      ctx.response.body = {
+        error: "missing_category",
+        message: "notification.category is required.",
       };
       return;
     }

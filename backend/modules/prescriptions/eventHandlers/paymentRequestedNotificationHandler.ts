@@ -91,6 +91,7 @@ export function createPaymentRequestedNotificationHandler(
         : `Your pharmacist has prepared your order. Tap to pay ${amountStr} and confirm delivery.`;
 
       await send(patientId, {
+        category: "order_payment",
         title,
         body,
         priority: "high",

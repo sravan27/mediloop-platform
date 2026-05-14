@@ -223,12 +223,14 @@ async function notifyReminderDue(
   };
 
   await send(parsed.patientId, {
+    category: "refill",
     title: patientCopy.title,
     body: patientCopy.body,
     priority: "default",
     data: baseData(record, parsed, "patient", "refill.reminder_due"),
   });
   await send(parsed.prescriberUserId, {
+    category: "refill",
     title: prescriberCopy.title,
     body: prescriberCopy.body,
     priority: "high",
@@ -264,12 +266,14 @@ async function notifyRequestCreated(
   };
 
   await send(parsed.patientId, {
+    category: "refill",
     title: patientCopy.title,
     body: patientCopy.body,
     priority: "default",
     data: baseData(record, parsed, "patient", "refill.request_created"),
   });
   await send(parsed.prescriberUserId, {
+    category: "refill",
     title: prescriberCopy.title,
     body: prescriberCopy.body,
     priority: "high",
@@ -288,6 +292,7 @@ async function notifyApproved(
     );
   }
   await send(parsed.patientId, {
+    category: "refill",
     title: "Refill approved",
     body:
       "Your prescriber has approved your refill. Your pharmacy will prepare your order shortly.",
@@ -307,6 +312,7 @@ async function notifyRejected(
     );
   }
   await send(parsed.patientId, {
+    category: "refill",
     title: "Refill not approved",
     body:
       "Your refill request was not approved. Please contact your prescriber for next steps.",
@@ -333,6 +339,7 @@ async function notifySentToPharmacy(
   }
 
   await send(parsed.patientId, {
+    category: "refill",
     title: "Refill sent to your pharmacy",
     body:
       "Your refill is now with the pharmacy. They will prepare your order and you'll be notified to pay.",
@@ -341,8 +348,11 @@ async function notifySentToPharmacy(
   });
 
   // Pharmacy fan-out via topic — matches the existing
-  // `pharmacy_id_<tenantId>` auto-subscription pattern.
+  // `pharmacy_id_<tenantId>` auto-subscription pattern. The topic
+  // payload carries `category` so the Node worker can apply
+  // per-recipient preference + quiet-hours gating downstream.
   await sendTopic(`pharmacy_id_${parsed.pharmacyTenantId}`, {
+    category: "refill",
     title: "New refill in your inbox",
     body:
       "A refill request has been routed to your pharmacy. Open the inbox to prepare it.",

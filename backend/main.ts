@@ -50,6 +50,8 @@ import { pharmacyPreparationRoutes } from "./modules/prescriptions/routes/pharma
 import { pharmacyOrdersRoutes } from "./modules/prescriptions/routes/pharmacyOrders.ts";
 import { orderPaymentRoutes } from "./modules/prescriptions/routes/orderPayment.ts";
 import { stripeOrderWebhookRoutes } from "./modules/prescriptions/routes/stripeOrderWebhook.ts";
+import { packagingRoutes } from "./modules/prescriptions/routes/packaging.ts";
+import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -295,6 +297,10 @@ app.use(orderPaymentRoutes.routes());
 app.use(orderPaymentRoutes.allowedMethods());
 app.use(stripeOrderWebhookRoutes.routes());
 app.use(stripeOrderWebhookRoutes.allowedMethods());
+app.use(packagingRoutes.routes());
+app.use(packagingRoutes.allowedMethods());
+app.use(deliveryScanRoutes.routes());
+app.use(deliveryScanRoutes.allowedMethods());
 
 // ✅ WebSocket endpoint using handler
 const wsHandler = createWebSocketHandler();

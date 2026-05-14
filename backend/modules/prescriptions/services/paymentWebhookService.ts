@@ -83,6 +83,56 @@ import {
 type WithTransactionFn = typeof withTransaction;
 
 /**
+ * Structured audit-log sink for terminal payment transitions.
+ *
+ * Why this exists alongside the outbox + stripe_webhook_events
+ * ledger:
+ *
+ *   - `stripe_webhook_events` is the verbatim Stripe-side
+ *     record (one row per delivery, idempotent on event_id).
+ *   - `domain_event_outbox` is the durable domain-level record
+ *     (one row per state transition, replayed by the publisher).
+ *   - This sink is the live OPERATOR stream: when an on-call
+ *     greps logs for `[PaymentWebhook][audit] paid order=X` they
+ *     get the same forensics WITHOUT having to open the DB.
+ *
+ * The default sink writes structured JSON via `console.info`.
+ * Tests pass a capturing fake to assert the audit shape without
+ * relying on stdout noise.
+ *
+ * NOTE: we deliberately do not call `logFhirAuditEvent` here —
+ * its schema requires `actorUserId` (clinician/patient action),
+ * which a webhook genuinely does not have. A future
+ * `system_audit_logs` table can replace this sink if/when ops
+ * wants a unified queryable audit stream.
+ */
+export type PaymentWebhookAuditLogger = (entry: {
+  transition: "paid" | "payment_failed" | "checkout_expired";
+  orderId: string;
+  paymentRecordId: string;
+  pharmacyTenantId: string;
+  patientId: string | null;
+  provider: "stripe";
+  providerSessionId: string | null;
+  paymentIntentId: string | null;
+  amount: number | null;
+  currencyCode: string | null;
+  failureReason: string | null;
+  sourceEventId: string;
+  sourceEventType: string;
+  occurredAt: string;
+}) => void;
+
+function defaultAuditLogger(): PaymentWebhookAuditLogger {
+  return (entry) => {
+    console.info(
+      `[PaymentWebhook][audit] ${entry.transition} order=${entry.orderId}`,
+      JSON.stringify(entry),
+    );
+  };
+}
+
+/**
  * Stripe event types this service knows how to handle. Anything not
  * in this set is acknowledged with `{ outcome: "ignored" }`. We
  * deliberately do NOT throw on unknown types because Stripe sends
@@ -130,6 +180,7 @@ export class PaymentWebhookService {
       new StockMovementRepository(),
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly auditLog: PaymentWebhookAuditLogger = defaultAuditLogger(),
   ) {}
 
   /**
@@ -278,6 +329,44 @@ export class PaymentWebhookService {
       return { orderId, kind: "no_op" };
     }
 
+    // -------- Wrong-provider / wrong-order guard --------
+    // `findOpenByProviderRecordId` already filters by
+    // `provider='stripe'`, so we don't expect the wrong provider
+    // here. We assert it defensively in case the repo signature
+    // changes underneath us.
+    if (openRecord.provider !== "stripe") {
+      console.warn(
+        "[PaymentWebhook] provider mismatch on open record",
+        JSON.stringify({
+          eventId: input.eventId,
+          eventType: input.eventType,
+          openRecordId: openRecord.id,
+          openRecordProvider: openRecord.provider,
+        }),
+      );
+      return { orderId, kind: "no_op" };
+    }
+    // Hard guard against an event whose `metadata.order_id`
+    // claims order A while the cs_xxx session points to a record
+    // for order B. This SHOULD be impossible because lock-time
+    // creates them as a pair, but the cost of checking is one
+    // string compare and the cost of not checking is mis-flipping
+    // an order to `paid`. No-op + structured warn so on-call
+    // sees the anomaly.
+    if (openRecord.orderId !== orderId) {
+      console.warn(
+        "[PaymentWebhook] order-id mismatch between metadata and open record",
+        JSON.stringify({
+          eventId: input.eventId,
+          eventType: input.eventType,
+          metadataOrderId: orderId,
+          openRecordId: openRecord.id,
+          openRecordOrderId: openRecord.orderId,
+        }),
+      );
+      return { orderId, kind: "no_op" };
+    }
+
     // Pre-tx read of order + items so we know what stock to
     // finalize. We do this OUTSIDE the tx to keep it short.
     const [order, items] = await Promise.all([
@@ -409,6 +498,28 @@ export class PaymentWebhookService {
       return { kind: "marked_paid" as const };
     });
 
+    // Structured audit log outside the tx so a logger crash never
+    // rolls back a successful transition. Only fires on the
+    // happy path — the guarded no_op return above never logs.
+    if (result.kind === "marked_paid") {
+      this.auditLog({
+        transition: "paid",
+        orderId: order.id,
+        paymentRecordId: openRecord.id,
+        pharmacyTenantId: order.pharmacyTenantId,
+        patientId: order.patientId,
+        provider: "stripe",
+        providerSessionId: sessionId ?? null,
+        paymentIntentId: paymentIntentId ?? null,
+        amount: order.totalAmount ?? null,
+        currencyCode: order.currencyCode ?? null,
+        failureReason: null,
+        sourceEventId: input.eventId,
+        sourceEventType: input.eventType,
+        occurredAt: new Date().toISOString(),
+      });
+    }
+
     return { orderId, kind: result.kind };
   }
 
@@ -436,6 +547,36 @@ export class PaymentWebhookService {
       : await this.paymentRecordRepo.findOpenForOrder(orderId);
 
     if (!openRecord) {
+      return { orderId, kind: "no_op" };
+    }
+
+    // Same wrong-provider / wrong-order guard as the paid path.
+    // Mis-routing a failure event is less catastrophic than
+    // mis-routing a success (we'd "release" stock the patient
+    // does still own), but it's still wrong; refuse to act.
+    if (openRecord.provider !== "stripe") {
+      console.warn(
+        "[PaymentWebhook] provider mismatch on open record (failure path)",
+        JSON.stringify({
+          eventId: input.eventId,
+          eventType: input.eventType,
+          openRecordId: openRecord.id,
+          openRecordProvider: openRecord.provider,
+        }),
+      );
+      return { orderId, kind: "no_op" };
+    }
+    if (openRecord.orderId !== orderId) {
+      console.warn(
+        "[PaymentWebhook] order-id mismatch between metadata and open record (failure path)",
+        JSON.stringify({
+          eventId: input.eventId,
+          eventType: input.eventType,
+          metadataOrderId: orderId,
+          openRecordId: openRecord.id,
+          openRecordOrderId: openRecord.orderId,
+        }),
+      );
       return { orderId, kind: "no_op" };
     }
 
@@ -530,6 +671,27 @@ export class PaymentWebhookService {
 
       return { kind: "marked_payment_failed" as const };
     });
+
+    // Audit log mirrors the paid path. `transition` distinguishes
+    // expiry from failure so on-call can filter by intent.
+    if (result.kind === "marked_payment_failed") {
+      this.auditLog({
+        transition: isExpiry ? "checkout_expired" : "payment_failed",
+        orderId: order.id,
+        paymentRecordId: openRecord.id,
+        pharmacyTenantId: order.pharmacyTenantId,
+        patientId: order.patientId,
+        provider: "stripe",
+        providerSessionId: sessionId ?? null,
+        paymentIntentId: null,
+        amount: order.totalAmount ?? null,
+        currencyCode: order.currencyCode ?? null,
+        failureReason: isExpiry ? "expired" : (failureReason ?? null),
+        sourceEventId: input.eventId,
+        sourceEventType: input.eventType,
+        occurredAt: new Date().toISOString(),
+      });
+    }
 
     return { orderId, kind: result.kind };
   }

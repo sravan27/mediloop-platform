@@ -172,6 +172,8 @@ interface MockCalls {
   stockReleased: Array<{ stockItemId: string; quantity: number; reason: string }>;
   outbox: Array<{ eventType: string; payload: Record<string, unknown> }>;
   tx: { started: number };
+  /** Captured structured audit-log entries (added in PR 6b hardening). */
+  audit: Array<Record<string, unknown>>;
 }
 
 interface MakeServiceOpts {
@@ -193,6 +195,12 @@ interface MakeServiceOpts {
   releaseReturns?: unknown;
   /** Throw inside the tx body (after lookups). */
   txThrows?: unknown;
+  /**
+   * Make `stockRepo.finalizeReservation` throw. This simulates a
+   * mid-tx stock-mutation failure; the service must propagate the
+   * throw out of the tx body so the runner rolls back.
+   */
+  finalizeThrows?: unknown;
 }
 
 function makeService(opts: MakeServiceOpts = {}): {
@@ -217,6 +225,7 @@ function makeService(opts: MakeServiceOpts = {}): {
     stockReleased: [],
     outbox: [],
     tx: { started: 0 },
+    audit: [],
   };
 
   const webhookEventRepo = {
@@ -298,6 +307,9 @@ function makeService(opts: MakeServiceOpts = {}): {
       quantity: number,
     ) => {
       calls.stockFinalize.push({ stockItemId, quantity });
+      if (opts.finalizeThrows !== undefined) {
+        return Promise.reject(opts.finalizeThrows);
+      }
       if (opts.finalizeReturns === undefined) {
         return Promise.resolve({ id: stockItemId } as unknown);
       }
@@ -369,6 +381,10 @@ function makeService(opts: MakeServiceOpts = {}): {
     return fn({} as QueryRunner);
   }) as ConstructorParameters<typeof PaymentWebhookService>[6];
 
+  const auditLog = ((entry: Record<string, unknown>) => {
+    calls.audit.push(entry);
+  }) as ConstructorParameters<typeof PaymentWebhookService>[7];
+
   const service = new PaymentWebhookService(
     webhookEventRepo,
     paymentRecordRepo,
@@ -377,6 +393,7 @@ function makeService(opts: MakeServiceOpts = {}): {
     stockMovementRepo,
     outbox,
     txRunner,
+    auditLog,
   );
 
   return { service, calls };
@@ -877,5 +894,256 @@ Deno.test({
     assertStrictEquals(calls.ledgerFailed.length, 1);
     assertStrictEquals(calls.ledgerFailed[0].error, "simulated DB failure");
     assertStrictEquals(calls.ledgerProcessed.length, 0);
+  },
+});
+
+// ===========================================================================
+// HARDENING — wrong provider / wrong order guards (PR 6b follow-up)
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — open record provider mismatch (e.g. 'paypal' record) -> no-op, no domain side effects",
+  async fn() {
+    const { service, calls } = makeService({
+      // Open record points at a non-stripe provider. In reality
+      // findOpenByProviderRecordId filters by provider='stripe',
+      // but we test the in-service guard against a future repo
+      // signature change.
+      recordBySession: fakeRecord({
+        provider: "paypal" as unknown as PaymentProviderRecord["provider"],
+      }),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals((outcome as { transition: string }).transition, "no_op");
+    assertStrictEquals(calls.tx.started, 0);
+    assertStrictEquals(calls.recordSucceeded.length, 0);
+    assertStrictEquals(calls.orderMarkPaid.length, 0);
+    assertStrictEquals(calls.stockFinalize.length, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+    assertStrictEquals(calls.audit.length, 0);
+    assertStrictEquals(calls.ledgerProcessed.length, 1);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — order-id mismatch between metadata.order_id and open record.orderId -> no-op, no domain side effects",
+  async fn() {
+    const { service, calls } = makeService({
+      // metadata says ORDER_ID (the constant), but the open
+      // record points to a different order. A buggy router or
+      // a forged event with mismatched ids must NOT mark the
+      // metadata-side order paid.
+      recordBySession: fakeRecord({ orderId: "different-order-99999" }),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals((outcome as { transition: string }).transition, "no_op");
+    assertStrictEquals(calls.tx.started, 0);
+    assertStrictEquals(calls.recordSucceeded.length, 0);
+    assertStrictEquals(calls.orderMarkPaid.length, 0);
+    assertStrictEquals(calls.stockFinalize.length, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+    assertStrictEquals(calls.audit.length, 0);
+    assertStrictEquals(calls.ledgerProcessed.length, 1);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — order-id mismatch on FAILURE path -> no-op, no release, no outbox",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord({ orderId: "different-order-99999" }),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(paymentFailedEvent());
+    assertEquals((outcome as { transition: string }).transition, "no_op");
+    assertStrictEquals(calls.tx.started, 0);
+    assertStrictEquals(calls.recordFailed.length, 0);
+    assertStrictEquals(calls.recordExpired.length, 0);
+    assertStrictEquals(calls.stockRelease.length, 0);
+    assertStrictEquals(calls.outbox.length, 0);
+    assertStrictEquals(calls.audit.length, 0);
+  },
+});
+
+// ===========================================================================
+// HARDENING — stock finalization rollback (PR 6b follow-up)
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — finalizeReservation THROWS inside tx -> entire transaction rolls back, NO order.paid outbox row, NO audit log, outcome=failed, ledger marked failed",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem({ stockItemId: STOCK_A, quantity: 30 })],
+      finalizeThrows: new Error("stock_finalize_failed"),
+    });
+
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+
+    // The route would map this to HTTP 200 (outcome=failed). The
+    // service signalled failure via the outcome shape, not a throw,
+    // so the route layer sees a structured failure (NOT a
+    // programmer error 500).
+    assertEquals(outcome.outcome, "failed");
+    assertStrictEquals(
+      (outcome as { error: string }).error,
+      "stock_finalize_failed",
+    );
+
+    // Tx ran exactly once.
+    assertStrictEquals(calls.tx.started, 1);
+
+    // Record markSucceeded + orderMarkPaid DID run (they're earlier
+    // in the tx body) — but because the tx threw, the txRunner
+    // rolls them back. The mocks record the CALL, but the durable
+    // state is unaffected because a real txRunner rolls back the
+    // underlying connection.
+    //
+    // What we MUST assert here is the contract the test can verify:
+    //   - The outbox `appendEvent` was NEVER called (it's after
+    //     finalize, so the throw aborts the tx before reaching it).
+    //   - The audit log was NEVER called (it's after the tx).
+    //   - The ledger was marked FAILED, not processed.
+    assertStrictEquals(calls.outbox.length, 0);
+    assertStrictEquals(calls.audit.length, 0);
+    assertStrictEquals(calls.ledgerFailed.length, 1);
+    assertStrictEquals(calls.ledgerProcessed.length, 0);
+    assertStrictEquals(
+      calls.ledgerFailed[0].error,
+      "stock_finalize_failed",
+    );
+  },
+});
+
+// ===========================================================================
+// HARDENING — structured audit logs at terminal transitions (PR 6b follow-up)
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — paid transition emits a structured audit log entry with full forensics",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals(outcome.outcome, "processed");
+    assertStrictEquals(calls.audit.length, 1);
+    const entry = calls.audit[0];
+    assertStrictEquals(entry.transition, "paid");
+    assertStrictEquals(entry.orderId, ORDER_ID);
+    assertStrictEquals(entry.paymentRecordId, RECORD_ID);
+    assertStrictEquals(entry.pharmacyTenantId, PHARMACY_TENANT);
+    assertStrictEquals(entry.patientId, PATIENT_ID);
+    assertStrictEquals(entry.provider, "stripe");
+    assertStrictEquals(entry.providerSessionId, "cs_test_999");
+    assertStrictEquals(entry.paymentIntentId, "pi_test_888");
+    assertStrictEquals(entry.amount, 75);
+    assertStrictEquals(entry.currencyCode, "EUR");
+    assertStrictEquals(entry.failureReason, null);
+    assertStrictEquals(entry.sourceEventId, EVT);
+    assertStrictEquals(entry.sourceEventType, "checkout.session.completed");
+    assert(typeof entry.occurredAt === "string" && entry.occurredAt.length > 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — payment_failed transition emits audit log with failure reason",
+  async fn() {
+    const { service, calls } = makeService({
+      // payment_intent.payment_failed has no checkout-session id,
+      // so the service looks up by orderId.
+      recordByOrder: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(
+      paymentFailedEvent({ failureCode: "insufficient_funds" }),
+    );
+    assertEquals(outcome.outcome, "processed");
+    assertStrictEquals(calls.audit.length, 1);
+    const entry = calls.audit[0];
+    assertStrictEquals(entry.transition, "payment_failed");
+    assertStrictEquals(entry.orderId, ORDER_ID);
+    assertStrictEquals(entry.failureReason, "insufficient_funds");
+    assertStrictEquals(entry.sourceEventType, "payment_intent.payment_failed");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — checkout_expired transition emits audit log with failureReason='expired'",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+    const outcome = await service.handleEvent(checkoutExpiredEvent());
+    assertEquals(outcome.outcome, "processed");
+    assertStrictEquals(calls.audit.length, 1);
+    const entry = calls.audit[0];
+    assertStrictEquals(entry.transition, "checkout_expired");
+    assertStrictEquals(entry.failureReason, "expired");
+    assertStrictEquals(entry.sourceEventType, "checkout.session.expired");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "HARDENING — no-op paths (record-not-found, order-not-found, status guard) DO NOT emit audit log",
+  async fn() {
+    // Case A: open record not found.
+    {
+      const { service, calls } = makeService({
+        recordBySession: null,
+        order: fakeOrder(),
+        items: [fakeOrderItem()],
+      });
+      await service.handleEvent(checkoutCompletedEvent());
+      assertStrictEquals(calls.audit.length, 0);
+    }
+    // Case B: order already paid (status guard).
+    {
+      const { service, calls } = makeService({
+        recordBySession: fakeRecord(),
+        order: fakeOrder({ status: "paid" }),
+        items: [fakeOrderItem()],
+      });
+      await service.handleEvent(checkoutCompletedEvent());
+      assertStrictEquals(calls.audit.length, 0);
+    }
+    // Case C: markPaid race (returns null inside tx).
+    {
+      const { service, calls } = makeService({
+        recordBySession: fakeRecord(),
+        order: fakeOrder(),
+        items: [fakeOrderItem()],
+        markPaidReturns: null,
+      });
+      await service.handleEvent(checkoutCompletedEvent());
+      assertStrictEquals(calls.audit.length, 0);
+    }
   },
 });

@@ -56,6 +56,7 @@ import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.
 import { recurringPlanRoutes } from "./modules/prescriptions/routes/recurringPlans.ts";
 import { refillRequestRoutes } from "./modules/prescriptions/routes/refillRequests.ts";
 import { adherenceReadsRoutes } from "./modules/adherence/routes/adherenceReads.ts";
+import { doseConfirmationRoutes } from "./modules/adherence/routes/doseConfirmations.ts";
 import { pharmacyDirectoryRoutes } from "./modules/prescriptions/routes/pharmacyDirectory.ts";
 import {
   createPrescriptionOutboxRuntime,
@@ -315,6 +316,13 @@ app.use(refillRequestRoutes.allowedMethods());
 // Frontend PR 3 — adherence read-only routes (latest + history per plan).
 app.use(adherenceReadsRoutes.routes());
 app.use(adherenceReadsRoutes.allowedMethods());
+// Frontend / Backend PR 9 — patient-side dose confirmation scaffold.
+// Patient writes, patient + prescriber-of-record + superadmin read.
+// Mounted under /api/adherence/* — kept separate from the
+// snapshot reads so it can be retired/expanded independently in
+// Phase C without touching the snapshot router.
+app.use(doseConfirmationRoutes.routes());
+app.use(doseConfirmationRoutes.allowedMethods());
 // Frontend PR 5 — thin SELECT-only directory routes powering the
 // patient routing card (pharmacy chooser + default pharmacy display).
 app.use(pharmacyDirectoryRoutes.routes());

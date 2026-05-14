@@ -158,3 +158,100 @@ export async function listSnapshotHistory(
   );
   return body.snapshots;
 }
+
+// ---------------------------------------------------------------------------
+// Frontend / Backend PR 9 — dose confirmation scaffold (patient input).
+//
+// Patient-side write:
+//   POST /api/adherence/dose-confirmations
+// Patient + prescriber-of-record + superadmin read:
+//   GET  /api/adherence/plans/:planId/dose-confirmations
+//
+// Phase B/C invariant: these rows do NOT contribute to
+// `adherenceScore` yet — the engine's `dose_confirmation_score`
+// slot stays inactive until Phase C wiring lands. The UI must
+// surface that clearly (see `lib/adherence/adherenceCopy.ts`).
+// ---------------------------------------------------------------------------
+
+/** Wire action allowed by the backend service. `no_response` is
+ *  intentionally excluded — it's reserved for a future cron sweep. */
+export type DoseConfirmationAction =
+  | "taken"
+  | "skipped"
+  | "snoozed"
+  | "side_effect"
+  | "paused_by_doctor"
+  | "ran_out"
+  | "other";
+
+/** Backend writes `'patient_app'` for everything submitted through
+ *  this route. Other sources (`smart_pillbox_*`, `caregiver`, etc.)
+ *  are scaffolded in the DB but not exposed yet. */
+export type DoseConfirmationSource =
+  | "patient_app"
+  | "smart_pillbox_ble"
+  | "smart_pillbox_nfc"
+  | "caregiver"
+  | "dispensing_robot";
+
+export interface ApiDoseConfirmation {
+  id: string;
+  recurringPlanId: string;
+  prescriptionItemId: string;
+  patientId: string;
+  animalId: string | null;
+  scheduledAt: string | null;
+  confirmedAt: string | null;
+  action: DoseConfirmationAction | "no_response";
+  note: string | null;
+  source: DoseConfirmationSource;
+  createdAt: string;
+}
+
+export interface CreateDoseConfirmationBody {
+  recurringPlanId: string;
+  action: DoseConfirmationAction;
+  note?: string | null;
+  scheduledAt?: string | null;
+  confirmedAt?: string | null;
+}
+
+/** Patient writes a dose confirmation. The backend resolves
+ *  `prescriptionItemId`, `patientId`, and `animalId` from the plan,
+ *  and forces `source = "patient_app"`. Cross-patient writes are
+ *  collapsed to a 404 `plan_not_found` by the backend. */
+export async function createDoseConfirmation(
+  body: CreateDoseConfirmationBody,
+): Promise<ApiDoseConfirmation> {
+  const payload = await fetchJson<{ doseConfirmation: ApiDoseConfirmation }>(
+    `${MEDILOOP_API_BASE}/api/adherence/dose-confirmations`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
+  return payload.doseConfirmation;
+}
+
+/** Newest-first timeline of dose confirmations for a plan. Patient
+ *  + prescriber-of-record + superadmin only. Pharmacist / delivery
+ *  roles get a 404 from the backend. `limit` is clamped to [1, 200]
+ *  server-side; default 50. */
+export async function listDoseConfirmations(
+  planId: string,
+  options: { limit?: number } = {},
+): Promise<ApiDoseConfirmation[]> {
+  const url = new URL(
+    `${MEDILOOP_API_BASE}/api/adherence/plans/${
+      encodeURIComponent(planId)
+    }/dose-confirmations`,
+  );
+  if (options.limit != null) {
+    url.searchParams.set("limit", String(options.limit));
+  }
+  const body = await fetchJson<{ doseConfirmations: ApiDoseConfirmation[] }>(
+    url.toString(),
+    { method: "GET" },
+  );
+  return body.doseConfirmations;
+}

@@ -203,6 +203,82 @@ export const REFILL_REQUEST_COPY: Record<
   fulfilled: { label: "Fulfilled", intent: "neutral" },
 };
 
+// ---------------------------------------------------------------------------
+// PR 9 — patient dose-confirmation copy bank.
+//
+// Wording is deliberately supportive and observational. A dose log is
+// patient self-reported context, not a clinical audit. Nothing here
+// uses BANNED_TERMS — the accusation-guard test scans this bank too.
+// ---------------------------------------------------------------------------
+
+/** Wire-allowed dose-confirmation actions (must mirror the backend). */
+export type DoseConfirmationAction =
+  | "taken"
+  | "skipped"
+  | "snoozed"
+  | "side_effect"
+  | "paused_by_doctor"
+  | "ran_out"
+  | "other";
+
+/** Display label + short hint per action. Used by the radio group on
+ *  the patient log card, the patient + prescriber timelines, and the
+ *  accusation-guard test. */
+export const DOSE_CONFIRMATION_ACTION_COPY: Record<
+  DoseConfirmationAction,
+  { label: string; hint: string }
+> = {
+  taken: {
+    label: "I took it",
+    hint: "Logged as taken at the scheduled time.",
+  },
+  skipped: {
+    label: "I chose to skip it",
+    hint: "A skipped dose helps your care team see how the routine is going.",
+  },
+  snoozed: {
+    label: "Reminded me later",
+    hint: "You snoozed this dose and plan to take it shortly.",
+  },
+  side_effect: {
+    label: "I had a side effect",
+    hint:
+      "A short note can help your prescriber adjust the plan if needed.",
+  },
+  paused_by_doctor: {
+    label: "My doctor paused this treatment",
+    hint:
+      "Use this if a clinician asked you to pause this dose for now.",
+  },
+  ran_out: {
+    label: "I ran out of medication",
+    hint:
+      "Running out happens — flagging it helps the team plan the next refill.",
+  },
+  other: {
+    label: "Something else",
+    hint: "Use the note field below to add a short reason.",
+  },
+};
+
+export const DOSE_CONFIRMATION_HEADING_COPY = {
+  title: "Log how this dose went",
+  body:
+    "This helps you and your care team understand your treatment routine.",
+  /** Strict, mandatory phrasing — surfaced near every dose confirmation
+   *  surface so users always see the score caveat. */
+  scoreDisclaimer:
+    "Dose confirmations are not included in the adherence score yet.",
+  prescriberTimelineTitle: "Patient-reported dose log",
+  prescriberTimelineHint:
+    "Self-reported by the patient. Read-only for clinicians; not part of the adherence score yet.",
+  emptyPatient:
+    "No dose logs yet. You can log how a dose went whenever you want.",
+  emptyPrescriber:
+    "No patient-reported dose entries on this plan yet.",
+  successToast: "Saved — thanks for logging this dose.",
+} as const;
+
 /**
  * Discreet wording for the §11.2 severe-risk signal. By design this is
  * NEVER rendered as an alert / push / banner — it sits inside the
@@ -295,6 +371,18 @@ export function findBannedTerms(
         { label: v.label },
       ]),
     ),
+    ...Object.fromEntries(
+      Object.entries(DOSE_CONFIRMATION_ACTION_COPY).map(([k, v]) => [
+        `dose.${k}`,
+        v,
+      ]),
+    ),
+    doseHeadings: {
+      label: DOSE_CONFIRMATION_HEADING_COPY.title,
+      shortDescription: DOSE_CONFIRMATION_HEADING_COPY.body,
+      hint:
+        `${DOSE_CONFIRMATION_HEADING_COPY.scoreDisclaimer} ${DOSE_CONFIRMATION_HEADING_COPY.prescriberTimelineHint} ${DOSE_CONFIRMATION_HEADING_COPY.prescriberTimelineTitle} ${DOSE_CONFIRMATION_HEADING_COPY.emptyPatient} ${DOSE_CONFIRMATION_HEADING_COPY.emptyPrescriber} ${DOSE_CONFIRMATION_HEADING_COPY.successToast}`,
+    },
     severeRisk: {
       label: SEVERE_RISK_COPY.label,
       shortDescription: SEVERE_RISK_COPY.shortDescription,

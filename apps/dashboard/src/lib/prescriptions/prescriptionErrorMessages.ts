@@ -43,6 +43,8 @@ export type PrescriptionErrorField =
   | "patientChoice"
   | "quantity"
   | "rejectionReason"
+  | "doseAction"
+  | "doseNote"
   | "_form";
 
 interface PrescriptionErrorEntry {
@@ -655,6 +657,44 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
       "Some adherence information is missing. Please review the prescription before continuing.",
     field: "_form",
   },
+
+  // ---------------------------------------------------------------
+  // Frontend / Backend PR 9 — dose confirmation scaffold
+  // ---------------------------------------------------------------
+  //
+  // Wording stays explicitly supportive: a dose log is patient
+  // self-reported context, not a compliance audit. We never use
+  // "non-compliant", "missed", "failed", or similar accusatory
+  // framing here.
+  role_cannot_log_dose: {
+    message:
+      "Only the patient can log how a dose went. Doctors and pharmacists view this as read-only.",
+    field: "_form",
+  },
+  missing_plan_id: {
+    message:
+      "We couldn't tell which plan this log belongs to. Please reload and try again.",
+    field: "_form",
+  },
+  invalid_action: {
+    message: "Please pick how this dose went before saving.",
+    field: "doseAction",
+  },
+  invalid_note: {
+    message:
+      "Your note can't be empty. Add a few words or leave the note field blank.",
+    field: "doseNote",
+  },
+  invalid_scheduled_at: {
+    message:
+      "We couldn't read the scheduled time for this dose. Please reload and try again.",
+    field: "_form",
+  },
+  invalid_confirmed_at: {
+    message:
+      "We couldn't read the confirmation time for this dose. Please reload and try again.",
+    field: "_form",
+  },
 };
 
 const GENERIC_FALLBACK = "Something went wrong. Please try again.";
@@ -705,6 +745,8 @@ export function fieldErrorsFromApiError(
     patientChoice: undefined,
     quantity: undefined,
     rejectionReason: undefined,
+    doseAction: undefined,
+    doseNote: undefined,
   };
   if (err instanceof PrescriptionsApiError) {
     const field = fieldForCode(err.code);

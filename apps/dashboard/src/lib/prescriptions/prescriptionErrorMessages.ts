@@ -567,6 +567,87 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
     field: "_form",
   },
 
+  // ---------------------------------------------------------------
+  // Frontend PR 8 — recurring refill approval + plan lifecycle
+  // ---------------------------------------------------------------
+  //
+  // Refill approve / reject (POST /api/refill-requests/:id/{approve,reject})
+  invalid_request_id: {
+    message: "This refill request id is invalid. Please reload.",
+    field: "_form",
+  },
+  refill_request_not_found: {
+    message:
+      "This refill request was not found. It may have been resolved already — please refresh.",
+    field: "_form",
+  },
+  invalid_request_status: {
+    message:
+      "This refill request is no longer awaiting a decision. Please refresh and try again.",
+    field: "_form",
+  },
+  plan_not_active: {
+    message:
+      "The recurring plan is not active right now. Resume the plan first if you want to keep refills running.",
+    field: "_form",
+  },
+  plan_refills_exhausted: {
+    message:
+      "All refills allowed by this plan have already been used.",
+    field: "_form",
+  },
+  missing_rejection_reason: {
+    message: "Please write a short reason for rejecting this refill.",
+    field: "rejectionReason",
+  },
+  missing_pharmacy_tenant_id: {
+    message:
+      "No pharmacy is associated with this refill yet. The patient must set a preferred pharmacy or the refill must be routed before it can be approved.",
+    field: "_form",
+  },
+  role_cannot_decide_refill: {
+    message: "Only the prescribing doctor or veterinarian can decide refill requests.",
+    field: "_form",
+  },
+  vet_required_for_animal: {
+    message: "Only a veterinarian may decide refills for an animal prescription.",
+    field: "_form",
+  },
+  doctor_required_for_human: {
+    message: "Only a doctor may decide refills for a human prescription.",
+    field: "_form",
+  },
+  plan_state_changed: {
+    message:
+      "The recurring plan changed state while approving the refill. Please refresh and try again.",
+    field: "_form",
+  },
+  inbox_row_exists: {
+    message:
+      "This refill has already been forwarded to the pharmacy. No further approval is needed.",
+    field: "_form",
+  },
+
+  // Plan lifecycle (pause / resume / end / cancel)
+  invalid_plan_id: {
+    message: "This plan id is invalid. Please reload.",
+    field: "_form",
+  },
+  plan_not_found: {
+    message:
+      "This recurring plan was not found. It may have been removed — please refresh.",
+    field: "_form",
+  },
+  invalid_plan_status: {
+    message:
+      "The plan can't make that transition from its current status. Please refresh and pick a valid action.",
+    field: "_form",
+  },
+  role_cannot_recur: {
+    message: "Only doctors and veterinarians can manage recurring plans.",
+    field: "_form",
+  },
+
   // ---- forward-compat: codes the service throws elsewhere that
   //      can land on the doctor's screen via shared error rendering ----
   missing_consumption_inputs: {

@@ -56,6 +56,10 @@ import PrescriptionNewPage from "@/pages/prescriptions/PrescriptionNewPage";
 import PrescriptionDraftEditPage from "@/pages/prescriptions/PrescriptionDraftEditPage";
 import RecurringPlansListPage from "@/pages/recurring/RecurringPlansListPage";
 import AdherenceDetailPage from "@/pages/adherence/AdherenceDetailPage";
+import PharmacyInboxListPage from "@/pages/pharmacy/PharmacyInboxListPage";
+import PharmacyPreparationPage from "@/pages/pharmacy/PharmacyPreparationPage";
+import PackageTimelinePage from "@/pages/pharmacy/PackageTimelinePage";
+import OrderStatusPage from "@/pages/orders/OrderStatusPage";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
@@ -131,8 +135,7 @@ const AppRoutes = () => {
         <Route path="/edit-prescription/:id" element={<EditPrescription />} />
         {/* Frontend PR 1 — doctor-side read-only prescription list lives
             inside the dashboard shell so the sidebar / tenant switcher
-            stay visible. Pharmacy + patient list variants ship in PRs
-            2 and 3. */}
+            stay visible. */}
         <Route path="/prescriptions" element={<PrescriptionsListPage />} />
         {/* Frontend PR 4 — doctor-side write actions. The new pages
             live alongside the legacy /create-prescription and
@@ -145,7 +148,6 @@ const AppRoutes = () => {
           element={<PrescriptionDraftEditPage />}
         />
         <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
-        <Route path="/pharmacy/prescriptions/:id" element={<PrescriptionDetail />} />
         {/* Frontend PR 3 — recurring plans + adherence detail. Both
             pages are read-only and role-aware on the backend, so the
             same component serves patient and prescriber. */}
@@ -154,6 +156,27 @@ const AppRoutes = () => {
           element={<RecurringPlansListPage />}
         />
         <Route path="/adherence/:planId" element={<AdherenceDetailPage />} />
+        {/* Frontend PR 2 — pharmacy read-only routes. The PR 1
+            `PrescriptionDetail` route is no longer mounted under
+            `/pharmacy/prescriptions/:id` — that path now belongs to the
+            pharmacy preparation flow. Pharmacists still reach individual
+            prescriptions via `/prescriptions/:id`, which is role-agnostic. */}
+        <Route
+          path="/pharmacy/prescriptions"
+          element={<PharmacyInboxListPage />}
+        />
+        <Route
+          path="/pharmacy/prescriptions/:inboxId/preparation"
+          element={<PharmacyPreparationPage />}
+        />
+        <Route
+          path="/pharmacy/packages/:packageId"
+          element={<PackageTimelinePage />}
+        />
+        <Route
+          path="/orders/:orderId/status"
+          element={<OrderStatusPage />}
+        />
       </Route>
       {/* Friendly paths → unified dashboard (role-specific sections resolved in DashboardRouter) */}
       <Route
@@ -202,12 +225,10 @@ const AppRoutes = () => {
           <Navigate to="/dashboard?view=pharmacy&section=patients" replace />
         }
       />
-      <Route
-        path="/pharmacy/prescriptions"
-        element={
-          <Navigate to="/dashboard?view=pharmacy&section=prescriptions" replace />
-        }
-      />
+      {/* Frontend PR 2 — `/pharmacy/prescriptions` now mounts the
+          pharmacy inbox list directly inside the authenticated shell.
+          The legacy redirect to `/dashboard?view=pharmacy&...` is
+          retired so the new page owns the URL. */}
       {/* Additional Routes */}
       <Route
         path="/notifications"

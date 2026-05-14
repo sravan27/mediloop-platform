@@ -34,11 +34,19 @@ import {
 import { PrescriptionServiceError } from "../services/errors.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 import type { AssembleOrderInput } from "../types/index.ts";
+import { pharmacyOrderRepository } from "../repositories/pharmacyOrderRepository.ts";
 
 const PHARMACY_ROLES = ["pharmacist", "pharmacy_owner"];
+const ORDER_STATUS_READER_ROLES = [
+  "pharmacist",
+  "pharmacy_owner",
+  "patient",
+  "superadmin",
+];
 
 const router = new Router();
 const pharmacyGuard = requireRole(PHARMACY_ROLES);
+const orderStatusReaderGuard = requireRole(ORDER_STATUS_READER_ROLES);
 
 function buildActor(ctx: Context): PrescriptionActor | null {
   const user = (ctx.state as { user?: { id?: string; role?: string } }).user;
@@ -167,6 +175,93 @@ export function getOrderHandler(
   };
 }
 
+// ---------------------------------------------------------------------------
+// GET /api/orders/:orderId/status
+//
+// Frontend PR 2: status-only timeline endpoint shared between the
+// pharmacy side and the patient side. Returns the order's status +
+// lifecycle timestamps; deliberately omits items, amounts, currency,
+// and every other field that already has a richer endpoint
+// (`/payment-info` for the patient, `/pharmacy/prescriptions/:inboxId/order`
+// for the pharmacy).
+//
+// SELECT-only — no service logic, no writes, no outbox, no audit.
+// Tenant- / patient-scoped 404 (not 403) to avoid existence leak,
+// matching the prescriptions-module visibility convention.
+// ---------------------------------------------------------------------------
+
+export interface OrderStatusView {
+  id: string;
+  pharmacyTenantId: string;
+  patientId: string;
+  status: string;
+  partialOrderReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  assembledAt: string | null;
+  lockedForPaymentAt: string | null;
+  paidAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+}
+
+export function getOrderStatusHandler() {
+  return async (
+    ctx: RouterContext<"/api/orders/:orderId/status">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const order = await pharmacyOrderRepository.findById(
+        ctx.params.orderId ?? "",
+      );
+
+      // Visibility: pharmacist@pharmacyTenantId OR patient who
+      // owns the order. Anyone else gets the existence-hiding 404.
+      const isPharmacyOfTenant =
+        (actor.role === "pharmacist" || actor.role === "pharmacy_owner") &&
+        order?.pharmacyTenantId === actor.tenantId;
+      const isOwningPatient =
+        actor.role === "patient" && order?.patientId === actor.userId;
+      const isSuperadmin = actor.role === "superadmin";
+      if (!order || !(isPharmacyOfTenant || isOwningPatient || isSuperadmin)) {
+        ctx.response.status = 404;
+        ctx.response.type = "json";
+        ctx.response.body = {
+          error: "Order not found.",
+          code: "order_not_found",
+        };
+        return;
+      }
+
+      const view: OrderStatusView = {
+        id: order.id,
+        pharmacyTenantId: order.pharmacyTenantId,
+        patientId: order.patientId,
+        status: order.status,
+        partialOrderReason: order.partialOrderReason,
+        createdAt: order.createdAt,
+        updatedAt: order.updatedAt,
+        assembledAt: order.assembledAt,
+        lockedForPaymentAt: order.lockedForPaymentAt,
+        paidAt: order.paidAt,
+        cancelledAt: order.cancelledAt,
+        cancellationReason: order.cancellationReason,
+      };
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { order: view };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
 router.post(
   "/api/pharmacy/prescriptions/:inboxId/assemble-order",
   pharmacyGuard,
@@ -176,6 +271,14 @@ router.get(
   "/api/pharmacy/prescriptions/:inboxId/order",
   pharmacyGuard,
   getOrderHandler(),
+);
+// Frontend PR 2 — thin SELECT-only status timeline endpoint
+// accessible to the pharmacist owning the order and the patient
+// who placed it.
+router.get(
+  "/api/orders/:orderId/status",
+  orderStatusReaderGuard,
+  getOrderStatusHandler(),
 );
 
 export const pharmacyOrdersRoutes = router;

@@ -44,6 +44,7 @@ import { buildAuthHeaders, MEDILOOP_API_BASE } from "@/lib/activeContext";
 
 export type PrescriptionStatus =
   | "draft"
+  | "clinically_validated"
   | "signed"
   | "active"
   | "completed"
@@ -302,6 +303,118 @@ export async function getRecurringPlan(
     { method: "GET" },
   );
   return body.plan;
+}
+
+// ---------------------------------------------------------------------------
+// Frontend PR 4 — doctor-side write actions on draft prescriptions
+//
+// Surface:
+//   POST  /api/prescriptions               — create draft
+//   POST  /api/prescriptions/:id/items     — add a medication item to a draft
+//   PATCH /api/prescriptions/:id           — patch editable fields of a draft
+//                                            (also used to cancel via
+//                                            `cancellationReason`)
+//
+// Every write returns the same `PrescriptionsApiError` shape on
+// non-2xx so the UI can map the backend's stable `code` to a
+// human-friendly sentence via `prescriptionErrorMessages.ts`.
+// ---------------------------------------------------------------------------
+
+export interface CreatePrescriptionDraftBody {
+  countryCode: string;
+  patientId: string;
+  /** Required for veterinarians, forbidden for human prescribers. */
+  animalId?: string | null;
+  prescriptionType: PrescriptionType;
+  recurrenceType: PrescriptionRecurrenceType;
+  clinicalContext?: string | null;
+}
+
+/** POST /api/prescriptions — creates a new draft for the active actor. */
+export async function createPrescriptionDraft(
+  body: CreatePrescriptionDraftBody,
+): Promise<ApiPrescription> {
+  const out = await fetchJson<{ prescription: ApiPrescription }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return out.prescription;
+}
+
+export interface AddPrescriptionItemBody {
+  medicationCode: string;
+  medicationCodeSystem: string;
+  medicationName: string;
+  activeSubstance?: string | null;
+  dosageForm?: string | null;
+  strength?: string | null;
+  prescribedQuantity: number;
+  unit: string;
+  boxSize?: number | null;
+  doseAmount?: number | null;
+  doseUnit?: string | null;
+  frequencyPerDay?: number | null;
+  durationDays?: number | null;
+  route?: string | null;
+  substitutionAllowed?: boolean;
+  genericGroupCode?: string | null;
+  isControlledOrSecured?: boolean;
+  instructions?: string | null;
+}
+
+/** POST /api/prescriptions/:id/items — adds one medication line. */
+export async function addPrescriptionItem(
+  prescriptionId: string,
+  body: AddPrescriptionItemBody,
+): Promise<ApiPrescriptionItem> {
+  const out = await fetchJson<{ item: ApiPrescriptionItem }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/items`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return out.item;
+}
+
+export interface UpdatePrescriptionDraftPatch {
+  prescriptionType?: PrescriptionType;
+  recurrenceType?: PrescriptionRecurrenceType;
+  expiresAt?: string | null;
+  clinicalContext?: string | null;
+  /**
+   * Setting `cancellationReason` to a non-empty string transitions the
+   * draft to `cancelled`. The backend stamps `cancelled_at` server-side
+   * — UIs MUST NOT send a status here.
+   */
+  cancellationReason?: string | null;
+}
+
+/** PATCH /api/prescriptions/:id — edits editable fields of a draft. */
+export async function updatePrescriptionDraft(
+  prescriptionId: string,
+  patch: UpdatePrescriptionDraftPatch,
+): Promise<ApiPrescription> {
+  const out = await fetchJson<{ prescription: ApiPrescription }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }`,
+    { method: "PATCH", body: JSON.stringify(patch) },
+  );
+  return out.prescription;
+}
+
+/**
+ * Convenience: PATCH with `cancellationReason` set. Kept distinct from
+ * `updatePrescriptionDraft` so callers (and tests) can intent-match the
+ * "discard this draft" action without re-deriving the payload shape.
+ */
+export async function cancelPrescriptionDraft(
+  prescriptionId: string,
+  reason: string,
+): Promise<ApiPrescription> {
+  return updatePrescriptionDraft(prescriptionId, {
+    cancellationReason: reason,
+  });
 }
 
 /** GET /api/refill-requests/:requestId. */

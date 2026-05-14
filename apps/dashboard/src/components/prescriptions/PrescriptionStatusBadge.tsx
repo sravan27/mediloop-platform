@@ -20,22 +20,22 @@ type Variant = React.ComponentProps<typeof Badge>["variant"];
 
 const STATUS_TO_VARIANT: Record<PrescriptionStatus, Variant> = {
   draft: "secondary",
+  clinically_validated: "secondary",
   signed: "success",
   active: "success",
   completed: "default",
   cancelled: "destructive",
   expired: "secondary",
-  superseded: "secondary",
 };
 
 const STATUS_TO_LABEL: Record<PrescriptionStatus, string> = {
   draft: "Draft",
+  clinically_validated: "Clinically validated",
   signed: "Signed",
   active: "Active",
   completed: "Completed",
   cancelled: "Cancelled",
   expired: "Expired",
-  superseded: "Superseded",
 };
 
 export interface PrescriptionStatusBadgeProps {

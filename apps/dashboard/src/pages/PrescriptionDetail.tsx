@@ -183,15 +183,20 @@ function PrescriptionDetailInner() {
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back
           </Button>
-          {canEdit && prescriptionQuery.data?.status === "draft" ? (
-            <Button
-              size="sm"
-              onClick={() => navigate(`/edit-prescription/${id}`)}
-            >
-              <Pencil className="mr-2 h-4 w-4" />
-              Edit
-            </Button>
-          ) : null}
+          {canEdit &&
+              (prescriptionQuery.data?.status === "draft" ||
+                prescriptionQuery.data?.status === "clinically_validated")
+            ? (
+              <Button
+                size="sm"
+                onClick={() => navigate(`/prescriptions/${id}/edit`)}
+                data-testid="cta-edit-draft"
+              >
+                <Pencil className="mr-2 h-4 w-4" />
+                Edit draft
+              </Button>
+            )
+            : null}
         </div>
 
         {prescriptionQuery.isLoading ? (

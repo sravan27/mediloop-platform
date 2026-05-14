@@ -158,7 +158,8 @@ function PrescriptionsListInner() {
             </Select>
             <Button
               size="sm"
-              onClick={() => navigate("/create-prescription")}
+              onClick={() => navigate("/prescriptions/new")}
+              data-testid="cta-new-prescription"
             >
               <Plus className="mr-2 h-4 w-4" />
               New
@@ -189,7 +190,8 @@ function PrescriptionsListInner() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => navigate("/create-prescription")}
+                    onClick={() => navigate("/prescriptions/new")}
+                    data-testid="cta-new-prescription-empty"
                   >
                     <Plus className="mr-2 h-4 w-4" />
                     Create a prescription

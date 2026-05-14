@@ -52,6 +52,8 @@ import CreatePrescription from "@/pages/CreatePrescription";
 import EditPrescription from "@/pages/EditPrescription";
 import PrescriptionDetail from "@/pages/PrescriptionDetail";
 import PrescriptionsListPage from "@/pages/prescriptions/PrescriptionsListPage";
+import PrescriptionNewPage from "@/pages/prescriptions/PrescriptionNewPage";
+import PrescriptionDraftEditPage from "@/pages/prescriptions/PrescriptionDraftEditPage";
 import RecurringPlansListPage from "@/pages/recurring/RecurringPlansListPage";
 import AdherenceDetailPage from "@/pages/adherence/AdherenceDetailPage";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
@@ -132,6 +134,16 @@ const AppRoutes = () => {
             stay visible. Pharmacy + patient list variants ship in PRs
             2 and 3. */}
         <Route path="/prescriptions" element={<PrescriptionsListPage />} />
+        {/* Frontend PR 4 — doctor-side write actions. The new pages
+            live alongside the legacy /create-prescription and
+            /edit-prescription routes (still mounted above) so
+            existing deep links keep working while we migrate
+            traffic to the new flow. */}
+        <Route path="/prescriptions/new" element={<PrescriptionNewPage />} />
+        <Route
+          path="/prescriptions/:id/edit"
+          element={<PrescriptionDraftEditPage />}
+        />
         <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
         <Route path="/pharmacy/prescriptions/:id" element={<PrescriptionDetail />} />
         {/* Frontend PR 3 — recurring plans + adherence detail. Both

@@ -22,6 +22,9 @@ vi.mock("@/lib/activeContext", () => ({
 }));
 
 import {
+  addPrescriptionItem,
+  cancelPrescriptionDraft,
+  createPrescriptionDraft,
   getActivePlanForItem,
   getPrescription,
   getRecurringPlan,
@@ -29,6 +32,7 @@ import {
   listPrescriptionItems,
   listPrescriptions,
   PrescriptionsApiError,
+  updatePrescriptionDraft,
 } from "./prescriptionsApi";
 
 const originalFetch = globalThis.fetch;
@@ -192,5 +196,153 @@ describe("prescriptionsApi", () => {
     await expect(getPrescription("x")).rejects.toBeInstanceOf(
       PrescriptionsApiError,
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // Frontend PR 4 — write actions
+  // -------------------------------------------------------------------------
+
+  it("createPrescriptionDraft POSTs the body and unwraps { prescription }", async () => {
+    const f = mockFetchOnce(
+      { prescription: { id: "rx-1", status: "draft" } },
+      { status: 201 },
+    );
+    const out = await createPrescriptionDraft({
+      countryCode: "FR",
+      patientId: "pat-1",
+      animalId: null,
+      prescriptionType: "normal",
+      recurrenceType: "one_off",
+      clinicalContext: null,
+    });
+    expect(out.id).toBe("rx-1");
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe("http://api.test/api/prescriptions");
+    expect((init as RequestInit).method).toBe("POST");
+    const body = JSON.parse((init as RequestInit).body as string);
+    expect(body).toMatchObject({
+      countryCode: "FR",
+      patientId: "pat-1",
+      prescriptionType: "normal",
+      recurrenceType: "one_off",
+    });
+  });
+
+  it("createPrescriptionDraft maps vet_requires_animal to PrescriptionsApiError", async () => {
+    mockFetchOnce(
+      {
+        error: "Veterinary prescriptions require an animal.",
+        code: "vet_requires_animal",
+      },
+      { status: 400 },
+    );
+    await expect(
+      createPrescriptionDraft({
+        countryCode: "FR",
+        patientId: "pat-1",
+        animalId: null,
+        prescriptionType: "normal",
+        recurrenceType: "one_off",
+      }),
+    ).rejects.toMatchObject({
+      name: "PrescriptionsApiError",
+      status: 400,
+      code: "vet_requires_animal",
+    });
+  });
+
+  it("addPrescriptionItem POSTs to /items and unwraps { item }", async () => {
+    const f = mockFetchOnce(
+      {
+        item: {
+          id: "it-1",
+          prescriptionId: "rx-1",
+          medicationName: "Doliprane",
+          prescribedQuantity: 1,
+          unit: "box",
+        },
+      },
+      { status: 201 },
+    );
+    const out = await addPrescriptionItem("rx-1", {
+      medicationCode: "3400930000000",
+      medicationCodeSystem: "CIP13",
+      medicationName: "Doliprane",
+      prescribedQuantity: 1,
+      unit: "box",
+    });
+    expect(out.id).toBe("it-1");
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe("http://api.test/api/prescriptions/rx-1/items");
+    expect((init as RequestInit).method).toBe("POST");
+  });
+
+  it("addPrescriptionItem maps invalid_prescribed_quantity error", async () => {
+    mockFetchOnce(
+      {
+        error: "prescribedQuantity must be a positive number.",
+        code: "invalid_prescribed_quantity",
+      },
+      { status: 400 },
+    );
+    await expect(
+      addPrescriptionItem("rx-1", {
+        medicationCode: "3400930000000",
+        medicationCodeSystem: "CIP13",
+        medicationName: "Doliprane",
+        prescribedQuantity: 0,
+        unit: "box",
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_prescribed_quantity",
+      status: 400,
+    });
+  });
+
+  it("updatePrescriptionDraft PATCHes the body and unwraps { prescription }", async () => {
+    const f = mockFetchOnce({
+      prescription: { id: "rx-1", status: "draft" },
+    });
+    await updatePrescriptionDraft("rx-1", {
+      prescriptionType: "secure",
+      clinicalContext: "Renewed protocol",
+    });
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe("http://api.test/api/prescriptions/rx-1");
+    expect((init as RequestInit).method).toBe("PATCH");
+    const body = JSON.parse((init as RequestInit).body as string);
+    expect(body.prescriptionType).toBe("secure");
+    expect(body.clinicalContext).toBe("Renewed protocol");
+  });
+
+  it("cancelPrescriptionDraft sends cancellationReason via PATCH", async () => {
+    const f = mockFetchOnce({
+      prescription: { id: "rx-1", status: "cancelled" },
+    });
+    const out = await cancelPrescriptionDraft("rx-1", "switched medication");
+    expect(out.status).toBe("cancelled");
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe("http://api.test/api/prescriptions/rx-1");
+    expect((init as RequestInit).method).toBe("PATCH");
+    const body = JSON.parse((init as RequestInit).body as string);
+    expect(body).toEqual({ cancellationReason: "switched medication" });
+    // The frontend MUST NOT send a status field — server stamps it.
+    expect(body.status).toBeUndefined();
+  });
+
+  it("cancelPrescriptionDraft maps prescription_not_editable", async () => {
+    mockFetchOnce(
+      {
+        error: "Prescription is in status \"signed\" and cannot be edited.",
+        code: "prescription_not_editable",
+      },
+      { status: 409 },
+    );
+    await expect(
+      cancelPrescriptionDraft("rx-1", "switched medication"),
+    ).rejects.toMatchObject({
+      code: "prescription_not_editable",
+      status: 409,
+    });
   });
 });

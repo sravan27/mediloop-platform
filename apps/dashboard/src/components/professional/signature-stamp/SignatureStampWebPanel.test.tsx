@@ -56,6 +56,16 @@ describe("SignatureStampWebPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     uploadProfessionalAssetApi.mockResolvedValue({ url: "https://r2/s.png", key: "k" });
+    refreshV2SessionAfterProfessionalAsset.mockResolvedValue(undefined);
+
+    // jsdom does not implement canvas.toBlob; stamp save hangs without this.
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      callback: BlobCallback | null,
+      type?: string,
+    ) {
+      callback?.(new Blob(["stamp"], { type: type ?? "image/png" }));
+    });
   });
 
   it("renders signature and stamp tabs", () => {
@@ -74,24 +84,17 @@ describe("SignatureStampWebPanel", () => {
     expect(screen.getByText("Rectangular")).toBeInTheDocument();
   });
 
-  it(
-    "uploads generated stamp on save stamp",
-    { timeout: 20_000 },
-    async () => {
+  it("uploads generated stamp on save stamp", async () => {
       const user = userEvent.setup();
       renderPanel();
       await user.click(screen.getByRole("tab", { name: /Stamp/i }));
       const save = await screen.findByRole("button", { name: /Save stamp/i });
       await user.click(save);
-      await waitFor(
-        () => {
-          expect(uploadProfessionalAssetApi).toHaveBeenCalledWith(
-            "stamp",
-            expect.any(File),
-          );
-        },
-        { timeout: 10_000 },
-      );
-    },
-  );
+      await waitFor(() => {
+        expect(uploadProfessionalAssetApi).toHaveBeenCalledWith(
+          "stamp",
+          expect.any(File),
+        );
+      });
+  });
 });

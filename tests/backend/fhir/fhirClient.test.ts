@@ -43,7 +43,7 @@ Deno.test("FhirClient.create — sends POST and returns resource", async () => {
     assertEquals(capturedUrl, "http://localhost:8080/fhir/Patient");
     assertEquals(capturedMethod, "POST");
     assertEquals(JSON.parse(capturedBody).resourceType, "Patient");
-    assertEquals(result.id, "created-123");
+    assertEquals((result as { id?: string }).id, "created-123");
   } finally {
     globalThis.fetch = originalFetch;
   }

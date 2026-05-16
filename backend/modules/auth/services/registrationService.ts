@@ -33,6 +33,17 @@ import { ensurePersonalHealthWorkspaceForUser } from "./personalHealthWorkspaceS
  */
 export type WorkplaceKind = "cabinet" | "clinic" | "pharmacy" | "personal_health";
 
+function errMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function rowField<T>(row: unknown, key: string): T | undefined {
+  if (row && typeof row === "object" && key in row) {
+    return (row as Record<string, T>)[key];
+  }
+  return undefined;
+}
+
 export class RegistrationService {
   async registerUser(
     email: string,
@@ -58,16 +69,21 @@ export class RegistrationService {
       const existingUser = await this.checkExistingUser(email);
 
       if (existingUser) {
-        console.log("User already exists:", existingUser.id);
+        const existingUserId = rowField<string>(existingUser, "id") ?? "";
+        const existingUserEmail = rowField<string>(existingUser, "email") ?? email;
+        const existingUserVerified = Boolean(
+          rowField<boolean | string>(existingUser, "email_verified"),
+        );
+        console.log("User already exists:", existingUserId);
 
         // ✅ NEW: Check if user exists but email not verified
-        if (!existingUser.email_verified) {
+        if (!existingUserVerified) {
           console.log(
             "⚠️ User exists but email not verified. Resending verification email...",
           );
 
           // Get tenant_id for existing user
-          const tenantId = await this.getTenantIdForUser(existingUser.id);
+          const tenantId = await this.getTenantIdForUser(existingUserId);
 
           if (!tenantId) {
             throw new Error("Could not find tenant for existing user");
@@ -76,9 +92,9 @@ export class RegistrationService {
           // Create new verification token
           const tokenResult =
             await databaseService.createEmailVerificationToken(
-              existingUser.id,
+              existingUserId,
               tenantId,
-              existingUser.email,
+              existingUserEmail,
             );
 
           if (!tokenResult.success) {
@@ -102,7 +118,7 @@ export class RegistrationService {
             success: true,
             message:
               "Account already exists. Verification email resent. Please check your inbox.",
-            userId: existingUser.id,
+            userId: existingUserId,
             requiresVerification: true,
           };
         }
@@ -110,7 +126,7 @@ export class RegistrationService {
         // User exists and is verified
         console.log(
           "ERROR: User already exists and is verified:",
-          existingUser.id,
+          existingUserId,
         );
         throw new Error("User already exists with this email");
       }
@@ -286,9 +302,9 @@ export class RegistrationService {
     } catch (error) {
       console.error("=== REGISTRATION FAILED ===");
       console.error("Error details:", {
-        message: error.message,
-        stack: error.stack,
-        name: error.name,
+        message: errMessage(error),
+        stack: error instanceof Error ? error.stack : undefined,
+        name: error instanceof Error ? error.name : undefined,
       });
       throw error;
     }
@@ -335,7 +351,7 @@ export class RegistrationService {
       );
 
       if (result.rows.length > 0) {
-        return result.rows[0].tenant_id;
+        return rowField<string>(result.rows[0], "tenant_id") ?? null;
       }
 
       return null;
@@ -451,14 +467,14 @@ export class RegistrationService {
       throw new Error("Failed to create tenant record");
     }
 
-    const tenant = result.rows[0];
+    const tenant = result.rows[0] as Record<string, unknown>;
 
     // Create tenant schema (empty for now - business tables added later)
     await postgresService.createTenantSchema(schemaName);
 
     console.log("Tenant created:", {
-      id: tenant.id,
-      name: tenant.name,
+      id: rowField<string>(tenant, "id"),
+      name: rowField<string>(tenant, "name"),
     });
 
     return tenant;
@@ -474,14 +490,15 @@ export class RegistrationService {
       );
 
       if (result.rows.length > 0) {
-        console.log("Found existing user:", result.rows[0].id);
-        return result.rows[0];
+        const row = result.rows[0] as Record<string, unknown>;
+        console.log("Found existing user:", rowField<string>(row, "id"));
+        return row;
       }
 
       console.log("✓ No existing user found");
       return null;
     } catch (error) {
-      console.error("Error checking existing user:", error.message);
+      console.error("Error checking existing user:", errMessage(error));
       throw error;
     }
   }
@@ -499,14 +516,15 @@ export class RegistrationService {
       );
 
       if (result.rows.length > 0) {
-        console.log("Found existing tenant:", result.rows[0].id);
-        return result.rows[0];
+        const row = result.rows[0] as Record<string, unknown>;
+        console.log("Found existing tenant:", rowField<string>(row, "id"));
+        return row;
       }
 
       console.log("✓ No existing tenant found for user");
       return null;
     } catch (error) {
-      console.error("Error checking existing tenant:", error.message);
+      console.error("Error checking existing tenant:", errMessage(error));
       throw error;
     }
   }
@@ -527,7 +545,8 @@ export class RegistrationService {
   }> {
     const existing = await this.checkExistingUser(email);
     if (existing) {
-      const tenantId = await this.getTenantIdForUser(existing.id);
+      const existingId = rowField<string>(existing, "id") ?? "";
+      const tenantId = await this.getTenantIdForUser(existingId);
       if (!tenantId) {
         throw new Error(
           "OAuth login failed: user has no primary tenant. Contact support.",
@@ -535,12 +554,12 @@ export class RegistrationService {
       }
       await postgresService.query(
         `UPDATE auth.users SET email_verified = true, updated_at = NOW() WHERE id = $1`,
-        [existing.id],
+        [existingId],
       );
       return {
-        id: existing.id as string,
-        email: existing.email as string,
-        role: existing.role as string,
+        id: existingId,
+        email: rowField<string>(existing, "email") ?? email,
+        role: rowField<string>(existing, "role") ?? "patient",
         tenant_id: tenantId,
       };
     }

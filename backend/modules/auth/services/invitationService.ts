@@ -31,6 +31,15 @@ export interface Invitation {
   updated_at: Date;
 }
 
+/** Postgres query rows are untyped; narrow at service boundaries. */
+function asInvitation(row: Record<string, unknown>): Invitation {
+  return row as unknown as Invitation;
+}
+
+function errMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export interface CreateInvitationParams {
   email: string;
   invitedByUserId: string;
@@ -77,7 +86,7 @@ export class InvitationService {
         throw new Error("Tenant not found or inactive");
       }
 
-      const tenant = tenantResult.rows[0];
+      const tenant = tenantResult.rows[0] as { name: string };
       console.log("✓ Tenant validated:", tenant.name);
 
       // 2. Validate inviter has permission (must be member of tenant)
@@ -95,7 +104,7 @@ export class InvitationService {
         );
       }
 
-      const inviter = inviterResult.rows[0];
+      const inviter = inviterResult.rows[0] as { email: string; full_name: string };
       console.log("✓ Inviter validated:", inviter.email);
 
       // 3. Check if user is already a member
@@ -123,7 +132,10 @@ export class InvitationService {
       );
 
       if (existingInviteResult.rows.length > 0) {
-        const existing = existingInviteResult.rows[0];
+        const existing = existingInviteResult.rows[0] as {
+          id: string;
+          expires_at: string;
+        };
         if (new Date(existing.expires_at) > new Date()) {
           throw new Error("A pending invitation already exists for this email");
         }
@@ -161,7 +173,7 @@ export class InvitationService {
         ],
       );
 
-      const invitation = result.rows[0];
+      const invitation = asInvitation(result.rows[0]);
 
       console.log("=== CREATE INVITATION SUCCESS ===");
       console.log("Invitation created:", {
@@ -183,7 +195,7 @@ export class InvitationService {
       return invitation;
     } catch (error) {
       console.error("=== CREATE INVITATION FAILED ===");
-      console.error("Error:", error.message);
+      console.error("Error:", errMessage(error));
       throw error;
     }
   }
@@ -209,7 +221,7 @@ export class InvitationService {
         return null;
       }
 
-      const invitation = result.rows[0];
+      const invitation = asInvitation(result.rows[0]);
 
       // Check if expired
       if (
@@ -284,7 +296,7 @@ export class InvitationService {
         throw new Error("User not found");
       }
 
-      const user = userResult.rows[0];
+      const user = userResult.rows[0] as { email: string };
       if (user.email !== invitation.email) {
         throw new Error("User email does not match invitation email");
       }
@@ -337,7 +349,7 @@ export class InvitationService {
     } catch (error) {
       await client.queryArray("ROLLBACK");
       console.error("=== ACCEPT INVITATION FAILED ===");
-      console.error("Error:", error.message);
+      console.error("Error:", errMessage(error));
       throw error;
     } finally {
       this.postgres.releaseClient(client);
@@ -362,7 +374,7 @@ export class InvitationService {
         [tenantId],
       );
 
-      return result.rows;
+      return result.rows.map((row) => asInvitation(row));
     } catch (error) {
       console.error("Error fetching pending invitations:", error);
       throw error;
@@ -389,7 +401,7 @@ export class InvitationService {
         [email],
       );
 
-      return result.rows;
+      return result.rows.map((row) => asInvitation(row));
     } catch (error) {
       console.error("Error fetching pending invitations:", error);
       throw error;
@@ -489,7 +501,10 @@ export class InvitationService {
             `SELECT COUNT(*) as count FROM public.user_tenants WHERE user_id = $1`,
             [userId],
           );
-          const tenantCount = Number(existingTenantsResult.rows[0]?.count || 0);
+          const tenantCount = Number(
+            (existingTenantsResult.rows[0] as { count?: string | number } | undefined)
+              ?.count ?? 0,
+          );
           const isPrimary = tenantCount === 0;
 
           console.log(
@@ -523,7 +538,7 @@ export class InvitationService {
         } catch (error) {
           console.error(
             `Error accepting invitation ${invitation.id}:`,
-            error.message,
+            errMessage(error),
           );
           // Continue with other invitations
         }
@@ -538,7 +553,7 @@ export class InvitationService {
     } catch (error) {
       await client.queryArray("ROLLBACK");
       console.error("=== AUTO-ACCEPT INVITATIONS FAILED ===");
-      console.error("Error:", error.message);
+      console.error("Error:", errMessage(error));
       throw error;
     } finally {
       this.postgres.releaseClient(client);

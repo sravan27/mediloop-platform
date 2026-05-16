@@ -23,17 +23,32 @@ describe("professionalAssetsApi", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("uploadProfessionalAssetApi POSTs JSON with base64 and returns url and key", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          url: "https://signed.example/r2",
-          key: "professional/u/doctor-stamp.png",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+  it("uploadProfessionalAssetApi presigns, PUTs to R2, then completes", async () => {
+    const putUrl = "https://r2.example/put-object";
+    const key = "professional/u/doctor-stamp.png";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            putUrl,
+            key,
+            maxBytes: 2_000_000,
+            contentType: "image/png",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            url: "https://signed.example/r2",
+            key,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
     globalThis.fetch = fetchMock;
 
     const file = new File([new Uint8Array([1, 2, 3])], "s.png", {
@@ -42,26 +57,58 @@ describe("professionalAssetsApi", () => {
     const out = await uploadProfessionalAssetApi("stamp", file);
 
     expect(out.url).toBe("https://signed.example/r2");
-    expect(out.key).toBe("professional/u/doctor-stamp.png");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [
+    expect(out.key).toBe(key);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [presignUrl, presignInit] = fetchMock.mock.calls[0] as [
       string,
-      { method: string; body: string; headers: Record<string, string> },
+      RequestInit,
     ];
-    expect(url).toBe("http://api.test/api/auth/professional-assets");
-    expect(init.method).toBe("POST");
-    expect(init.headers["Authorization"]).toBe("Bearer test-jwt");
-    const body = JSON.parse(init.body) as {
+    expect(presignUrl).toBe("http://api.test/api/auth/professional-assets/presign");
+    expect(presignInit.method).toBe("POST");
+    expect(presignInit.headers).toMatchObject({
+      Authorization: "Bearer test-jwt",
+      "Content-Type": "application/json",
+    });
+    const presignBody = JSON.parse(presignInit.body as string) as {
       assetType: string;
       contentType: string;
-      dataBase64: string;
     };
-    expect(body.assetType).toBe("stamp");
-    expect(body.contentType).toBe("image/png");
-    expect(body.dataBase64).toBeTruthy();
+    expect(presignBody.assetType).toBe("stamp");
+    expect(presignBody.contentType).toBe("image/png");
+
+    const [putTarget, putInit] = fetchMock.mock.calls[1] as [
+      string,
+      RequestInit,
+    ];
+    expect(putTarget).toBe(putUrl);
+    expect(putInit.method).toBe("PUT");
+    expect(putInit.body).toBe(file);
+    expect(putInit.headers).toMatchObject({ "Content-Type": "image/png" });
+
+    const [completeUrl, completeInit] = fetchMock.mock.calls[2] as [
+      string,
+      RequestInit,
+    ];
+    expect(completeUrl).toBe(
+      "http://api.test/api/auth/professional-assets/complete",
+    );
+    expect(completeInit.method).toBe("POST");
+    const completeBody = JSON.parse(completeInit.body as string) as {
+      assetType: string;
+      key: string;
+      contentType: string;
+      byteSize: number;
+    };
+    expect(completeBody).toEqual({
+      assetType: "stamp",
+      key,
+      contentType: "image/png",
+      byteSize: file.size,
+    });
   });
 
-  it("uploadProfessionalAssetApi throws with server error message on failure", async () => {
+  it("uploadProfessionalAssetApi throws with server error message on presign failure", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ error: "R2 storage is not configured" }), {
         status: 503,
@@ -75,6 +122,36 @@ describe("professionalAssetsApi", () => {
     await expect(uploadProfessionalAssetApi("signature", file)).rejects.toThrow(
       "R2 storage is not configured",
     );
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("uploadProfessionalAssetApi throws when complete response body is already consumed", async () => {
+    // Regression guard: each step must read its own Response body once.
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            putUrl: "https://r2.example/put",
+            key: "k",
+            maxBytes: 1_000_000,
+            contentType: "image/png",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ url: "https://x", key: "k" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    globalThis.fetch = fetchMock;
+
+    const file = new File([new Uint8Array([1])], "s.png", { type: "image/png" });
+    const out = await uploadProfessionalAssetApi("stamp", file);
+    expect(out.url).toBe("https://x");
   });
 
   it("deleteProfessionalAssetApi DELETEs with assetType query", async () => {

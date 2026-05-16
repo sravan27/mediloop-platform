@@ -32,6 +32,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src/app'),
+      '@ecommerce': path.resolve(__dirname, './src/modules/ecommerce'),
     },
   },
 })

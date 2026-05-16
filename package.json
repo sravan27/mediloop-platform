@@ -12,6 +12,7 @@
     "build:dashboard": "npm run build --workspace=@mediloop/dashboard",
     "build:website": "npm run build --workspace=@mediloop/website",
     "test:dashboard": "npm run test --workspace=@mediloop/dashboard",
+    "test:website": "npm run test --workspace=@mediloop/website",
     "lint:dashboard": "npm run lint --workspace=@mediloop/dashboard"
   }
 }

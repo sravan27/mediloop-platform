@@ -139,6 +139,8 @@ function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
     currencyCode: "EUR",
     assembledAt: "2026-05-13T04:00:00.000Z",
     assembledByMembershipId: PHARMACIST_MEMBERSHIP,
+    lockedForPaymentAt: null,
+    lockedByMembershipId: null,
     createdAt: "2026-05-13T04:00:00.000Z",
     updatedAt: "2026-05-13T04:00:00.000Z",
     paidAt: null,

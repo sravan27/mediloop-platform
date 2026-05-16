@@ -221,7 +221,7 @@ function fakeOrderItem(
     quantity: 30,
     unitPrice: null,
     reimbursementRate: null,
-    status: "ordered",
+    status: "dispensed",
     unavailableReason: null,
     patientChoice: null,
     createdAt: "2026-05-13T04:30:00.000Z",
@@ -340,7 +340,9 @@ interface ServiceCalls {
 }
 
 interface OrphanLogCapture {
-  entries: Array<Record<string, unknown>>;
+  entries: Array<
+    import("../../../backend/modules/prescriptions/services/orderPaymentService.ts").OrphanSessionLogEntry
+  >;
 }
 
 interface MakeServiceOpts {
@@ -601,7 +603,7 @@ function makeService(opts: MakeServiceOpts = {}): {
   }) as ConstructorParameters<typeof OrderPaymentService>[9];
 
   const orphanLog: OrphanLogCapture = { entries: [] };
-  const orphanLogger = ((entry: Record<string, unknown>) => {
+  const orphanLogger = ((entry: import("../../../backend/modules/prescriptions/services/orderPaymentService.ts").OrphanSessionLogEntry) => {
     orphanLog.entries.push(entry);
   }) as ConstructorParameters<typeof OrderPaymentService>[10];
 

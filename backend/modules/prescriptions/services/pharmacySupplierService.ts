@@ -606,13 +606,19 @@ export class PharmacySupplierService {
         "Supplier order does not exist.",
       );
     }
-    if (existing.status !== "submitted" && existing.status !== "partially_received") {
+    const receivableStatuses = new Set([
+      "submitted",
+      "acknowledged",
+      "shipped",
+      "partially_received",
+    ]);
+    if (!receivableStatuses.has(existing.status)) {
       throw PrescriptionServiceError.conflict(
         "invalid_supplier_order_status",
         `Order is "${existing.status}" and cannot be received.`,
         {
           currentStatus: existing.status,
-          expectedStatus: "submitted|partially_received",
+          expectedStatus: "submitted|acknowledged|shipped|partially_received",
         },
       );
     }

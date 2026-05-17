@@ -33,6 +33,16 @@ function rowToOrder(row: Record<string, unknown>): SupplierOrder {
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     submittedAt: row.submitted_at != null ? String(row.submitted_at) : null,
+    acknowledgedAt: row.acknowledged_at != null
+      ? String(row.acknowledged_at)
+      : null,
+    shippedAt: row.shipped_at != null ? String(row.shipped_at) : null,
+    shipmentCarrier: row.shipment_carrier != null
+      ? String(row.shipment_carrier)
+      : null,
+    shipmentTrackingNumber: row.shipment_tracking_number != null
+      ? String(row.shipment_tracking_number)
+      : null,
     receivedAt: row.received_at != null ? String(row.received_at) : null,
     cancelledAt: row.cancelled_at != null ? String(row.cancelled_at) : null,
   };
@@ -86,6 +96,10 @@ export class SupplierOrderReadRepository {
          so.created_at,
          so.updated_at,
          so.submitted_at,
+         so.acknowledged_at,
+         so.shipped_at,
+         so.shipment_carrier,
+         so.shipment_tracking_number,
          so.received_at,
          so.cancelled_at,
          t.name                         AS pharmacy_display_name,
@@ -127,6 +141,10 @@ export class SupplierOrderReadRepository {
          so.created_at,
          so.updated_at,
          so.submitted_at,
+         so.acknowledged_at,
+         so.shipped_at,
+         so.shipment_carrier,
+         so.shipment_tracking_number,
          so.received_at,
          so.cancelled_at,
          t.name                         AS pharmacy_display_name

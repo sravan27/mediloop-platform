@@ -75,6 +75,10 @@ export class SupplierOrderRepository {
          created_at,
          updated_at,
          submitted_at,
+         acknowledged_at,
+         shipped_at,
+         shipment_carrier,
+         shipment_tracking_number,
          received_at,
          cancelled_at
        FROM supplier_orders
@@ -162,19 +166,7 @@ export class SupplierOrderRepository {
          notes
        )
        VALUES ($1, $2, 'draft', $3::date, $4, $5)
-       RETURNING
-         id::text                    AS id,
-         pharmacy_tenant_id::text    AS pharmacy_tenant_id,
-         supplier_id::text           AS supplier_id,
-         status,
-         expected_delivery_date,
-         created_by_user_id::text    AS created_by_user_id,
-         notes,
-         created_at,
-         updated_at,
-         submitted_at,
-         received_at,
-         cancelled_at`,
+       RETURNING ${ORDER_RETURNING}`,
       [
         input.pharmacyTenantId,
         input.supplierId ?? null,
@@ -306,26 +298,32 @@ export class SupplierOrderRepository {
               END
         WHERE id = $1
           AND pharmacy_tenant_id = $2
-          AND status IN ('submitted', 'partially_received')
-       RETURNING
-         id::text                    AS id,
-         pharmacy_tenant_id::text    AS pharmacy_tenant_id,
-         supplier_id::text           AS supplier_id,
-         status,
-         expected_delivery_date,
-         created_by_user_id::text    AS created_by_user_id,
-         notes,
-         created_at,
-         updated_at,
-         submitted_at,
-         received_at,
-         cancelled_at`,
+          AND status IN ('submitted', 'acknowledged', 'shipped', 'partially_received')
+       RETURNING ${ORDER_RETURNING}`,
       [orderId, pharmacyTenantId, input.status, input.receivedAt],
     );
     if (rows.length === 0) return null;
     return rowToOrder(rows[0] as Record<string, unknown>);
   }
 }
+
+const ORDER_RETURNING = `
+  id::text                    AS id,
+  pharmacy_tenant_id::text    AS pharmacy_tenant_id,
+  supplier_id::text           AS supplier_id,
+  status,
+  expected_delivery_date,
+  created_by_user_id::text    AS created_by_user_id,
+  notes,
+  created_at,
+  updated_at,
+  submitted_at,
+  acknowledged_at,
+  shipped_at,
+  shipment_carrier,
+  shipment_tracking_number,
+  received_at,
+  cancelled_at`;
 
 function rowToOrder(row: Record<string, unknown>): SupplierOrder {
   return {
@@ -341,6 +339,16 @@ function rowToOrder(row: Record<string, unknown>): SupplierOrder {
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     submittedAt: row.submitted_at == null ? null : String(row.submitted_at),
+    acknowledgedAt: row.acknowledged_at == null
+      ? null
+      : String(row.acknowledged_at),
+    shippedAt: row.shipped_at == null ? null : String(row.shipped_at),
+    shipmentCarrier: row.shipment_carrier == null
+      ? null
+      : String(row.shipment_carrier),
+    shipmentTrackingNumber: row.shipment_tracking_number == null
+      ? null
+      : String(row.shipment_tracking_number),
     receivedAt: row.received_at == null ? null : String(row.received_at),
     cancelledAt: row.cancelled_at == null ? null : String(row.cancelled_at),
   };

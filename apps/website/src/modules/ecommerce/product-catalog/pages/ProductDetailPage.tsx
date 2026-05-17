@@ -8,76 +8,29 @@ import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AddToListDialog } from "../components/AddToListDialog";
+import { PrescriptionReferenceNotice } from "../components/PrescriptionReferenceNotice";
+import { type CatalogProduct, getCatalogComplianceState } from "../catalogCompliance";
+import { getPublicCatalogProductById } from "../catalogProductLookup";
+import { useCart } from "../../cart/CartContext";
+import { toast } from "sonner";
 
-// Mock product type (should match your actual product type)
-interface Product {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  image: string;
-  category: string;
-  type: string;
-  stock: number;
-  prescription_required?: boolean;
+type Product = CatalogProduct & {
   rating?: number;
   reviews?: number;
-  brand?: string;
   sku?: string;
-}
+};
 
-const MOCK_PRODUCTS: Record<string, Product> = {
-  "1": {
-    id: "1",
-    name: "Face Moisturizer",
-    description: "Daily hydrating face cream with hyaluronic acid. Formulated with natural ingredients to provide long-lasting moisture and protection for all skin types. This lightweight, non-greasy formula absorbs quickly to leave skin feeling soft, smooth, and refreshed.",
-    price: 29.99,
-    image: "https://images.unsplash.com/photo-1556228578-8c89e6adf883?w=800",
-    category: "Parapharmacy",
-    type: "Skincare",
-    stock: 45,
-    prescription_required: false,
-    rating: 4.5,
-    reviews: 127,
-    brand: "DermaHealth",
-    sku: "DH-FM-001"
-  },
-  "2": {
-    id: "2",
-    name: "Multivitamin Complex",
-    description: "Complete daily vitamin supplement with essential nutrients to support overall health and wellness.",
-    price: 19.99,
-    image: "https://images.unsplash.com/photo-1550572017-edd951aa8f72?w=800",
-    category: "Parapharmacy",
-    type: "Vitamins",
-    stock: 120,
-    prescription_required: false,
-    rating: 4.7,
-    reviews: 203,
-    brand: "VitaPlus",
-    sku: "VP-MV-002"
-  },
-  "13": {
-    id: "13",
-    name: "Apple Watch Series 9",
-    description: "Advanced health tracking smartwatch with ECG, blood oxygen monitoring, and fitness tracking capabilities.",
-    price: 399.99,
-    image: "https://images.unsplash.com/photo-1434494878577-86c23bcb06b9?w=800",
-    category: "Wearables",
-    type: "Smart Watches",
-    stock: 25,
-    prescription_required: false,
-    rating: 4.9,
-    reviews: 1547,
-    brand: "Apple",
-    sku: "APL-AW9-GPS"
-  }
+const DETAIL_EXTRAS: Record<string, Partial<Product>> = {
+  "1": { rating: 4.5, reviews: 127, sku: "DH-FM-001" },
+  "2": { rating: 4.7, reviews: 203, sku: "VP-MV-002" },
+  "13": { rating: 4.9, reviews: 1547, sku: "APL-AW9-GPS" },
 };
 
 export function ProductDetailPage() {
   const { id: productId } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const { addToCart } = useCart();
   const [product, setProduct] = useState<Product | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [quantity, setQuantity] = useState(1);
@@ -112,13 +65,16 @@ export function ProductDetailPage() {
   };
 
   useEffect(() => {
-    // Simulate loading product data
     setTimeout(() => {
-      if (productId && MOCK_PRODUCTS[productId]) {
-        setProduct(MOCK_PRODUCTS[productId]);
+      if (productId) {
+        const base = getPublicCatalogProductById(productId);
+        if (base) {
+          setProduct({ ...base, ...DETAIL_EXTRAS[productId] });
+        } else {
+          setProduct(null);
+        }
       } else {
-        // If product not found, use a default
-        setProduct(MOCK_PRODUCTS["1"]);
+        setProduct(null);
       }
       setIsLoading(false);
     }, 500);
@@ -158,7 +114,21 @@ export function ProductDetailPage() {
     );
   }
 
-  const images = [product.image, product.image, product.image]; // Mock multiple images
+  const images = [product.image, product.image, product.image];
+  const compliance = getCatalogComplianceState(product);
+
+  const handleAddToCart = () => {
+    if (!compliance.canAddToCart) return;
+    addToCart({
+      id: product.id,
+      name: product.name,
+      price: product.price,
+      quantity,
+      image_url: product.image,
+      category: product.category,
+    });
+    toast.success("Added to cart");
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">
@@ -191,9 +161,9 @@ export function ProductDetailPage() {
                   Only {product.stock} left!
                 </Badge>
               )}
-              {product.prescription_required && (
+              {compliance.isReferenceOnly && (
                 <Badge className="absolute top-4 right-4 bg-amber-500 text-white">
-                  Prescription Required
+                  Reference only
                 </Badge>
               )}
             </div>
@@ -272,10 +242,14 @@ export function ProductDetailPage() {
               )}
             </div>
 
+            {compliance.showPrescriptionNotice && (
+              <PrescriptionReferenceNotice />
+            )}
+
             {/* Price */}
             <div className="border-y border-gray-200 py-6">
               <div className="text-4xl text-teal-600">
-                €{product.price.toFixed(2)}
+                {compliance.canAddToCart ? `€${product.price.toFixed(2)}` : "Reference listing"}
               </div>
               {product.sku && (
                 <p className="text-sm text-gray-500 mt-2">SKU: {product.sku}</p>
@@ -298,52 +272,26 @@ export function ProductDetailPage() {
               </div>
             </Card>
 
-            {/* Quantity and Add to Cart */}
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm text-gray-700 mb-2 block">Quantity</label>
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center border border-gray-300 rounded-lg">
-                    <button
-                      onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                      className="px-4 py-2 hover:bg-gray-100 transition-colors"
-                    >
-                      -
-                    </button>
-                    <span className="px-6 py-2 border-x border-gray-300 min-w-[60px] text-center">
-                      {quantity}
-                    </span>
-                    <button
-                      onClick={() => setQuantity(Math.min(product.stock, quantity + 1))}
-                      className="px-4 py-2 hover:bg-gray-100 transition-colors"
-                    >
-                      +
-                    </button>
+            {compliance.canAddToCart ? (
+              <div className="space-y-4">
+                <div>
+                  <label className="text-sm text-gray-700 mb-2 block">Quantity</label>
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center border border-gray-300 rounded-lg">
+                      <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="px-4 py-2 hover:bg-gray-100 transition-colors">-</button>
+                      <span className="px-6 py-2 border-x border-gray-300 min-w-[60px] text-center">{quantity}</span>
+                      <button type="button" onClick={() => setQuantity(Math.min(product.stock, quantity + 1))} className="px-4 py-2 hover:bg-gray-100 transition-colors">+</button>
+                    </div>
+                    <span className="text-sm text-gray-600">{product.stock} available</span>
                   </div>
-                  <span className="text-sm text-gray-600">
-                    {product.stock} available
-                  </span>
                 </div>
-              </div>
-
-              <div className="flex gap-4">
-                <Button
-                  size="lg"
-                  className="flex-1 bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white py-6"
-                >
-                  <ShoppingCart className="w-5 h-5 mr-2" />
-                  Add to Cart
-                </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="border-teal-600 text-teal-600 hover:bg-teal-50"
-                >
-                  Buy Now
+                <Button size="lg" className="w-full bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white py-6" onClick={handleAddToCart}>
+                  <ShoppingCart className="w-5 h-5 mr-2" /> Add to Cart
                 </Button>
               </div>
-            </div>
-
+            ) : (
+              <Button size="lg" variant="outline" disabled className="w-full text-gray-500">Not available for marketplace purchase</Button>
+            )}
             {/* Features */}
             <Card className="p-6">
               <div className="grid grid-cols-2 gap-4">

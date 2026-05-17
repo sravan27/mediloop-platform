@@ -6,9 +6,14 @@
 
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
+  acknowledgeSupplierOrderHandler,
   getSupplierOrderHandler,
   listSupplierOrdersHandler,
+  shipSupplierOrderHandler,
 } from "../../../backend/modules/supplier/routes/supplierOrders.ts";
+import {
+  SupplierOrderFulfillmentService,
+} from "../../../backend/modules/supplier/services/supplierOrderFulfillmentService.ts";
 import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
 import {
   SupplierOrderViewService,
@@ -116,6 +121,10 @@ const listItem: SanitizedSupplierOrderListItem = {
   buyerAccountCode: "PH-001",
   lineCount: 1,
   submittedAt: "2026-05-11T10:00:00.000Z",
+  acknowledgedAt: null,
+  shippedAt: null,
+  shipmentCarrier: null,
+  shipmentTrackingNumber: null,
   receivedAt: null,
   expectedDeliveryDate: null,
   createdAt: "2026-05-10T12:00:00.000Z",
@@ -262,6 +271,70 @@ Deno.test("supplier cannot read another supplier order", testOpts, async () => {
   });
   await getSupplierOrderHandler(stub)(ctx as never);
   assertEquals(captured.status, 404);
+});
+
+class StubFulfillmentService extends SupplierOrderFulfillmentService {
+  lastActor: SupplierActor | null = null;
+
+  constructor() {
+    super({} as any, {} as any, {} as any, {} as any);
+  }
+
+  override async acknowledgeOrder(actor: SupplierActor, orderId: string) {
+    this.lastActor = actor;
+    if (actor.supplierTenantId !== SUPPLIER_TENANT) {
+      throw PrescriptionServiceError.notFound(
+        "supplier_order_not_found",
+        "Supplier order does not exist.",
+      );
+    }
+    return { ...detail, supplierOrderId: orderId, status: "acknowledged" as const };
+  }
+
+  override async shipOrder(actor: SupplierActor, orderId: string) {
+    this.lastActor = actor;
+    return { ...detail, supplierOrderId: orderId, status: "shipped" as const };
+  }
+}
+
+Deno.test("supplier_admin can acknowledge order", testOpts, async () => {
+  const stub = new StubFulfillmentService();
+  const { ctx, captured } = fabricate({ params: { orderId: ORDER_ID } });
+  await acknowledgeSupplierOrderHandler(stub)(ctx as never);
+  assertEquals(captured.status, 200);
+  assertNoForbiddenKeys(captured.body);
+  assertEquals(stub.lastActor?.supplierTenantId, SUPPLIER_TENANT);
+});
+
+Deno.test("pharmacist cannot acknowledge supplier order", testOpts, async () => {
+  const stub = new StubFulfillmentService();
+  const { ctx, captured } = fabricate({
+    user: { id: "user-1", role: "pharmacist" },
+    activeContext: {
+      tenantId: SUPPLIER_TENANT,
+      membershipId: MEMBERSHIP,
+      tenantRole: "pharmacist",
+    },
+    params: { orderId: ORDER_ID },
+  });
+  await acknowledgeSupplierOrderHandler(stub)(ctx as never);
+  assertEquals(captured.status, 403);
+  assertEquals(stub.lastActor, null);
+});
+
+Deno.test("patient cannot ship supplier order", testOpts, async () => {
+  const stub = new StubFulfillmentService();
+  const { ctx, captured } = fabricate({
+    user: { id: "user-1", role: "patient" },
+    activeContext: {
+      tenantId: SUPPLIER_TENANT,
+      membershipId: MEMBERSHIP,
+      tenantRole: "patient",
+    },
+    params: { orderId: ORDER_ID },
+  });
+  await shipSupplierOrderHandler(stub)(ctx as never);
+  assertEquals(captured.status, 403);
 });
 
 Deno.test("sanitized detail has no PHI fields", testOpts, async () => {

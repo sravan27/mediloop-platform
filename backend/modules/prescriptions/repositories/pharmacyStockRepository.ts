@@ -1,11 +1,16 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import type { QueryRunner } from "../../../shared/services/transaction.ts";
+import { OPEN_SUPPLIER_ORDER_STATUSES_FOR_STOCK } from "../types/statuses.ts";
 import type {
   MedicationAvailabilityStatus,
   MedicationCodeSystem,
   PharmacyStockItem,
   PharmacyStockListItem,
 } from "../types/index.ts";
+
+const OPEN_SUPPLIER_ORDER_STATUS_SQL = OPEN_SUPPLIER_ORDER_STATUSES_FOR_STOCK
+  .map((s) => `'${s}'`)
+  .join(", ");
 
 export interface PharmacyStockInventoryFilters {
   search?: string | null;
@@ -170,7 +175,7 @@ export class PharmacyStockRepository {
             WHERE so.pharmacy_tenant_id = si.pharmacy_tenant_id
               AND soi.medication_code = si.medication_code
               AND soi.medication_code_system = si.medication_code_system
-              AND so.status IN ('draft', 'submitted', 'partially_received')
+              AND so.status IN (${OPEN_SUPPLIER_ORDER_STATUS_SQL})
               AND soi.quantity_received < soi.quantity_ordered
           ))`,
       );
@@ -214,7 +219,7 @@ export class PharmacyStockRepository {
          WHERE so.pharmacy_tenant_id = si.pharmacy_tenant_id
            AND soi.medication_code = si.medication_code
            AND soi.medication_code_system = si.medication_code_system
-           AND so.status IN ('draft', 'submitted', 'partially_received')
+           AND so.status IN (${OPEN_SUPPLIER_ORDER_STATUS_SQL})
            AND soi.quantity_received < soi.quantity_ordered
        ) pending ON true
        WHERE ${where.join(" AND ")}
@@ -481,7 +486,7 @@ export class PharmacyStockRepository {
          ON w.medication_code        = soi.medication_code
         AND w.medication_code_system = soi.medication_code_system
        WHERE so.pharmacy_tenant_id = $1
-         AND so.status IN ('draft', 'submitted', 'partially_received')
+         AND so.status IN (${OPEN_SUPPLIER_ORDER_STATUS_SQL})
          AND soi.quantity_received < soi.quantity_ordered
        GROUP BY soi.medication_code, soi.medication_code_system`,
       params,

@@ -387,6 +387,10 @@ export interface SupplierOrder {
   createdAt: string;
   updatedAt: string;
   submittedAt: string | null;
+  acknowledgedAt: string | null;
+  shippedAt: string | null;
+  shipmentCarrier: string | null;
+  shipmentTrackingNumber: string | null;
   receivedAt: string | null;
   cancelledAt: string | null;
 }

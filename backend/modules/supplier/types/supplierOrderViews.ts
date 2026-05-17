@@ -21,6 +21,10 @@ export interface SanitizedSupplierOrderListItem {
   buyerAccountCode: string | null;
   lineCount: number;
   submittedAt: string | null;
+  acknowledgedAt: string | null;
+  shippedAt: string | null;
+  shipmentCarrier: string | null;
+  shipmentTrackingNumber: string | null;
   receivedAt: string | null;
   expectedDeliveryDate: string | null;
   createdAt: string;
@@ -33,6 +37,10 @@ export interface SanitizedSupplierOrderDetail {
   pharmacyDisplayName: string;
   buyerAccountCode: string | null;
   submittedAt: string | null;
+  acknowledgedAt: string | null;
+  shippedAt: string | null;
+  shipmentCarrier: string | null;
+  shipmentTrackingNumber: string | null;
   receivedAt: string | null;
   expectedDeliveryDate: string | null;
   createdAt: string;

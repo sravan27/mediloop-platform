@@ -39,6 +39,11 @@ export {
   supplierOrderViewService,
 } from "./services/supplierOrderViewService.ts";
 
+export {
+  SupplierOrderFulfillmentService,
+  supplierOrderFulfillmentService,
+} from "./services/supplierOrderFulfillmentService.ts";
+
 export type {
   SanitizedSupplierOrderDetail,
   SanitizedSupplierOrderListItem,

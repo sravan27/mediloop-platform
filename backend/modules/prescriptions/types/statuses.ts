@@ -149,9 +149,20 @@ export type StockMovementType =
 export type SupplierOrderStatus =
   | "draft"
   | "submitted"
+  | "acknowledged"
+  | "shipped"
   | "partially_received"
   | "received"
   | "cancelled";
+
+/** Open PO states used for under_order / pending restock detection. */
+export const OPEN_SUPPLIER_ORDER_STATUSES_FOR_STOCK: readonly SupplierOrderStatus[] = [
+  "draft",
+  "submitted",
+  "acknowledged",
+  "shipped",
+  "partially_received",
+] as const;
 
 export type ReorderProposalStatus =
   | "pending"
@@ -359,6 +370,9 @@ export type DomainEventType =
   | "stock.reorder_proposal_rejected"
   | "stock.supplier_order_created"
   | "stock.supplier_order_submitted"
+  | "stock.supplier_order_acknowledged"
+  | "stock.supplier_order_shipped"
+  | "stock.supplier_order_cancelled"
   | "stock.supplier_order_received"
   // Order
   | "order.created"

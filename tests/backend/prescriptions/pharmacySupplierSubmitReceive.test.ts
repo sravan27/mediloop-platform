@@ -47,6 +47,10 @@ function draftOrder(): SupplierOrder {
     createdAt: "2026-05-10T12:00:00.000Z",
     updatedAt: "2026-05-10T12:00:00.000Z",
     submittedAt: null,
+    acknowledgedAt: null,
+    shippedAt: null,
+    shipmentCarrier: null,
+    shipmentTrackingNumber: null,
     receivedAt: null,
     cancelledAt: null,
   };
@@ -285,6 +289,44 @@ Deno.test("receive: does not create supplier orders (only receives existing)", t
 
   await service.receiveSupplierOrder(pharmacist, ORDER_ID, {});
   assertEquals(createCalled, false);
+});
+
+Deno.test("receive: allows shipped status (supplier fulfilment)", testOpts, async () => {
+  let order: SupplierOrder = {
+    ...draftOrder(),
+    status: "shipped",
+    submittedAt: "2026-05-11T10:00:00.000Z",
+    shippedAt: "2026-05-11T14:00:00.000Z",
+  };
+  const line = orderLine();
+
+  const service = new PharmacySupplierService(
+    {} as never,
+    {
+      findByIdForPharmacy: () => Promise.resolve(order),
+      listItemsForOrder: () => Promise.resolve([line]),
+      incrementItemQuantityReceived: () =>
+        Promise.resolve({ ...line, quantityReceived: 10 }),
+      updateOrderReceiveStatus: () => {
+        order = { ...order, status: "received", receivedAt: "2026-05-12T10:00:00.000Z" };
+        return Promise.resolve(order);
+      },
+    } as never,
+    {
+      findPrimaryStockItemByMedication: () => Promise.resolve(stockItem(2)),
+      adjustAvailableByDelta: (_id: string, _t: string, d: number) =>
+        Promise.resolve(stockItem(2 + d)),
+      findByIdForPharmacy: () => Promise.resolve(stockItem(12)),
+    } as never,
+    { recordSupplierOrderReceived: () => Promise.resolve({} as never) } as never,
+    {} as never,
+    { appendEvent: () => Promise.resolve({ id: "x" } as never) } as never,
+    async () => {},
+    async (fn) => fn({ query: async () => ({ rows: [] }) } as never),
+  );
+
+  const result = await service.receiveSupplierOrder(pharmacist, ORDER_ID, {});
+  assertEquals(result.order.status, "received");
 });
 
 Deno.test("routes: no marketplace or catalog paths in supplier module", testOpts, () => {

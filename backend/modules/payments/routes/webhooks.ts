@@ -10,6 +10,11 @@ import { JobPriority } from "../../../shared/queues/config.ts";
 
 const router = new Router();
 
+export interface StripeSubscriptionWebhookDeps {
+  constructWebhookEvent?: typeof stripeService.constructWebhookEvent;
+  addStripeWebhookJob?: typeof addStripeWebhookJob;
+}
+
 /**
  * Stripe Webhook Handler
  * POST /api/webhooks/stripe
@@ -17,7 +22,10 @@ const router = new Router();
  * Receives webhooks from Stripe and adds them to BullMQ queue for processing
  * Returns 200 immediately to Stripe (processing happens async in worker)
  */
-router.post("/api/webhooks/stripe", async (ctx) => {
+export async function stripeSubscriptionWebhookHandler(
+  ctx: import("https://deno.land/x/oak@v12.6.1/mod.ts").Context,
+  deps: StripeSubscriptionWebhookDeps = {},
+): Promise<void> {
   const signature = ctx.request.headers.get("stripe-signature");
 
   if (!signature) {
@@ -26,30 +34,26 @@ router.post("/api/webhooks/stripe", async (ctx) => {
     return;
   }
 
-  try {
-    // Get raw request body
-    const body = await ctx.request.body({ type: "text" }).value;
+  const constructEvent = deps.constructWebhookEvent ??
+    stripeService.constructWebhookEvent.bind(stripeService);
+  const enqueue = deps.addStripeWebhookJob ?? addStripeWebhookJob;
 
-    // Verify webhook signature and construct event
-    const event = await stripeService.constructWebhookEvent({
-      body,
-      signature,
-    });
+  try {
+    const body = await ctx.request.body({ type: "text" }).value;
+    const event = await constructEvent({ body, signature });
 
     console.log(`📨 Stripe webhook received: ${event.type} (${event.id})`);
 
-    // Add to BullMQ queue for reliable processing
-    await addStripeWebhookJob(
+    await enqueue(
       {
         eventId: event.id,
         eventType: event.type,
-        data: event.data.object as Record<string, any>,
+        data: event.data.object as Record<string, unknown>,
         timestamp: new Date().toISOString(),
       },
       JobPriority.CRITICAL,
     );
 
-    // Return 200 immediately to Stripe (job will be processed by worker)
     ctx.response.status = 200;
     ctx.response.body = { received: true };
 
@@ -58,9 +62,9 @@ router.post("/api/webhooks/stripe", async (ctx) => {
     );
   } catch (error) {
     console.error("❌ Webhook processing error:", error);
+    const message = error instanceof Error ? error.message : String(error);
 
-    // Return appropriate error
-    if (error.message.includes("verification failed")) {
+    if (message.includes("verification failed")) {
       ctx.response.status = 400;
       ctx.response.body = { error: "Webhook verification failed" };
     } else {
@@ -68,7 +72,10 @@ router.post("/api/webhooks/stripe", async (ctx) => {
       ctx.response.body = { error: "Internal server error" };
     }
   }
-});
+}
+
+router.post("/api/webhooks/stripe", (ctx) =>
+  stripeSubscriptionWebhookHandler(ctx));
 
 /**
  * Health check for webhook endpoint

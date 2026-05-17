@@ -38,6 +38,14 @@ export {
   stockMovementRepository,
 } from "./stockMovementRepository.ts";
 export {
+  ReorderProposalRepository,
+  reorderProposalRepository,
+} from "./reorderProposalRepository.ts";
+export {
+  SupplierOrderRepository,
+  supplierOrderRepository,
+} from "./supplierOrderRepository.ts";
+export {
   StripeWebhookEventRepository,
   stripeWebhookEventRepository,
 } from "./stripeWebhookEventRepository.ts";

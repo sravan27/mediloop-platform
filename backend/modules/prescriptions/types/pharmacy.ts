@@ -419,6 +419,58 @@ export interface ReorderProposal {
   createdAt: string;
 }
 
+/** List row — proposal joined to stock item medication labels. */
+export interface ReorderProposalListItem extends ReorderProposal {
+  medicationCode: string;
+  medicationCodeSystem: MedicationCodeSystem;
+  medicationName: string;
+}
+
+export interface SupplierOrderListItem {
+  id: string;
+  pharmacyTenantId: string;
+  supplierId: string | null;
+  status: SupplierOrderStatus;
+  expectedDeliveryDate: string | null;
+  createdByUserId: string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lineCount: number;
+}
+
+export interface SupplierOrderDetail {
+  order: SupplierOrder;
+  items: SupplierOrderItem[];
+}
+
+export interface ApproveReorderProposalBody {
+  /** Optional override; defaults to proposal.suggestedQuantity. */
+  quantity?: number;
+  notes?: string;
+  expectedDeliveryDate?: string;
+}
+
+export interface RejectReorderProposalBody {
+  rejectionReason: string;
+}
+
+export interface CreateSupplierOrderLineInput {
+  medicationCode: string;
+  medicationCodeSystem: MedicationCodeSystem;
+  medicationName: string;
+  quantityOrdered: number;
+  unitCost?: number;
+  expectedDeliveryDate?: string;
+}
+
+export interface CreateSupplierOrderBody {
+  supplierId?: string;
+  notes?: string;
+  expectedDeliveryDate?: string;
+  items: CreateSupplierOrderLineInput[];
+}
+
 // ---------------------------------------------------------------------------
 // Availability check (DTO returned from the pharmacy stock service)
 // ---------------------------------------------------------------------------

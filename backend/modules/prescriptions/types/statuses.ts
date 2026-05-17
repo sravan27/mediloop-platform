@@ -355,6 +355,8 @@ export type DomainEventType =
   | "stock.item_sold"
   | "stock.low_stock_detected"
   | "stock.reorder_proposed"
+  | "stock.reorder_proposal_approved"
+  | "stock.reorder_proposal_rejected"
   | "stock.supplier_order_created"
   | "stock.supplier_order_received"
   // Order

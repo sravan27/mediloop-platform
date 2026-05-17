@@ -59,7 +59,38 @@ Deno.test("list: patient role is forbidden", testOpts, async () => {
       }),
     PrescriptionServiceError,
   );
-  assertEquals(err.code, "role_cannot_access_pharmacy_stock");
+  assertEquals(err.code, "role_cannot_access_pharmacy");
+});
+
+Deno.test("list: doctor lacks pharmacy.stock.read capability", testOpts, async () => {
+  const repo = {
+    listInventoryForPharmacy: () => Promise.resolve([]),
+  } as unknown as PharmacyStockRepository;
+  const service = new PharmacyStockService(repo);
+
+  const err = await assertRejects(
+    () =>
+      service.list({
+        ...pharmacist,
+        role: "doctor",
+      }),
+    PrescriptionServiceError,
+  );
+  assertEquals(err.code, "role_cannot_access_pharmacy");
+});
+
+Deno.test("list: pharmacy_owner has stock.read capability", testOpts, async () => {
+  let called = false;
+  const repo = {
+    listInventoryForPharmacy: () => {
+      called = true;
+      return Promise.resolve([]);
+    },
+  } as unknown as PharmacyStockRepository;
+  const service = new PharmacyStockService(repo);
+
+  await service.list({ ...pharmacist, role: "pharmacy_owner" });
+  assertEquals(called, true);
 });
 
 Deno.test("list: invalid status filter is 400", testOpts, async () => {

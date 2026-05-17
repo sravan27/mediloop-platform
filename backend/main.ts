@@ -50,6 +50,7 @@ import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbo
 import { pharmacyPreparationRoutes } from "./modules/prescriptions/routes/pharmacyPreparation.ts";
 import { pharmacyOrdersRoutes } from "./modules/prescriptions/routes/pharmacyOrders.ts";
 import { orderPaymentRoutes } from "./modules/prescriptions/routes/orderPayment.ts";
+import { patientPharmacyOrdersRoutes } from "./modules/prescriptions/routes/patientPharmacyOrders.ts";
 import { stripeOrderWebhookRoutes } from "./modules/prescriptions/routes/stripeOrderWebhook.ts";
 import { packagingRoutes } from "./modules/prescriptions/routes/packaging.ts";
 import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.ts";
@@ -303,6 +304,8 @@ app.use(pharmacyOrdersRoutes.routes());
 app.use(pharmacyOrdersRoutes.allowedMethods());
 app.use(orderPaymentRoutes.routes());
 app.use(orderPaymentRoutes.allowedMethods());
+app.use(patientPharmacyOrdersRoutes.routes());
+app.use(patientPharmacyOrdersRoutes.allowedMethods());
 app.use(stripeOrderWebhookRoutes.routes());
 app.use(stripeOrderWebhookRoutes.allowedMethods());
 app.use(packagingRoutes.routes());

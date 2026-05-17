@@ -2,6 +2,7 @@ import { postgresService } from "../../../shared/services/postgresService.ts";
 import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type {
   NormalisedOrderLine,
+  PatientOrderListItem,
   PharmacyOrder,
   PharmacyOrderItem,
   PharmacyOrderItemStatus,
@@ -231,6 +232,39 @@ export class PharmacyOrderRepository {
     return rowToOrder(rows[0] as Record<string, unknown>);
   }
 
+  /**
+   * Patient-scoped list — newest first. SELECT-only; no tenant filter
+   * beyond `patient_id` (patients are global users, not workspace
+   * members for this read path).
+   */
+  async listByPatient(
+    patientId: string,
+    opts: { limit?: number } = {},
+    runner: Querier = postgresService,
+  ): Promise<PatientOrderListItem[]> {
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100);
+    const { rows } = await runner.query(
+      `SELECT po.id::text                                AS id,
+              po.prescription_id::text                   AS prescription_id,
+              po.pharmacy_tenant_id::text                AS pharmacy_tenant_id,
+              t.name                                     AS pharmacy_display_name,
+              po.status,
+              po.patient_due_amount,
+              po.currency_code,
+              po.refill_request_id::text                 AS refill_request_id,
+              po.created_at,
+              po.locked_for_payment_at,
+              po.paid_at
+         FROM pharmacy_orders po
+         LEFT JOIN tenants t ON t.id = po.pharmacy_tenant_id
+        WHERE po.patient_id = $1
+        ORDER BY po.created_at DESC
+        LIMIT $2`,
+      [patientId, limit],
+    );
+    return (rows as Record<string, unknown>[]).map(rowToPatientListItem);
+  }
+
   async findById(
     id: string,
     runner: Querier = postgresService,
@@ -408,6 +442,26 @@ function toNullableNumber(v: unknown): number | null {
   if (typeof v === "number") return v;
   const n = Number.parseFloat(String(v));
   return Number.isFinite(n) ? n : null;
+}
+
+function rowToPatientListItem(row: Record<string, unknown>): PatientOrderListItem {
+  return {
+    id: String(row.id),
+    prescriptionId: String(row.prescription_id),
+    pharmacyTenantId: String(row.pharmacy_tenant_id),
+    pharmacyDisplayName: row.pharmacy_display_name == null
+      ? null
+      : String(row.pharmacy_display_name),
+    status: row.status as PharmacyOrderStatus,
+    patientDueAmount: toNullableNumber(row.patient_due_amount),
+    currencyCode: String(row.currency_code ?? "EUR"),
+    refillRequestId: row.refill_request_id == null
+      ? null
+      : String(row.refill_request_id),
+    createdAt: toIso(row.created_at) ?? "",
+    lockedForPaymentAt: toIso(row.locked_for_payment_at),
+    paidAt: toIso(row.paid_at),
+  };
 }
 
 function rowToOrder(row: Record<string, unknown>): PharmacyOrder {

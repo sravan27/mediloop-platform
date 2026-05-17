@@ -61,6 +61,16 @@ const HelpArticlePage = lazy(() => import('./components/HelpArticlePage').then(m
 const ProductsPage = lazy(() => import('./components/ProductsPage').then(m => ({ default: m.ProductsPage })));
 const ProductDetailPage = lazy(() => import('./components/ProductDetailPage').then(m => ({ default: m.ProductDetailPage })));
 const MyListsPage = lazy(() => import('./components/MyListsPage').then(m => ({ default: m.MyListsPage })));
+const MyPrescriptionOrdersPage = lazy(() =>
+  import('../modules/ecommerce/prescription-orders/pages/MyPrescriptionOrdersPage').then(
+    (m) => ({ default: m.MyPrescriptionOrdersPage }),
+  ),
+);
+const PrescriptionOrderDetailPage = lazy(() =>
+  import('../modules/ecommerce/prescription-orders/pages/PrescriptionOrderDetailPage').then(
+    (m) => ({ default: m.PrescriptionOrderDetailPage }),
+  ),
+);
 const PressPage = lazy(() => import('./components/PressPage').then(m => ({ default: m.PressPage })));
 const PressAdmin = lazy(() => import('./components/admin/PressAdmin'));
 const PrivacyPolicyPage = lazy(() => import('./components/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
@@ -263,6 +273,8 @@ export default function App() {
                 <Route path="/products" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ProductsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/products/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ProductDetailPage /></PublicPageLayout></Suspense>} />
                 <Route path="/my-lists" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><MyListsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/my-prescription-orders" element={<Suspense fallback={<LoadingFallback />}><MyPrescriptionOrdersPage /></Suspense>} />
+                <Route path="/prescription-orders/:orderId" element={<Suspense fallback={<LoadingFallback />}><PrescriptionOrderDetailPage /></Suspense>} />
                 <Route path="/press" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PressPage /></PublicPageLayout></Suspense>} />
                 <Route path="/press-admin" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PressAdmin /></PublicPageLayout></Suspense>} />
                 <Route path="/privacy" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PrivacyPolicyPage /></PublicPageLayout></Suspense>} />

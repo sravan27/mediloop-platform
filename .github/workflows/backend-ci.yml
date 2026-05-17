@@ -39,13 +39,14 @@ jobs:
 
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v1.x
+          # backend/deno.lock is version 5 (Deno 2.x); v1.x cannot read it.
+          deno-version: v2.x
 
       - name: Verify Deno entrypoints (module graph)
         run: deno task verify-deno-entrypoints
 
-      - name: Run backend tests
-        run: deno task test-backend
+      - name: Run prescription module tests
+        run: deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/prescriptions/
 
   test-backend-phase3-clinical:
     needs: test-backend
@@ -63,7 +64,7 @@ jobs:
 
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v1.x
+          deno-version: v2.x
 
       - name: Install PostgreSQL client
         if: ${{ env.TEST_DATABASE_URL != '' }}

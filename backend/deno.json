@@ -18,6 +18,7 @@
     "test-backend-no-email": "deno run -A scripts/run-backend-tests-no-email.ts",
     "test-backend-phase3": "deno run -A scripts/run-phase3-clinical-tests.ts",
     "apply-clinical-option-c-migrations": "deno run -A scripts/apply-clinical-option-c-migrations.ts",
+    "apply-ci-phase3-migrations": "CI_PHASE3_ONLY=1 deno run -A scripts/apply-clinical-option-c-migrations.ts",
     "wipe-auth-dev": "deno run --allow-net --allow-env --allow-read scripts/wipeAuthDev.ts",
     "backfill-professional-personal-health": "deno run -A scripts/backfill-professional-personal-health.ts",
     "import-marketplace-catalog-csv": "deno run --allow-read --allow-write --allow-run --allow-env scripts/run-import-marketplace-catalog-csv.ts",

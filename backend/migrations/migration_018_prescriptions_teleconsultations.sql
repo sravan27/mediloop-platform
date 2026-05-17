@@ -39,7 +39,20 @@ CREATE TABLE IF NOT EXISTS public.prescriptions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_prescriptions_patient_id ON public.prescriptions(patient_id);
-CREATE INDEX IF NOT EXISTS idx_prescriptions_doctor_id ON public.prescriptions(doctor_id);
+
+-- CI / drift-safe: skip when `prescriptions` is already the workflow table (059+)
+-- and no longer has legacy `doctor_id` (see migration_059 rename block).
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'prescriptions'
+       AND column_name = 'doctor_id'
+  ) THEN
+    CREATE INDEX IF NOT EXISTS idx_prescriptions_doctor_id
+      ON public.prescriptions(doctor_id);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.teleconsultations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

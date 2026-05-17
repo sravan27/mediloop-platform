@@ -66,6 +66,28 @@ Deno.test("requirePharmacyCapability allows owner supplier order create", testOp
   requirePharmacyCapability(owner, "pharmacy.supplier_order.create");
 });
 
+Deno.test("requirePharmacyCapability allows pharmacist stock read and adjust", testOpts, () => {
+  requirePharmacyCapability(pharmacist, "pharmacy.stock.read");
+  requirePharmacyCapability(pharmacist, "pharmacy.stock.adjust");
+});
+
+Deno.test("requirePharmacyCapability blocks doctor from stock read", testOpts, () => {
+  try {
+    requirePharmacyCapability(
+      { ...pharmacist, role: "doctor" },
+      "pharmacy.stock.read",
+    );
+    throw new Error("expected forbidden");
+  } catch (e) {
+    if (e instanceof Error && e.message === "expected forbidden") throw e;
+    assertEquals(e instanceof PrescriptionServiceError, true);
+    assertEquals(
+      (e as PrescriptionServiceError).code,
+      "role_cannot_access_pharmacy",
+    );
+  }
+});
+
 Deno.test("doctor has no pharmacy capabilities", testOpts, () => {
   assertEquals(capabilitiesForPharmacyRole("doctor").size, 0);
 });

@@ -177,7 +177,30 @@ Deno.test("adjust: patient role forbidden", testOpts, async () => {
       ),
     PrescriptionServiceError,
   );
-  assertEquals(err.code, "role_cannot_access_pharmacy_stock");
+  assertEquals(err.code, "role_cannot_access_pharmacy");
+});
+
+Deno.test("adjust: doctor lacks pharmacy.stock.adjust capability", testOpts, async () => {
+  const service = new PharmacyStockService({} as never, {} as never);
+  const err = await assertRejects(
+    () =>
+      service.adjust(
+        { ...pharmacist, role: "doctor" },
+        STOCK_ID,
+        { kind: "received", quantity: 1, note: "test" },
+      ),
+    PrescriptionServiceError,
+  );
+  assertEquals(err.code, "role_cannot_access_pharmacy");
+});
+
+Deno.test("listMovements: doctor lacks pharmacy.stock.read capability", testOpts, async () => {
+  const service = new PharmacyStockService({} as never, {} as never);
+  const err = await assertRejects(
+    () => service.listMovements({ ...pharmacist, role: "doctor" }, STOCK_ID),
+    PrescriptionServiceError,
+  );
+  assertEquals(err.code, "role_cannot_access_pharmacy");
 });
 
 Deno.test("listMovements: returns history for tenant stock item", testOpts, async () => {

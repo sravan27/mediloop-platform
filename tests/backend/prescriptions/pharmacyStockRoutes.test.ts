@@ -8,6 +8,7 @@ import {
   listStockHandler,
   listStockMovementsHandler,
 } from "../../../backend/modules/prescriptions/routes/pharmacyStock.ts";
+import { PharmacyStockRepository } from "../../../backend/modules/prescriptions/repositories/pharmacyStockRepository.ts";
 import {
   PharmacyStockService,
   type ListPharmacyStockQuery,
@@ -153,16 +154,10 @@ Deno.test("listStock: 401 without user or active context", testOpts, async () =>
 });
 
 Deno.test("listStock: doctor role surfaces 403 from service", testOpts, async () => {
-  const service = {
-    list() {
-      return Promise.reject(
-        PrescriptionServiceError.forbidden(
-          "role_cannot_access_pharmacy_stock",
-          "Only pharmacy staff can view inventory.",
-        ),
-      );
-    },
-  } as unknown as PharmacyStockService;
+  const repo = {
+    listInventoryForPharmacy: () => Promise.resolve([]),
+  } as unknown as PharmacyStockRepository;
+  const service = new PharmacyStockService(repo);
 
   const { ctx, captured } = fabricate({
     user: { id: "doc-1", role: "doctor" },
@@ -170,7 +165,20 @@ Deno.test("listStock: doctor role surfaces 403 from service", testOpts, async ()
   await listStockHandler(service)(ctx as never);
   assertEquals(captured.status, 403);
   const body = captured.body as { code: string };
-  assertEquals(body.code, "role_cannot_access_pharmacy_stock");
+  assertEquals(body.code, "role_cannot_access_pharmacy");
+});
+
+Deno.test("adjustStock: doctor role surfaces 403 from capability guard", testOpts, async () => {
+  const service = new PharmacyStockService({} as never, {} as never);
+  const { ctx, captured } = fabricate({
+    user: { id: "doc-1", role: "doctor" },
+    params: { stockItemId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    jsonBody: { kind: "received", quantity: 1, note: "test adjust" },
+  });
+  await adjustStockHandler(service)(ctx as never);
+  assertEquals(captured.status, 403);
+  const body = captured.body as { code: string };
+  assertEquals(body.code, "role_cannot_access_pharmacy");
 });
 
 Deno.test("listStock: forwards underOrder and discontinued filters", testOpts, async () => {

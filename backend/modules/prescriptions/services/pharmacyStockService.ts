@@ -7,6 +7,7 @@
  */
 
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
+import { requirePharmacyCapability } from "../authorization/pharmacyAuthorization.ts";
 import {
   type QueryRunner,
   withTransaction,
@@ -31,11 +32,6 @@ import type {
   PrescriptionActor,
   WithTransactionFn,
 } from "./prescriptionService.ts";
-
-const PHARMACY_ROLES: ReadonlySet<string> = new Set([
-  "pharmacist",
-  "pharmacy_owner",
-]);
 
 const AVAILABILITY_STATUSES: ReadonlySet<string> = new Set([
   "in_stock",
@@ -95,7 +91,7 @@ export class PharmacyStockService {
     actor: PrescriptionActor,
     query: ListPharmacyStockQuery = {},
   ): Promise<{ items: PharmacyStockListItem[] }> {
-    this.requirePharmacyActor(actor);
+    requirePharmacyCapability(actor, "pharmacy.stock.read");
 
     const filters: PharmacyStockInventoryFilters = {
       search: query.search?.trim() || null,
@@ -121,7 +117,7 @@ export class PharmacyStockService {
     stockItemId: string,
     query: ListStockMovementsQuery = {},
   ): Promise<{ stockItem: PharmacyStockItem; movements: StockMovement[] }> {
-    this.requirePharmacyActor(actor);
+    requirePharmacyCapability(actor, "pharmacy.stock.read");
     const id = parseStockItemId(stockItemId);
     const item = await this.requireStockItem(actor.tenantId, id);
     const limit = parseMovementsLimit(query.limit);
@@ -138,7 +134,7 @@ export class PharmacyStockService {
     stockItemId: string,
     body: AdjustPharmacyStockBody,
   ): Promise<PharmacyStockAdjustResult> {
-    this.requirePharmacyActor(actor);
+    requirePharmacyCapability(actor, "pharmacy.stock.adjust");
     const id = parseStockItemId(stockItemId);
     const kind = parseAdjustKind(body?.kind);
     const note = parseAdjustNote(body?.note);
@@ -251,21 +247,6 @@ export class PharmacyStockService {
       );
     }
     return item;
-  }
-
-  private requirePharmacyActor(actor: PrescriptionActor): void {
-    if (!actor.tenantId || !actor.membershipId) {
-      throw PrescriptionServiceError.unauthorized(
-        "missing_active_context",
-        "An active pharmacy workspace is required.",
-      );
-    }
-    if (!PHARMACY_ROLES.has(actor.role)) {
-      throw PrescriptionServiceError.forbidden(
-        "role_cannot_access_pharmacy_stock",
-        "Only pharmacy staff can view inventory.",
-      );
-    }
   }
 }
 

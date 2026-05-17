@@ -29,7 +29,6 @@ jobs:
   test-backend:
     runs-on: ubuntu-latest
     env:
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
       SKIP_AUTH_RESEND_ROUTES: "1"
       DISABLE_OUTBOUND_EMAILS: "1"
     defaults:

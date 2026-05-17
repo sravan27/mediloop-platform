@@ -1,0 +1,42 @@
+/**
+ * Supplier capability model — Track A P0 foundation.
+ *
+ * P0: orders.read, orders.fulfil, catalog.read only.
+ * catalog.manage and pricing are deferred to P4+.
+ */
+
+export type SupplierCapability =
+  | "supplier.orders.read"
+  | "supplier.orders.fulfil"
+  | "supplier.catalog.read";
+
+const SUPPLIER_STAFF_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
+  "supplier.orders.read",
+  "supplier.orders.fulfil",
+  "supplier.catalog.read",
+]);
+
+const SUPPLIER_ADMIN_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
+  ...SUPPLIER_STAFF_CAPABILITIES,
+]);
+
+export function capabilitiesForSupplierRole(
+  role: string,
+): ReadonlySet<SupplierCapability> {
+  const r = role.toLowerCase();
+  if (r === "supplier_admin") return SUPPLIER_ADMIN_CAPABILITIES;
+  if (r === "supplier_staff") return SUPPLIER_STAFF_CAPABILITIES;
+  return new Set();
+}
+
+export function hasSupplierCapability(
+  role: string,
+  capability: SupplierCapability,
+): boolean {
+  return capabilitiesForSupplierRole(role).has(capability);
+}
+
+export function isSupplierMembershipRole(role: string): boolean {
+  const r = role.toLowerCase();
+  return r === "supplier_admin" || r === "supplier_staff";
+}

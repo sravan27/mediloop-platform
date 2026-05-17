@@ -138,12 +138,11 @@ Keep clinical and commercial tables separate. Draft:
 5. Marketplace seller onboarding + commissions.
 6. B2B reorder; BDPM/EMA/CNS import pipelines.
 
-## Supplier / Provider Portal (planning RFC)
+## Supplier / Provider Portal
 
-Implementation has **not** started. Design and compliance boundaries:
-
-- [supplier-provider-portal-architecture.md](./supplier-provider-portal-architecture.md)
+- [supplier-provider-portal-architecture.md](./supplier-provider-portal-architecture.md) — planning RFC
 - [supplier-provider-compliance-boundaries.md](./supplier-provider-compliance-boundaries.md)
+- [supplier-track-a-p0-foundation.md](./supplier-track-a-p0-foundation.md) — Track A P0 schema + capabilities
 
 ## Related code
 

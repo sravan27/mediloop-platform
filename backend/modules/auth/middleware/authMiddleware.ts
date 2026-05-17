@@ -29,8 +29,27 @@ const PUBLIC_ROUTES = [
   "/ws/notifications",
 ];
 
+/**
+ * Exact paths that bypass JWT. Each route must enforce its own auth
+ * (Stripe signature, delivery provider API key, etc.).
+ */
+export const PRE_AUTH_EXACT_PATHS: ReadonlySet<string> = new Set([
+  "/api/webhooks/stripe",
+  "/api/webhooks/stripe/orders",
+  "/api/delivery/scan",
+]);
+
+export function isPreAuthExactPath(pathname: string): boolean {
+  return PRE_AUTH_EXACT_PATHS.has(pathname);
+}
+
 export const authMiddleware = async (ctx: Context, next: Next) => {
   const path = ctx.request.url.pathname;
+
+  if (isPreAuthExactPath(path)) {
+    await next();
+    return;
+  }
 
   // Skip authentication for public routes
   if (PUBLIC_ROUTES.some((route) => path.includes(route))) {

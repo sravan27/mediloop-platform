@@ -151,6 +151,15 @@ app.use(catalogPublicRouter.allowedMethods());
 app.use(publicDiscoverRouter.routes());
 app.use(publicDiscoverRouter.allowedMethods());
 
+// Pre-auth operational endpoints — each verifies its own credential (not JWT).
+// Must mount before authMiddleware; paths are also listed in PRE_AUTH_EXACT_PATHS.
+app.use(webhookRouter.routes());
+app.use(webhookRouter.allowedMethods());
+app.use(stripeOrderWebhookRoutes.routes());
+app.use(stripeOrderWebhookRoutes.allowedMethods());
+app.use(deliveryScanRoutes.routes());
+app.use(deliveryScanRoutes.allowedMethods());
+
 /** Worker → Deno: fan-out to in-memory WebSocket connections (BullMQ worker HTTP call). */
 app.use(async (ctx, next) => {
   if (
@@ -243,8 +252,6 @@ router.get("/health", (ctx) => {
 app.use(router.routes());
 app.use(router.allowedMethods());
 
-app.use(webhookRouter.routes());
-app.use(webhookRouter.allowedMethods());
 app.use(subscriptionRouter.routes());
 app.use(subscriptionRouter.allowedMethods());
 app.use(notificationRouter.routes());
@@ -309,12 +316,8 @@ app.use(orderPaymentRoutes.routes());
 app.use(orderPaymentRoutes.allowedMethods());
 app.use(patientPharmacyOrdersRoutes.routes());
 app.use(patientPharmacyOrdersRoutes.allowedMethods());
-app.use(stripeOrderWebhookRoutes.routes());
-app.use(stripeOrderWebhookRoutes.allowedMethods());
 app.use(packagingRoutes.routes());
 app.use(packagingRoutes.allowedMethods());
-app.use(deliveryScanRoutes.routes());
-app.use(deliveryScanRoutes.allowedMethods());
 app.use(recurringPlanRoutes.routes());
 app.use(recurringPlanRoutes.allowedMethods());
 app.use(refillRequestRoutes.routes());

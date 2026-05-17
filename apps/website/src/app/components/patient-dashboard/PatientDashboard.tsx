@@ -28,6 +28,7 @@ import {
 import { PatientDashboardSidebar } from "./PatientDashboardSidebar";
 import { PatientDashboardHeader } from "./PatientDashboardHeader";
 import { RightSidebar } from "./RightSidebar";
+import { PrescriptionOrdersWidget } from "../../../modules/ecommerce/prescription-orders/components/PrescriptionOrdersWidget";
 import { Area, AreaChart, ResponsiveContainer, Bar, BarChart, XAxis, YAxis, Tooltip, CartesianGrid, Line, LineChart, PieChart, Pie, Cell } from "recharts";
 
 const statsData = [
@@ -123,6 +124,8 @@ export default function PatientDashboard() {
                 )}
               </Button>
             </div>
+
+            <PrescriptionOrdersWidget />
 
             {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

@@ -20,7 +20,8 @@ See `docs/ecommerce/marketplace-architecture.md` and `docs/ecommerce/compliance-
 | `compliance/` | `canProductBeAddedToCart`, prescription flow guards |
 | `cart/` | CartContext, ListsContext, cart drawer UI |
 | `product-catalog/` | Products list, detail, wishlists |
-| `checkout/` | Placeholder — payment UX in a later PR |
+| `checkout/` | Placeholder — marketplace payment in a later PR |
+| `prescription-orders/` | Patient pharmacy order list, status timeline, Stripe payment (not cart) |
 | `b2b/` | Placeholder — supplier reorder |
 | `seller-portal/` | Placeholder — partner listings |
 
@@ -28,4 +29,5 @@ See `docs/ecommerce/marketplace-architecture.md` and `docs/ecommerce/compliance-
 
 - Mock catalog at `/products`
 - Cart in `localStorage` + sheet (no `/checkout` route)
-- Compliance guards implemented; UI wiring in a follow-up PR
+- Compliance guards implemented; catalog UI wired (PR #57)
+- Prescription order payment/status at `/my-prescription-orders` (uses Mediloop API, not cart)

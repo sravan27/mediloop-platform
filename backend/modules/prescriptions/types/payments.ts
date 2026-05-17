@@ -174,6 +174,24 @@ export interface PaymentSessionSummary {
  * owe X" header, the receipt timestamps, and the next-step
  * cancellation hint.
  */
+/**
+ * Slim row for `GET /api/prescriptions/orders` (patient list).
+ * No line items, payment ids, or internal membership fields.
+ */
+export interface PatientOrderListItem {
+  id: string;
+  prescriptionId: string;
+  pharmacyTenantId: string;
+  pharmacyDisplayName: string | null;
+  status: import("./statuses.ts").PharmacyOrderStatus;
+  patientDueAmount: number | null;
+  currencyCode: string;
+  refillRequestId: string | null;
+  createdAt: string;
+  lockedForPaymentAt: string | null;
+  paidAt: string | null;
+}
+
 export interface PatientOrderView {
   id: string;
   prescriptionId: string;

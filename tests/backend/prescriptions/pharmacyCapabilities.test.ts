@@ -40,12 +40,22 @@ Deno.test("pharmacist can read stock and proposals but not approve", testOpts, (
     hasPharmacyCapability("pharmacist", "pharmacy.supplier_order.create"),
     false,
   );
+  assertEquals(
+    hasPharmacyCapability("pharmacist", "pharmacy.supplier_order.submit"),
+    false,
+  );
+  assertEquals(
+    hasPharmacyCapability("pharmacist", "pharmacy.supplier_order.receive"),
+    true,
+  );
 });
 
 Deno.test("pharmacy_owner includes approve and supplier order create", testOpts, () => {
   const caps = capabilitiesForPharmacyRole("pharmacy_owner");
   assertEquals(caps.has("pharmacy.reorder_proposal.approve"), true);
   assertEquals(caps.has("pharmacy.supplier_order.create"), true);
+  assertEquals(caps.has("pharmacy.supplier_order.submit"), true);
+  assertEquals(caps.has("pharmacy.supplier_order.receive"), true);
 });
 
 Deno.test("requirePharmacyCapability blocks pharmacist from approve", testOpts, () => {
@@ -64,6 +74,21 @@ Deno.test("requirePharmacyCapability blocks pharmacist from approve", testOpts, 
 
 Deno.test("requirePharmacyCapability allows owner supplier order create", testOpts, () => {
   requirePharmacyCapability(owner, "pharmacy.supplier_order.create");
+});
+
+Deno.test("requirePharmacyCapability allows pharmacist receive but not submit", testOpts, () => {
+  requirePharmacyCapability(pharmacist, "pharmacy.supplier_order.receive");
+  try {
+    requirePharmacyCapability(pharmacist, "pharmacy.supplier_order.submit");
+    throw new Error("expected forbidden");
+  } catch (e) {
+    if (e instanceof Error && e.message === "expected forbidden") throw e;
+    assertEquals(e instanceof PrescriptionServiceError, true);
+    assertEquals(
+      (e as PrescriptionServiceError).code,
+      "missing_pharmacy_capability",
+    );
+  }
 });
 
 Deno.test("requirePharmacyCapability allows pharmacist stock read and adjust", testOpts, () => {

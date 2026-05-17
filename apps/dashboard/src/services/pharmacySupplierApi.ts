@@ -85,6 +85,20 @@ export interface SupplierOrderDetailResponse {
   items: ApiSupplierOrderItem[];
 }
 
+export interface ApiSupplierOrderStockImpact {
+  orderItemId: string;
+  stockItemId: string;
+  medicationCode: string;
+  medicationCodeSystem: string;
+  quantityReceived: number;
+  quantityAvailableBefore: number;
+  quantityAvailableAfter: number;
+}
+
+export interface ReceiveSupplierOrderResponse extends SupplierOrderDetailResponse {
+  stockImpacts: ApiSupplierOrderStockImpact[];
+}
+
 async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
   const res = await fetch(input, {
     ...init,
@@ -184,6 +198,39 @@ export async function getSupplierOrder(
       encodeURIComponent(orderId)
     }`,
     { method: "GET" },
+  );
+}
+
+export async function submitSupplierOrder(
+  orderId: string,
+): Promise<SupplierOrderDetailResponse> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/pharmacy/supplier-orders/${
+      encodeURIComponent(orderId)
+    }/submit`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    },
+  );
+}
+
+export async function receiveSupplierOrder(
+  orderId: string,
+  body: {
+    lines?: Array<{ orderItemId: string; quantityReceived?: number }>;
+  } = {},
+): Promise<ReceiveSupplierOrderResponse> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/pharmacy/supplier-orders/${
+      encodeURIComponent(orderId)
+    }/receive`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
   );
 }
 

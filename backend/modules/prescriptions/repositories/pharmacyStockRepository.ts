@@ -573,6 +573,51 @@ export class PharmacyStockRepository {
    * Returns null when no batch can satisfy the request — service
    * surfaces 409 no_stock_available.
    */
+  /**
+   * Primary stock batch for a medication code (highest available first).
+   * Used when booking supplier receipts into inventory.
+   */
+  async findPrimaryStockItemByMedication(
+    pharmacyTenantId: string,
+    medicationCode: string,
+    medicationCodeSystem: MedicationCodeSystem,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         supplier_reference,
+         expiry_date,
+         batch_number,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE pharmacy_tenant_id = $1
+         AND medication_code = $2
+         AND medication_code_system = $3
+         AND availability_status <> 'not_stocked_anymore'
+       ORDER BY quantity_available DESC, updated_at DESC
+       LIMIT 1`,
+      [pharmacyTenantId, medicationCode, medicationCodeSystem],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
   async findExactInPharmacyForReservation(
     pharmacyTenantId: string,
     medicationCode: string,

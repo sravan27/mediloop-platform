@@ -37,6 +37,9 @@ export function getDashboardRouteByRole(
       const preferredMode = getPreferredDashboardMode("pharmacist");
       return preferredMode === "patient" ? "/dashboard?mode=patient" : "/dashboard";
     }
+    case "supplier_admin":
+    case "supplier_staff":
+      return "/supplier/orders";
     case "superadmin":
       return dbDashboardRoute || "/superadmin/dashboard";
     case "user":

@@ -60,6 +60,10 @@ import PharmacyInboxListPage from "@/pages/pharmacy/PharmacyInboxListPage";
 import PharmacyInventoryListPage from "@/pages/pharmacy/PharmacyInventoryListPage";
 import PharmacyReorderProposalsPage from "@/pages/pharmacy/PharmacyReorderProposalsPage";
 import PharmacySupplierOrdersPage from "@/pages/pharmacy/PharmacySupplierOrdersPage";
+import SupplierLayout from "@/layouts/SupplierLayout";
+import SupplierOrdersPage from "@/pages/supplier/SupplierOrdersPage";
+import SupplierOrderDetailPage from "@/pages/supplier/SupplierOrderDetailPage";
+import { SUPPLIER_PORTAL_ROLES } from "@/utils/auth/professionalRoles";
 import PharmacyPreparationPage from "@/pages/pharmacy/PharmacyPreparationPage";
 import PackageTimelinePage from "@/pages/pharmacy/PackageTimelinePage";
 import CreatePackagePage from "@/pages/pharmacy/CreatePackagePage";
@@ -203,6 +207,20 @@ const AppRoutes = () => {
           authenticated shell. The driver is not a Mediloop user;
           they authenticate the API call via `x-delivery-provider-key`. */}
       <Route path="/delivery/scan" element={<DeliveryScanPage />} />
+      {/* Supplier B2B portal — Track A P3 (separate layout, supplier roles only). */}
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={[...SUPPLIER_PORTAL_ROLES]}>
+            <SupplierLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/supplier/orders" element={<SupplierOrdersPage />} />
+        <Route
+          path="/supplier/orders/:orderId"
+          element={<SupplierOrderDetailPage />}
+        />
+      </Route>
       {/* Friendly paths → unified dashboard (role-specific sections resolved in DashboardRouter) */}
       <Route
         path="/patients"

@@ -11,6 +11,14 @@ const PHARMACIST_LIKE = new Set([
   "pharmacy_owner",
 ]);
 
+/** B2B wholesaler supplier workspace roles (Track A portal). */
+const SUPPLIER_LIKE = new Set(["supplier_admin", "supplier_staff"]);
+
+export const SUPPLIER_PORTAL_ROLES = [
+  "supplier_admin",
+  "supplier_staff",
+] as const;
+
 export function isDoctorLikeRole(role: string | null | undefined): boolean {
   if (!role) return false;
   return DOCTOR_LIKE.has(role.toLowerCase());
@@ -19,6 +27,11 @@ export function isDoctorLikeRole(role: string | null | undefined): boolean {
 export function isPharmacistLikeRole(role: string | null | undefined): boolean {
   if (!role) return false;
   return PHARMACIST_LIKE.has(role.toLowerCase());
+}
+
+export function isSupplierLikeRole(role: string | null | undefined): boolean {
+  if (!role) return false;
+  return SUPPLIER_LIKE.has(role.toLowerCase());
 }
 
 /** Routes that use the main authenticated shell (`ProtectedRoute` around `/dashboard`, etc.). */

@@ -62,6 +62,7 @@ import { refillRequestRoutes } from "./modules/prescriptions/routes/refillReques
 import { adherenceReadsRoutes } from "./modules/adherence/routes/adherenceReads.ts";
 import { doseConfirmationRoutes } from "./modules/adherence/routes/doseConfirmations.ts";
 import { pharmacyDirectoryRoutes } from "./modules/prescriptions/routes/pharmacyDirectory.ts";
+import { supplierOrdersRoutes } from "./modules/supplier/routes/supplierOrders.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -312,6 +313,8 @@ app.use(pharmacyStockRoutes.routes());
 app.use(pharmacyStockRoutes.allowedMethods());
 app.use(pharmacySupplierRoutes.routes());
 app.use(pharmacySupplierRoutes.allowedMethods());
+app.use(supplierOrdersRoutes.routes());
+app.use(supplierOrdersRoutes.allowedMethods());
 app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyOrdersRoutes.routes());

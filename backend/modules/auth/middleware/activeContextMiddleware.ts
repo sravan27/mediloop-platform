@@ -71,6 +71,30 @@ function membershipIsEffectiveActive(row: UserTenantsRow): boolean {
   return st === "active";
 }
 
+async function supplierWorkspaceBlockReason(
+  tenantId: string,
+): Promise<string | null> {
+  const tenantResult = await postgresService.query(
+    `SELECT tenant_type FROM public.tenants WHERE id = $1::uuid LIMIT 1`,
+    [tenantId],
+  );
+  if (!tenantResult.rows.length) return "tenant_not_found";
+  const tenantType = (tenantResult.rows[0] as { tenant_type?: string })
+    .tenant_type;
+  if ((tenantType ?? "").toLowerCase() !== "supplier") return null;
+
+  const supplierResult = await postgresService.query(
+    `SELECT status FROM supplier_tenants WHERE tenant_id = $1::uuid LIMIT 1`,
+    [tenantId],
+  );
+  if (!supplierResult.rows.length) return "supplier_profile_missing";
+  const status = String(
+    (supplierResult.rows[0] as { status: string }).status,
+  ).toLowerCase();
+  if (status === "active") return null;
+  return `supplier_tenant_${status}`;
+}
+
 /**
  * Option C Phase 2: resolve acting tenant + membership per request.
  *
@@ -174,6 +198,32 @@ export async function activeContextMiddleware(ctx: Context, next: Next) {
       return;
     }
 
+    const supplierBlock = await supplierWorkspaceBlockReason(row.tenant_id);
+    if (supplierBlock) {
+      await recordAuditEvent({
+        userId: user.id,
+        sessionId: user.session_id ?? null,
+        tenantId: row.tenant_id,
+        membershipId: row.id,
+        role: user.role ?? null,
+        action: "active_context.denied",
+        resourceType: "supplier_tenants",
+        resourceId: row.tenant_id,
+        outcome: "denied",
+        ipAddress: clientIpForAudit(ip),
+        userAgent,
+        requestId,
+        metadata: { reason: supplierBlock },
+      });
+      ctx.response.status = 403;
+      ctx.response.body = {
+        error: "Forbidden",
+        detail: "Supplier workspace is not active.",
+        code: supplierBlock,
+      };
+      return;
+    }
+
     const resolved: ResolvedActiveContext = {
       tenantId: row.tenant_id,
       membershipId: row.id,
@@ -227,6 +277,34 @@ export async function activeContextMiddleware(ctx: Context, next: Next) {
     ctx.response.body = {
       error: "Forbidden",
       detail: "No active membership for default tenant.",
+    };
+    return;
+  }
+
+  const legacySupplierBlock = await supplierWorkspaceBlockReason(
+    legacyRow.tenant_id,
+  );
+  if (legacySupplierBlock) {
+    await recordAuditEvent({
+      userId: user.id,
+      sessionId: user.session_id ?? null,
+      tenantId: legacyRow.tenant_id,
+      membershipId: legacyRow.id,
+      role: user.role ?? null,
+      action: "active_context.denied",
+      resourceType: "supplier_tenants",
+      resourceId: legacyRow.tenant_id,
+      outcome: "denied",
+      ipAddress: clientIpForAudit(ip),
+      userAgent,
+      requestId,
+      metadata: { reason: legacySupplierBlock },
+    });
+    ctx.response.status = 403;
+    ctx.response.body = {
+      error: "Forbidden",
+      detail: "Supplier workspace is not active.",
+      code: legacySupplierBlock,
     };
     return;
   }

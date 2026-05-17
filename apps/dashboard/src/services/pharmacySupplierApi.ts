@@ -80,9 +80,28 @@ export interface ApiSupplierOrder {
   cancelledAt: string | null;
 }
 
+export interface ApiSupplierOrderActors {
+  createdByUserId: string;
+  submittedByUserId: string | null;
+  receivedByUserId: string | null;
+}
+
+export interface ApiSupplierOrderStockReceipt {
+  movementId: string;
+  stockItemId: string;
+  medicationCode: string;
+  medicationCodeSystem: string;
+  medicationName: string;
+  quantityReceived: number;
+  actorUserId: string | null;
+  receivedAt: string;
+}
+
 export interface SupplierOrderDetailResponse {
   order: ApiSupplierOrder;
   items: ApiSupplierOrderItem[];
+  actors?: ApiSupplierOrderActors;
+  stockReceipts?: ApiSupplierOrderStockReceipt[];
 }
 
 export interface ApiSupplierOrderStockImpact {

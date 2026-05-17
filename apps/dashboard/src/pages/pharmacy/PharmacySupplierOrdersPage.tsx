@@ -14,13 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -46,6 +39,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SupplierOrderDetailPanel } from "@/components/pharmacy/SupplierOrderDetailPanel";
+import {
+  SUPPLIER_ORDER_STATUS_FILTERS,
+  supplierOrderListEmptyCopy,
+} from "@/lib/pharmacy/supplierOrderListCopy";
 import {
   createSupplierOrder,
   getSupplierOrder,
@@ -57,15 +55,6 @@ import {
   type SupplierOrderStatus,
 } from "@/services/pharmacySupplierApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
-
-const STATUS_OPTIONS: { value: SupplierOrderStatus | "all"; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "draft", label: "Draft" },
-  { value: "submitted", label: "Submitted" },
-  { value: "partially_received", label: "Partially received" },
-  { value: "received", label: "Received" },
-  { value: "cancelled", label: "Cancelled" },
-];
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -120,7 +109,7 @@ function PharmacySupplierOrdersInner() {
 
   const statusParam = searchParams.get("status") ?? "all";
   const status: SupplierOrderStatus | "all" =
-    STATUS_OPTIONS.some((o) => o.value === statusParam)
+    SUPPLIER_ORDER_STATUS_FILTERS.some((o) => o.value === statusParam)
       ? (statusParam as SupplierOrderStatus | "all")
       : "all";
 
@@ -214,6 +203,16 @@ function PharmacySupplierOrdersInner() {
   });
 
   const items = data?.items ?? [];
+  const emptyCopy = supplierOrderListEmptyCopy(status);
+  const activeFilterLabel =
+    SUPPLIER_ORDER_STATUS_FILTERS.find((f) => f.value === status)?.label ?? "All";
+
+  const setStatusFilter = (nextStatus: SupplierOrderStatus | "all") => {
+    const next = new URLSearchParams(searchParams);
+    if (nextStatus === "all") next.delete("status");
+    else next.set("status", nextStatus);
+    setSearchParams(next, { replace: true });
+  };
 
   const openDetail = (row: ApiSupplierOrderListItem) => {
     setLastStockImpacts(null);
@@ -250,7 +249,10 @@ function PharmacySupplierOrdersInner() {
       </div>
 
       {!canCreate && (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p
+          className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          data-testid="supplier-orders-read-only-banner"
+        >
           You have read-only access. Ask your pharmacy owner to place supplier
           orders.
         </p>
@@ -261,46 +263,49 @@ function PharmacySupplierOrdersInner() {
       )}
 
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
-          <CardTitle className="text-base">Orders</CardTitle>
-          <div className="w-48">
-            <Label className="sr-only">Status</Label>
-            <Select
-              value={status}
-              onValueChange={(v) => {
-                const next = new URLSearchParams(searchParams);
-                if (v === "all") next.delete("status");
-                else next.set("status", v);
-                setSearchParams(next, { replace: true });
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <CardHeader className="space-y-3">
+          <div className="flex flex-row flex-wrap items-center justify-between gap-4">
+            <CardTitle className="text-base">Orders</CardTitle>
+            <span className="text-xs text-muted-foreground">
+              Showing: {activeFilterLabel}
+            </span>
+          </div>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Filter by status"
+            data-testid="supplier-order-status-filters"
+          >
+            {SUPPLIER_ORDER_STATUS_FILTERS.map((filter) => (
+              <Button
+                key={filter.value}
+                size="sm"
+                variant={status === filter.value ? "default" : "outline"}
+                onClick={() => setStatusFilter(filter.value)}
+              >
+                {filter.label}
+              </Button>
+            ))}
           </div>
         </CardHeader>
         <CardContent>
-          {isLoading && <LoadingPanel label="Loading supplier orders…" />}
+          {isLoading && (
+            <LoadingPanel label={`Loading ${activeFilterLabel.toLowerCase()} supplier orders…`} />
+          )}
           {isError && (
             <ErrorPanel
               message={
-                error instanceof Error ? error.message : "Failed to load orders."
+                error instanceof Error
+                  ? error.message
+                  : `Could not load ${activeFilterLabel.toLowerCase()} supplier orders. Check your connection and try again.`
               }
               onRetry={() => refetch()}
             />
           )}
           {!isLoading && !isError && items.length === 0 && (
             <EmptyState
-              title="No supplier orders"
-              description="There are no supplier orders for this filter."
+              title={emptyCopy.title}
+              description={emptyCopy.description}
             />
           )}
           {!isLoading && !isError && items.length > 0 && (
@@ -343,7 +348,7 @@ function PharmacySupplierOrdersInner() {
       </Card>
 
       <Sheet open={Boolean(selectedOrderId)} onOpenChange={(o) => !o && closeDetail()}>
-        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>Supplier order</SheetTitle>
             <SheetDescription>
@@ -352,7 +357,7 @@ function PharmacySupplierOrdersInner() {
           </SheetHeader>
           {detailQuery.isLoading && (
             <div className="mt-6">
-              <LoadingPanel label="Loading order…" />
+              <LoadingPanel label="Loading order detail…" />
             </div>
           )}
           {detailQuery.isError && (
@@ -361,7 +366,7 @@ function PharmacySupplierOrdersInner() {
                 message={
                   detailQuery.error instanceof Error
                     ? detailQuery.error.message
-                    : "Failed to load order."
+                    : "Could not load this supplier order. It may have been removed or you may not have access."
                 }
                 onRetry={() => detailQuery.refetch()}
               />
@@ -375,7 +380,7 @@ function PharmacySupplierOrdersInner() {
                   Updated {formatDate(detailQuery.data.order.updatedAt)}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2" data-testid="supplier-order-actions">
                 {canSubmit && detailQuery.data.order.status === "draft" && (
                   <Button size="sm" onClick={() => setSubmitOpen(true)}>
                     Submit to supplier
@@ -396,59 +401,10 @@ function PharmacySupplierOrdersInner() {
               {detailQuery.data.order.notes && (
                 <p className="text-sm">{detailQuery.data.order.notes}</p>
               )}
-              {lastStockImpacts && lastStockImpacts.length > 0 && (
-                <Card className="border-emerald-200 bg-emerald-50/60">
-                  <CardHeader className="py-3">
-                    <CardTitle className="text-sm font-medium text-emerald-950">
-                      Stock updated on last receipt
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 pt-0 text-sm">
-                    {lastStockImpacts.map((impact) => (
-                      <div
-                        key={impact.orderItemId}
-                        className="flex flex-wrap justify-between gap-2 border-t border-emerald-200/60 pt-2 first:border-t-0 first:pt-0"
-                      >
-                        <span className="font-mono text-xs text-emerald-900">
-                          {impact.medicationCodeSystem} · {impact.medicationCode}
-                        </span>
-                        <span className="tabular-nums text-emerald-950">
-                          +{impact.quantityReceived} units (
-                          {impact.quantityAvailableBefore} →{" "}
-                          {impact.quantityAvailableAfter} available)
-                        </span>
-                      </div>
-                    ))}
-                  </CardContent>
-                </Card>
-              )}
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Medication</TableHead>
-                    <TableHead className="text-right">Ordered</TableHead>
-                    <TableHead className="text-right">Received</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {detailQuery.data.items.map((line) => (
-                    <TableRow key={line.id}>
-                      <TableCell>
-                        <div className="font-medium">{line.medicationName}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {line.medicationCodeSystem} · {line.medicationCode}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {line.quantityOrdered}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {line.quantityReceived}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <SupplierOrderDetailPanel
+                detail={detailQuery.data}
+                sessionStockImpacts={lastStockImpacts}
+              />
             </div>
           )}
         </SheetContent>

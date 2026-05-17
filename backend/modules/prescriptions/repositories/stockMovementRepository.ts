@@ -27,6 +27,34 @@ type Querier = Pick<QueryRunner, "query">;
  *                         scraping can find these rows.
  */
 export class StockMovementRepository {
+  async listBySupplierOrder(
+    pharmacyTenantId: string,
+    supplierOrderId: string,
+    runner: Querier = postgresService,
+  ): Promise<StockMovement[]> {
+    const { rows } = await runner.query(
+      `SELECT
+         sm.id::text                    AS id,
+         sm.pharmacy_tenant_id::text   AS pharmacy_tenant_id,
+         sm.stock_item_id::text        AS stock_item_id,
+         sm.movement_type,
+         sm.quantity_delta,
+         sm.reason,
+         sm.related_order_id::text     AS related_order_id,
+         sm.related_supplier_order_id::text AS related_supplier_order_id,
+         sm.actor_user_id::text        AS actor_user_id,
+         sm.metadata,
+         sm.created_at
+       FROM stock_movements sm
+       WHERE sm.pharmacy_tenant_id = $1
+         AND sm.related_supplier_order_id = $2
+         AND sm.movement_type = 'supplier_order_received'
+       ORDER BY sm.created_at ASC`,
+      [pharmacyTenantId, supplierOrderId],
+    );
+    return (rows as Record<string, unknown>[]).map(rowToMovement);
+  }
+
   async listByStockItem(
     pharmacyTenantId: string,
     stockItemId: string,

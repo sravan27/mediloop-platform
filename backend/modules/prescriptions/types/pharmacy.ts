@@ -439,9 +439,29 @@ export interface SupplierOrderListItem {
   lineCount: number;
 }
 
+export interface SupplierOrderActors {
+  createdByUserId: string;
+  submittedByUserId: string | null;
+  receivedByUserId: string | null;
+}
+
+/** Read-only stock ledger rows tied to supplier receive events. */
+export interface SupplierOrderStockReceipt {
+  movementId: string;
+  stockItemId: string;
+  medicationCode: string;
+  medicationCodeSystem: MedicationCodeSystem;
+  medicationName: string;
+  quantityReceived: number;
+  actorUserId: string | null;
+  receivedAt: string;
+}
+
 export interface SupplierOrderDetail {
   order: SupplierOrder;
   items: SupplierOrderItem[];
+  actors: SupplierOrderActors;
+  stockReceipts: SupplierOrderStockReceipt[];
 }
 
 export interface ApproveReorderProposalBody {

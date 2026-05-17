@@ -6,7 +6,10 @@ import type {
   SellerType,
 } from "./domain";
 
-/** Public marketplace listing (OTC, parapharmacy, wellness, devices, partner goods). */
+/**
+ * Public marketplace listing (OTC, parapharmacy, wellness, devices, partner goods).
+ * May link `fhir.medicationId` for catalog enrichment; Rx listings use `reference_only`.
+ */
 export interface MarketplaceProduct extends ProductReference {
   visibility: "public_marketplace";
   description?: string;

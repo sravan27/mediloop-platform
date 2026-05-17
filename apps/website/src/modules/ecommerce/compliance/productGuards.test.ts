@@ -3,6 +3,7 @@ import {
   canProductBeAddedToCart,
   canProductBePubliclyListed,
   isB2BOnly,
+  isClinicalReferenceOnly,
   isPharmacyPrivateInventory,
   requiresPrescriptionFlow,
 } from "./productGuards";
@@ -55,13 +56,20 @@ describe("canProductBePubliclyListed", () => {
     ).toBe(true);
   });
 
-  it("blocks prescription products from public listing", () => {
+  it("blocks prescription products from public listing unless reference_only", () => {
     expect(
       canProductBePubliclyListed({
         visibility: "public_marketplace",
         regulationType: "prescription_required",
       }),
     ).toBe(false);
+    expect(
+      canProductBePubliclyListed({
+        visibility: "public_marketplace",
+        regulationType: "prescription_required",
+        marketplaceDisplayMode: "reference_only",
+      }),
+    ).toBe(true);
   });
 
   it("blocks private pharmacy inventory from public listing", () => {
@@ -69,6 +77,32 @@ describe("canProductBePubliclyListed", () => {
       canProductBePubliclyListed({
         visibility: "private_pharmacy_inventory",
         regulationType: "otc",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("isClinicalReferenceOnly", () => {
+  it("treats prescription regulation and reference_only mode as non-purchasable", () => {
+    expect(
+      isClinicalReferenceOnly({
+        visibility: "public_marketplace",
+        regulationType: "prescription_required",
+        marketplaceDisplayMode: "reference_only",
+      }),
+    ).toBe(true);
+    expect(
+      isClinicalReferenceOnly({
+        visibility: "public_marketplace",
+        regulationType: "wellness",
+        marketplaceDisplayMode: "reference_only",
+      }),
+    ).toBe(true);
+    expect(
+      isClinicalReferenceOnly({
+        visibility: "public_marketplace",
+        regulationType: "parapharmacy",
+        marketplaceDisplayMode: "purchasable",
       }),
     ).toBe(false);
   });

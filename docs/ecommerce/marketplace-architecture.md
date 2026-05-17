@@ -2,45 +2,101 @@
 
 ## Purpose
 
-Prepare patient e-commerce and marketplace flows inside `apps/website` without mixing **pharmacy prescription stock** with **public marketplace stock**. This document is the reconciliation baseline after PR #54 (prescription platform stabilization).
+Prepare patient e-commerce and marketplace flows inside `apps/website` without mixing **pharmacy prescription stock** with **public marketplace stock**. Clinical medication data aligns with **FHIR R4** via **HAPI FHIR**; commercial/operational data stays in Mediloop tables.
+
+## FHIR R4 alignment (HAPI FHIR)
+
+Mediloop uses HAPI FHIR as the **interoperability and clinical mapping layer**. FHIR resources describe clinical facts; they **do not** replace operational tables.
+
+### Core resources
+
+| FHIR R4 resource | Mediloop domain |
+|------------------|-----------------|
+| **Medication** | Internal normalized medication catalog (BDPM / EMA / CNS / optional VIDAL enrichment) |
+| **MedicationRequest** | Prescription item / prescribed medication |
+| **MedicationDispense** | Pharmacy fulfilment / paid dispensed line |
+| **MedicationStatement** | Patient-reported current medication, adherence, dose-taken history (future) |
+| **AllergyIntolerance** | Patient allergies / contraindications — input to future interaction, dosage, AI checks |
+
+### Layered architecture
+
+```
+External datasets (BDPM / EMA / CNS / optional VIDAL)
+        ↓
+Mediloop Medication Service
+        ↓
+Internal normalized medication catalog  ──mirror──►  FHIR Medication
+        ↓
+Operational domains (Mediloop tables, NOT FHIR):
+  • prescription workflow        → MedicationRequest (+ internal prescription rows)
+  • pharmacy private inventory   → stock / movements (links to catalog + Rx prep)
+  • marketplace enrichment       → marketplace_products (may reference Medication id)
+  • B2B supplier catalogue       → b2b_supplier_products
+  • pricing, commissions, cart, packaging, delivery
+```
+
+**Guiding principle:** `FHIR Medication` is **clinical reference / interoperability**. Marketplace product rows, pharmacy stock, B2B lines, cart, and checkout are **commercial / operational**.
+
+### What FHIR must not replace
+
+- `pharmacy_stock_items` / private pharmacy inventory
+- Marketplace product and seller tables
+- B2B supplier catalogue and MOQ
+- Pricing, commissions, stock movements
+- Packaging, delivery tokens, ecommerce cart / checkout
+
+Optional `fhirMedicationId` (or link table) on operational rows points at the HAPI mirror — it does not merge clinical and commercial schemas.
+
+### Prescription fulfilment path (clinical)
+
+```
+Medication (catalog reference)
+    ↓
+MedicationRequest (prescription signed / routed)
+    ↓
+Pharmacy preparation (operational inbox + private stock)
+    ↓
+Payment (Stripe order — operational)
+    ↓
+MedicationDispense (fulfilment recorded; mirrors dispensed line)
+    ↓
+Packaging / delivery (operational; minimal clinical surface)
+```
+
+Marketplace **must not** shortcut this with add-to-cart for prescription medicines.
+
+### Future clinical inputs
+
+- **MedicationStatement** — patient-reported meds and adherence (dose confirmation can feed here later).
+- **AllergyIntolerance** — required context before VIDAL, interaction engine, dosage engine, or AI checks.
+
+TypeScript: `apps/website/src/modules/ecommerce/types/fhir.ts`, guards in `compliance/productGuards.ts`.
+
+---
 
 ## Three stock/catalogue domains
 
-| Domain | Visibility | Buy flow | Stock owner |
-|--------|------------|----------|-------------|
-| **Pharmacy private inventory** | Pharmacy tenant staff only | Prescription → preparation → payment → delivery | Pharmacy (`pharmacy_stock_items`) |
-| **Public marketplace** | Eligible buyers per product rules | Marketplace cart → checkout (future) | Seller or Mediloop resale inventory |
-| **B2B supplier catalogue** | Approved pharmacies + approved suppliers | Group / reorder orders (future) | Provider / wholesaler |
+| Domain | Visibility | Buy flow | Stock owner | FHIR touchpoint |
+|--------|------------|----------|-------------|-----------------|
+| **Pharmacy private inventory** | Pharmacy staff only | MedicationRequest → prep → payment → MedicationDispense | Pharmacy (`pharmacy_stock_items`) | Medication ref; not marketplace SKU |
+| **Public marketplace** | Eligible buyers / reference display | Cart → checkout (future) OR reference-only for Rx | Seller / Mediloop resale | Medication enrichment; Rx = `reference_only` |
+| **B2B supplier catalogue** | Approved pharmacy + supplier | Reorder / group orders (future) | Provider / wholesaler | Usually non-patient Medication or device refs |
 
-**Rule:** The normalized medication catalog (BDPM / EMA / CNS → Mediloop Medication Service) is **reference data only**. It enriches product metadata; it is not stock.
+**Rule:** Normalized catalog = **reference data** (→ FHIR Medication). It is not stock.
 
-```
-BDPM / EMA / CNS
-       ↓
-Mediloop Medication Service
-       ↓
-Internal normalized catalog
-       ↓
-Optional: VIDAL, AI checks, interactions, dosage engine
-       ↓
-├── Prescription engine
-├── Pharmacy private inventory (stock)
-└── Marketplace product enrichment (no Rx direct sale)
-```
+---
 
 ## Website module layout
 
 ```
 apps/website/src/modules/ecommerce/
-  types/           # ProductVisibility, regulation, commission models
-  compliance/      # canProductBeAddedToCart, requiresPrescriptionFlow, …
-  cart/            # CartContext, ListsContext, cart UI
-  product-catalog/ # ProductsPage, ProductDetailPage, wishlists
-  checkout/        # (placeholder) payment UX — not in scope yet
-  b2b/             # (placeholder) supplier reorder
-  seller-portal/   # (placeholder) partner listing
-  routes.tsx       # Route lazy imports for App.tsx
-  index.ts         # Public module API
+  types/           # domain, fhir.ts, marketplace, cart
+  compliance/      # canProductBeAddedToCart, isClinicalReferenceOnly, …
+  cart/
+  product-catalog/
+  checkout/        # placeholder
+  b2b/             # placeholder
+  seller-portal/   # placeholder
 ```
 
 Legacy paths under `apps/website/src/app/` re-export from this module during migration.
@@ -52,38 +108,39 @@ Legacy paths under `apps/website/src/app/` re-export from this module during mig
 | `/products`, `/products/:id`, `/my-lists` | UI with mock catalog |
 | Cart | `localStorage`, sheet drawer (no `/checkout` route) |
 | Checkout / Stripe | Stub toast in `CartFooter`; no SDK |
-| Rx products in catalog | Badge only; **not** enforced via compliance guards in UI yet |
+| Rx products in catalog | Badge only; guards ready; UI wiring next |
+| HAPI FHIR mirrors | Backend FHIR module; website types document linkage |
 | Backend `products.ts` (Supabase fn) | Exists; **not** wired to router |
 | Prescription orders | `apps/dashboard` + backend prescriptions module |
 
 ## Commercial models
 
-- **marketplace_commission:** Partner lists product; Mediloop takes **8–15%** per sale.
-- **wholesale_resale_margin:** Mediloop buys/agrees supply; **15–30%** resale margin.
+- **marketplace_commission:** Partner lists product; Mediloop **8–15%** per sale.
+- **wholesale_resale_margin:** Mediloop resale **15–30%** margin.
 
-## Proposed backend schema (approval required — not in this PR)
+## Proposed backend schema (approval required)
 
-Future tables should keep domains separate. Draft for review:
+Keep clinical and commercial tables separate. Draft:
 
-- `marketplace_products` — public listings (`visibility = public_marketplace`)
-- `marketplace_sellers` — partner/pharmacy seller profiles
-- `b2b_supplier_products` — supplier catalogue lines + MOQ
-- `marketplace_orders` / `marketplace_order_lines` — commercial orders (GDPR-minimal health fields)
-- **No** merge with `pharmacy_stock_items` or `prescription_orders`
+- `medication_catalog` + FHIR `Medication` mirror/link table
+- `marketplace_products` — includes `marketplace_display_mode` (`purchasable` | `reference_only`)
+- `marketplace_sellers`, `b2b_supplier_products`, `marketplace_orders`
+- Prescription / dispense remain in prescriptions module (→ MedicationRequest / MedicationDispense)
 
-Pharmacy stock remains in the prescriptions/pharmacy module. Marketplace orders must not duplicate prescription clinical payloads.
+**No** merge with `pharmacy_stock_items` or prescription clinical payloads into marketplace order lines.
 
 ## PR roadmap (suggested)
 
-1. **This PR** — modularize `apps/website`, types, compliance guards, docs.
-2. Wire catalog UI to compliance guards + medication reference ids.
-3. Patient prescription **payment status** UX (link to existing Stripe order flow in dashboard/API).
-4. Public marketplace seller onboarding + commission engine.
-5. B2B supplier reorder + low-stock proposals.
-6. Medication catalog import pipelines (BDPM/EMA/CNS).
+1. Modularize `apps/website`, types, compliance guards, docs (**#55**).
+2. FHIR alignment in docs + `reference_only` guards (**this follow-up**).
+3. Wire catalog UI to guards + `medicationCatalogId` / FHIR Medication links.
+4. Patient prescription **payment status** UX (dashboard / API Stripe flow).
+5. Marketplace seller onboarding + commissions.
+6. B2B reorder; BDPM/EMA/CNS import pipelines.
 
 ## Related code
 
-- Prescription lifecycle harness: `tests/utils/prescriptionPlatformStore.ts`
-- Pharmacy stock: `backend/modules/prescriptions/` (stock repositories)
-- Website entry: `apps/website/src/app/App.tsx` → `@/modules/ecommerce` routes
+- FHIR backend: `backend/modules/fhir/`, `tests/backend/fhir/`
+- Prescription lifecycle: `tests/utils/prescriptionPlatformStore.ts`
+- Pharmacy stock: `backend/modules/prescriptions/`
+- Website module: `apps/website/src/modules/ecommerce/`

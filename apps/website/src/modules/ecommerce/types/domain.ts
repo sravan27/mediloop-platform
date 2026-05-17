@@ -1,7 +1,10 @@
 /**
  * Core e-commerce domain enums and shared primitives.
  * Reference catalog (BDPM/EMA/CNS) is separate from stock — see docs/ecommerce/marketplace-architecture.md.
+ * FHIR R4 mirrors (HAPI FHIR) — see types/fhir.ts and docs/ecommerce/marketplace-architecture.md.
  */
+
+import type { FhirClinicalLinks, MarketplaceDisplayMode } from "./fhir";
 
 export const PRODUCT_VISIBILITY = [
   "private_pharmacy_inventory",
@@ -63,6 +66,19 @@ export interface ProductReference {
   imageUrl?: string;
   regulationType: ProductRegulationType;
   visibility: ProductVisibility;
-  /** Normalized medication id when linked to Mediloop Medication Service. */
+  /**
+   * Normalized medication id (Mediloop Medication Service).
+   * Maps clinically to FHIR Medication — not pharmacy stock or marketplace quantity.
+   */
   medicationCatalogId?: string;
+  /** Optional HAPI FHIR mirror links for interoperability. */
+  fhir?: FhirClinicalLinks;
+  /**
+   * Marketplace UX mode. Prescription-tied rows must be `reference_only`
+   * (browse/display only; fulfilment via MedicationRequest → dispense).
+   */
+  marketplaceDisplayMode?: MarketplaceDisplayMode;
 }
+
+export type { FhirClinicalLinks, FhirMedicationResource, MarketplaceDisplayMode } from "./fhir";
+export { FHIR_MEDICATION_RESOURCE, MARKETPLACE_DISPLAY_MODE } from "./fhir";

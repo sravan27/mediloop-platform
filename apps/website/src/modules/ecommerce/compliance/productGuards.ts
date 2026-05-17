@@ -1,4 +1,9 @@
-import type { BuyerEligibility, ProductRegulationType, ProductVisibility } from "../types/domain";
+import type {
+  BuyerEligibility,
+  MarketplaceDisplayMode,
+  ProductRegulationType,
+  ProductVisibility,
+} from "../types/domain";
 
 const PRESCRIPTION_REGULATION: ProductRegulationType[] = [
   "prescription_required",
@@ -20,10 +25,30 @@ const B2B_BUYER_ROLES = new Set([
 
 const PHARMACY_TENANT_TYPES = new Set(["pharmacy"]);
 
+type ProductGuardInput = {
+  visibility: ProductVisibility;
+  regulationType: ProductRegulationType;
+  marketplaceDisplayMode?: MarketplaceDisplayMode;
+};
+
+/**
+ * Prescription medicines must follow the clinical workflow mirrored as
+ * FHIR MedicationRequest → pharmacy preparation → MedicationDispense (after payment),
+ * not marketplace cart checkout.
+ */
 export function requiresPrescriptionFlow(
   regulationType: ProductRegulationType,
 ): boolean {
   return PRESCRIPTION_REGULATION.includes(regulationType);
+}
+
+/**
+ * Reference/display-only on the public marketplace (e.g. FHIR Medication-linked info).
+ * Never eligible for add-to-cart; fulfilment stays on MedicationRequest path.
+ */
+export function isClinicalReferenceOnly(product: ProductGuardInput): boolean {
+  if (product.marketplaceDisplayMode === "reference_only") return true;
+  return requiresPrescriptionFlow(product.regulationType);
 }
 
 export function isPharmacyPrivateInventory(
@@ -41,49 +66,44 @@ export function isPublicMarketplace(visibility: ProductVisibility): boolean {
 }
 
 /**
- * Whether a product may appear on the public marketplace browse/search surfaces.
+ * Whether a product may appear on public marketplace browse/search.
+ * Prescription-tied rows may appear only as `reference_only` (not purchasable listings).
  */
-export function canProductBePubliclyListed(product: {
-  visibility: ProductVisibility;
-  regulationType: ProductRegulationType;
-}): boolean {
+export function canProductBePubliclyListed(product: ProductGuardInput): boolean {
   if (!isPublicMarketplace(product.visibility)) return false;
-  if (requiresPrescriptionFlow(product.regulationType)) return false;
+
+  if (requiresPrescriptionFlow(product.regulationType)) {
+    return product.marketplaceDisplayMode === "reference_only";
+  }
+
   if (product.regulationType === "pharmacy_only") return false;
   return true;
 }
 
 /**
- * Whether "Add to cart" is allowed for the given buyer context.
- * Prescription medicines must use prescription → preparation → payment → delivery.
+ * Whether "Add to cart" is allowed.
+ *
+ * - Blocks `reference_only` and all prescription regulation types.
+ * - FHIR Medication catalog links do not imply purchasability.
+ * - Operational stock/checkout tables remain separate from FHIR resources.
  */
 export function canProductBeAddedToCart(
-  product: {
-    visibility: ProductVisibility;
-    regulationType: ProductRegulationType;
-  },
+  product: ProductGuardInput,
   buyer: BuyerEligibility,
 ): boolean {
-  if (isPharmacyPrivateInventory(product.visibility)) {
-    return false;
-  }
+  if (isClinicalReferenceOnly(product)) return false;
 
-  if (requiresPrescriptionFlow(product.regulationType)) {
-    return false;
-  }
+  if (isPharmacyPrivateInventory(product.visibility)) return false;
+
+  if (requiresPrescriptionFlow(product.regulationType)) return false;
 
   if (isB2BOnly(product.visibility)) {
     return buyerIsApprovedB2BBuyer(buyer);
   }
 
-  if (product.regulationType === "pharmacy_only") {
-    // Dedicated pharmacy-only channel — not patient marketplace cart (future PR).
-    return false;
-  }
+  if (product.regulationType === "pharmacy_only") return false;
 
-  if (!isPublicMarketplace(product.visibility)) {
-    return false;
-  }
+  if (!isPublicMarketplace(product.visibility)) return false;
 
   return canProductBePubliclyListed(product);
 }

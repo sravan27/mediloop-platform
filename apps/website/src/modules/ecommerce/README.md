@@ -8,7 +8,9 @@ Patient marketplace UX lives here until a future extract to `apps/ecommerce` or 
 - **Public marketplace** → this module’s catalog + cart (future checkout).
 - **B2B supplier catalogue** → `b2b/` placeholder.
 
-See `docs/ecommerce/marketplace-architecture.md`.
+See `docs/ecommerce/marketplace-architecture.md` and `docs/ecommerce/compliance-boundaries.md`.
+
+**FHIR (HAPI R4):** Clinical medication data maps to Medication / MedicationRequest / MedicationDispense / MedicationStatement / AllergyIntolerance. Marketplace stock and cart stay operational — see `types/fhir.ts`.
 
 ## Structure
 

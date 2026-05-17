@@ -245,7 +245,7 @@ class StubSupplierService extends PharmacySupplierService {
 Deno.test("pharmacist can list reorder proposals", testOpts, async () => {
   const stub = new StubSupplierService("ok");
   const { ctx, captured } = fabricate();
-  await listReorderProposalsHandler(stub)(ctx);
+  await listReorderProposalsHandler(stub)(ctx as never);
   assertEquals(captured.status, 200);
   assertEquals(stub.listCalls, 1);
   const body = captured.body as { items: unknown[] };
@@ -258,7 +258,7 @@ Deno.test("pharmacist cannot approve reorder proposal", testOpts, async () => {
     params: { proposalId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
     jsonBody: {},
   });
-  await approveReorderProposalHandler(stub)(ctx);
+  await approveReorderProposalHandler(stub)(ctx as never);
   assertEquals(captured.status, 403);
   const body = captured.body as { code: string };
   assertEquals(body.code, "missing_pharmacy_capability");
@@ -274,7 +274,7 @@ Deno.test("pharmacy owner can approve reorder proposal", testOpts, async () => {
     params: { proposalId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
     jsonBody: {},
   });
-  await approveReorderProposalHandler(stub)(ctx);
+  await approveReorderProposalHandler(stub)(ctx as never);
   assertEquals(captured.status, 200);
   assertEquals(stub.approveCalls, 1);
 });
@@ -291,7 +291,7 @@ Deno.test("pharmacist cannot create supplier order", testOpts, async () => {
       }],
     },
   });
-  await createSupplierOrderHandler(stub)(ctx);
+  await createSupplierOrderHandler(stub)(ctx as never);
   assertEquals(captured.status, 403);
 });
 
@@ -311,7 +311,7 @@ Deno.test("pharmacy owner can create supplier order", testOpts, async () => {
       }],
     },
   });
-  await createSupplierOrderHandler(stub)(ctx);
+  await createSupplierOrderHandler(stub)(ctx as never);
   assertEquals(captured.status, 201);
   assertEquals(stub.createOrderCalls, 1);
 });
@@ -324,7 +324,7 @@ Deno.test("pharmacist can list supplier orders", testOpts, async () => {
   // fabricate defaults to reorder-proposals path; use custom ctx for supplier orders
   const url = new URL("http://test.local/api/pharmacy/supplier-orders");
   (ctx.request as { url: URL }).url = url;
-  await listSupplierOrdersHandler(stub)(ctx);
+  await listSupplierOrdersHandler(stub)(ctx as never);
   assertEquals(captured.status, 200);
 });
 
@@ -338,7 +338,7 @@ Deno.test("reject requires rejection reason via service", testOpts, async () => 
     params: { proposalId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
     jsonBody: { rejectionReason: "already on order" },
   });
-  await rejectReorderProposalHandler(stub)(ctx);
+  await rejectReorderProposalHandler(stub)(ctx as never);
   assertEquals(captured.status, 200);
   assertEquals(stub.rejectCalls, 1);
 });

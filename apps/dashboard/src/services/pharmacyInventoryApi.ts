@@ -49,6 +49,11 @@ export interface ListPharmacyStockResponse {
   items: ApiPharmacyStockListItem[];
 }
 
+export interface PharmacyStockInventorySummary {
+  lowStockCount: number;
+  pendingReorderProposalCount: number;
+}
+
 export type PharmacyStockAdjustKind =
   | "correction"
   | "damaged"
@@ -147,6 +152,18 @@ async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
 /**
  * GET /api/pharmacy/stock — tenant-scoped pharmacy inventory list.
  */
+/**
+ * GET /api/pharmacy/stock/summary — low-stock and pending proposal counts.
+ */
+export async function getPharmacyStockSummary(): Promise<
+  PharmacyStockInventorySummary
+> {
+  return await fetchJson<PharmacyStockInventorySummary>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/stock/summary`,
+    { method: "GET" },
+  );
+}
+
 export async function listPharmacyStock(
   params: ListPharmacyStockParams = {},
 ): Promise<ListPharmacyStockResponse> {

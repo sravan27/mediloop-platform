@@ -93,6 +93,10 @@ const MIGRATIONS = [
   "migration_082_delivery_providers.sql",
   // Prescription workflow — Phase 2 (recurring refill → inbox link, PR 9)
   "migration_083_pharmacy_inbox_refill_request_link.sql",
+  "migration_084_medication_refill_policy.sql",
+  "migration_085_adherence_snapshots.sql",
+  "migration_086_dose_confirmations.sql",
+  "migration_087_stock_low_stock_alerts.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

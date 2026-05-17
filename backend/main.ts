@@ -17,6 +17,7 @@ import loginEmailRoutes from "./shared/routes/loginEmails.ts";
 import { passwordResetRoutes } from "./modules/auth/routes/passwordReset.ts";
 import { accountManagementRoutes } from "./modules/auth/routes/accountManagement.ts";
 import { tokenRotationService } from "./modules/auth/services/tokenRotationService.ts";
+import { lowStockDetectionService } from "./modules/prescriptions/services/lowStockDetectionService.ts";
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
@@ -382,6 +383,20 @@ Deno.cron("Token Rotation", "*/5 * * * *", async () => {
   console.log("[TokenRotation] Running scheduled token rotation check");
   await tokenRotationService.processScheduledRotations();
 });
+
+if (Deno.env.get("LOW_STOCK_SWEEP_DISABLED") !== "1") {
+  console.log("[LowStock] Starting hourly low-stock detection sweep");
+  Deno.cron("Low Stock Detection", "0 * * * *", async () => {
+    try {
+      const result = await lowStockDetectionService.runGlobalSweep();
+      if (result.detected > 0 || result.cleared > 0) {
+        console.info("[LowStock] Sweep complete", result);
+      }
+    } catch (err) {
+      console.error("[LowStock] Sweep failed:", err);
+    }
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Prescription outbox publisher (Phase 2 PR 3)

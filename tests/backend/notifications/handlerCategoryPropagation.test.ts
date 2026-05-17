@@ -22,6 +22,7 @@ import {
 import { createPaymentRequestedNotificationHandler } from "../../../backend/modules/prescriptions/eventHandlers/paymentRequestedNotificationHandler.ts";
 import { createRecurringPlanNotificationHandler } from "../../../backend/modules/prescriptions/eventHandlers/recurringPlanNotificationHandler.ts";
 import { createRefillNotificationHandler } from "../../../backend/modules/prescriptions/eventHandlers/refillNotificationHandler.ts";
+import { createStockNotificationHandler } from "../../../backend/modules/prescriptions/eventHandlers/stockNotificationHandler.ts";
 import type { OutboxRecord } from "../../../backend/modules/shared/events/outbox.types.ts";
 import type { DomainEventType } from "../../../backend/modules/prescriptions/types/statuses.ts";
 
@@ -246,5 +247,54 @@ Deno.test("handler: refill.request_created emits category=refill to patient AND 
   for (const call of senders.userCalls) {
     assertEquals(call.payload.category, "refill");
   }
+});
+
+// ---------------------------------------------------------------------------
+// stock handler → pharmacy_stock
+// ---------------------------------------------------------------------------
+
+Deno.test("handler: stock.low_stock_detected passes category=pharmacy_stock", async () => {
+  const senders = makeSenders();
+  const handler = createStockNotificationHandler({
+    send: fakeSend(senders.send),
+    staffRepo: {
+      listActiveStaffForTenant: () =>
+        Promise.resolve([
+          { userId: PRESCRIBER_ID, role: "pharmacy_owner" },
+          { userId: PATIENT_ID, role: "pharmacist" },
+        ]),
+    } as never,
+  });
+  await handler.handle(
+    baseRecord("stock.low_stock_detected", {
+      stockItemId: "stock-1",
+      reorderProposalId: "prop-1",
+      pharmacyTenantId: PHARMACY_TENANT_ID,
+    }),
+  );
+  assert(senders.userCalls.length >= 1);
+  for (const call of senders.userCalls) {
+    assertEquals(call.payload.category, "pharmacy_stock");
+  }
+});
+
+Deno.test("handler: stock.reorder_proposed passes category=pharmacy_stock to owner", async () => {
+  const senders = makeSenders();
+  const handler = createStockNotificationHandler({
+    send: fakeSend(senders.send),
+    staffRepo: {
+      listActiveStaffForTenant: () =>
+        Promise.resolve([{ userId: PRESCRIBER_ID, role: "pharmacy_owner" }]),
+    } as never,
+  });
+  await handler.handle(
+    baseRecord("stock.reorder_proposed", {
+      stockItemId: "stock-1",
+      reorderProposalId: "prop-1",
+      pharmacyTenantId: PHARMACY_TENANT_ID,
+    }),
+  );
+  assertEquals(senders.userCalls.length, 1);
+  assertEquals(senders.userCalls[0].payload.category, "pharmacy_stock");
 });
 

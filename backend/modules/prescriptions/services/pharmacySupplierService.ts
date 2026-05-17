@@ -35,11 +35,15 @@ import type {
   RejectReorderProposalBody,
   ReorderProposalListItem,
   ReorderProposalStatus,
+  SupplierOrder,
+  SupplierOrderActors,
   SupplierOrderDetail,
   SupplierOrderItem,
   SupplierOrderListItem,
   SupplierOrderStatus,
   SupplierOrderStockImpact,
+  SupplierOrderStockReceipt,
+  StockMovement,
 } from "../types/index.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 import type {
@@ -278,7 +282,7 @@ export class PharmacySupplierService {
 
       return {
         proposal: listItem!,
-        supplierOrder: { order, items },
+        supplierOrder: minimalSupplierOrderDetail(order, items),
       };
     });
   }
@@ -397,8 +401,21 @@ export class PharmacySupplierService {
         "Supplier order does not exist.",
       );
     }
-    const items = await this.orderRepo.listItemsForOrder(id);
-    return { order, items };
+    const [items, auditEvents, movements] = await Promise.all([
+      this.orderRepo.listItemsForOrder(id),
+      this.orderRepo.listAuditEventsForOrder(id, actor.tenantId),
+      this.movementRepo.listBySupplierOrder(actor.tenantId, id),
+    ]);
+
+    const actors = buildSupplierOrderActors(order.createdByUserId, auditEvents);
+    const stockReceipts = await buildStockReceipts(
+      movements,
+      items,
+      this.stockRepo,
+      actor.tenantId,
+    );
+
+    return { order, items, actors, stockReceipts };
   }
 
   async createSupplierOrder(
@@ -470,7 +487,9 @@ export class PharmacySupplierService {
         { runner, propagateErrors: true },
       );
 
-      return { order, items: lines };
+      return minimalSupplierOrderDetail(order, lines, {
+        createdByUserId: actor.userId,
+      });
     });
   }
 
@@ -562,7 +581,9 @@ export class PharmacySupplierService {
         { runner, propagateErrors: true },
       );
 
-      return { order, items: lines };
+      return minimalSupplierOrderDetail(order, lines, {
+        submittedByUserId: actor.userId,
+      });
     });
   }
 
@@ -787,6 +808,78 @@ export class PharmacySupplierService {
 
     return txResult;
   }
+}
+
+function minimalSupplierOrderDetail(
+  order: SupplierOrder,
+  items: SupplierOrderItem[],
+  actors?: Partial<SupplierOrderActors>,
+): SupplierOrderDetail {
+  return {
+    order,
+    items,
+    actors: {
+      createdByUserId: actors?.createdByUserId ?? order.createdByUserId,
+      submittedByUserId: actors?.submittedByUserId ?? null,
+      receivedByUserId: actors?.receivedByUserId ?? null,
+    },
+    stockReceipts: [],
+  };
+}
+
+function buildSupplierOrderActors(
+  createdByUserId: string,
+  auditEvents: Array<{ purpose: string; actorUserId: string; createdAt: string }>,
+): SupplierOrderActors {
+  let submittedByUserId: string | null = null;
+  let receivedByUserId: string | null = null;
+
+  for (const event of auditEvents) {
+    if (event.purpose === "pharmacy.supplier_order_submitted" && !submittedByUserId) {
+      submittedByUserId = event.actorUserId;
+    }
+    if (event.purpose === "pharmacy.supplier_order_received") {
+      receivedByUserId = event.actorUserId;
+    }
+  }
+
+  return { createdByUserId, submittedByUserId, receivedByUserId };
+}
+
+async function buildStockReceipts(
+  movements: StockMovement[],
+  items: SupplierOrderItem[],
+  stockRepo: PharmacyStockRepository,
+  pharmacyTenantId: string,
+): Promise<SupplierOrderStockReceipt[]> {
+  const itemsById = new Map(items.map((line) => [line.id, line]));
+  const receipts: SupplierOrderStockReceipt[] = [];
+
+  for (const movement of movements) {
+    const meta = movement.metadata ?? {};
+    const orderItemId = typeof meta.supplierOrderItemId === "string"
+      ? meta.supplierOrderItemId
+      : null;
+    const line = orderItemId ? itemsById.get(orderItemId) : undefined;
+    const stockItem = await stockRepo.findByIdForPharmacy(
+      movement.stockItemId,
+      pharmacyTenantId,
+    );
+    const qty = Math.abs(movement.quantityDelta);
+    receipts.push({
+      movementId: movement.id,
+      stockItemId: movement.stockItemId,
+      medicationCode: line?.medicationCode ?? stockItem?.medicationCode ?? "—",
+      medicationCodeSystem: line?.medicationCodeSystem ??
+        stockItem?.medicationCodeSystem ?? "internal",
+      medicationName: line?.medicationName ?? stockItem?.medicationName ?? "Stock item",
+      quantityReceived: qty,
+      actorUserId: movement.actorUserId,
+      receivedAt: movement.createdAt,
+    });
+  }
+
+  return receipts;
 }
 
 function requireSupplierOrderSubmitCapability(actor: PrescriptionActor): void {

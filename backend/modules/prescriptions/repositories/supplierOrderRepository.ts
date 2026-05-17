@@ -86,6 +86,37 @@ export class SupplierOrderRepository {
     return rowToOrder(rows[0] as Record<string, unknown>);
   }
 
+  /**
+   * Operational audit trail for supplier order detail (read-only).
+   */
+  async listAuditEventsForOrder(
+    orderId: string,
+    pharmacyTenantId: string,
+    runner: Querier = postgresService,
+  ): Promise<
+    Array<{ purpose: string; actorUserId: string; createdAt: string }>
+  > {
+    const { rows } = await runner.query(
+      `SELECT purpose, actor_user_id::text AS actor_user_id, created_at
+         FROM clinical_audit_logs
+        WHERE resource_type = 'SupplierOrder'
+          AND resource_id = $1
+          AND actor_tenant_id = $2
+          AND purpose IN (
+            'pharmacy.supplier_order_created',
+            'pharmacy.supplier_order_submitted',
+            'pharmacy.supplier_order_received'
+          )
+        ORDER BY created_at ASC`,
+      [orderId, pharmacyTenantId],
+    );
+    return (rows as Record<string, unknown>[]).map((row) => ({
+      purpose: String(row.purpose),
+      actorUserId: String(row.actor_user_id),
+      createdAt: String(row.created_at),
+    }));
+  }
+
   async listItemsForOrder(
     supplierOrderId: string,
     runner: Querier = postgresService,

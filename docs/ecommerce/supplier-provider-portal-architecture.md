@@ -629,8 +629,9 @@ Validation on import:
 
 | PR | Title | Type | Depends |
 |----|-------|------|---------|
-| **P0** | Supplier/Provider Portal RFC (this PR) | Docs | — |
-| **P1** | `supplier_tenants` + `pharmacy_supplier_relationships` schema + seed | Backend | P0 |
+| **P0** | Supplier tenant foundation (schema + capabilities) | Backend | [supplier-track-a-p0-foundation.md](./supplier-track-a-p0-foundation.md) |
+| **P0-doc** | Supplier/Provider Portal RFC | Docs | — |
+| **P1** | `supplier_orders.supplier_id` FK + provisioning script | Backend | P0 |
 | **P2** | Supplier auth: tenant type + roles + capabilities module | Backend | P1 |
 | **P3** | Supplier order read API (sanitized) + tests | Backend | P2 |
 | **P4** | `b2b_supplier_products` schema + supplier catalog CRUD | Backend | P2 |

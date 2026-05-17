@@ -97,6 +97,8 @@ const MIGRATIONS = [
   "migration_085_adherence_snapshots.sql",
   "migration_086_dose_confirmations.sql",
   "migration_087_stock_low_stock_alerts.sql",
+  // Supplier portal — Track A P0 (tenant + pharmacy relationship foundation)
+  "migration_088_supplier_tenant_foundation.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

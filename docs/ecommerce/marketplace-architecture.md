@@ -138,6 +138,13 @@ Keep clinical and commercial tables separate. Draft:
 5. Marketplace seller onboarding + commissions.
 6. B2B reorder; BDPM/EMA/CNS import pipelines.
 
+## Supplier / Provider Portal (planning RFC)
+
+Implementation has **not** started. Design and compliance boundaries:
+
+- [supplier-provider-portal-architecture.md](./supplier-provider-portal-architecture.md)
+- [supplier-provider-compliance-boundaries.md](./supplier-provider-compliance-boundaries.md)
+
 ## Related code
 
 - FHIR backend: `backend/modules/fhir/`, `tests/backend/fhir/`

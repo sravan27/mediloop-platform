@@ -106,6 +106,16 @@ export function PlatformSection() {
         icon: Package,
       },
       {
+        title: "Reorder proposals",
+        href: "/pharmacy/reorder-proposals",
+        icon: Package,
+      },
+      {
+        title: "Supplier orders",
+        href: "/pharmacy/supplier-orders",
+        icon: ShoppingCart,
+      },
+      {
         title: "Activity",
         href: "/activity",
         icon: Activity,

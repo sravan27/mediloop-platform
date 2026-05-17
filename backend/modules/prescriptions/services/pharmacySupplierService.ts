@@ -1,0 +1,654 @@
+/**
+ * Pharmacy supplier reorder — Inventory PR C.
+ *
+ *   GET  /api/pharmacy/reorder-proposals
+ *   POST /api/pharmacy/reorder-proposals/:proposalId/approve
+ *   POST /api/pharmacy/reorder-proposals/:proposalId/reject
+ *   GET  /api/pharmacy/supplier-orders
+ *   GET  /api/pharmacy/supplier-orders/:orderId
+ *   POST /api/pharmacy/supplier-orders
+ */
+
+import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
+import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
+import {
+  type QueryRunner,
+  withTransaction,
+} from "../../../shared/services/transaction.ts";
+import { requirePharmacyCapability } from "../authorization/pharmacyAuthorization.ts";
+import { PharmacyStockRepository } from "../repositories/pharmacyStockRepository.ts";
+import { ReorderProposalRepository } from "../repositories/reorderProposalRepository.ts";
+import { SupplierOrderRepository } from "../repositories/supplierOrderRepository.ts";
+import type {
+  ApproveReorderProposalBody,
+  CreateSupplierOrderBody,
+  CreateSupplierOrderLineInput,
+  MedicationCodeSystem,
+  RejectReorderProposalBody,
+  ReorderProposalListItem,
+  ReorderProposalStatus,
+  SupplierOrderDetail,
+  SupplierOrderListItem,
+  SupplierOrderStatus,
+} from "../types/index.ts";
+import { PrescriptionServiceError } from "./errors.ts";
+import type {
+  PrescriptionActor,
+  WithTransactionFn,
+} from "./prescriptionService.ts";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const CODE_SYSTEMS: ReadonlySet<string> = new Set([
+  "CIS",
+  "CIP",
+  "CIP13",
+  "ATC",
+  "UCD",
+  "LU_NATIONAL",
+  "internal",
+]);
+
+const PROPOSAL_STATUSES: ReadonlySet<string> = new Set([
+  "pending",
+  "approved",
+  "rejected",
+  "ordered",
+]);
+
+const ORDER_STATUSES: ReadonlySet<string> = new Set([
+  "draft",
+  "submitted",
+  "partially_received",
+  "received",
+  "cancelled",
+]);
+
+const DEFAULT_LIST_LIMIT = 100;
+const MAX_LIST_LIMIT = 200;
+const MIN_REJECTION_REASON_LENGTH = 3;
+
+export interface ListReorderProposalsQuery {
+  status?: string | null;
+  limit?: number | string | null;
+  offset?: number | string | null;
+}
+
+export interface ListSupplierOrdersQuery {
+  status?: string | null;
+  limit?: number | string | null;
+  offset?: number | string | null;
+}
+
+export class PharmacySupplierService {
+  constructor(
+    private readonly proposalRepo: ReorderProposalRepository =
+      new ReorderProposalRepository(),
+    private readonly orderRepo: SupplierOrderRepository =
+      new SupplierOrderRepository(),
+    private readonly stockRepo: PharmacyStockRepository =
+      new PharmacyStockRepository(),
+    private readonly outbox: OutboxRepository = new OutboxRepository(),
+    private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
+    private readonly txRunner: WithTransactionFn = withTransaction,
+  ) {}
+
+  async listProposals(
+    actor: PrescriptionActor,
+    query: ListReorderProposalsQuery = {},
+  ): Promise<{ items: ReorderProposalListItem[] }> {
+    requirePharmacyCapability(actor, "pharmacy.reorder_proposal.read");
+    const items = await this.proposalRepo.listForPharmacy(actor.tenantId, {
+      status: query.status ? parseProposalStatus(query.status) : null,
+      limit: parseLimit(query.limit),
+      offset: parseOffset(query.offset),
+    });
+    return { items };
+  }
+
+  async approveProposal(
+    actor: PrescriptionActor,
+    proposalId: string,
+    body: ApproveReorderProposalBody = {},
+  ): Promise<{
+    proposal: ReorderProposalListItem;
+    supplierOrder: SupplierOrderDetail;
+  }> {
+    requirePharmacyCapability(actor, "pharmacy.reorder_proposal.approve");
+    const id = parseUuid(proposalId, "invalid_proposal_id", "Proposal id must be a UUID.");
+
+    const proposal = await this.proposalRepo.findByIdForPharmacy(
+      id,
+      actor.tenantId,
+    );
+    if (!proposal) {
+      throw PrescriptionServiceError.notFound(
+        "reorder_proposal_not_found",
+        "Reorder proposal does not exist.",
+      );
+    }
+    if (proposal.status !== "pending") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_proposal_status",
+        `Proposal is "${proposal.status}" and cannot be approved.`,
+        { currentStatus: proposal.status, expectedStatus: "pending" },
+      );
+    }
+
+    const quantity = body.quantity != null
+      ? parsePositiveQuantity(body.quantity, "quantity")
+      : proposal.suggestedQuantity;
+    const notes = parseOptionalNotes(body.notes);
+    const expectedDeliveryDate = parseOptionalDate(
+      body.expectedDeliveryDate,
+      "expectedDeliveryDate",
+    );
+    const approvedAt = new Date().toISOString();
+
+    const stockItem = await this.stockRepo.findByIdForPharmacy(
+      proposal.stockItemId,
+      actor.tenantId,
+    );
+    if (!stockItem) {
+      throw PrescriptionServiceError.notFound(
+        "stock_item_not_found",
+        "Linked stock item does not exist.",
+      );
+    }
+
+    const line: CreateSupplierOrderLineInput = {
+      medicationCode: stockItem.medicationCode,
+      medicationCodeSystem: stockItem.medicationCodeSystem,
+      medicationName: stockItem.medicationName,
+      quantityOrdered: quantity,
+    };
+
+    return await this.txRunner(async (runner: QueryRunner) => {
+      const { order, items } = await this.orderRepo.createDraft(
+        {
+          pharmacyTenantId: actor.tenantId,
+          createdByUserId: actor.userId,
+          notes,
+          expectedDeliveryDate,
+          items: [line],
+        },
+        runner,
+      );
+
+      const updated = await this.proposalRepo.markOrdered(
+        id,
+        actor.tenantId,
+        {
+          approvedByUserId: actor.userId,
+          approvedAt,
+          resultingSupplierOrderId: order.id,
+        },
+        runner,
+      );
+      if (!updated) {
+        throw PrescriptionServiceError.conflict(
+          "concurrent_proposal_change",
+          "Proposal changed concurrently; please reload.",
+        );
+      }
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "stock.reorder_proposal_approved",
+          aggregateType: "stock_item",
+          aggregateId: proposal.stockItemId,
+          tenantId: actor.tenantId,
+          payload: {
+            proposalId: id,
+            stockItemId: proposal.stockItemId,
+            quantityOrdered: quantity,
+            supplierOrderId: order.id,
+            approvedAt,
+          },
+          metadata: {
+            approvedByUserId: actor.userId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "stock.supplier_order_created",
+          aggregateType: "supplier_order",
+          aggregateId: order.id,
+          tenantId: actor.tenantId,
+          payload: {
+            supplierOrderId: order.id,
+            pharmacyTenantId: actor.tenantId,
+            status: order.status,
+            lineCount: items.length,
+            sourceProposalId: id,
+          },
+          metadata: {
+            createdByUserId: actor.userId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          action: "update",
+          resourceType: "ReorderProposal",
+          resourceId: id,
+          purpose: "pharmacy.reorder_proposal_approved",
+          outcome: "success",
+          metadata: {
+            supplierOrderId: order.id,
+            quantityOrdered: quantity,
+          },
+        },
+        { runner, propagateErrors: true },
+      );
+
+      const listItem = await this.proposalRepo.findByIdForPharmacy(
+        id,
+        actor.tenantId,
+        runner,
+      );
+
+      return {
+        proposal: listItem!,
+        supplierOrder: { order, items },
+      };
+    });
+  }
+
+  async rejectProposal(
+    actor: PrescriptionActor,
+    proposalId: string,
+    body: RejectReorderProposalBody,
+  ): Promise<{ proposal: ReorderProposalListItem }> {
+    requirePharmacyCapability(actor, "pharmacy.reorder_proposal.approve");
+    const id = parseUuid(proposalId, "invalid_proposal_id", "Proposal id must be a UUID.");
+    const rejectionReason = parseRejectionReason(body?.rejectionReason);
+    const rejectedAt = new Date().toISOString();
+
+    const existing = await this.proposalRepo.findByIdForPharmacy(
+      id,
+      actor.tenantId,
+    );
+    if (!existing) {
+      throw PrescriptionServiceError.notFound(
+        "reorder_proposal_not_found",
+        "Reorder proposal does not exist.",
+      );
+    }
+    if (existing.status !== "pending") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_proposal_status",
+        `Proposal is "${existing.status}" and cannot be rejected.`,
+        { currentStatus: existing.status, expectedStatus: "pending" },
+      );
+    }
+
+    return await this.txRunner(async (runner: QueryRunner) => {
+      const updated = await this.proposalRepo.markRejected(
+        id,
+        actor.tenantId,
+        { rejectedAt, rejectionReason },
+        runner,
+      );
+      if (!updated) {
+        throw PrescriptionServiceError.conflict(
+          "concurrent_proposal_change",
+          "Proposal changed concurrently; please reload.",
+        );
+      }
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "stock.reorder_proposal_rejected",
+          aggregateType: "stock_item",
+          aggregateId: existing.stockItemId,
+          tenantId: actor.tenantId,
+          payload: {
+            proposalId: id,
+            stockItemId: existing.stockItemId,
+            rejectionReason,
+            rejectedAt,
+          },
+          metadata: {
+            rejectedByUserId: actor.userId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          action: "update",
+          resourceType: "ReorderProposal",
+          resourceId: id,
+          purpose: "pharmacy.reorder_proposal_rejected",
+          outcome: "success",
+          metadata: { rejectionReason },
+        },
+        { runner, propagateErrors: true },
+      );
+
+      const listItem = await this.proposalRepo.findByIdForPharmacy(
+        id,
+        actor.tenantId,
+        runner,
+      );
+      return { proposal: listItem! };
+    });
+  }
+
+  async listSupplierOrders(
+    actor: PrescriptionActor,
+    query: ListSupplierOrdersQuery = {},
+  ): Promise<{ items: SupplierOrderListItem[] }> {
+    requirePharmacyCapability(actor, "pharmacy.supplier_order.read");
+    const items = await this.orderRepo.listForPharmacy(actor.tenantId, {
+      status: query.status ? parseOrderStatus(query.status) : null,
+      limit: parseLimit(query.limit),
+      offset: parseOffset(query.offset),
+    });
+    return { items };
+  }
+
+  async getSupplierOrder(
+    actor: PrescriptionActor,
+    orderId: string,
+  ): Promise<SupplierOrderDetail> {
+    requirePharmacyCapability(actor, "pharmacy.supplier_order.read");
+    const id = parseUuid(orderId, "invalid_supplier_order_id", "Supplier order id must be a UUID.");
+    const order = await this.orderRepo.findByIdForPharmacy(id, actor.tenantId);
+    if (!order) {
+      throw PrescriptionServiceError.notFound(
+        "supplier_order_not_found",
+        "Supplier order does not exist.",
+      );
+    }
+    const items = await this.orderRepo.listItemsForOrder(id);
+    return { order, items };
+  }
+
+  async createSupplierOrder(
+    actor: PrescriptionActor,
+    body: CreateSupplierOrderBody,
+  ): Promise<SupplierOrderDetail> {
+    requirePharmacyCapability(actor, "pharmacy.supplier_order.create");
+    const items = parseCreateOrderItems(body);
+    const notes = parseOptionalNotes(body.notes);
+    const expectedDeliveryDate = parseOptionalDate(
+      body.expectedDeliveryDate,
+      "expectedDeliveryDate",
+    );
+    const supplierId = body.supplierId != null && body.supplierId !== ""
+      ? parseUuid(
+        body.supplierId,
+        "invalid_supplier_id",
+        "supplierId must be a UUID.",
+      )
+      : null;
+
+    return await this.txRunner(async (runner: QueryRunner) => {
+      const { order, items: lines } = await this.orderRepo.createDraft(
+        {
+          pharmacyTenantId: actor.tenantId,
+          createdByUserId: actor.userId,
+          supplierId,
+          notes,
+          expectedDeliveryDate,
+          items,
+        },
+        runner,
+      );
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "stock.supplier_order_created",
+          aggregateType: "supplier_order",
+          aggregateId: order.id,
+          tenantId: actor.tenantId,
+          payload: {
+            supplierOrderId: order.id,
+            pharmacyTenantId: actor.tenantId,
+            status: order.status,
+            lineCount: lines.length,
+          },
+          metadata: {
+            createdByUserId: actor.userId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          action: "create",
+          resourceType: "SupplierOrder",
+          resourceId: order.id,
+          purpose: "pharmacy.supplier_order_created",
+          outcome: "success",
+          metadata: { lineCount: lines.length },
+        },
+        { runner, propagateErrors: true },
+      );
+
+      return { order, items: lines };
+    });
+  }
+}
+
+function parseCreateOrderItems(
+  body: CreateSupplierOrderBody,
+): CreateSupplierOrderLineInput[] {
+  if (!Array.isArray(body?.items) || body.items.length === 0) {
+    throw PrescriptionServiceError.badRequest(
+      "supplier_order_items_required",
+      "At least one order line is required.",
+    );
+  }
+  if (body.items.length > 50) {
+    throw PrescriptionServiceError.badRequest(
+      "too_many_order_lines",
+      "A supplier order cannot exceed 50 lines.",
+    );
+  }
+  return body.items.map((line, index) => {
+    const medicationCode = typeof line?.medicationCode === "string"
+      ? line.medicationCode.trim()
+      : "";
+    if (!medicationCode) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_order_line",
+        `Line ${index + 1}: medicationCode is required.`,
+      );
+    }
+    const medicationCodeSystem = parseCodeSystem(line?.medicationCodeSystem);
+    const medicationName = typeof line?.medicationName === "string"
+      ? line.medicationName.trim()
+      : "";
+    if (!medicationName) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_order_line",
+        `Line ${index + 1}: medicationName is required.`,
+      );
+    }
+    const quantityOrdered = parsePositiveQuantity(
+      line?.quantityOrdered,
+      `items[${index}].quantityOrdered`,
+    );
+    const unitCost = line?.unitCost != null
+      ? parseOptionalUnitCost(line.unitCost)
+      : undefined;
+    const expectedDeliveryDate = line?.expectedDeliveryDate != null
+      ? parseOptionalDate(
+        line.expectedDeliveryDate,
+        `items[${index}].expectedDeliveryDate`,
+      )
+      : undefined;
+    return {
+      medicationCode,
+      medicationCodeSystem,
+      medicationName,
+      quantityOrdered,
+      unitCost,
+      expectedDeliveryDate: expectedDeliveryDate ?? undefined,
+    };
+  });
+}
+
+function parseCodeSystem(raw: unknown): MedicationCodeSystem {
+  if (typeof raw !== "string" || !CODE_SYSTEMS.has(raw.trim())) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_medication_code_system",
+      "Unknown medication code system.",
+    );
+  }
+  return raw.trim() as MedicationCodeSystem;
+}
+
+function parseProposalStatus(raw: string): ReorderProposalStatus {
+  const s = raw.trim();
+  if (!PROPOSAL_STATUSES.has(s)) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_proposal_status",
+      "Unknown proposal status filter.",
+    );
+  }
+  return s as ReorderProposalStatus;
+}
+
+function parseOrderStatus(raw: string): SupplierOrderStatus {
+  const s = raw.trim();
+  if (!ORDER_STATUSES.has(s)) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_supplier_order_status",
+      "Unknown supplier order status filter.",
+    );
+  }
+  return s as SupplierOrderStatus;
+}
+
+function parseRejectionReason(raw: unknown): string {
+  if (typeof raw !== "string") {
+    throw PrescriptionServiceError.badRequest(
+      "rejection_reason_required",
+      "A rejection reason is required.",
+    );
+  }
+  const reason = raw.trim();
+  if (reason.length < MIN_REJECTION_REASON_LENGTH) {
+    throw PrescriptionServiceError.badRequest(
+      "rejection_reason_required",
+      `Rejection reason must be at least ${MIN_REJECTION_REASON_LENGTH} characters.`,
+    );
+  }
+  return reason;
+}
+
+function parseOptionalNotes(raw: unknown): string | null {
+  if (raw == null || raw === "") return null;
+  if (typeof raw !== "string") {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_notes",
+      "notes must be a string.",
+    );
+  }
+  const notes = raw.trim();
+  return notes.length > 0 ? notes : null;
+}
+
+function parseOptionalDate(
+  raw: unknown,
+  field: string,
+): string | null {
+  if (raw == null || raw === "") return null;
+  if (typeof raw !== "string") {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_date",
+      `${field} must be an ISO date string (YYYY-MM-DD).`,
+    );
+  }
+  const s = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_date",
+      `${field} must be YYYY-MM-DD.`,
+    );
+  }
+  return s;
+}
+
+function parseOptionalUnitCost(raw: number): number {
+  if (!Number.isFinite(raw) || raw < 0) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_unit_cost",
+      "unitCost must be a non-negative number.",
+    );
+  }
+  return raw;
+}
+
+function parsePositiveQuantity(raw: unknown, field: string): number {
+  if (raw == null || !Number.isFinite(raw) || Number(raw) <= 0) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_quantity",
+      `${field} must be a positive number.`,
+    );
+  }
+  return Number(raw);
+}
+
+function parseUuid(
+  raw: string,
+  code: string,
+  message: string,
+): string {
+  if (!isUuid(raw)) {
+    throw PrescriptionServiceError.badRequest(code, message);
+  }
+  return raw.trim();
+}
+
+function isUuid(v: string): boolean {
+  return UUID_RE.test(v.trim());
+}
+
+function parseLimit(v: number | string | null | undefined): number {
+  if (v == null || v === "") return DEFAULT_LIST_LIMIT;
+  const n = typeof v === "number" ? v : Number.parseInt(String(v), 10);
+  if (!Number.isFinite(n) || n < 1) return DEFAULT_LIST_LIMIT;
+  return Math.min(n, MAX_LIST_LIMIT);
+}
+
+function parseOffset(v: number | string | null | undefined): number {
+  if (v == null || v === "") return 0;
+  const n = typeof v === "number" ? v : Number.parseInt(String(v), 10);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n;
+}
+
+export const pharmacySupplierService = new PharmacySupplierService();

@@ -1,0 +1,208 @@
+/**
+ * Pharmacy supplier reorder API — Inventory PR C.
+ *
+ * Reorder proposals (read + owner approve/reject) and supplier orders
+ * (read + owner create). Capability-gated on the backend.
+ */
+
+import { buildAuthHeaders, MEDILOOP_API_BASE } from "@/lib/activeContext";
+import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+
+export type ReorderProposalStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "ordered";
+
+export type SupplierOrderStatus =
+  | "draft"
+  | "submitted"
+  | "partially_received"
+  | "received"
+  | "cancelled";
+
+export interface ApiReorderProposalListItem {
+  id: string;
+  pharmacyTenantId: string;
+  stockItemId: string;
+  suggestedQuantity: number;
+  reason: string;
+  status: ReorderProposalStatus;
+  approvedByUserId: string | null;
+  approvedAt: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+  resultingSupplierOrderId: string | null;
+  createdAt: string;
+  medicationCode: string;
+  medicationCodeSystem: string;
+  medicationName: string;
+}
+
+export interface ApiSupplierOrderListItem {
+  id: string;
+  pharmacyTenantId: string;
+  supplierId: string | null;
+  status: SupplierOrderStatus;
+  expectedDeliveryDate: string | null;
+  createdByUserId: string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lineCount: number;
+}
+
+export interface ApiSupplierOrderItem {
+  id: string;
+  supplierOrderId: string;
+  medicationCode: string;
+  medicationCodeSystem: string;
+  medicationName: string;
+  quantityOrdered: number;
+  quantityReceived: number;
+  unitCost: number | null;
+  expectedDeliveryDate: string | null;
+  createdAt: string;
+}
+
+export interface ApiSupplierOrder {
+  id: string;
+  pharmacyTenantId: string;
+  supplierId: string | null;
+  status: SupplierOrderStatus;
+  expectedDeliveryDate: string | null;
+  createdByUserId: string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  submittedAt: string | null;
+  receivedAt: string | null;
+  cancelledAt: string | null;
+}
+
+export interface SupplierOrderDetailResponse {
+  order: ApiSupplierOrder;
+  items: ApiSupplierOrderItem[];
+}
+
+async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(input, {
+    ...init,
+    headers: buildAuthHeaders(
+      init?.method && init.method !== "GET"
+        ? {
+            "Content-Type": "application/json",
+            ...(init.headers as Record<string, string>),
+          }
+        : (init?.headers as Record<string, string>),
+    ),
+  });
+  const data = (await res.json().catch(() => ({}))) as T & {
+    error?: string;
+    code?: string;
+  };
+  if (!res.ok) {
+    const code = (data.code as string | undefined) ?? "request_failed";
+    const message = data.error ?? res.statusText ?? "Request failed.";
+    throw new PrescriptionsApiError(res.status, code, message);
+  }
+  return data as T;
+}
+
+export async function listReorderProposals(params: {
+  status?: ReorderProposalStatus;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<{ items: ApiReorderProposalListItem[] }> {
+  const url = new URL(`${MEDILOOP_API_BASE}/api/pharmacy/reorder-proposals`);
+  if (params.status) url.searchParams.set("status", params.status);
+  if (params.limit != null) url.searchParams.set("limit", String(params.limit));
+  if (params.offset != null) {
+    url.searchParams.set("offset", String(params.offset));
+  }
+  return await fetchJson(url.toString(), { method: "GET" });
+}
+
+export async function approveReorderProposal(
+  proposalId: string,
+  body: {
+    quantity?: number;
+    notes?: string;
+    expectedDeliveryDate?: string;
+  } = {},
+): Promise<{
+  proposal: ApiReorderProposalListItem;
+  supplierOrder: SupplierOrderDetailResponse;
+}> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/pharmacy/reorder-proposals/${
+      encodeURIComponent(proposalId)
+    }/approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export async function rejectReorderProposal(
+  proposalId: string,
+  body: { rejectionReason: string },
+): Promise<{ proposal: ApiReorderProposalListItem }> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/pharmacy/reorder-proposals/${
+      encodeURIComponent(proposalId)
+    }/reject`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export async function listSupplierOrders(params: {
+  status?: SupplierOrderStatus;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<{ items: ApiSupplierOrderListItem[] }> {
+  const url = new URL(`${MEDILOOP_API_BASE}/api/pharmacy/supplier-orders`);
+  if (params.status) url.searchParams.set("status", params.status);
+  if (params.limit != null) url.searchParams.set("limit", String(params.limit));
+  if (params.offset != null) {
+    url.searchParams.set("offset", String(params.offset));
+  }
+  return await fetchJson(url.toString(), { method: "GET" });
+}
+
+export async function getSupplierOrder(
+  orderId: string,
+): Promise<SupplierOrderDetailResponse> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/pharmacy/supplier-orders/${
+      encodeURIComponent(orderId)
+    }`,
+    { method: "GET" },
+  );
+}
+
+export async function createSupplierOrder(body: {
+  notes?: string;
+  expectedDeliveryDate?: string;
+  supplierId?: string;
+  items: Array<{
+    medicationCode: string;
+    medicationCodeSystem: string;
+    medicationName: string;
+    quantityOrdered: number;
+    unitCost?: number;
+    expectedDeliveryDate?: string;
+  }>;
+}): Promise<SupplierOrderDetailResponse> {
+  return await fetchJson(`${MEDILOOP_API_BASE}/api/pharmacy/supplier-orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}

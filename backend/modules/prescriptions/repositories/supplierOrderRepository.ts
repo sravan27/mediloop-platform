@@ -1,0 +1,253 @@
+import { postgresService } from "../../../shared/services/postgresService.ts";
+import type { QueryRunner } from "../../../shared/services/transaction.ts";
+import type {
+  CreateSupplierOrderLineInput,
+  MedicationCodeSystem,
+  SupplierOrder,
+  SupplierOrderItem,
+  SupplierOrderListItem,
+  SupplierOrderStatus,
+} from "../types/index.ts";
+
+type Querier = Pick<QueryRunner, "query">;
+
+export interface SupplierOrderListFilters {
+  status?: SupplierOrderStatus | null;
+  limit?: number;
+  offset?: number;
+}
+
+export class SupplierOrderRepository {
+  async listForPharmacy(
+    pharmacyTenantId: string,
+    filters: SupplierOrderListFilters = {},
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrderListItem[]> {
+    const limit = Math.min(Math.max(filters.limit ?? 100, 1), 200);
+    const offset = Math.max(filters.offset ?? 0, 0);
+    const params: unknown[] = [pharmacyTenantId];
+    let statusClause = "";
+    if (filters.status) {
+      params.push(filters.status);
+      statusClause = ` AND so.status = $${params.length}`;
+    }
+    params.push(limit, offset);
+
+    const { rows } = await runner.query(
+      `SELECT
+         so.id::text                    AS id,
+         so.pharmacy_tenant_id::text    AS pharmacy_tenant_id,
+         so.supplier_id::text           AS supplier_id,
+         so.status,
+         so.expected_delivery_date,
+         so.created_by_user_id::text    AS created_by_user_id,
+         so.notes,
+         so.created_at,
+         so.updated_at,
+         COUNT(soi.id)::int             AS line_count
+       FROM supplier_orders so
+       LEFT JOIN supplier_order_items soi ON soi.supplier_order_id = so.id
+       WHERE so.pharmacy_tenant_id = $1
+         ${statusClause}
+       GROUP BY so.id
+       ORDER BY so.created_at DESC
+       LIMIT $${params.length - 1}
+       OFFSET $${params.length}`,
+      params,
+    );
+    return (rows as Record<string, unknown>[]).map(rowToListItem);
+  }
+
+  async findByIdForPharmacy(
+    orderId: string,
+    pharmacyTenantId: string,
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrder | null> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                    AS id,
+         pharmacy_tenant_id::text    AS pharmacy_tenant_id,
+         supplier_id::text           AS supplier_id,
+         status,
+         expected_delivery_date,
+         created_by_user_id::text    AS created_by_user_id,
+         notes,
+         created_at,
+         updated_at,
+         submitted_at,
+         received_at,
+         cancelled_at
+       FROM supplier_orders
+       WHERE id = $1
+         AND pharmacy_tenant_id = $2`,
+      [orderId, pharmacyTenantId],
+    );
+    if (rows.length === 0) return null;
+    return rowToOrder(rows[0] as Record<string, unknown>);
+  }
+
+  async listItemsForOrder(
+    supplierOrderId: string,
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrderItem[]> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                    AS id,
+         supplier_order_id::text     AS supplier_order_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         quantity_ordered,
+         quantity_received,
+         unit_cost,
+         expected_delivery_date,
+         created_at
+       FROM supplier_order_items
+       WHERE supplier_order_id = $1
+       ORDER BY created_at ASC`,
+      [supplierOrderId],
+    );
+    return (rows as Record<string, unknown>[]).map(rowToItem);
+  }
+
+  async createDraft(
+    input: {
+      pharmacyTenantId: string;
+      createdByUserId: string;
+      supplierId?: string | null;
+      notes?: string | null;
+      expectedDeliveryDate?: string | null;
+      items: CreateSupplierOrderLineInput[];
+    },
+    runner: Querier = postgresService,
+  ): Promise<{ order: SupplierOrder; items: SupplierOrderItem[] }> {
+    const { rows: orderRows } = await runner.query(
+      `INSERT INTO supplier_orders (
+         pharmacy_tenant_id,
+         supplier_id,
+         status,
+         expected_delivery_date,
+         created_by_user_id,
+         notes
+       )
+       VALUES ($1, $2, 'draft', $3::date, $4, $5)
+       RETURNING
+         id::text                    AS id,
+         pharmacy_tenant_id::text    AS pharmacy_tenant_id,
+         supplier_id::text           AS supplier_id,
+         status,
+         expected_delivery_date,
+         created_by_user_id::text    AS created_by_user_id,
+         notes,
+         created_at,
+         updated_at,
+         submitted_at,
+         received_at,
+         cancelled_at`,
+      [
+        input.pharmacyTenantId,
+        input.supplierId ?? null,
+        input.expectedDeliveryDate ?? null,
+        input.createdByUserId,
+        input.notes ?? null,
+      ],
+    );
+    const order = rowToOrder(orderRows[0] as Record<string, unknown>);
+    const items: SupplierOrderItem[] = [];
+
+    for (const line of input.items) {
+      const { rows: itemRows } = await runner.query(
+        `INSERT INTO supplier_order_items (
+           supplier_order_id,
+           medication_code,
+           medication_code_system,
+           medication_name,
+           quantity_ordered,
+           unit_cost,
+           expected_delivery_date
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7::date)
+         RETURNING
+           id::text                    AS id,
+           supplier_order_id::text     AS supplier_order_id,
+           medication_code,
+           medication_code_system,
+           medication_name,
+           quantity_ordered,
+           quantity_received,
+           unit_cost,
+           expected_delivery_date,
+           created_at`,
+        [
+          order.id,
+          line.medicationCode,
+          line.medicationCodeSystem,
+          line.medicationName,
+          line.quantityOrdered,
+          line.unitCost ?? null,
+          line.expectedDeliveryDate ?? null,
+        ],
+      );
+      items.push(rowToItem(itemRows[0] as Record<string, unknown>));
+    }
+
+    return { order, items };
+  }
+}
+
+function rowToOrder(row: Record<string, unknown>): SupplierOrder {
+  return {
+    id: String(row.id),
+    pharmacyTenantId: String(row.pharmacy_tenant_id),
+    supplierId: row.supplier_id == null ? null : String(row.supplier_id),
+    status: String(row.status) as SupplierOrderStatus,
+    expectedDeliveryDate: row.expected_delivery_date == null
+      ? null
+      : String(row.expected_delivery_date),
+    createdByUserId: String(row.created_by_user_id),
+    notes: row.notes == null ? null : String(row.notes),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    submittedAt: row.submitted_at == null ? null : String(row.submitted_at),
+    receivedAt: row.received_at == null ? null : String(row.received_at),
+    cancelledAt: row.cancelled_at == null ? null : String(row.cancelled_at),
+  };
+}
+
+function rowToItem(row: Record<string, unknown>): SupplierOrderItem {
+  return {
+    id: String(row.id),
+    supplierOrderId: String(row.supplier_order_id),
+    medicationCode: String(row.medication_code),
+    medicationCodeSystem: String(
+      row.medication_code_system,
+    ) as MedicationCodeSystem,
+    medicationName: String(row.medication_name),
+    quantityOrdered: Number(row.quantity_ordered),
+    quantityReceived: Number(row.quantity_received),
+    unitCost: row.unit_cost == null ? null : Number(row.unit_cost),
+    expectedDeliveryDate: row.expected_delivery_date == null
+      ? null
+      : String(row.expected_delivery_date),
+    createdAt: String(row.created_at),
+  };
+}
+
+function rowToListItem(row: Record<string, unknown>): SupplierOrderListItem {
+  return {
+    id: String(row.id),
+    pharmacyTenantId: String(row.pharmacy_tenant_id),
+    supplierId: row.supplier_id == null ? null : String(row.supplier_id),
+    status: String(row.status) as SupplierOrderStatus,
+    expectedDeliveryDate: row.expected_delivery_date == null
+      ? null
+      : String(row.expected_delivery_date),
+    createdByUserId: String(row.created_by_user_id),
+    notes: row.notes == null ? null : String(row.notes),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    lineCount: Number(row.line_count ?? 0),
+  };
+}
+
+export const supplierOrderRepository = new SupplierOrderRepository();

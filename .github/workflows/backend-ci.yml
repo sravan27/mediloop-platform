@@ -46,15 +46,12 @@ jobs:
       - name: Verify Deno entrypoints (module graph)
         run: deno task verify-deno-entrypoints
 
-      - name: Run backend tests (full suite when TEST_DATABASE_URL is set)
+      - name: Run prescription module tests
+        run: deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/prescriptions/
+
+      - name: Run full backend tests (optional — requires TEST_DATABASE_URL)
         if: ${{ env.TEST_DATABASE_URL != '' }}
         run: deno task test-backend-no-email
-
-      - name: Run prescription module tests (no TEST_DATABASE_URL)
-        if: ${{ env.TEST_DATABASE_URL == '' }}
-        run: |
-          echo "TEST_DATABASE_URL is not set — running handler/unit tests under tests/backend/prescriptions/ only."
-          deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/prescriptions/
 
   test-backend-phase3-clinical:
     needs: test-backend

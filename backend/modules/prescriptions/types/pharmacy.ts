@@ -13,6 +13,24 @@ import type {
 // Pharmacy stock
 // ---------------------------------------------------------------------------
 
+/** Read-only inventory list row (`GET /api/pharmacy/stock`). */
+export interface PharmacyStockListItem {
+  id: string;
+  medicationCode: string;
+  medicationCodeSystem: MedicationCodeSystem;
+  medicationName: string;
+  batchNumber: string | null;
+  quantityAvailable: number;
+  quantityReserved: number;
+  reorderThreshold: number;
+  availabilityStatus: MedicationAvailabilityStatus;
+  /** True when `quantityAvailable <= reorderThreshold` and not discontinued. */
+  isLowStock: boolean;
+  hasPendingSupplierOrder: boolean;
+  expectedRestockDate: string | null;
+  lastMovementAt: string | null;
+}
+
 export interface PharmacyStockItem {
   id: string;
   pharmacyTenantId: string;

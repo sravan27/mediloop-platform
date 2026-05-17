@@ -47,6 +47,7 @@ import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMidd
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
 import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
+import { pharmacyStockRoutes } from "./modules/prescriptions/routes/pharmacyStock.ts";
 import { pharmacyPreparationRoutes } from "./modules/prescriptions/routes/pharmacyPreparation.ts";
 import { pharmacyOrdersRoutes } from "./modules/prescriptions/routes/pharmacyOrders.ts";
 import { orderPaymentRoutes } from "./modules/prescriptions/routes/orderPayment.ts";
@@ -298,6 +299,8 @@ app.use(prescriptionRoutes.routes());
 app.use(prescriptionRoutes.allowedMethods());
 app.use(pharmacyInboxRoutes.routes());
 app.use(pharmacyInboxRoutes.allowedMethods());
+app.use(pharmacyStockRoutes.routes());
+app.use(pharmacyStockRoutes.allowedMethods());
 app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyOrdersRoutes.routes());

@@ -1,0 +1,323 @@
+/**
+ * Inventory PR A — read-only pharmacy stock list.
+ *
+ * Backed by GET /api/pharmacy/stock (tenant-scoped). No stock mutations,
+ * supplier orders, marketplace catalog, or prescription preparation actions.
+ */
+
+import * as React from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { format } from "date-fns";
+
+import ProtectedRoute from "@/components/routing/ProtectedRoute";
+import { PharmacyStockStatusBadge } from "@/components/pharmacy/PharmacyStockStatusBadge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { EmptyState } from "@/components/prescriptions/EmptyState";
+import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
+import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
+import {
+  listPharmacyStock,
+  type ApiPharmacyStockListItem,
+  type PharmacyStockAvailabilityStatus,
+} from "@/services/pharmacyInventoryApi";
+
+const PAGE_LIMIT = 100;
+
+const STATUS_OPTIONS: {
+  value: PharmacyStockAvailabilityStatus | "all";
+  label: string;
+}[] = [
+  { value: "all", label: "All statuses" },
+  { value: "in_stock", label: "In stock" },
+  { value: "low_stock", label: "Low stock" },
+  { value: "out_of_stock", label: "Out of stock" },
+  { value: "under_order", label: "Under order" },
+  { value: "not_stocked_anymore", label: "Discontinued" },
+  { value: "generic_available", label: "Generic available" },
+  { value: "requires_special_order", label: "Special order" },
+  { value: "controlled_stock_requires_validation", label: "Controlled" },
+  { value: "unknown", label: "Unknown" },
+];
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  try {
+    return format(new Date(iso), "PP p");
+  } catch {
+    return iso;
+  }
+}
+
+function supplierHint(row: ApiPharmacyStockListItem): string {
+  if (row.hasPendingSupplierOrder) {
+    return row.expectedRestockDate
+      ? `Supplier order in progress · ETA ${row.expectedRestockDate}`
+      : "Supplier order in progress";
+  }
+  if (row.availabilityStatus === "under_order") return "Marked under order";
+  return "—";
+}
+
+function PharmacyInventoryListInner() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchDraft, setSearchDraft] = React.useState(
+    () => searchParams.get("search") ?? "",
+  );
+
+  const statusParam = searchParams.get("status") ?? "all";
+  const status: PharmacyStockAvailabilityStatus | "all" =
+    STATUS_OPTIONS.some((o) => o.value === statusParam)
+      ? (statusParam as PharmacyStockAvailabilityStatus | "all")
+      : "all";
+
+  const lowStock = searchParams.get("lowStock") === "1";
+  const underOrder = searchParams.get("underOrder") === "1";
+  const discontinued = searchParams.get("discontinued") === "1";
+  const search = searchParams.get("search")?.trim() ?? "";
+
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
+    queryKey: [
+      "pharmacy",
+      "stock",
+      search,
+      status,
+      lowStock,
+      underOrder,
+      discontinued,
+    ],
+    queryFn: () =>
+      listPharmacyStock({
+        limit: PAGE_LIMIT,
+        search: search || undefined,
+        status: status === "all" ? undefined : status,
+        lowStock: lowStock || undefined,
+        underOrder: underOrder || undefined,
+        discontinued: discontinued || undefined,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+  const items = data?.items ?? [];
+
+  const setFlag = (key: string, on: boolean) => {
+    const params = new URLSearchParams(searchParams);
+    if (on) params.set(key, "1");
+    else params.delete(key);
+    setSearchParams(params, { replace: true });
+  };
+
+  const applySearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const params = new URLSearchParams(searchParams);
+    const q = searchDraft.trim();
+    if (q) params.set("search", q);
+    else params.delete("search");
+    setSearchParams(params, { replace: true });
+  };
+
+  return (
+    <div className="min-h-screen bg-muted/30 px-4 py-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-semibold">Pharmacy inventory</h1>
+          <p className="text-sm text-muted-foreground">
+            Stock on hand for this pharmacy workspace. Read-only view — no
+            adjustments, supplier orders, or marketplace checkout from this
+            screen.
+          </p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Filters</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={applySearch}
+            >
+              <div className="min-w-[220px] flex-1 space-y-1">
+                <Label htmlFor="stock-search">Product or code</Label>
+                <Input
+                  id="stock-search"
+                  placeholder="Name, SKU / code, batch…"
+                  value={searchDraft}
+                  onChange={(e) => setSearchDraft(e.target.value)}
+                />
+              </div>
+              <button
+                type="submit"
+                className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
+              >
+                Search
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="space-y-1">
+                <Label>Stock status</Label>
+                <Select
+                  value={status}
+                  onValueChange={(v) => {
+                    const params = new URLSearchParams(searchParams);
+                    if (v === "all") params.delete("status");
+                    else params.set("status", v);
+                    setSearchParams(params, { replace: true });
+                  }}
+                >
+                  <SelectTrigger className="w-48">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUS_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex flex-wrap gap-4 pt-6">
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={lowStock}
+                    onCheckedChange={(c) => setFlag("lowStock", c === true)}
+                  />
+                  Low stock
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={underOrder}
+                    onCheckedChange={(c) => setFlag("underOrder", c === true)}
+                  />
+                  Under order
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={discontinued}
+                    onCheckedChange={(c) =>
+                      setFlag("discontinued", c === true)}
+                  />
+                  Discontinued
+                </label>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">
+              Stock items
+              {isFetching ? (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  refreshing…
+                </span>
+              ) : null}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <LoadingPanel label="Loading inventory…" />
+            ) : isError ? (
+              <ErrorPanel error={error} onRetry={() => refetch()} />
+            ) : items.length === 0 ? (
+              <EmptyState
+                title="No stock items"
+                description={
+                  search || status !== "all" || lowStock || underOrder ||
+                    discontinued
+                    ? "No rows match the current filters for this pharmacy."
+                    : "Stock rows for this pharmacy will appear here once recorded."
+                }
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Code / batch</TableHead>
+                    <TableHead className="text-right">Available</TableHead>
+                    <TableHead className="text-right">Reserved</TableHead>
+                    <TableHead className="text-right">Reorder at</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Supplier / order</TableHead>
+                    <TableHead>Last movement</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((row) => (
+                    <TableRow key={row.id} data-stock-id={row.id}>
+                      <TableCell className="font-medium">
+                        {row.medicationName}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        <div>{row.medicationCode}</div>
+                        {row.batchNumber ? (
+                          <div className="text-muted-foreground">
+                            Batch {row.batchNumber}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.quantityAvailable}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.quantityReserved}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.reorderThreshold}
+                      </TableCell>
+                      <TableCell>
+                        <PharmacyStockStatusBadge
+                          status={row.availabilityStatus}
+                          isLowStock={row.isLowStock}
+                        />
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {supplierHint(row)}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {formatDate(row.lastMovementAt)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+const PharmacyInventoryListPage = () => (
+  <ProtectedRoute
+    allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
+  >
+    <PharmacyInventoryListInner />
+  </ProtectedRoute>
+);
+
+export default PharmacyInventoryListPage;

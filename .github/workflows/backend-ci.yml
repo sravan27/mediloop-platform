@@ -43,7 +43,16 @@ jobs:
           deno-version: v2.x
 
       - name: Verify Deno entrypoints (module graph)
-        run: deno task verify-deno-entrypoints
+        # esm.sh (Stripe) occasionally returns 522 in CI; retry before failing.
+        run: |
+          for attempt in 1 2 3; do
+            if deno task verify-deno-entrypoints; then
+              exit 0
+            fi
+            echo "verify-deno-entrypoints attempt ${attempt} failed, retrying..."
+            sleep 10
+          done
+          exit 1
 
       - name: Run prescription module tests
         run: deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/prescriptions/

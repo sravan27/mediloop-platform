@@ -1,5 +1,5 @@
 /**
- * Inventory PR A — read-only client for GET /api/pharmacy/stock.
+ * Pharmacy inventory API — list (PR A), movements + adjustments (PR B).
  *
  * Private pharmacy stock only (`pharmacy_stock_items`). No catalog /
  * marketplace endpoints.
@@ -49,11 +49,87 @@ export interface ListPharmacyStockResponse {
   items: ApiPharmacyStockListItem[];
 }
 
+export type PharmacyStockAdjustKind =
+  | "correction"
+  | "damaged"
+  | "lost"
+  | "expired"
+  | "received"
+  | "reservation_release";
+
+export type StockMovementType =
+  | "initial_stock"
+  | "supplier_order_received"
+  | "reserved_for_order"
+  | "reservation_released"
+  | "sold"
+  | "returned"
+  | "expired"
+  | "damaged"
+  | "manual_adjustment";
+
+export interface ApiStockMovement {
+  id: string;
+  pharmacyTenantId: string;
+  stockItemId: string;
+  movementType: StockMovementType;
+  quantityDelta: number;
+  reason: string;
+  relatedOrderId: string | null;
+  relatedSupplierOrderId: string | null;
+  actorUserId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ApiPharmacyStockItemDetail {
+  id: string;
+  pharmacyTenantId: string;
+  medicationCode: string;
+  medicationCodeSystem: string;
+  medicationName: string;
+  quantityAvailable: number;
+  quantityReserved: number;
+  reorderThreshold: number;
+  availabilityStatus: PharmacyStockAvailabilityStatus;
+  batchNumber: string | null;
+}
+
+export interface StockMovementsResponse {
+  stockItem: ApiPharmacyStockItemDetail;
+  movements: ApiStockMovement[];
+}
+
+export interface AdjustPharmacyStockParams {
+  kind: PharmacyStockAdjustKind;
+  quantityDelta?: number;
+  quantity?: number;
+  note: string;
+}
+
+export interface AdjustPharmacyStockResponse {
+  stockItem: ApiPharmacyStockItemDetail;
+  movement: ApiStockMovement;
+  quantitiesBefore: {
+    quantityAvailable: number;
+    quantityReserved: number;
+  };
+  quantitiesAfter: {
+    quantityAvailable: number;
+    quantityReserved: number;
+  };
+}
+
 async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
   const res = await fetch(input, {
     ...init,
     headers: buildAuthHeaders(
-      init?.headers as Record<string, string> | undefined,
+      init?.method && init.method !== "GET"
+        ? {
+            "Content-Type": "application/json",
+            ...(init.headers as Record<string, string>),
+          }
+        : (init?.headers as Record<string, string>),
     ),
   });
   const data = (await res.json().catch(() => ({}))) as T & {
@@ -89,4 +165,35 @@ export async function listPharmacyStock(
   return await fetchJson<ListPharmacyStockResponse>(url.toString(), {
     method: "GET",
   });
+}
+
+export async function listPharmacyStockMovements(
+  stockItemId: string,
+  params: { limit?: number } = {},
+): Promise<StockMovementsResponse> {
+  const url = new URL(
+    `${MEDILOOP_API_BASE}/api/pharmacy/stock/${
+      encodeURIComponent(stockItemId)
+    }/movements`,
+  );
+  if (params.limit != null) url.searchParams.set("limit", String(params.limit));
+  return await fetchJson<StockMovementsResponse>(url.toString(), {
+    method: "GET",
+  });
+}
+
+export async function adjustPharmacyStock(
+  stockItemId: string,
+  body: AdjustPharmacyStockParams,
+): Promise<AdjustPharmacyStockResponse> {
+  return await fetchJson<AdjustPharmacyStockResponse>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/stock/${
+      encodeURIComponent(stockItemId)
+    }/adjust`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
 }

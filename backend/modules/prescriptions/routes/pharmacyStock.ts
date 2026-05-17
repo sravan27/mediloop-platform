@@ -1,13 +1,16 @@
 /**
- * Inventory PR A — read-only pharmacy stock routes.
+ * Pharmacy stock routes — inventory list (PR A) and adjustments (PR B).
  *
- *   GET /api/pharmacy/stock — list tenant-scoped stock rows
+ *   GET  /api/pharmacy/stock
+ *   GET  /api/pharmacy/stock/:stockItemId/movements
+ *   POST /api/pharmacy/stock/:stockItemId/adjust
  */
 
-import { Context, Router } from "oak";
+import { Context, Router, RouterContext } from "oak";
 import { requireRole } from "../../auth/middleware/roleMiddleware.ts";
 import type { ResolvedActiveContext } from "../../auth/types/activeContext.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
+import type { AdjustPharmacyStockBody } from "../types/index.ts";
 import {
   PharmacyStockService,
   pharmacyStockService,
@@ -57,6 +60,22 @@ function writeError(ctx: Context, err: unknown): void {
   };
 }
 
+async function readJsonBody(ctx: Context): Promise<unknown> {
+  const contentLength = ctx.request.headers.get("content-length") ?? "0";
+  const contentType = ctx.request.headers.get("content-type") ?? "";
+  if (contentLength === "0" || !contentType.includes("json")) {
+    return {};
+  }
+  try {
+    return await ctx.request.body({ type: "json" }).value;
+  } catch {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_json",
+      "Request body must be valid JSON.",
+    );
+  }
+}
+
 export function listStockHandler(
   service: PharmacyStockService = pharmacyStockService,
 ) {
@@ -89,6 +108,76 @@ export function listStockHandler(
   };
 }
 
+export function listStockMovementsHandler(
+  service: PharmacyStockService = pharmacyStockService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/stock/:stockItemId/movements">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const sp = ctx.request.url.searchParams;
+      const result = await service.listMovements(
+        actor,
+        ctx.params.stockItemId ?? "",
+        { limit: sp.get("limit") },
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function adjustStockHandler(
+  service: PharmacyStockService = pharmacyStockService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/stock/:stockItemId/adjust">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const body = (await readJsonBody(ctx)) as AdjustPharmacyStockBody;
+      const result = await service.adjust(
+        actor,
+        ctx.params.stockItemId ?? "",
+        body,
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
 router.get("/api/pharmacy/stock", pharmacyGuard, listStockHandler());
+router.get(
+  "/api/pharmacy/stock/:stockItemId/movements",
+  pharmacyGuard,
+  listStockMovementsHandler(),
+);
+router.post(
+  "/api/pharmacy/stock/:stockItemId/adjust",
+  pharmacyGuard,
+  adjustStockHandler(),
+);
 
 export const pharmacyStockRoutes = router;

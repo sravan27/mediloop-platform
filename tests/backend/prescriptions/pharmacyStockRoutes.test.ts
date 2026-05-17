@@ -3,7 +3,11 @@
  */
 
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { listStockHandler } from "../../../backend/modules/prescriptions/routes/pharmacyStock.ts";
+import {
+  adjustStockHandler,
+  listStockHandler,
+  listStockMovementsHandler,
+} from "../../../backend/modules/prescriptions/routes/pharmacyStock.ts";
 import {
   PharmacyStockService,
   type ListPharmacyStockQuery,
@@ -26,15 +30,25 @@ interface CtxOpts {
     | { tenantId: string; membershipId: string; tenantRole?: string }
     | null;
   queryString?: string;
+  params?: Record<string, string>;
+  jsonBody?: unknown;
 }
 
 function fabricate(opts: CtxOpts = {}) {
   const captured: CapturedResponse = { status: 0, body: null };
+  const path = opts.params?.stockItemId
+    ? `/api/pharmacy/stock/${opts.params.stockItemId}/movements`
+    : "/api/pharmacy/stock";
   const url = new URL(
-    `http://test.local/api/pharmacy/stock${
+    `http://test.local${path}${
       opts.queryString ? "?" + opts.queryString : ""
     }`,
   );
+
+  const bodyFn = ({ type }: { type: string }) => {
+    if (type !== "json") throw new Error("only json supported");
+    return { value: Promise.resolve(opts.jsonBody ?? {}) };
+  };
 
   const ctx = {
     state: {
@@ -49,9 +63,14 @@ function fabricate(opts: CtxOpts = {}) {
           membershipId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
         },
     },
+    params: opts.params ?? {},
     request: {
       url,
-      headers: new Headers(),
+      headers: new Headers({
+        "content-type": "application/json",
+        "content-length": "2",
+      }),
+      body: bodyFn,
     },
     response: {
       headers: new Headers(),
@@ -171,4 +190,52 @@ Deno.test("listStock: forwards underOrder and discontinued filters", testOpts, a
   assertEquals(capturedQuery?.underOrder, "true");
   assertEquals(capturedQuery?.discontinued, "true");
   assertEquals(capturedQuery?.status, "under_order");
+});
+
+Deno.test("listStockMovements: returns movements envelope", testOpts, async () => {
+  const service = {
+    listMovements: () =>
+      Promise.resolve({
+        stockItem: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+        movements: [{ id: "m1" }],
+      }),
+  } as unknown as PharmacyStockService;
+
+  const { ctx, captured } = fabricate({
+    params: { stockItemId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+  });
+  await listStockMovementsHandler(service)(ctx as never);
+  assertEquals(captured.status, 200);
+  const body = captured.body as { movements: unknown[] };
+  assertEquals(body.movements.length, 1);
+});
+
+Deno.test("adjustStock: forwards body to service", testOpts, async () => {
+  let capturedBody: unknown = null;
+  const service = {
+    adjust(_actor: PrescriptionActor, _id: string, body: unknown) {
+      capturedBody = body;
+      return Promise.resolve({
+        stockItem: {},
+        movement: {},
+        quantitiesBefore: { quantityAvailable: 10, quantityReserved: 0 },
+        quantitiesAfter: { quantityAvailable: 15, quantityReserved: 0 },
+      });
+    },
+  } as unknown as PharmacyStockService;
+
+  const { ctx, captured } = fabricate({
+    params: { stockItemId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    jsonBody: {
+      kind: "received",
+      quantity: 5,
+      note: "Inbound delivery",
+    },
+  });
+  await adjustStockHandler(service)(ctx as never);
+  assertEquals(captured.status, 200);
+  assertEquals(
+    (capturedBody as { kind: string }).kind,
+    "received",
+  );
 });

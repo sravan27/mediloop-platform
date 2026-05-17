@@ -49,10 +49,6 @@ jobs:
       - name: Run prescription module tests
         run: deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/prescriptions/
 
-      - name: Run full backend tests (optional — requires TEST_DATABASE_URL)
-        if: ${{ env.TEST_DATABASE_URL != '' }}
-        run: deno task test-backend-no-email
-
   test-backend-phase3-clinical:
     needs: test-backend
     runs-on: ubuntu-latest

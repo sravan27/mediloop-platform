@@ -12,13 +12,18 @@ import { loadEnvironment } from "../shared/config/envLoader.ts";
 
 await loadEnvironment();
 
-const MIGRATIONS = [
+/** Phase 3 clinical CI + runbook 018→023 only (see docs/runbooks/neon-clinical-option-c-migrations.md). */
+export const PHASE3_CLINICAL_MIGRATIONS = [
   "migration_018_prescriptions_teleconsultations.sql",
   "migration_019_option_c_phase1_schema.sql",
   "migration_020_option_c_phase3_clinical_attribution.sql",
   "migration_021_teleconsultation_status_confirmed.sql",
   "migration_022_platform_stats_marketplace.sql",
   "migration_023_option_c_phase4_attribution_status.sql",
+] as const;
+
+const MIGRATIONS = [
+  ...PHASE3_CLINICAL_MIGRATIONS,
   "migration_024_bank_holidays.sql",
   "migration_025_auth_users_status.sql",
   "migration_030_doctor_availability.sql",
@@ -114,11 +119,22 @@ async function runPsql(filePath: string): Promise<void> {
   }
 }
 
-for (const name of MIGRATIONS) {
+const onlyPhase3 = Deno.env.get("CI_PHASE3_ONLY") === "1";
+const toApply = onlyPhase3 ? [...PHASE3_CLINICAL_MIGRATIONS] : [...MIGRATIONS];
+
+if (onlyPhase3) {
+  console.log(
+    "CI_PHASE3_ONLY=1 — applying Phase 3 clinical migrations (018–023) only.",
+  );
+}
+
+for (const name of toApply) {
   const path = join(migrationsDir, name);
   console.log(`Applying ${name}...`);
   await runPsql(path);
 }
 console.log(
-  "Applied clinical Option C migrations (through 055 clinical_audit_logs).",
+  onlyPhase3
+    ? "Applied Phase 3 clinical migrations (018–023)."
+    : "Applied full clinical + prescription workflow migration chain.",
 );

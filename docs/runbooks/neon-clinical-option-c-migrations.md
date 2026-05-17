@@ -69,7 +69,18 @@ RUN_PHASE3_CLINICAL_TESTS=1 TEST_DATABASE_URL='…' deno task test-backend-phase
 
 ## CI
 
-GitHub Actions workflow `.github/workflows/backend-ci.yml` runs `test-backend` on every qualifying push/PR. If repository secret **`TEST_DATABASE_URL`** is set, it also applies **018–022** via `deno task apply-clinical-option-c-migrations` and runs `deno task test-backend-phase3`. Use a **CI-only Neon branch**; do not point CI at production.
+GitHub Actions workflow `.github/workflows/backend-ci.yml` runs `test-backend` on every qualifying push/PR. If repository secret **`TEST_DATABASE_URL`** is set, job `test-backend-phase3-clinical` applies **018–023 only** (`CI_PHASE3_ONLY=1`) and runs `deno task test-backend-phase3`. That job is **`continue-on-error: true`** (informational) until the CI Neon branch is reset or fully aligned.
+
+Use a **dedicated CI-only Neon branch**; do not point CI at production.
+
+### CI migration drift (common failure)
+
+If Phase 3 fails on `migration_018` with `column "doctor_id" does not exist`, the CI database already has a **workflow-shaped** `public.prescriptions` table (from migration **059+**) while **018** only creates indexes when legacy `doctor_id` exists. Fix options:
+
+1. **Reset** the CI Neon branch (recommended): create a fresh branch or drop/recreate the CI database, then re-run the workflow.
+2. **Re-run** after pulling migration **018** guards (indexes skipped when `doctor_id` is absent).
+
+Do **not** run the full `apply-clinical-option-c-migrations` chain (018–083) against CI for Phase 3 — the workflow sets `CI_PHASE3_ONLY=1` for that job only.
 
 ### Where to add `TEST_DATABASE_URL` in GitHub
 

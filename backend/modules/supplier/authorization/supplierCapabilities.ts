@@ -1,14 +1,15 @@
 /**
  * Supplier capability model — Track A P0 foundation.
  *
- * P0: orders.read, orders.fulfil, catalog.read only.
- * catalog.manage and pricing are deferred to P4+.
+ * P0: orders.read, orders.fulfil, catalog.read.
+ * P4: catalog.manage (supplier_admin only).
  */
 
 export type SupplierCapability =
   | "supplier.orders.read"
   | "supplier.orders.fulfil"
-  | "supplier.catalog.read";
+  | "supplier.catalog.read"
+  | "supplier.catalog.manage";
 
 const SUPPLIER_STAFF_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
   "supplier.orders.read",
@@ -18,6 +19,7 @@ const SUPPLIER_STAFF_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
 
 const SUPPLIER_ADMIN_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
   ...SUPPLIER_STAFF_CAPABILITIES,
+  "supplier.catalog.manage",
 ]);
 
 export function capabilitiesForSupplierRole(

@@ -34,13 +34,16 @@ Deno.test("supplier_staff has P0 read/fulfil/catalog.read", testOpts, () => {
   assertEquals(hasSupplierCapability("supplier_staff", "supplier.catalog.read"), true);
 });
 
-Deno.test("supplier_admin has same P0 caps as staff", testOpts, () => {
-  const adminCaps = capabilitiesForSupplierRole("supplier_admin");
-  const staffCaps = capabilitiesForSupplierRole("supplier_staff");
-  assertEquals(adminCaps.size, staffCaps.size);
-  for (const cap of staffCaps) {
-    assertEquals(adminCaps.has(cap), true);
-  }
+Deno.test("supplier_admin has catalog.manage; staff does not", testOpts, () => {
+  assertEquals(
+    hasSupplierCapability("supplier_admin", "supplier.catalog.manage"),
+    true,
+  );
+  assertEquals(
+    hasSupplierCapability("supplier_staff", "supplier.catalog.manage"),
+    false,
+  );
+  assertEquals(hasSupplierCapability("supplier_staff", "supplier.catalog.read"), true);
 });
 
 Deno.test("pharmacist has no supplier capabilities", testOpts, () => {

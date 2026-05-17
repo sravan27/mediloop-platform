@@ -63,6 +63,9 @@ import PharmacySupplierOrdersPage from "@/pages/pharmacy/PharmacySupplierOrdersP
 import SupplierLayout from "@/layouts/SupplierLayout";
 import SupplierOrdersPage from "@/pages/supplier/SupplierOrdersPage";
 import SupplierOrderDetailPage from "@/pages/supplier/SupplierOrderDetailPage";
+import SupplierProductsPage from "@/pages/supplier/SupplierProductsPage";
+import SupplierProductDetailPage from "@/pages/supplier/SupplierProductDetailPage";
+import SupplierProductNewPage from "@/pages/supplier/SupplierProductNewPage";
 import { SUPPLIER_PORTAL_ROLES } from "@/utils/auth/professionalRoles";
 import PharmacyPreparationPage from "@/pages/pharmacy/PharmacyPreparationPage";
 import PackageTimelinePage from "@/pages/pharmacy/PackageTimelinePage";
@@ -219,6 +222,12 @@ const AppRoutes = () => {
         <Route
           path="/supplier/orders/:orderId"
           element={<SupplierOrderDetailPage />}
+        />
+        <Route path="/supplier/products" element={<SupplierProductsPage />} />
+        <Route path="/supplier/products/new" element={<SupplierProductNewPage />} />
+        <Route
+          path="/supplier/products/:productId"
+          element={<SupplierProductDetailPage />}
         />
       </Route>
       {/* Friendly paths → unified dashboard (role-specific sections resolved in DashboardRouter) */}

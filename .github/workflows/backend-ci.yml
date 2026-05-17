@@ -29,6 +29,7 @@ jobs:
   test-backend:
     runs-on: ubuntu-latest
     env:
+      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
       SKIP_AUTH_RESEND_ROUTES: "1"
       DISABLE_OUTBOUND_EMAILS: "1"
     defaults:
@@ -45,8 +46,15 @@ jobs:
       - name: Verify Deno entrypoints (module graph)
         run: deno task verify-deno-entrypoints
 
-      - name: Run backend tests
-        run: deno task test-backend
+      - name: Run backend tests (full suite when TEST_DATABASE_URL is set)
+        if: ${{ env.TEST_DATABASE_URL != '' }}
+        run: deno task test-backend-no-email
+
+      - name: Run prescription module tests (no TEST_DATABASE_URL)
+        if: ${{ env.TEST_DATABASE_URL == '' }}
+        run: |
+          echo "TEST_DATABASE_URL is not set — running handler/unit tests under tests/backend/prescriptions/ only."
+          deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/prescriptions/
 
   test-backend-phase3-clinical:
     needs: test-backend

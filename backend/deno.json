@@ -21,6 +21,7 @@
     "apply-ci-phase3-migrations": "CI_PHASE3_ONLY=1 deno run -A scripts/apply-clinical-option-c-migrations.ts",
     "wipe-auth-dev": "deno run --allow-net --allow-env --allow-read scripts/wipeAuthDev.ts",
     "backfill-professional-personal-health": "deno run -A scripts/backfill-professional-personal-health.ts",
+    "provision-supplier-tenant": "deno run -A scripts/provision-supplier-tenant.ts",
     "import-marketplace-catalog-csv": "deno run --allow-read --allow-write --allow-run --allow-env scripts/run-import-marketplace-catalog-csv.ts",
     "import-marketplace-catalog-csv-truncate": "deno run --allow-read --allow-write --allow-run --allow-env scripts/run-import-marketplace-catalog-csv.ts --truncate",
     "import-marketplace-catalog-csv-dev": "deno run --allow-read --allow-write --allow-run --allow-env scripts/run-import-marketplace-catalog-csv.ts --dev",

@@ -171,8 +171,8 @@ tests/backend/supplier/
 
 | PR | Content |
 |----|---------|
-| **P0** (this) | Schema + types + capabilities + repositories |
-| **P1** | Supplier tenant provisioning (admin script) + `supplier_orders.supplier_id` FK |
+| **P0** | Schema + types + capabilities + repositories |
+| **P1** | [supplier-track-a-p1.md](./supplier-track-a-p1.md) — provisioning, context, sanitized read API |
 | **P2** | Supplier auth signup / invite + active context for `tenant_type=supplier` |
 | **P3** | `GET /api/supplier/orders` (sanitized) |
 | **P4** | `b2b_supplier_products` + `supplier.catalog.manage` |

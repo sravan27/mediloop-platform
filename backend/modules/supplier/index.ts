@@ -33,3 +33,16 @@ export {
   PharmacySupplierRelationshipRepository,
   pharmacySupplierRelationshipRepository,
 } from "./repositories/pharmacySupplierRelationshipRepository.ts";
+
+export {
+  SupplierOrderViewService,
+  supplierOrderViewService,
+} from "./services/supplierOrderViewService.ts";
+
+export type {
+  SanitizedSupplierOrderDetail,
+  SanitizedSupplierOrderListItem,
+  SUPPLIER_ORDER_FORBIDDEN_RESPONSE_KEYS,
+} from "./types/supplierOrderViews.ts";
+
+export { supplierOrdersRoutes } from "./routes/supplierOrders.ts";

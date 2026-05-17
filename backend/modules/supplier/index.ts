@@ -51,3 +51,8 @@ export type {
 } from "./types/supplierOrderViews.ts";
 
 export { supplierOrdersRoutes } from "./routes/supplierOrders.ts";
+export { supplierProductsRoutes } from "./routes/supplierProducts.ts";
+export {
+  SupplierCatalogService,
+  supplierCatalogService,
+} from "./services/supplierCatalogService.ts";

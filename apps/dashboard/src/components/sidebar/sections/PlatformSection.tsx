@@ -1,7 +1,7 @@
 
 import { useAuth } from "@/hooks/auth/useAuth";
 import { NavLink, useLocation } from "react-router-dom";
-import { Heart, MessageSquare, Calendar, Activity, Gift, UserRound, ShoppingCart } from "lucide-react";
+import { Heart, MessageSquare, Calendar, Activity, Gift, UserRound, ShoppingCart, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function PlatformSection() {
@@ -99,6 +99,11 @@ export function PlatformSection() {
         title: "Prescriptions",
         href: "/pharmacy/prescriptions",
         icon: Heart,
+      },
+      {
+        title: "Inventory",
+        href: "/pharmacy/inventory",
+        icon: Package,
       },
       {
         title: "Activity",

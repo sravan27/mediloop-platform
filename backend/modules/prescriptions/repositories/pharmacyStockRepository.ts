@@ -4,7 +4,18 @@ import type {
   MedicationAvailabilityStatus,
   MedicationCodeSystem,
   PharmacyStockItem,
+  PharmacyStockListItem,
 } from "../types/index.ts";
+
+export interface PharmacyStockInventoryFilters {
+  search?: string | null;
+  availabilityStatus?: MedicationAvailabilityStatus | null;
+  lowStockOnly?: boolean;
+  underOrderOnly?: boolean;
+  discontinuedOnly?: boolean;
+  limit?: number;
+  offset?: number;
+}
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -34,6 +45,107 @@ type Querier = Pick<QueryRunner, "query">;
  * pathway lives in PR 6b (webhook).
  */
 export class PharmacyStockRepository {
+  /**
+   * Tenant-scoped inventory list for the pharmacy dashboard. SELECT-only;
+   * reads `pharmacy_stock_items` (never `catalog_products`).
+   */
+  async listInventoryForPharmacy(
+    pharmacyTenantId: string,
+    filters: PharmacyStockInventoryFilters = {},
+  ): Promise<PharmacyStockListItem[]> {
+    const params: unknown[] = [pharmacyTenantId];
+    const where: string[] = ["si.pharmacy_tenant_id = $1"];
+
+    const search = filters.search?.trim();
+    if (search) {
+      params.push(`%${search}%`);
+      const p = `$${params.length}`;
+      where.push(
+        `(si.medication_name ILIKE ${p}
+          OR si.medication_code ILIKE ${p}
+          OR COALESCE(si.batch_number, '') ILIKE ${p}
+          OR COALESCE(si.supplier_reference, '') ILIKE ${p})`,
+      );
+    }
+
+    if (filters.availabilityStatus) {
+      params.push(filters.availabilityStatus);
+      where.push(`si.availability_status = $${params.length}`);
+    }
+
+    if (filters.lowStockOnly) {
+      where.push(
+        `si.quantity_available <= si.reorder_threshold
+         AND si.availability_status <> 'not_stocked_anymore'`,
+      );
+    }
+
+    if (filters.underOrderOnly) {
+      where.push(
+        `(si.availability_status = 'under_order'
+          OR EXISTS (
+            SELECT 1
+            FROM supplier_order_items soi
+            JOIN supplier_orders so ON so.id = soi.supplier_order_id
+            WHERE so.pharmacy_tenant_id = si.pharmacy_tenant_id
+              AND soi.medication_code = si.medication_code
+              AND soi.medication_code_system = si.medication_code_system
+              AND so.status IN ('draft', 'submitted', 'partially_received')
+              AND soi.quantity_received < soi.quantity_ordered
+          ))`,
+      );
+    }
+
+    if (filters.discontinuedOnly) {
+      where.push(`si.availability_status = 'not_stocked_anymore'`);
+    }
+
+    const limit = Math.min(Math.max(filters.limit ?? 100, 1), 200);
+    const offset = Math.max(filters.offset ?? 0, 0);
+    params.push(limit, offset);
+
+    const { rows } = await postgresService.query(
+      `SELECT
+         si.id,
+         si.medication_code,
+         si.medication_code_system,
+         si.medication_name,
+         si.batch_number,
+         si.quantity_available,
+         si.quantity_reserved,
+         si.reorder_threshold,
+         si.availability_status,
+         lm.last_movement_at,
+         pending.has_pending_supplier_order,
+         pending.expected_restock_date
+       FROM pharmacy_stock_items si
+       LEFT JOIN LATERAL (
+         SELECT MAX(sm.created_at) AS last_movement_at
+         FROM stock_movements sm
+         WHERE sm.stock_item_id = si.id
+       ) lm ON true
+       LEFT JOIN LATERAL (
+         SELECT
+           true AS has_pending_supplier_order,
+           MIN(COALESCE(soi.expected_delivery_date, so.expected_delivery_date))
+             AS expected_restock_date
+         FROM supplier_order_items soi
+         JOIN supplier_orders so ON so.id = soi.supplier_order_id
+         WHERE so.pharmacy_tenant_id = si.pharmacy_tenant_id
+           AND soi.medication_code = si.medication_code
+           AND soi.medication_code_system = si.medication_code_system
+           AND so.status IN ('draft', 'submitted', 'partially_received')
+           AND soi.quantity_received < soi.quantity_ordered
+       ) pending ON true
+       WHERE ${where.join(" AND ")}
+       ORDER BY si.medication_name ASC, si.medication_code ASC, si.created_at DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+
+    return (rows as Record<string, unknown>[]).map(rowToStockListItem);
+  }
+
   /**
    * Aggregates stock rows for each requested (code, codeSystem) pair
    * down to one logical row per medication. We sum `quantity_available`
@@ -571,6 +683,29 @@ function toDateOnly(v: unknown): string | null {
   if (v == null) return null;
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   return String(v);
+}
+
+function rowToStockListItem(row: Record<string, unknown>): PharmacyStockListItem {
+  const quantityAvailable = toNumber(row.quantity_available);
+  const reorderThreshold = toNumber(row.reorder_threshold);
+  const availabilityStatus = row.availability_status as MedicationAvailabilityStatus;
+  const discontinued = availabilityStatus === "not_stocked_anymore";
+
+  return {
+    id: String(row.id),
+    medicationCode: String(row.medication_code),
+    medicationCodeSystem: row.medication_code_system as MedicationCodeSystem,
+    medicationName: String(row.medication_name),
+    batchNumber: row.batch_number == null ? null : String(row.batch_number),
+    quantityAvailable,
+    quantityReserved: toNumber(row.quantity_reserved),
+    reorderThreshold,
+    availabilityStatus,
+    isLowStock: !discontinued && quantityAvailable <= reorderThreshold,
+    hasPendingSupplierOrder: row.has_pending_supplier_order === true,
+    expectedRestockDate: toDateOnly(row.expected_restock_date),
+    lastMovementAt: toIso(row.last_movement_at),
+  };
 }
 
 function rowToStockItem(row: Record<string, unknown>): PharmacyStockItem {

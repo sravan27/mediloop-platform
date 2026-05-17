@@ -464,6 +464,33 @@ export interface CreateSupplierOrderLineInput {
   expectedDeliveryDate?: string;
 }
 
+export interface ReceiveSupplierOrderLineInput {
+  orderItemId: string;
+  /** Units received in this receipt; defaults to remaining on the line. */
+  quantityReceived?: number;
+}
+
+export interface ReceiveSupplierOrderBody {
+  /** Per-line quantities; omit to receive all remaining units on every line. */
+  lines?: ReceiveSupplierOrderLineInput[];
+}
+
+export interface SupplierOrderStockImpact {
+  orderItemId: string;
+  stockItemId: string;
+  medicationCode: string;
+  medicationCodeSystem: MedicationCodeSystem;
+  quantityReceived: number;
+  quantityAvailableBefore: number;
+  quantityAvailableAfter: number;
+}
+
+export interface ReceiveSupplierOrderResult {
+  order: SupplierOrder;
+  items: SupplierOrderItem[];
+  stockImpacts: SupplierOrderStockImpact[];
+}
+
 export interface CreateSupplierOrderBody {
   supplierId?: string;
   notes?: string;

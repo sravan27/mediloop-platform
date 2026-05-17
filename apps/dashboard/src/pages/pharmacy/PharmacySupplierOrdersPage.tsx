@@ -39,10 +39,21 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   createSupplierOrder,
   getSupplierOrder,
   listSupplierOrders,
+  receiveSupplierOrder,
+  submitSupplierOrder,
   type ApiSupplierOrderListItem,
+  type ApiSupplierOrderStockImpact,
   type SupplierOrderStatus,
 } from "@/services/pharmacySupplierApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
@@ -86,6 +97,11 @@ function OrderStatusBadge({ status }: { status: SupplierOrderStatus }) {
 function PharmacySupplierOrdersInner() {
   const { userRole } = useAuth();
   const canCreate = userRole === "pharmacy_owner" || userRole === "superadmin";
+  const canSubmit = canCreate;
+  const canReceive =
+    userRole === "pharmacist" ||
+    userRole === "pharmacy_owner" ||
+    userRole === "superadmin";
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedOrderId = searchParams.get("orderId");
@@ -96,6 +112,11 @@ function PharmacySupplierOrdersInner() {
   const [quantity, setQuantity] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [submitOpen, setSubmitOpen] = React.useState(false);
+  const [receiveOpen, setReceiveOpen] = React.useState(false);
+  const [lastStockImpacts, setLastStockImpacts] = React.useState<
+    ApiSupplierOrderStockImpact[] | null
+  >(null);
 
   const statusParam = searchParams.get("status") ?? "all";
   const status: SupplierOrderStatus | "all" =
@@ -116,6 +137,46 @@ function PharmacySupplierOrdersInner() {
     queryKey: ["pharmacy-supplier-order-detail", selectedOrderId],
     queryFn: () => getSupplierOrder(selectedOrderId!),
     enabled: Boolean(selectedOrderId),
+  });
+
+  const submitMutation = useMutation({
+    mutationFn: () => submitSupplierOrder(selectedOrderId!),
+    onSuccess: async () => {
+      setSubmitOpen(false);
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ["pharmacy-supplier-orders"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["pharmacy-supplier-order-detail", selectedOrderId],
+      });
+    },
+    onError: (e: unknown) => {
+      setActionError(
+        e instanceof PrescriptionsApiError
+          ? e.message
+          : "Could not submit supplier order.",
+      );
+    },
+  });
+
+  const receiveMutation = useMutation({
+    mutationFn: () => receiveSupplierOrder(selectedOrderId!),
+    onSuccess: async (result) => {
+      setReceiveOpen(false);
+      setLastStockImpacts(result.stockImpacts);
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ["pharmacy-supplier-orders"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["pharmacy-supplier-order-detail", selectedOrderId],
+      });
+      await queryClient.invalidateQueries({ queryKey: ["pharmacy", "stock"] });
+    },
+    onError: (e: unknown) => {
+      setActionError(
+        e instanceof PrescriptionsApiError
+          ? e.message
+          : "Could not receive supplier order.",
+      );
+    },
   });
 
   const createMutation = useMutation({
@@ -155,6 +216,7 @@ function PharmacySupplierOrdersInner() {
   const items = data?.items ?? [];
 
   const openDetail = (row: ApiSupplierOrderListItem) => {
+    setLastStockImpacts(null);
     const next = new URLSearchParams(searchParams);
     next.set("orderId", row.id);
     setSearchParams(next, { replace: true });
@@ -173,8 +235,8 @@ function PharmacySupplierOrdersInner() {
           <h1 className="text-2xl font-semibold">Supplier orders</h1>
           <p className="text-sm text-muted-foreground">
             Wholesaler restocking orders for your pharmacy stock. Pharmacists
-            can view orders; only the pharmacy owner can create new draft
-            orders.
+            can receive deliveries; the pharmacy owner creates drafts and
+            submits orders to the supplier.
           </p>
         </div>
         <div className="flex gap-2">
@@ -307,14 +369,58 @@ function PharmacySupplierOrdersInner() {
           )}
           {detailQuery.data && (
             <div className="mt-6 space-y-4">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <OrderStatusBadge status={detailQuery.data.order.status} />
                 <span className="text-sm text-muted-foreground">
                   Updated {formatDate(detailQuery.data.order.updatedAt)}
                 </span>
               </div>
+              <div className="flex flex-wrap gap-2">
+                {canSubmit && detailQuery.data.order.status === "draft" && (
+                  <Button size="sm" onClick={() => setSubmitOpen(true)}>
+                    Submit to supplier
+                  </Button>
+                )}
+                {canReceive &&
+                  (detailQuery.data.order.status === "submitted" ||
+                    detailQuery.data.order.status === "partially_received") && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setReceiveOpen(true)}
+                  >
+                    Mark received
+                  </Button>
+                )}
+              </div>
               {detailQuery.data.order.notes && (
                 <p className="text-sm">{detailQuery.data.order.notes}</p>
+              )}
+              {lastStockImpacts && lastStockImpacts.length > 0 && (
+                <Card className="border-emerald-200 bg-emerald-50/60">
+                  <CardHeader className="py-3">
+                    <CardTitle className="text-sm font-medium text-emerald-950">
+                      Stock updated on last receipt
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 pt-0 text-sm">
+                    {lastStockImpacts.map((impact) => (
+                      <div
+                        key={impact.orderItemId}
+                        className="flex flex-wrap justify-between gap-2 border-t border-emerald-200/60 pt-2 first:border-t-0 first:pt-0"
+                      >
+                        <span className="font-mono text-xs text-emerald-900">
+                          {impact.medicationCodeSystem} · {impact.medicationCode}
+                        </span>
+                        <span className="tabular-nums text-emerald-950">
+                          +{impact.quantityReceived} units (
+                          {impact.quantityAvailableBefore} →{" "}
+                          {impact.quantityAvailableAfter} available)
+                        </span>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
               )}
               <Table>
                 <TableHeader>
@@ -347,6 +453,52 @@ function PharmacySupplierOrdersInner() {
           )}
         </SheetContent>
       </Sheet>
+
+      <Dialog open={submitOpen} onOpenChange={setSubmitOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Submit supplier order?</DialogTitle>
+            <DialogDescription>
+              This sends the draft order to your supplier workflow. Stock is not
+              updated until you mark the delivery received.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSubmitOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={submitMutation.isPending || !selectedOrderId}
+              onClick={() => submitMutation.mutate()}
+            >
+              Submit order
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={receiveOpen} onOpenChange={setReceiveOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Mark supplier delivery received?</DialogTitle>
+            <DialogDescription>
+              Remaining quantities on each line will be added to pharmacy stock.
+              A stock movement row is recorded for each line received.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReceiveOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={receiveMutation.isPending || !selectedOrderId}
+              onClick={() => receiveMutation.mutate()}
+            >
+              Confirm receipt
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {canCreate && createOpen && (
         <Card>

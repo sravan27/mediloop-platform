@@ -193,6 +193,107 @@ export class SupplierOrderRepository {
 
     return { order, items };
   }
+
+  async markSubmitted(
+    orderId: string,
+    pharmacyTenantId: string,
+    submittedAt: string,
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrder | null> {
+    const { rows } = await runner.query(
+      `UPDATE supplier_orders
+          SET status = 'submitted',
+              submitted_at = $3::timestamptz
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND status = 'draft'
+       RETURNING
+         id::text                    AS id,
+         pharmacy_tenant_id::text    AS pharmacy_tenant_id,
+         supplier_id::text           AS supplier_id,
+         status,
+         expected_delivery_date,
+         created_by_user_id::text    AS created_by_user_id,
+         notes,
+         created_at,
+         updated_at,
+         submitted_at,
+         received_at,
+         cancelled_at`,
+      [orderId, pharmacyTenantId, submittedAt],
+    );
+    if (rows.length === 0) return null;
+    return rowToOrder(rows[0] as Record<string, unknown>);
+  }
+
+  async incrementItemQuantityReceived(
+    input: {
+      orderItemId: string;
+      supplierOrderId: string;
+      quantityDelta: number;
+    },
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrderItem | null> {
+    const { rows } = await runner.query(
+      `UPDATE supplier_order_items
+          SET quantity_received = quantity_received + $3
+        WHERE id = $1
+          AND supplier_order_id = $2
+          AND quantity_received + $3 <= quantity_ordered
+       RETURNING
+         id::text                    AS id,
+         supplier_order_id::text     AS supplier_order_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         quantity_ordered,
+         quantity_received,
+         unit_cost,
+         expected_delivery_date,
+         created_at`,
+      [input.orderItemId, input.supplierOrderId, input.quantityDelta],
+    );
+    if (rows.length === 0) return null;
+    return rowToItem(rows[0] as Record<string, unknown>);
+  }
+
+  async updateOrderReceiveStatus(
+    orderId: string,
+    pharmacyTenantId: string,
+    input: {
+      status: "partially_received" | "received";
+      receivedAt: string | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrder | null> {
+    const { rows } = await runner.query(
+      `UPDATE supplier_orders
+          SET status = $3,
+              received_at = CASE
+                WHEN $3 = 'received' THEN $4::timestamptz
+                ELSE received_at
+              END
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND status IN ('submitted', 'partially_received')
+       RETURNING
+         id::text                    AS id,
+         pharmacy_tenant_id::text    AS pharmacy_tenant_id,
+         supplier_id::text           AS supplier_id,
+         status,
+         expected_delivery_date,
+         created_by_user_id::text    AS created_by_user_id,
+         notes,
+         created_at,
+         updated_at,
+         submitted_at,
+         received_at,
+         cancelled_at`,
+      [orderId, pharmacyTenantId, input.status, input.receivedAt],
+    );
+    if (rows.length === 0) return null;
+    return rowToOrder(rows[0] as Record<string, unknown>);
+  }
 }
 
 function rowToOrder(row: Record<string, unknown>): SupplierOrder {

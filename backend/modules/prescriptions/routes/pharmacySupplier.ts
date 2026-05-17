@@ -9,6 +9,7 @@ import { PrescriptionServiceError } from "../services/errors.ts";
 import type {
   ApproveReorderProposalBody,
   CreateSupplierOrderBody,
+  ReceiveSupplierOrderBody,
   RejectReorderProposalBody,
 } from "../types/index.ts";
 import {
@@ -220,6 +221,64 @@ export function getSupplierOrderHandler(
   };
 }
 
+export function submitSupplierOrderHandler(
+  service: PharmacySupplierService = pharmacySupplierService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/supplier-orders/:orderId/submit">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const result = await service.submitSupplierOrder(
+        actor,
+        ctx.params.orderId ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function receiveSupplierOrderHandler(
+  service: PharmacySupplierService = pharmacySupplierService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/supplier-orders/:orderId/receive">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const body = (await readJsonBody(ctx)) as ReceiveSupplierOrderBody;
+      const result = await service.receiveSupplierOrder(
+        actor,
+        ctx.params.orderId ?? "",
+        body,
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
 export function createSupplierOrderHandler(
   service: PharmacySupplierService = pharmacySupplierService,
 ) {
@@ -273,6 +332,16 @@ router.post(
   "/api/pharmacy/supplier-orders",
   pharmacyGuard,
   createSupplierOrderHandler(),
+);
+router.post(
+  "/api/pharmacy/supplier-orders/:orderId/submit",
+  pharmacyGuard,
+  submitSupplierOrderHandler(),
+);
+router.post(
+  "/api/pharmacy/supplier-orders/:orderId/receive",
+  pharmacyGuard,
+  receiveSupplierOrderHandler(),
 );
 
 export const pharmacySupplierRoutes = router;

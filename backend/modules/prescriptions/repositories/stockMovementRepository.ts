@@ -236,6 +236,60 @@ export class StockMovementRepository {
    * should always equal `quantity_available - initial_stock`,
    * which is the canonical reconciliation invariant.
    */
+  async recordSupplierOrderReceived(
+    input: {
+      pharmacyTenantId: string;
+      stockItemId: string;
+      quantity: number;
+      supplierOrderId: string;
+      supplierOrderItemId: string;
+      actorUserId: string | null;
+      metadata?: Record<string, unknown>;
+    },
+    runner: Querier = postgresService,
+  ): Promise<StockMovement> {
+    const qty = Math.abs(input.quantity);
+    const { rows } = await runner.query(
+      `INSERT INTO stock_movements (
+         pharmacy_tenant_id,
+         stock_item_id,
+         movement_type,
+         quantity_delta,
+         reason,
+         related_supplier_order_id,
+         actor_user_id,
+         metadata
+       )
+       VALUES ($1, $2, 'supplier_order_received', $3, $4, $5, $6, $7::jsonb)
+       RETURNING
+         id::text                    AS id,
+         pharmacy_tenant_id::text   AS pharmacy_tenant_id,
+         stock_item_id::text        AS stock_item_id,
+         movement_type,
+         quantity_delta,
+         reason,
+         related_order_id::text     AS related_order_id,
+         related_supplier_order_id::text AS related_supplier_order_id,
+         actor_user_id::text        AS actor_user_id,
+         metadata,
+         created_at`,
+      [
+        input.pharmacyTenantId,
+        input.stockItemId,
+        qty,
+        `supplier_order_received:${input.supplierOrderId}`,
+        input.supplierOrderId,
+        input.actorUserId,
+        JSON.stringify({
+          ...(input.metadata ?? {}),
+          supplierOrderItemId: input.supplierOrderItemId,
+          quantityReceived: qty,
+        }),
+      ],
+    );
+    return rowToMovement(rows[0] as Record<string, unknown>);
+  }
+
   async recordReleased(
     input: {
       pharmacyTenantId: string;

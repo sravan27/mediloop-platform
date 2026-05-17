@@ -12,19 +12,23 @@ export type PharmacyCapability =
   | "pharmacy.reorder_proposal.read"
   | "pharmacy.reorder_proposal.approve"
   | "pharmacy.supplier_order.read"
-  | "pharmacy.supplier_order.create";
+  | "pharmacy.supplier_order.create"
+  | "pharmacy.supplier_order.submit"
+  | "pharmacy.supplier_order.receive";
 
 const PHARMACIST_CAPABILITIES: ReadonlySet<PharmacyCapability> = new Set([
   "pharmacy.stock.read",
   "pharmacy.stock.adjust",
   "pharmacy.reorder_proposal.read",
   "pharmacy.supplier_order.read",
+  "pharmacy.supplier_order.receive",
 ]);
 
 const PHARMACY_OWNER_CAPABILITIES: ReadonlySet<PharmacyCapability> = new Set([
   ...PHARMACIST_CAPABILITIES,
   "pharmacy.reorder_proposal.approve",
   "pharmacy.supplier_order.create",
+  "pharmacy.supplier_order.submit",
 ]);
 
 /**

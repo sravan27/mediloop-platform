@@ -49,6 +49,86 @@ export class PharmacyStockRepository {
    * Tenant-scoped inventory list for the pharmacy dashboard. SELECT-only;
    * reads `pharmacy_stock_items` (never `catalog_products`).
    */
+  async findByIdForPharmacy(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         supplier_reference,
+         expiry_date,
+         batch_number,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE id = $1
+         AND pharmacy_tenant_id = $2`,
+      [stockItemId, pharmacyTenantId],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Apply a signed delta to `quantity_available`. Returns null when the row
+   * is missing, tenant mismatches, or the result would be negative.
+   */
+  async adjustAvailableByDelta(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    quantityDelta: number,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    if (!Number.isFinite(quantityDelta) || quantityDelta === 0) return null;
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET quantity_available = quantity_available + $3
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND quantity_available + $3 >= 0
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          supplier_reference,
+          expiry_date,
+          batch_number,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [stockItemId, pharmacyTenantId, quantityDelta],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
   async listInventoryForPharmacy(
     pharmacyTenantId: string,
     filters: PharmacyStockInventoryFilters = {},
@@ -726,9 +806,11 @@ function rowToStockItem(row: Record<string, unknown>): PharmacyStockItem {
     reorderThreshold: toNumber(row.reorder_threshold),
     reorderQuantity: toNumber(row.reorder_quantity),
     availabilityStatus: row.availability_status as MedicationAvailabilityStatus,
-    supplierReference: null,
+    supplierReference: row.supplier_reference == null
+      ? null
+      : String(row.supplier_reference),
     expiryDate: toDateOnly(row.expiry_date),
-    batchNumber: null,
+    batchNumber: row.batch_number == null ? null : String(row.batch_number),
     unitCost: toNullableNumber(row.unit_cost),
     salePrice: toNullableNumber(row.sale_price),
     reimbursementRate: toNullableNumber(row.reimbursement_rate),

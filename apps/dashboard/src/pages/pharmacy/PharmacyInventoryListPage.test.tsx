@@ -37,7 +37,7 @@ describe("PharmacyInventoryListPage", () => {
     expect(
       await screen.findByRole("heading", { name: /pharmacy inventory/i }),
     ).toBeTruthy();
-    expect(screen.getByText(/read-only view/i)).toBeTruthy();
+    expect(screen.getByText(/select a row/i)).toBeTruthy();
     expect(screen.queryByText(/add to cart/i)).toBeNull();
     expect(screen.queryByText(/buy now/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /checkout/i })).toBeNull();

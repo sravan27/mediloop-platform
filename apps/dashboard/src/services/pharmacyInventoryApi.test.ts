@@ -10,7 +10,11 @@ vi.mock("@/lib/activeContext", () => ({
   MEDILOOP_API_BASE: "http://api.test",
 }));
 
-import { listPharmacyStock } from "./pharmacyInventoryApi";
+import {
+  adjustPharmacyStock,
+  listPharmacyStock,
+  listPharmacyStockMovements,
+} from "./pharmacyInventoryApi";
 
 const originalFetch = globalThis.fetch;
 
@@ -83,5 +87,30 @@ describe("pharmacyInventoryApi", () => {
     const res = await listPharmacyStock();
     expect(res.items).toHaveLength(1);
     expect(res.items[0].isLowStock).toBe(true);
+  });
+
+  it("listPharmacyStockMovements hits tenant stock movements path", async () => {
+    const f = mockFetchOnce({ stockItem: { id: "s1" }, movements: [] });
+    await listPharmacyStockMovements("s1");
+    const url = String(f.mock.calls[0]?.[0]);
+    expect(url).toContain("/api/pharmacy/stock/s1/movements");
+    expect(url).not.toContain("/api/catalog");
+  });
+
+  it("adjustPharmacyStock POSTs to adjust endpoint only", async () => {
+    const f = mockFetchOnce({
+      stockItem: { id: "s1", quantityAvailable: 10, quantityReserved: 0 },
+      movement: { id: "m1" },
+      quantitiesBefore: { quantityAvailable: 10, quantityReserved: 0 },
+      quantitiesAfter: { quantityAvailable: 15, quantityReserved: 0 },
+    });
+    await adjustPharmacyStock("s1", {
+      kind: "received",
+      quantity: 5,
+      note: "Inbound",
+    });
+    const url = String(f.mock.calls[0]?.[0]);
+    expect(url).toContain("/api/pharmacy/stock/s1/adjust");
+    expect(url).not.toContain("marketplace");
   });
 });

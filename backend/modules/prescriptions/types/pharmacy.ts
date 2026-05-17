@@ -69,6 +69,38 @@ export interface StockMovement {
   createdAt: string;
 }
 
+/** Manual stock adjustment kinds (`POST .../adjust`). */
+export type PharmacyStockAdjustKind =
+  | "correction"
+  | "damaged"
+  | "lost"
+  | "expired"
+  | "received"
+  | "reservation_release";
+
+export interface AdjustPharmacyStockBody {
+  kind: PharmacyStockAdjustKind;
+  /** Signed delta applied to `quantity_available` (correction only). */
+  quantityDelta?: number;
+  /** Positive units for damaged / lost / expired / received / reservation_release. */
+  quantity?: number;
+  /** Required operational note (pharmacist accountability). */
+  note: string;
+}
+
+export interface PharmacyStockAdjustResult {
+  stockItem: PharmacyStockItem;
+  movement: StockMovement;
+  quantitiesBefore: {
+    quantityAvailable: number;
+    quantityReserved: number;
+  };
+  quantitiesAfter: {
+    quantityAvailable: number;
+    quantityReserved: number;
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Pharmacy inbox (Phase 2 PR 3 — patient-controlled routing)
 // ---------------------------------------------------------------------------

@@ -34,6 +34,7 @@ import {
 import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
+import { PharmacyInventoryStockDrawer } from "@/components/pharmacy/PharmacyInventoryStockDrawer";
 import {
   listPharmacyStock,
   type ApiPharmacyStockListItem,
@@ -79,6 +80,9 @@ function supplierHint(row: ApiPharmacyStockListItem): string {
 
 function PharmacyInventoryListInner() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedItem, setSelectedItem] =
+    React.useState<ApiPharmacyStockListItem | null>(null);
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [searchDraft, setSearchDraft] = React.useState(
     () => searchParams.get("search") ?? "",
   );
@@ -140,9 +144,9 @@ function PharmacyInventoryListInner() {
         <div>
           <h1 className="text-2xl font-semibold">Pharmacy inventory</h1>
           <p className="text-sm text-muted-foreground">
-            Stock on hand for this pharmacy workspace. Read-only view — no
-            adjustments, supplier orders, or marketplace checkout from this
-            screen.
+            Stock on hand for this pharmacy workspace. Select a row to view
+            movement history or record a manual adjustment. No supplier
+            reorder or marketplace checkout here.
           </p>
         </div>
 
@@ -267,7 +271,15 @@ function PharmacyInventoryListInner() {
                 </TableHeader>
                 <TableBody>
                   {items.map((row) => (
-                    <TableRow key={row.id} data-stock-id={row.id}>
+                    <TableRow
+                      key={row.id}
+                      data-stock-id={row.id}
+                      className="cursor-pointer hover:bg-muted/50"
+                      onClick={() => {
+                        setSelectedItem(row);
+                        setDrawerOpen(true);
+                      }}
+                    >
                       <TableCell className="font-medium">
                         {row.medicationName}
                       </TableCell>
@@ -307,6 +319,15 @@ function PharmacyInventoryListInner() {
             )}
           </CardContent>
         </Card>
+
+        <PharmacyInventoryStockDrawer
+          item={selectedItem}
+          open={drawerOpen}
+          onOpenChange={(next) => {
+            setDrawerOpen(next);
+            if (!next) setSelectedItem(null);
+          }}
+        />
       </div>
     </div>
   );

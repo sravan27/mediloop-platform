@@ -1,5 +1,6 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import type { QueryRunner } from "../../../shared/services/transaction.ts";
+import type { StockMovement, StockMovementType } from "../types/index.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -26,6 +27,87 @@ type Querier = Pick<QueryRunner, "query">;
  *                         scraping can find these rows.
  */
 export class StockMovementRepository {
+  async listByStockItem(
+    pharmacyTenantId: string,
+    stockItemId: string,
+    limit = 50,
+    runner: Querier = postgresService,
+  ): Promise<StockMovement[]> {
+    const capped = Math.min(Math.max(limit, 1), 200);
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                    AS id,
+         pharmacy_tenant_id::text   AS pharmacy_tenant_id,
+         stock_item_id::text        AS stock_item_id,
+         movement_type,
+         quantity_delta,
+         reason,
+         related_order_id::text     AS related_order_id,
+         related_supplier_order_id::text AS related_supplier_order_id,
+         actor_user_id::text        AS actor_user_id,
+         metadata,
+         created_at
+       FROM stock_movements
+       WHERE pharmacy_tenant_id = $1
+         AND stock_item_id = $2
+       ORDER BY created_at DESC
+       LIMIT $3`,
+      [pharmacyTenantId, stockItemId, capped],
+    );
+    return (rows as Record<string, unknown>[]).map(rowToMovement);
+  }
+
+  async insertMovement(
+    input: {
+      pharmacyTenantId: string;
+      stockItemId: string;
+      movementType: StockMovementType;
+      quantityDelta: number;
+      reason: string;
+      actorUserId: string | null;
+      relatedOrderId?: string | null;
+      metadata?: Record<string, unknown>;
+    },
+    runner: Querier = postgresService,
+  ): Promise<StockMovement> {
+    const { rows } = await runner.query(
+      `INSERT INTO stock_movements (
+         pharmacy_tenant_id,
+         stock_item_id,
+         movement_type,
+         quantity_delta,
+         reason,
+         related_order_id,
+         actor_user_id,
+         metadata
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+       RETURNING
+         id::text                    AS id,
+         pharmacy_tenant_id::text   AS pharmacy_tenant_id,
+         stock_item_id::text        AS stock_item_id,
+         movement_type,
+         quantity_delta,
+         reason,
+         related_order_id::text     AS related_order_id,
+         related_supplier_order_id::text AS related_supplier_order_id,
+         actor_user_id::text        AS actor_user_id,
+         metadata,
+         created_at`,
+      [
+        input.pharmacyTenantId,
+        input.stockItemId,
+        input.movementType,
+        input.quantityDelta,
+        input.reason,
+        input.relatedOrderId ?? null,
+        input.actorUserId,
+        JSON.stringify(input.metadata ?? {}),
+      ],
+    );
+    return rowToMovement(rows[0] as Record<string, unknown>);
+  }
+
   async recordReservation(
     input: {
       pharmacyTenantId: string;
@@ -196,6 +278,43 @@ export class StockMovementRepository {
       ],
     );
   }
+}
+
+function rowToMovement(row: Record<string, unknown>): StockMovement {
+  const metadata = row.metadata;
+  return {
+    id: String(row.id),
+    pharmacyTenantId: String(row.pharmacy_tenant_id),
+    stockItemId: String(row.stock_item_id),
+    movementType: row.movement_type as StockMovement["movementType"],
+    quantityDelta: toNumber(row.quantity_delta),
+    reason: String(row.reason),
+    relatedOrderId: row.related_order_id == null
+      ? null
+      : String(row.related_order_id),
+    relatedSupplierOrderId: row.related_supplier_order_id == null
+      ? null
+      : String(row.related_supplier_order_id),
+    actorUserId: row.actor_user_id == null ? null : String(row.actor_user_id),
+    metadata: typeof metadata === "object" && metadata !== null &&
+        !Array.isArray(metadata)
+      ? metadata as Record<string, unknown>
+      : {},
+    createdAt: toIso(row.created_at) ?? "",
+  };
+}
+
+function toNumber(v: unknown): number {
+  if (v == null) return 0;
+  if (typeof v === "number") return v;
+  const n = Number.parseFloat(String(v));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function toIso(v: unknown): string | null {
+  if (v == null) return null;
+  if (v instanceof Date) return v.toISOString();
+  return String(v);
 }
 
 export const stockMovementRepository = new StockMovementRepository();

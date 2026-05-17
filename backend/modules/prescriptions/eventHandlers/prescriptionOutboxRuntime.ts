@@ -32,6 +32,7 @@ import { createPaymentRequestedNotificationHandler } from "./paymentRequestedNot
 import { createFhirMedicationDispenseHandler } from "./fhirMedicationDispenseHandler.ts";
 import { createRecurringPlanNotificationHandler } from "./recurringPlanNotificationHandler.ts";
 import { createRefillNotificationHandler } from "./refillNotificationHandler.ts";
+import { createStockNotificationHandler } from "./stockNotificationHandler.ts";
 import { createAdherenceTriggerHandler } from "../../adherence/eventHandlers/adherenceTriggerHandler.ts";
 import type { OutboxEventHandler } from "../../shared/events/outbox.types.ts";
 
@@ -133,6 +134,7 @@ export function createPrescriptionOutboxRuntime(
     options.recurringPlanNotificationHandler ??
       createRecurringPlanNotificationHandler(),
     options.refillNotificationHandler ?? createRefillNotificationHandler(),
+    options.stockNotificationHandler ?? createStockNotificationHandler(),
     options.adherenceTriggerHandler ?? createAdherenceTriggerHandler(),
     ...(options.extraHandlers ?? []),
   ];

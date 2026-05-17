@@ -2,6 +2,7 @@
  * Pharmacy stock routes — inventory list (PR A) and adjustments (PR B).
  *
  *   GET  /api/pharmacy/stock
+ *   GET  /api/pharmacy/stock/summary
  *   GET  /api/pharmacy/stock/:stockItemId/movements
  *   POST /api/pharmacy/stock/:stockItemId/adjust
  */
@@ -74,6 +75,29 @@ async function readJsonBody(ctx: Context): Promise<unknown> {
       "Request body must be valid JSON.",
     );
   }
+}
+
+export function stockSummaryHandler(
+  service: PharmacyStockService = pharmacyStockService,
+) {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const summary = await service.inventorySummary(actor);
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = summary;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
 }
 
 export function listStockHandler(
@@ -169,6 +193,11 @@ export function adjustStockHandler(
 }
 
 router.get("/api/pharmacy/stock", pharmacyGuard, listStockHandler());
+router.get(
+  "/api/pharmacy/stock/summary",
+  pharmacyGuard,
+  stockSummaryHandler(),
+);
 router.get(
   "/api/pharmacy/stock/:stockItemId/movements",
   pharmacyGuard,

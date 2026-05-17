@@ -398,6 +398,7 @@ export type DomainAggregateType =
   | "pharmacy_order"
   | "pharmacy_order_item"
   | "stock_item"
+  | "reorder_proposal"
   | "supplier_order"
   | "package"
   | "delivery";

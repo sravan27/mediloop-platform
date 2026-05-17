@@ -27,11 +27,21 @@ import type {
   StockMovement,
   StockMovementType,
 } from "../types/index.ts";
+import { ReorderProposalRepository } from "../repositories/reorderProposalRepository.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import {
+  LowStockDetectionService,
+  lowStockDetectionService,
+} from "./lowStockDetectionService.ts";
 import type {
   PrescriptionActor,
   WithTransactionFn,
 } from "./prescriptionService.ts";
+
+export interface PharmacyStockInventorySummary {
+  lowStockCount: number;
+  pendingReorderProposalCount: number;
+}
 
 const AVAILABILITY_STATUSES: ReadonlySet<string> = new Set([
   "in_stock",
@@ -83,6 +93,10 @@ export class PharmacyStockService {
       new PharmacyStockRepository(),
     private readonly movementRepo: StockMovementRepository =
       new StockMovementRepository(),
+    private readonly proposalRepo: ReorderProposalRepository =
+      new ReorderProposalRepository(),
+    private readonly lowStockDetection: LowStockDetectionService =
+      lowStockDetectionService,
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
   ) {}
@@ -110,6 +124,19 @@ export class PharmacyStockService {
       filters,
     );
     return { items };
+  }
+
+  async inventorySummary(
+    actor: PrescriptionActor,
+  ): Promise<PharmacyStockInventorySummary> {
+    requirePharmacyCapability(actor, "pharmacy.stock.read");
+
+    const [lowStockCount, pendingReorderProposalCount] = await Promise.all([
+      this.stockRepo.countLowStockForPharmacy(actor.tenantId),
+      this.proposalRepo.countPendingForPharmacy(actor.tenantId),
+    ]);
+
+    return { lowStockCount, pendingReorderProposalCount };
   }
 
   async listMovements(
@@ -147,7 +174,7 @@ export class PharmacyStockService {
 
     const plan = buildAdjustPlan(kind, body);
 
-    return await this.txRunner(async (runner: QueryRunner) => {
+    const result = await this.txRunner(async (runner: QueryRunner) => {
       let updated: PharmacyStockItem | null;
 
       if (plan.mode === "reservation_release") {
@@ -230,6 +257,18 @@ export class PharmacyStockService {
         },
       };
     });
+
+    try {
+      await this.lowStockDetection.processStockItem(result.stockItem);
+    } catch (err) {
+      console.warn(
+        `[PharmacyStockService] low-stock detection after adjust failed for stock=${id}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    return result;
   }
 
   private async requireStockItem(

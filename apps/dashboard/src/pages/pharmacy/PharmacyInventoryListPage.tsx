@@ -6,7 +6,7 @@
  */
 
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { format } from "date-fns";
 
@@ -36,6 +36,7 @@ import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { PharmacyInventoryStockDrawer } from "@/components/pharmacy/PharmacyInventoryStockDrawer";
 import {
+  getPharmacyStockSummary,
   listPharmacyStock,
   type ApiPharmacyStockListItem,
   type PharmacyStockAvailabilityStatus,
@@ -98,6 +99,11 @@ function PharmacyInventoryListInner() {
   const discontinued = searchParams.get("discontinued") === "1";
   const search = searchParams.get("search")?.trim() ?? "";
 
+  const { data: summary } = useQuery({
+    queryKey: ["pharmacy", "stock", "summary"],
+    queryFn: () => getPharmacyStockSummary(),
+  });
+
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: [
       "pharmacy",
@@ -149,6 +155,33 @@ function PharmacyInventoryListInner() {
             reorder or marketplace checkout here.
           </p>
         </div>
+
+        {(summary?.lowStockCount ?? 0) > 0 && (
+          <Card className="border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/40">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div>
+                <p className="font-medium text-amber-950 dark:text-amber-100">
+                  {summary!.lowStockCount} item
+                  {summary!.lowStockCount === 1 ? "" : "s"} at or below reorder
+                  threshold
+                </p>
+                <p className="text-sm text-amber-900/80 dark:text-amber-200/80">
+                  {summary!.pendingReorderProposalCount > 0
+                    ? `${summary!.pendingReorderProposalCount} pending reorder proposal${
+                        summary!.pendingReorderProposalCount === 1 ? "" : "s"
+                      }`
+                    : "Review reorder proposals when ready."}
+                </p>
+              </div>
+              <Link
+                to="/pharmacy/reorder-proposals"
+                className="inline-flex h-9 items-center rounded-md bg-amber-900 px-4 text-sm font-medium text-amber-50 hover:bg-amber-800 dark:bg-amber-100 dark:text-amber-950 dark:hover:bg-amber-200"
+              >
+                View reorder proposals
+              </Link>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

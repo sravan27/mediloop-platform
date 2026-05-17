@@ -145,6 +145,91 @@ export class ReorderProposalRepository {
   /**
    * pending → rejected.
    */
+  async findPendingForStockItem(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    runner: Querier = postgresService,
+  ): Promise<ReorderProposal | null> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                         AS id,
+         pharmacy_tenant_id::text         AS pharmacy_tenant_id,
+         stock_item_id::text              AS stock_item_id,
+         suggested_quantity,
+         reason,
+         status,
+         approved_by_user_id::text        AS approved_by_user_id,
+         approved_at,
+         rejected_at,
+         rejection_reason,
+         resulting_supplier_order_id::text AS resulting_supplier_order_id,
+         created_at
+       FROM reorder_proposals
+       WHERE stock_item_id = $1
+         AND pharmacy_tenant_id = $2
+         AND status = 'pending'
+       LIMIT 1`,
+      [stockItemId, pharmacyTenantId],
+    );
+    if (rows.length === 0) return null;
+    return rowToProposal(rows[0] as Record<string, unknown>);
+  }
+
+  async countPendingForPharmacy(
+    pharmacyTenantId: string,
+    runner: Querier = postgresService,
+  ): Promise<number> {
+    const { rows } = await runner.query(
+      `SELECT COUNT(*)::int AS count
+         FROM reorder_proposals
+        WHERE pharmacy_tenant_id = $1
+          AND status = 'pending'`,
+      [pharmacyTenantId],
+    );
+    return Number((rows[0] as Record<string, unknown>).count ?? 0);
+  }
+
+  async insertPending(
+    input: {
+      pharmacyTenantId: string;
+      stockItemId: string;
+      suggestedQuantity: number;
+      reason: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<ReorderProposal> {
+    const { rows } = await runner.query(
+      `INSERT INTO reorder_proposals (
+         pharmacy_tenant_id,
+         stock_item_id,
+         suggested_quantity,
+         reason,
+         status
+       )
+       VALUES ($1, $2, $3, $4, 'pending')
+       RETURNING
+         id::text                         AS id,
+         pharmacy_tenant_id::text         AS pharmacy_tenant_id,
+         stock_item_id::text              AS stock_item_id,
+         suggested_quantity,
+         reason,
+         status,
+         approved_by_user_id::text        AS approved_by_user_id,
+         approved_at,
+         rejected_at,
+         rejection_reason,
+         resulting_supplier_order_id::text AS resulting_supplier_order_id,
+         created_at`,
+      [
+        input.pharmacyTenantId,
+        input.stockItemId,
+        input.suggestedQuantity,
+        input.reason,
+      ],
+    );
+    return rowToProposal(rows[0] as Record<string, unknown>);
+  }
+
   async markRejected(
     proposalId: string,
     pharmacyTenantId: string,

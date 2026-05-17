@@ -737,6 +737,80 @@ export class PharmacyStockRepository {
     if (rows.length === 0) return null;
     return rowToStockItem(rows[0] as Record<string, unknown>);
   }
+
+  /**
+   * Count items at or below reorder threshold (excludes discontinued).
+   */
+  async countLowStockForPharmacy(
+    pharmacyTenantId: string,
+    runner: Querier = postgresService,
+  ): Promise<number> {
+    const { rows } = await runner.query(
+      `SELECT COUNT(*)::int AS count
+         FROM pharmacy_stock_items si
+        WHERE si.pharmacy_tenant_id = $1
+          AND si.reorder_threshold > 0
+          AND si.quantity_available <= si.reorder_threshold
+          AND si.availability_status <> 'not_stocked_anymore'`,
+      [pharmacyTenantId],
+    );
+    return Number((rows[0] as Record<string, unknown>).count ?? 0);
+  }
+
+  async listPharmacyTenantIdsWithLowStock(
+    runner: Querier = postgresService,
+  ): Promise<string[]> {
+    const { rows } = await runner.query(
+      `SELECT DISTINCT pharmacy_tenant_id::text AS pharmacy_tenant_id
+         FROM pharmacy_stock_items
+        WHERE reorder_threshold > 0
+          AND quantity_available <= reorder_threshold
+          AND availability_status <> 'not_stocked_anymore'`,
+    );
+    return (rows as Record<string, unknown>[]).map((row) =>
+      String(row.pharmacy_tenant_id)
+    );
+  }
+
+  async listLowStockCandidatesForPharmacy(
+    pharmacyTenantId: string,
+    limit = 200,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem[]> {
+    const capped = Math.min(Math.max(limit, 1), 500);
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         supplier_reference,
+         expiry_date,
+         batch_number,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE pharmacy_tenant_id = $1
+         AND reorder_threshold > 0
+         AND quantity_available <= reorder_threshold
+         AND availability_status <> 'not_stocked_anymore'
+       ORDER BY quantity_available ASC, updated_at DESC
+       LIMIT $2`,
+      [pharmacyTenantId, capped],
+    );
+    return (rows as Record<string, unknown>[]).map(rowToStockItem);
+  }
 }
 
 function toNumber(v: unknown): number {

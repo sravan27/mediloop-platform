@@ -40,6 +40,7 @@ export const KNOWN_PREFERENCE_CATEGORIES = [
   "messaging",
   "order_payment",
   "pharmacy_alert",
+  "pharmacy_stock",
   "prescription",
   "recurring_plan",
   "refill",

@@ -5,6 +5,10 @@
 
 name: Backend CI
 
+# actions/checkout@v4 and other JS actions: use Node 24 (Node 20 deprecated on runners).
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 on:
   push:
     branches: [main, develop]

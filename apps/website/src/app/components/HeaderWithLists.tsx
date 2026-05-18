@@ -123,7 +123,7 @@ export function HeaderWithLists() {
     { label: "For Healthcare Providers", icon: <Stethoscope className="w-4 h-4" />, href: "#/providers" },
     { label: "For Pharmacists", icon: <Pill className="w-4 h-4" />, href: "#/pharmacists" },
     { label: "For Health Organizations", icon: <Building2 className="w-4 h-4" />, href: "#/organizations" },
-    { label: "Become a Partner", icon: <HandshakeIcon className="w-4 h-4" />, href: "#/partner" }
+    { label: "Become a Partner", icon: <HandshakeIcon className="w-4 h-4" />, href: "#/become-partner" }
   ];
 
   const aboutMenu = [

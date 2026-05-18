@@ -1,11 +1,15 @@
-import { ArrowRight, TrendingUp, Users, DollarSign, Handshake, Store, Smartphone, Heart, Package, BarChart3, Globe, Zap, CheckCircle, Code, ShoppingCart } from "lucide-react";
+import { ArrowRight, TrendingUp, Users, DollarSign, Handshake, Store, Smartphone, Heart, Package, BarChart3, Globe, Zap, CheckCircle, Code, ShoppingCart, LogIn } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { useLanguage } from "../contexts/LanguageContext";
+import { buildSupplierPortalLoginUrl } from "../../lib/navigation/providerNav";
+
+const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "http://localhost:3000";
 
 export function BecomeAPartnerPage() {
   const { t } = useLanguage();
+  const supplierLoginUrl = buildSupplierPortalLoginUrl(DASHBOARD_URL);
   
   const partnerTypes = [
     {
@@ -82,14 +86,41 @@ export function BecomeAPartnerPage() {
             <p className="text-xl text-gray-600">
               {t('becomePartnerPage.heroSubtitle')}
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
-              <Button className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white px-10 py-6 text-lg rounded-xl shadow-xl">
-                {t('becomePartnerPage.applyPartnership')}
-                <ArrowRight className="ml-2 w-5 h-5" />
-              </Button>
-              <Button variant="outline" className="border-2 border-purple-600 text-purple-600 hover:bg-purple-50 px-10 py-6 text-lg rounded-xl">
-                {t('becomePartnerPage.contactSales')}
-              </Button>
+            <div className="grid sm:grid-cols-2 gap-6 max-w-3xl mx-auto pt-8 text-left">
+              <Card className="p-6 border-2 border-violet-200 bg-white/90 shadow-lg">
+                <p className="text-sm font-semibold uppercase tracking-wide text-violet-600 mb-2">
+                  {t('becomePartnerPage.existingPartnerLabel')}
+                </p>
+                <p className="text-gray-600 text-sm mb-4">
+                  {t('becomePartnerPage.existingPartnerDesc')}
+                </p>
+                <Button
+                  className="w-full bg-violet-600 hover:bg-violet-700 text-white"
+                  onClick={() => {
+                    window.location.href = supplierLoginUrl;
+                  }}
+                >
+                  <LogIn className="w-4 h-4 mr-2" />
+                  {t('becomePartnerPage.signInSupplierPortal')}
+                </Button>
+              </Card>
+              <Card className="p-6 border-2 border-purple-200 bg-white/90 shadow-lg">
+                <p className="text-sm font-semibold uppercase tracking-wide text-purple-600 mb-2">
+                  {t('becomePartnerPage.newProviderLabel')}
+                </p>
+                <p className="text-gray-600 text-sm mb-4">
+                  {t('becomePartnerPage.newProviderDesc')}
+                </p>
+                <Button
+                  className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white"
+                  onClick={() => {
+                    window.location.href = "#/become-partner/apply";
+                  }}
+                >
+                  {t('becomePartnerPage.applyPartnership')}
+                  <ArrowRight className="ml-2 w-5 h-5" />
+                </Button>
+              </Card>
             </div>
           </div>
         </div>
@@ -351,12 +382,23 @@ export function BecomeAPartnerPage() {
               {t('becomePartnerPage.ctaSubtitle')}
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button className="bg-white text-purple-600 hover:bg-gray-100 px-10 py-6 text-lg rounded-xl shadow-xl">
+              <Button
+                className="bg-white text-purple-600 hover:bg-gray-100 px-10 py-6 text-lg rounded-xl shadow-xl"
+                onClick={() => {
+                  window.location.href = "#/become-partner/apply";
+                }}
+              >
                 {t('becomePartnerPage.applyNow')}
                 <ArrowRight className="ml-2 w-5 h-5" />
               </Button>
-              <Button variant="outline" className="border-2 border-white bg-white/10 text-white hover:bg-white hover:text-purple-600 px-10 py-6 text-lg rounded-xl backdrop-blur-sm">
-                {t('becomePartnerPage.contactTeam')}
+              <Button
+                variant="outline"
+                className="border-2 border-white bg-white/10 text-white hover:bg-white hover:text-purple-600 px-10 py-6 text-lg rounded-xl backdrop-blur-sm"
+                onClick={() => {
+                  window.location.href = supplierLoginUrl;
+                }}
+              >
+                {t('becomePartnerPage.signInSupplierPortal')}
               </Button>
             </div>
           </div>

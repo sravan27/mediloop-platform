@@ -26,6 +26,7 @@ const PUBLIC_ROUTES = [
   "/api/luxtrust",
   "/api/clinical/platform-stats",
   "/api/subscriptions/plans",
+  "/api/partner-applications",
   "/ws/notifications",
 ];
 

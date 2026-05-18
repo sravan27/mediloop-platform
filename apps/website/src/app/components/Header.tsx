@@ -1,7 +1,7 @@
 import { useAuth } from "./AuthContext";
 import type { UserRole } from "./AuthContext";
 import { Button } from "./ui/button";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import mediloopLogo from "figma:asset/d42e637aed9b95bedc02c3e1d6cca97f04e824fc.png";
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import {
@@ -44,7 +44,7 @@ import {
   FileText, 
   Truck, 
   Clock, 
-  Users, 
+  Users,
   Stethoscope, 
   Building2, 
   HandshakeIcon, 
@@ -53,9 +53,16 @@ import {
   LogOut, 
   ChevronDown, 
   RefreshCw,
-  Briefcase
+  Briefcase,
+  Menu,
+  X,
+  Store,
 } from "lucide-react";
 import { useLanguage } from "../contexts/LanguageContext";
+import {
+  buildProviderNavItems,
+  type ProviderNavItemId,
+} from "../../lib/navigation/providerNav";
 
 const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "http://localhost:3000";
 
@@ -218,8 +225,23 @@ export function Header() {
     { label: t('nav.forHealthcareProviders'), icon: <Stethoscope className="w-4 h-4" />, href: "#/for-providers" },
     { label: t('nav.forPharmacists'), icon: <Pill className="w-4 h-4" />, href: "#/for-pharmacists" },
     { label: t('nav.forOrganizations'), icon: <Building2 className="w-4 h-4" />, href: "#/for-organizations" },
-    { label: t('nav.partner'), icon: <HandshakeIcon className="w-4 h-4" />, href: "#/become-partner" }
+    { label: t('nav.partner'), icon: <HandshakeIcon className="w-4 h-4" />, href: "#/become-partner" },
   ];
+
+  const providerNavIcons: Record<ProviderNavItemId, ReactNode> = {
+    "become-partner": <HandshakeIcon className="w-4 h-4" />,
+    "supplier-portal": <Store className="w-4 h-4" />,
+    "pharmacy-solutions": <Pill className="w-4 h-4" />,
+    "clinics-hospitals": <Building2 className="w-4 h-4" />,
+    "partner-program": <Briefcase className="w-4 h-4" />,
+  };
+
+  const forProvidersMenu = buildProviderNavItems().map((item) => ({
+    id: item.id,
+    label: t(`nav.${item.labelKey}`),
+    icon: providerNavIcons[item.id],
+    href: item.href,
+  }));
 
   const aboutMenu = [
     { label: t('nav.aboutUs'), href: "#/about-us" },
@@ -403,6 +425,32 @@ export function Header() {
                 </NavigationMenuContent>
               </NavigationMenuItem>
 
+              {/* For Providers gateway */}
+              <NavigationMenuItem>
+                <NavigationMenuTrigger className="text-gray-700 hover:text-teal-600 data-[state=open]:text-teal-600 bg-transparent hover:bg-violet-50 data-[state=open]:bg-violet-50 text-base">
+                  {t('nav.forProviders')}
+                </NavigationMenuTrigger>
+                <NavigationMenuContent>
+                  <ul className="w-80 p-0 m-0">
+                    {forProvidersMenu.map((item) => (
+                      <li key={item.id}>
+                        <NavigationMenuLink asChild>
+                          <a
+                            href={item.href}
+                            className="flex items-center gap-3 px-4 py-3.5 hover:bg-violet-50 transition-colors text-gray-700 hover:text-violet-700 no-underline"
+                          >
+                            <div className="text-gray-600 flex items-center justify-center flex-shrink-0">
+                              {item.icon}
+                            </div>
+                            <span className="font-medium">{item.label}</span>
+                          </a>
+                        </NavigationMenuLink>
+                      </li>
+                    ))}
+                  </ul>
+                </NavigationMenuContent>
+              </NavigationMenuItem>
+
               {/* About Dropdown */}
               <NavigationMenuItem>
                 <NavigationMenuTrigger className="text-gray-700 hover:text-teal-600 data-[state=open]:text-teal-600 bg-transparent hover:bg-teal-50 data-[state=open]:bg-teal-50 text-base">
@@ -447,6 +495,15 @@ export function Header() {
             
             {/* Cart Button */}
             <CartButton isOpen={cartOpen} onOpenChange={setCartOpen} />
+
+            <button
+              type="button"
+              className="lg:hidden p-2 text-gray-700"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
 
             <div className="hidden md:flex items-center space-x-2">
               {isAuthenticated ? (
@@ -558,12 +615,32 @@ export function Header() {
         {mobileMenuOpen && (
           <div className="lg:hidden py-4 border-t border-gray-100">
             <div className="flex flex-col space-y-4">
-              <a href="#/products" className="text-gray-700 font-medium">Products</a>
+              <a href="#/products" className="text-gray-700 font-medium">{t('nav.products')}</a>
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 pt-2">
+                {t('nav.solutions')}
+              </p>
+              {solutionsMenu.map((item, index) => (
+                <a key={index} href={item.href} className="text-gray-700 font-medium pl-2">
+                  {item.label}
+                </a>
+              ))}
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 pt-2">
+                {t('nav.forProviders')}
+              </p>
+              {forProvidersMenu.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.href}
+                  className="text-gray-700 font-medium pl-2"
+                >
+                  {item.label}
+                </a>
+              ))}
               <a href="#/blog" className="text-gray-700 font-medium">Blog</a>
-              <a href="#/careers" className="text-gray-700 font-medium">Careers</a>
-              <a href="#/about" className="text-gray-700 font-medium">About</a>
+              <a href="#/careers" className="text-gray-700 font-medium">{t('nav.careers')}</a>
+              <a href="#/about" className="text-gray-700 font-medium">{t('nav.about')}</a>
               <a href="#/rewards" className="text-gray-700 font-medium">Rewards</a>
-              <a href="#/contact" className="text-gray-700 font-medium">Contact</a>
+              <a href="#/contact" className="text-gray-700 font-medium">{t('nav.contact')}</a>
               <div className="pt-4 border-t border-gray-100 flex flex-col space-y-3">
                 {isAuthenticated ? (
                   <>

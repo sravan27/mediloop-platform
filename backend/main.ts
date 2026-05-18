@@ -68,6 +68,7 @@ import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
 } from "./modules/prescriptions/eventHandlers/index.ts";
+import { partnerApplicationRoutes } from "./modules/partners/routes/partnerApplications.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -163,6 +164,10 @@ app.use(stripeOrderWebhookRoutes.routes());
 app.use(stripeOrderWebhookRoutes.allowedMethods());
 app.use(deliveryScanRoutes.routes());
 app.use(deliveryScanRoutes.allowedMethods());
+
+// Public partnership application intake (no JWT; rate-limited).
+app.use(partnerApplicationRoutes.routes());
+app.use(partnerApplicationRoutes.allowedMethods());
 
 /** Worker → Deno: fan-out to in-memory WebSocket connections (BullMQ worker HTTP call). */
 app.use(async (ctx, next) => {

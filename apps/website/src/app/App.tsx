@@ -45,6 +45,23 @@ const MedicationDeliveryPage = lazy(() => import('./components/MedicationDeliver
 const ChronicCareManagementPage = lazy(() => import('./components/ChronicCareManagementPage').then(m => ({ default: m.ChronicCareManagementPage })));
 const ForHealthOrganizationsPage = lazy(() => import('./components/ForHealthOrganizationsPage').then(m => ({ default: m.ForHealthOrganizationsPage })));
 const BecomeAPartnerPage = lazy(() => import('./components/BecomeAPartnerPage').then(m => ({ default: m.BecomeAPartnerPage })));
+const SupplierPortalEntryPage = lazy(() =>
+  import('./components/providers/SupplierPortalEntryPage').then((m) => ({ default: m.SupplierPortalEntryPage })),
+);
+const PharmacySolutionsGatewayPage = lazy(() =>
+  import('./components/providers/PharmacySolutionsGatewayPage').then((m) => ({ default: m.PharmacySolutionsGatewayPage })),
+);
+const ClinicsHospitalsGatewayPage = lazy(() =>
+  import('./components/providers/ClinicsHospitalsGatewayPage').then((m) => ({ default: m.ClinicsHospitalsGatewayPage })),
+);
+const PartnerProgramGatewayPage = lazy(() =>
+  import('./components/providers/PartnerProgramGatewayPage').then((m) => ({ default: m.PartnerProgramGatewayPage })),
+);
+const PartnerApplicationFormPage = lazy(() =>
+  import('./components/providers/PartnerApplicationFormPage').then((m) => ({
+    default: m.PartnerApplicationFormPage,
+  })),
+);
 const WhyWeCarePage = lazy(() => import('./components/WhyWeCarePage').then(m => ({ default: m.WhyWeCarePage })));
 const WhyMedloopPage = lazy(() => import('./components/WhyMedloopPage').then(m => ({ default: m.WhyMedloopPage })));
 const AboutUsPage = lazy(() => import('./components/AboutUsPage').then(m => ({ default: m.AboutUsPage })));
@@ -257,6 +274,11 @@ export default function App() {
                 <Route path="/chronic-care" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ChronicCareManagementPage /></PublicPageLayout></Suspense>} />
                 <Route path="/for-organizations" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ForHealthOrganizationsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/become-partner" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><BecomeAPartnerPage /></PublicPageLayout></Suspense>} />
+                <Route path="/become-partner/apply" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PartnerApplicationFormPage /></PublicPageLayout></Suspense>} />
+                <Route path="/providers/supplier-portal" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><SupplierPortalEntryPage /></PublicPageLayout></Suspense>} />
+                <Route path="/providers/pharmacy-solutions" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PharmacySolutionsGatewayPage /></PublicPageLayout></Suspense>} />
+                <Route path="/providers/clinics-hospitals" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ClinicsHospitalsGatewayPage /></PublicPageLayout></Suspense>} />
+                <Route path="/providers/partner-program" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PartnerProgramGatewayPage /></PublicPageLayout></Suspense>} />
                 <Route path="/why-we-care" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><WhyWeCarePage /></PublicPageLayout></Suspense>} />
                 <Route path="/why-mediloop" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><WhyMedloopPage /></PublicPageLayout></Suspense>} />
                 <Route path="/about-us" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><AboutUsPage /></PublicPageLayout></Suspense>} />

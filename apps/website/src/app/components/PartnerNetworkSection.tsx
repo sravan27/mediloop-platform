@@ -99,7 +99,7 @@ export function PartnerNetworkSection() {
             <Button 
               size="lg" 
               className="bg-white text-purple-600 hover:bg-gray-100 px-8 py-4 rounded-xl font-semibold"
-              onClick={() => window.location.href = "#partner"}
+              onClick={() => window.location.href = "#/become-partner"}
             >
               {t('partner.becomePartner')}
               <ArrowRight className="w-5 h-5 ml-2" />
@@ -108,7 +108,7 @@ export function PartnerNetworkSection() {
               variant="outline" 
               size="lg" 
               className="border-white bg-white/10 text-white hover:bg-white hover:text-purple-600 px-8 py-4 rounded-xl backdrop-blur-sm"
-              onClick={() => window.location.href = "#partner"}
+              onClick={() => window.location.href = "#/become-partner"}
             >
               {t('partner.learnMore')}
             </Button>

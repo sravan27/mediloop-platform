@@ -405,6 +405,11 @@ export interface SupplierOrderItem {
   quantityReceived: number;
   unitCost: number | null;
   expectedDeliveryDate: string | null;
+  b2bSupplierProductId: string | null;
+  supplierSku: string | null;
+  packSize: number | null;
+  currency: string | null;
+  regulatoryType: string | null;
   createdAt: string;
 }
 
@@ -420,7 +425,22 @@ export interface ReorderProposal {
   rejectedAt: string | null;
   rejectionReason: string | null;
   resultingSupplierOrderId: string | null;
+  b2bSupplierProductId: string | null;
   createdAt: string;
+}
+
+/** Linked B2B catalogue row (no PHI). */
+export interface ReorderProposalCatalogLink {
+  productId: string;
+  supplierTenantId: string;
+  supplierLegalName: string;
+  supplierTradingName: string | null;
+  supplierSku: string;
+  displayName: string;
+  unitPrice: string;
+  currency: string;
+  packSize: number;
+  regulatoryType: string;
 }
 
 /** List row — proposal joined to stock item medication labels. */
@@ -428,6 +448,7 @@ export interface ReorderProposalListItem extends ReorderProposal {
   medicationCode: string;
   medicationCodeSystem: MedicationCodeSystem;
   medicationName: string;
+  linkedCatalogProduct: ReorderProposalCatalogLink | null;
 }
 
 export interface SupplierOrderListItem {
@@ -480,6 +501,7 @@ export interface RejectReorderProposalBody {
 }
 
 export interface CreateSupplierOrderLineInput {
+  b2bSupplierProductId?: string | null;
   medicationCode: string;
   medicationCodeSystem: MedicationCodeSystem;
   medicationName: string;

@@ -67,6 +67,11 @@ function orderLine(): SupplierOrderItem {
     quantityReceived: 0,
     unitCost: null,
     expectedDeliveryDate: null,
+    b2bSupplierProductId: null,
+    supplierSku: null,
+    packSize: null,
+    currency: null,
+    regulatoryType: null,
     createdAt: "2026-05-10T12:00:00.000Z",
   };
 }

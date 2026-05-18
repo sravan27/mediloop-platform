@@ -22,6 +22,10 @@ import {
   reorderProposalRepository,
 } from "../repositories/reorderProposalRepository.ts";
 import {
+  PharmacyB2bCatalogRepository,
+  pharmacyB2bCatalogRepository,
+} from "../../supplier/repositories/pharmacyB2bCatalogRepository.ts";
+import {
   StockLowStockAlertRepository,
   stockLowStockAlertRepository,
 } from "../repositories/stockLowStockAlertRepository.ts";
@@ -59,6 +63,8 @@ export class LowStockDetectionService {
     private readonly stockRepo: PharmacyStockRepository = pharmacyStockRepository,
     private readonly proposalRepo: ReorderProposalRepository =
       reorderProposalRepository,
+    private readonly catalogRepo: PharmacyB2bCatalogRepository =
+      pharmacyB2bCatalogRepository,
     private readonly alertRepo: StockLowStockAlertRepository =
       stockLowStockAlertRepository,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
@@ -182,12 +188,20 @@ export class LowStockDetectionService {
       runner,
     );
     if (!proposal) {
+      const b2bSupplierProductId = await this.catalogRepo
+        .findUniqueActiveProductIdForMedication(
+          item.pharmacyTenantId,
+          item.medicationCode,
+          item.medicationCodeSystem,
+          runner,
+        );
       proposal = await this.proposalRepo.insertPending(
         {
           pharmacyTenantId: item.pharmacyTenantId,
           stockItemId: item.id,
           suggestedQuantity: suggestedReorderQuantity(item),
           reason: "quantity_at_or_below_reorder_threshold",
+          b2bSupplierProductId,
         },
         runner,
       );

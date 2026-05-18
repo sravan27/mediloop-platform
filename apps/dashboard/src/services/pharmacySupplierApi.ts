@@ -21,6 +21,19 @@ export type SupplierOrderStatus =
   | "received"
   | "cancelled";
 
+export interface ApiReorderProposalCatalogLink {
+  productId: string;
+  supplierTenantId: string;
+  supplierLegalName: string;
+  supplierTradingName: string | null;
+  supplierSku: string;
+  displayName: string;
+  unitPrice: string;
+  currency: string;
+  packSize: number;
+  regulatoryType: string;
+}
+
 export interface ApiReorderProposalListItem {
   id: string;
   pharmacyTenantId: string;
@@ -33,10 +46,12 @@ export interface ApiReorderProposalListItem {
   rejectedAt: string | null;
   rejectionReason: string | null;
   resultingSupplierOrderId: string | null;
+  b2bSupplierProductId: string | null;
   createdAt: string;
   medicationCode: string;
   medicationCodeSystem: string;
   medicationName: string;
+  linkedCatalogProduct: ApiReorderProposalCatalogLink | null;
 }
 
 export interface ApiSupplierOrderListItem {
@@ -52,6 +67,23 @@ export interface ApiSupplierOrderListItem {
   lineCount: number;
 }
 
+export interface ApiPharmacyB2bCatalogProduct {
+  productId: string;
+  supplierTenantId: string;
+  supplierLegalName: string;
+  supplierTradingName: string | null;
+  supplierSku: string;
+  displayName: string;
+  unitPrice: string;
+  currency: string;
+  packSize: number;
+  minimumOrderQuantity: number;
+  availabilityStatus: string;
+  regulatoryType: string;
+  visibility: string;
+  medicationCatalogId: string | null;
+}
+
 export interface ApiSupplierOrderItem {
   id: string;
   supplierOrderId: string;
@@ -62,6 +94,11 @@ export interface ApiSupplierOrderItem {
   quantityReceived: number;
   unitCost: number | null;
   expectedDeliveryDate: string | null;
+  b2bSupplierProductId: string | null;
+  supplierSku: string | null;
+  packSize: number | null;
+  currency: string | null;
+  regulatoryType: string | null;
   createdAt: string;
 }
 
@@ -253,14 +290,33 @@ export async function receiveSupplierOrder(
   );
 }
 
+export async function searchPharmacySupplierProducts(params: {
+  search?: string;
+  supplierTenantId?: string;
+  regulatoryType?: string;
+  limit?: number;
+} = {}): Promise<{ items: ApiPharmacyB2bCatalogProduct[] }> {
+  const url = new URL(`${MEDILOOP_API_BASE}/api/pharmacy/suppliers/products`);
+  if (params.search) url.searchParams.set("search", params.search);
+  if (params.supplierTenantId) {
+    url.searchParams.set("supplierTenantId", params.supplierTenantId);
+  }
+  if (params.regulatoryType) {
+    url.searchParams.set("regulatoryType", params.regulatoryType);
+  }
+  if (params.limit != null) url.searchParams.set("limit", String(params.limit));
+  return await fetchJson(url.toString(), { method: "GET" });
+}
+
 export async function createSupplierOrder(body: {
   notes?: string;
   expectedDeliveryDate?: string;
   supplierId?: string;
   items: Array<{
-    medicationCode: string;
-    medicationCodeSystem: string;
-    medicationName: string;
+    b2bSupplierProductId?: string;
+    medicationCode?: string;
+    medicationCodeSystem?: string;
+    medicationName?: string;
     quantityOrdered: number;
     unitCost?: number;
     expectedDeliveryDate?: string;

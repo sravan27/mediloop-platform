@@ -116,10 +116,12 @@ function fakeProposal(
     rejectedAt: null,
     rejectionReason: null,
     resultingSupplierOrderId: null,
+    b2bSupplierProductId: null,
     createdAt: "2026-05-10T12:00:00.000Z",
     medicationCode: "3400930000000",
     medicationCodeSystem: "CIP13",
     medicationName: "Paracetamol 500mg",
+    linkedCatalogProduct: null,
     ...overrides,
   };
 }

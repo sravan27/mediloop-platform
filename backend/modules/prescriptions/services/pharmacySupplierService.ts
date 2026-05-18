@@ -7,9 +7,16 @@
  *   GET  /api/pharmacy/supplier-orders
  *   GET  /api/pharmacy/supplier-orders/:orderId
  *   POST /api/pharmacy/supplier-orders
+ *   GET  /api/pharmacy/suppliers/products
  */
 
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
+import {
+  PharmacyB2bCatalogRepository,
+  pharmacyB2bCatalogRepository,
+} from "../../supplier/repositories/pharmacyB2bCatalogRepository.ts";
+import type { PharmacyB2bCatalogProduct } from "../../supplier/types/pharmacyB2bCatalog.ts";
+import { PRODUCT_REGULATION_TYPES } from "../../supplier/types/b2bSupplierProduct.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import {
   type QueryRunner,
@@ -95,6 +102,13 @@ export interface ListSupplierOrdersQuery {
   offset?: number | string | null;
 }
 
+export interface SearchPharmacySupplierProductsQuery {
+  search?: string | null;
+  supplierTenantId?: string | null;
+  regulatoryType?: string | null;
+  limit?: number | string | null;
+}
+
 export class PharmacySupplierService {
   constructor(
     private readonly proposalRepo: ReorderProposalRepository =
@@ -105,12 +119,39 @@ export class PharmacySupplierService {
       new PharmacyStockRepository(),
     private readonly movementRepo: StockMovementRepository =
       new StockMovementRepository(),
+    private readonly catalogRepo: PharmacyB2bCatalogRepository =
+      pharmacyB2bCatalogRepository,
     private readonly lowStockDetection: LowStockDetectionService =
       lowStockDetectionService,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
   ) {}
+
+  async searchSupplierProducts(
+    actor: PrescriptionActor,
+    query: SearchPharmacySupplierProductsQuery = {},
+  ): Promise<{ items: PharmacyB2bCatalogProduct[] }> {
+    requirePharmacyCapability(actor, "pharmacy.supplier_order.read");
+    const supplierTenantId = query.supplierTenantId?.trim()
+      ? parseUuid(
+        query.supplierTenantId,
+        "invalid_supplier_tenant_id",
+        "supplierTenantId must be a UUID.",
+      )
+      : null;
+    const regulatoryType = query.regulatoryType?.trim()
+      ? parseCatalogRegulatoryType(query.regulatoryType)
+      : null;
+
+    const items = await this.catalogRepo.searchForPharmacy(actor.tenantId, {
+      search: query.search ?? null,
+      supplierTenantId,
+      regulatoryType,
+      limit: Math.min(parseLimit(query.limit), 50),
+    });
+    return { items };
+  }
 
   async listProposals(
     actor: PrescriptionActor,
@@ -175,21 +216,34 @@ export class PharmacySupplierService {
       );
     }
 
-    const line: CreateSupplierOrderLineInput = {
-      medicationCode: stockItem.medicationCode,
-      medicationCodeSystem: stockItem.medicationCodeSystem,
-      medicationName: stockItem.medicationName,
-      quantityOrdered: quantity,
-    };
+    const { items: orderLines, supplierId: catalogSupplierId } = proposal
+        .b2bSupplierProductId
+      ? await this.resolveOrderLines(actor, [{
+        b2bSupplierProductId: proposal.b2bSupplierProductId,
+        medicationCode: stockItem.medicationCode,
+        medicationCodeSystem: stockItem.medicationCodeSystem,
+        medicationName: stockItem.medicationName,
+        quantityOrdered: quantity,
+      }], null)
+      : {
+        items: [{
+          medicationCode: stockItem.medicationCode,
+          medicationCodeSystem: stockItem.medicationCodeSystem,
+          medicationName: stockItem.medicationName,
+          quantityOrdered: quantity,
+        }],
+        supplierId: null,
+      };
 
     return await this.txRunner(async (runner: QueryRunner) => {
       const { order, items } = await this.orderRepo.createDraft(
         {
           pharmacyTenantId: actor.tenantId,
           createdByUserId: actor.userId,
+          supplierId: catalogSupplierId,
           notes,
           expectedDeliveryDate,
-          items: [line],
+          items: orderLines,
         },
         runner,
       );
@@ -423,26 +477,30 @@ export class PharmacySupplierService {
     body: CreateSupplierOrderBody,
   ): Promise<SupplierOrderDetail> {
     requirePharmacyCapability(actor, "pharmacy.supplier_order.create");
-    const items = parseCreateOrderItems(body);
+    const parsedItems = parseCreateOrderItems(body);
+    const { items, supplierId: catalogSupplierId } = await this.resolveOrderLines(
+      actor,
+      parsedItems,
+      body.supplierId != null && body.supplierId !== ""
+        ? parseUuid(
+          body.supplierId,
+          "invalid_supplier_id",
+          "supplierId must be a UUID.",
+        )
+        : null,
+    );
     const notes = parseOptionalNotes(body.notes);
     const expectedDeliveryDate = parseOptionalDate(
       body.expectedDeliveryDate,
       "expectedDeliveryDate",
     );
-    const supplierId = body.supplierId != null && body.supplierId !== ""
-      ? parseUuid(
-        body.supplierId,
-        "invalid_supplier_id",
-        "supplierId must be a UUID.",
-      )
-      : null;
 
     return await this.txRunner(async (runner: QueryRunner) => {
       const { order, items: lines } = await this.orderRepo.createDraft(
         {
           pharmacyTenantId: actor.tenantId,
           createdByUserId: actor.userId,
-          supplierId,
+          supplierId: catalogSupplierId,
           notes,
           expectedDeliveryDate,
           items,
@@ -814,6 +872,80 @@ export class PharmacySupplierService {
 
     return txResult;
   }
+
+  private async resolveOrderLines(
+    actor: PrescriptionActor,
+    lines: CreateSupplierOrderLineInput[],
+    supplierIdFromBody: string | null,
+  ): Promise<{ items: CreateSupplierOrderLineInput[]; supplierId: string | null }> {
+    const resolved: CreateSupplierOrderLineInput[] = [];
+    let catalogSupplierId: string | null = null;
+
+    for (const [index, line] of lines.entries()) {
+      const b2bId = line.b2bSupplierProductId?.trim() ?? "";
+      if (b2bId) {
+        const product = await this.catalogRepo.findAccessibleProductForPharmacy(
+          b2bId,
+          actor.tenantId,
+        );
+        if (!product) {
+          throw PrescriptionServiceError.notFound(
+            "b2b_product_not_found",
+            `Line ${index + 1}: B2B catalogue product is not available for this pharmacy.`,
+          );
+        }
+        if (
+          catalogSupplierId != null &&
+          catalogSupplierId !== product.supplierTenantId
+        ) {
+          throw PrescriptionServiceError.badRequest(
+            "mixed_supplier_catalog_lines",
+            "All catalogue lines on one order must belong to the same supplier.",
+          );
+        }
+        catalogSupplierId = product.supplierTenantId;
+
+        if (
+          supplierIdFromBody != null &&
+          supplierIdFromBody !== product.supplierTenantId
+        ) {
+          throw PrescriptionServiceError.badRequest(
+            "supplier_id_mismatch",
+            "supplierId does not match the catalogue product supplier.",
+          );
+        }
+
+        const medicationCode = product.medicationCode?.trim() ||
+          product.supplierSku;
+        const medicationCodeSystem = product.medicationCodeSystem
+          ? parseCodeSystem(product.medicationCodeSystem)
+          : "internal";
+
+        resolved.push({
+          b2bSupplierProductId: product.productId,
+          medicationCode,
+          medicationCodeSystem,
+          medicationName: product.displayName,
+          quantityOrdered: line.quantityOrdered,
+          unitCost: Number(product.unitPrice),
+          expectedDeliveryDate: line.expectedDeliveryDate,
+        });
+        continue;
+      }
+
+      if (!line.medicationCode?.trim() || !line.medicationName?.trim()) {
+        throw PrescriptionServiceError.badRequest(
+          "invalid_order_line",
+          `Line ${index + 1}: medicationCode and medicationName are required for manual lines.`,
+        );
+      }
+
+      resolved.push(line);
+    }
+
+    const supplierId = supplierIdFromBody ?? catalogSupplierId;
+    return { items: resolved, supplierId };
+  }
 }
 
 function minimalSupplierOrderDetail(
@@ -979,6 +1111,42 @@ function parseCreateOrderItems(
     );
   }
   return body.items.map((line, index) => {
+    const b2bSupplierProductId = typeof line?.b2bSupplierProductId === "string"
+      ? line.b2bSupplierProductId.trim()
+      : "";
+    const quantityOrdered = parsePositiveQuantity(
+      line?.quantityOrdered,
+      `items[${index}].quantityOrdered`,
+    );
+    const expectedDeliveryDate = line?.expectedDeliveryDate != null
+      ? parseOptionalDate(
+        line.expectedDeliveryDate,
+        `items[${index}].expectedDeliveryDate`,
+      )
+      : undefined;
+
+    if (b2bSupplierProductId) {
+      parseUuid(
+        b2bSupplierProductId,
+        "invalid_b2b_product_id",
+        `Line ${index + 1}: b2bSupplierProductId must be a UUID.`,
+      );
+      return {
+        b2bSupplierProductId,
+        medicationCode: typeof line?.medicationCode === "string"
+          ? line.medicationCode.trim()
+          : "",
+        medicationCodeSystem: typeof line?.medicationCodeSystem === "string"
+          ? parseCodeSystem(line.medicationCodeSystem)
+          : "internal",
+        medicationName: typeof line?.medicationName === "string"
+          ? line.medicationName.trim()
+          : "",
+        quantityOrdered,
+        expectedDeliveryDate: expectedDeliveryDate ?? undefined,
+      };
+    }
+
     const medicationCode = typeof line?.medicationCode === "string"
       ? line.medicationCode.trim()
       : "";
@@ -998,18 +1166,8 @@ function parseCreateOrderItems(
         `Line ${index + 1}: medicationName is required.`,
       );
     }
-    const quantityOrdered = parsePositiveQuantity(
-      line?.quantityOrdered,
-      `items[${index}].quantityOrdered`,
-    );
     const unitCost = line?.unitCost != null
       ? parseOptionalUnitCost(line.unitCost)
-      : undefined;
-    const expectedDeliveryDate = line?.expectedDeliveryDate != null
-      ? parseOptionalDate(
-        line.expectedDeliveryDate,
-        `items[${index}].expectedDeliveryDate`,
-      )
       : undefined;
     return {
       medicationCode,
@@ -1020,6 +1178,17 @@ function parseCreateOrderItems(
       expectedDeliveryDate: expectedDeliveryDate ?? undefined,
     };
   });
+}
+
+function parseCatalogRegulatoryType(raw: string): string {
+  const value = raw.trim();
+  if (!(PRODUCT_REGULATION_TYPES as readonly string[]).includes(value)) {
+    throw PrescriptionServiceError.badRequest(
+      "invalid_regulatory_type",
+      "Unknown regulatory type filter.",
+    );
+  }
+  return value;
 }
 
 function parseCodeSystem(raw: unknown): MedicationCodeSystem {

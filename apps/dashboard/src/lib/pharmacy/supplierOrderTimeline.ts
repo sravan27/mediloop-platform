@@ -18,6 +18,11 @@ export interface LineReceiveSummary {
   quantityReceived: number;
   quantityRemaining: number;
   receiveState: "pending" | "partial" | "complete";
+  supplierSku: string | null;
+  packSize: number | null;
+  regulatoryType: string | null;
+  unitCost: number | null;
+  currency: string | null;
 }
 
 export function formatStaffUserId(userId: string | null | undefined): string {
@@ -46,6 +51,11 @@ export function summarizeLineItems(items: ApiSupplierOrderItem[]): LineReceiveSu
       quantityReceived: line.quantityReceived,
       quantityRemaining,
       receiveState,
+      supplierSku: line.supplierSku,
+      packSize: line.packSize,
+      regulatoryType: line.regulatoryType,
+      unitCost: line.unitCost,
+      currency: line.currency,
     };
   });
 }

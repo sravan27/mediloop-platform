@@ -213,6 +213,7 @@ function PharmacyReorderProposalsInner() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Medication</TableHead>
+                  <TableHead>B2B catalogue</TableHead>
                   <TableHead className="text-right">Qty</TableHead>
                   <TableHead>Reason</TableHead>
                   <TableHead>Status</TableHead>
@@ -228,6 +229,31 @@ function PharmacyReorderProposalsInner() {
                       <div className="text-xs text-muted-foreground">
                         {row.medicationCodeSystem} · {row.medicationCode}
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {row.linkedCatalogProduct ? (
+                        <div className="text-sm">
+                          <div className="font-medium">
+                            {row.linkedCatalogProduct.displayName}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {row.linkedCatalogProduct.supplierTradingName ??
+                              row.linkedCatalogProduct.supplierLegalName}
+                            {" · "}
+                            {row.linkedCatalogProduct.supplierSku}
+                            {" · "}
+                            {row.linkedCatalogProduct.unitPrice}{" "}
+                            {row.linkedCatalogProduct.currency}
+                          </div>
+                        </div>
+                      ) : (
+                        <span
+                          className="text-xs text-amber-800"
+                          data-testid="proposal-manual-matching"
+                        >
+                          Manual matching required
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {row.suggestedQuantity}

@@ -279,6 +279,35 @@ export function receiveSupplierOrderHandler(
   };
 }
 
+export function searchPharmacySupplierProductsHandler(
+  service: PharmacySupplierService = pharmacySupplierService,
+) {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const sp = ctx.request.url.searchParams;
+      const page = await service.searchSupplierProducts(actor, {
+        search: sp.get("search"),
+        supplierTenantId: sp.get("supplierTenantId"),
+        regulatoryType: sp.get("regulatoryType"),
+        limit: sp.get("limit"),
+      });
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { items: page.items };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
 export function createSupplierOrderHandler(
   service: PharmacySupplierService = pharmacySupplierService,
 ) {
@@ -303,6 +332,11 @@ export function createSupplierOrderHandler(
   };
 }
 
+router.get(
+  "/api/pharmacy/suppliers/products",
+  pharmacyGuard,
+  searchPharmacySupplierProductsHandler(),
+);
 router.get(
   "/api/pharmacy/reorder-proposals",
   pharmacyGuard,

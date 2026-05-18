@@ -132,6 +132,20 @@ export function SupplierOrderDetailPanel({
                     <div className="text-xs text-muted-foreground">
                       {line.medicationCodeSystem} · {line.medicationCode}
                     </div>
+                    {line.supplierSku && (
+                      <div className="text-xs text-muted-foreground">
+                        B2B SKU {line.supplierSku}
+                        {line.packSize != null ? ` · pack ${line.packSize}` : ""}
+                        {line.regulatoryType
+                          ? ` · ${line.regulatoryType.replace(/_/g, " ")}`
+                          : ""}
+                        {line.unitCost != null && line.currency
+                          ? ` · ${line.unitCost} ${line.currency}`
+                          : line.unitCost != null
+                          ? ` · ${line.unitCost}`
+                          : ""}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {line.quantityOrdered}

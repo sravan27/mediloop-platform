@@ -127,19 +127,26 @@ export class SupplierOrderRepository {
   ): Promise<SupplierOrderItem[]> {
     const { rows } = await runner.query(
       `SELECT
-         id::text                    AS id,
-         supplier_order_id::text     AS supplier_order_id,
-         medication_code,
-         medication_code_system,
-         medication_name,
-         quantity_ordered,
-         quantity_received,
-         unit_cost,
-         expected_delivery_date,
-         created_at
-       FROM supplier_order_items
-       WHERE supplier_order_id = $1
-       ORDER BY created_at ASC`,
+         soi.id::text                    AS id,
+         soi.supplier_order_id::text     AS supplier_order_id,
+         soi.medication_code,
+         soi.medication_code_system,
+         soi.medication_name,
+         soi.quantity_ordered,
+         soi.quantity_received,
+         soi.unit_cost,
+         soi.expected_delivery_date,
+         soi.b2b_supplier_product_id::text AS b2b_supplier_product_id,
+         soi.created_at,
+         p.supplier_sku,
+         p.pack_size,
+         p.currency,
+         p.regulatory_type
+       FROM supplier_order_items soi
+       LEFT JOIN b2b_supplier_products p
+         ON p.id = soi.b2b_supplier_product_id
+       WHERE soi.supplier_order_id = $1
+       ORDER BY soi.created_at ASC`,
       [supplierOrderId],
     );
     return (rows as Record<string, unknown>[]).map(rowToItem);
@@ -182,6 +189,7 @@ export class SupplierOrderRepository {
       const { rows: itemRows } = await runner.query(
         `INSERT INTO supplier_order_items (
            supplier_order_id,
+           b2b_supplier_product_id,
            medication_code,
            medication_code_system,
            medication_name,
@@ -189,7 +197,7 @@ export class SupplierOrderRepository {
            unit_cost,
            expected_delivery_date
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7::date)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date)
          RETURNING
            id::text                    AS id,
            supplier_order_id::text     AS supplier_order_id,
@@ -200,9 +208,11 @@ export class SupplierOrderRepository {
            quantity_received,
            unit_cost,
            expected_delivery_date,
+           b2b_supplier_product_id::text AS b2b_supplier_product_id,
            created_at`,
         [
           order.id,
+          line.b2bSupplierProductId ?? null,
           line.medicationCode,
           line.medicationCodeSystem,
           line.medicationName,
@@ -211,7 +221,12 @@ export class SupplierOrderRepository {
           line.expectedDeliveryDate ?? null,
         ],
       );
-      items.push(rowToItem(itemRows[0] as Record<string, unknown>));
+      const insertedId = String(
+        (itemRows[0] as Record<string, unknown>).id,
+      );
+      const enriched = await this.listItemsForOrder(order.id, runner);
+      const item = enriched.find((i) => i.id === insertedId);
+      items.push(item ?? rowToItem(itemRows[0] as Record<string, unknown>));
     }
 
     return { order, items };
@@ -273,6 +288,7 @@ export class SupplierOrderRepository {
          quantity_received,
          unit_cost,
          expected_delivery_date,
+         b2b_supplier_product_id::text AS b2b_supplier_product_id,
          created_at`,
       [input.orderItemId, input.supplierOrderId, input.quantityDelta],
     );
@@ -369,6 +385,15 @@ function rowToItem(row: Record<string, unknown>): SupplierOrderItem {
     expectedDeliveryDate: row.expected_delivery_date == null
       ? null
       : String(row.expected_delivery_date),
+    b2bSupplierProductId: row.b2b_supplier_product_id == null
+      ? null
+      : String(row.b2b_supplier_product_id),
+    supplierSku: row.supplier_sku == null ? null : String(row.supplier_sku),
+    packSize: row.pack_size == null ? null : Number(row.pack_size),
+    currency: row.currency == null ? null : String(row.currency),
+    regulatoryType: row.regulatory_type == null
+      ? null
+      : String(row.regulatory_type),
     createdAt: String(row.created_at),
   };
 }

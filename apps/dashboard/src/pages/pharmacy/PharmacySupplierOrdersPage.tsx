@@ -11,8 +11,7 @@ import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PharmacySupplierOrderCreateForm } from "@/components/pharmacy/PharmacySupplierOrderCreateForm";
 import {
   Table,
   TableBody,
@@ -95,11 +94,6 @@ function PharmacySupplierOrdersInner() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedOrderId = searchParams.get("orderId");
   const [createOpen, setCreateOpen] = React.useState(false);
-  const [medCode, setMedCode] = React.useState("");
-  const [medSystem, setMedSystem] = React.useState("CIP13");
-  const [medName, setMedName] = React.useState("");
-  const [quantity, setQuantity] = React.useState("");
-  const [notes, setNotes] = React.useState("");
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = React.useState(false);
   const [receiveOpen, setReceiveOpen] = React.useState(false);
@@ -169,24 +163,9 @@ function PharmacySupplierOrdersInner() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      createSupplierOrder({
-        notes: notes.trim() || undefined,
-        items: [
-          {
-            medicationCode: medCode.trim(),
-            medicationCodeSystem: medSystem,
-            medicationName: medName.trim(),
-            quantityOrdered: Number(quantity),
-          },
-        ],
-      }),
+    mutationFn: createSupplierOrder,
     onSuccess: async (result) => {
       setCreateOpen(false);
-      setMedCode("");
-      setMedName("");
-      setQuantity("");
-      setNotes("");
       setActionError(null);
       await queryClient.invalidateQueries({ queryKey: ["pharmacy-supplier-orders"] });
       const next = new URLSearchParams(searchParams);
@@ -461,68 +440,12 @@ function PharmacySupplierOrdersInner() {
           <CardHeader>
             <CardTitle className="text-base">New draft supplier order</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="med-name">Medication name</Label>
-                <Input
-                  id="med-name"
-                  value={medName}
-                  onChange={(e) => setMedName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="med-code">Code</Label>
-                <Input
-                  id="med-code"
-                  value={medCode}
-                  onChange={(e) => setMedCode(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="med-system">Code system</Label>
-                <Input
-                  id="med-system"
-                  value={medSystem}
-                  onChange={(e) => setMedSystem(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="qty">Quantity</Label>
-                <Input
-                  id="qty"
-                  type="number"
-                  min={1}
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="order-notes">Notes (optional)</Label>
-              <Input
-                id="order-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button
-                disabled={
-                  createMutation.isPending ||
-                  !medName.trim() ||
-                  !medCode.trim() ||
-                  !Number(quantity) ||
-                  Number(quantity) <= 0
-                }
-                onClick={() => createMutation.mutate()}
-              >
-                Create draft
-              </Button>
-              <Button variant="outline" onClick={() => setCreateOpen(false)}>
-                Cancel
-              </Button>
-            </div>
+          <CardContent>
+            <PharmacySupplierOrderCreateForm
+              disabled={createMutation.isPending}
+              onSubmit={(payload) => createMutation.mutate(payload)}
+              onCancel={() => setCreateOpen(false)}
+            />
           </CardContent>
         </Card>
       )}

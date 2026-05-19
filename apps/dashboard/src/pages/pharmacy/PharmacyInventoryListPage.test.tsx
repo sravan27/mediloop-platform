@@ -8,6 +8,14 @@ vi.mock("@/components/routing/ProtectedRoute", () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+vi.mock("@/components/layout/PharmacistLayout", () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+vi.mock("@/hooks/auth/useWorkspaceContext", () => ({
+  usePharmacyApiEnabled: () => true,
+}));
+
 vi.mock("@/services/pharmacyInventoryApi", () => ({
   listPharmacyStock: vi.fn().mockResolvedValue({ items: [] }),
 }));

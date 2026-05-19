@@ -168,7 +168,17 @@ function PrescriptionNewPageInner() {
 
 export default function PrescriptionNewPage() {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute
+      allowedRoles={[
+        "doctor",
+        "cabinet_owner",
+        "doctor_owner",
+        "veterinarian",
+        "dentist",
+        "midwife",
+        "superadmin",
+      ]}
+    >
       <PrescriptionNewPageInner />
     </ProtectedRoute>
   );

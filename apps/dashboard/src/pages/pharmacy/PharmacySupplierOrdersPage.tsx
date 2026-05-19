@@ -8,7 +8,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
+import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { usePharmacyApiEnabled } from "@/hooks/auth/useWorkspaceContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PharmacySupplierOrderCreateForm } from "@/components/pharmacy/PharmacySupplierOrderCreateForm";
@@ -83,6 +85,7 @@ function OrderStatusBadge({ status }: { status: SupplierOrderStatus }) {
 }
 
 function PharmacySupplierOrdersInner() {
+  const pharmacyApiEnabled = usePharmacyApiEnabled();
   const { userRole } = useAuth();
   const canCreate = userRole === "pharmacy_owner" || userRole === "superadmin";
   const canSubmit = canCreate;
@@ -114,12 +117,13 @@ function PharmacySupplierOrdersInner() {
         status: status === "all" ? undefined : status,
         limit: 100,
       }),
+    enabled: pharmacyApiEnabled,
   });
 
   const detailQuery = useQuery({
     queryKey: ["pharmacy-supplier-order-detail", selectedOrderId],
     queryFn: () => getSupplierOrder(selectedOrderId!),
-    enabled: Boolean(selectedOrderId),
+    enabled: pharmacyApiEnabled && Boolean(selectedOrderId),
   });
 
   const submitMutation = useMutation({
@@ -268,26 +272,23 @@ function PharmacySupplierOrdersInner() {
           </div>
         </CardHeader>
         <CardContent>
-          {isLoading && (
+          {(!pharmacyApiEnabled || isLoading) && (
             <LoadingPanel label={`Loading ${activeFilterLabel.toLowerCase()} supplier orders…`} />
           )}
           {isError && (
             <ErrorPanel
-              message={
-                error instanceof Error
-                  ? error.message
-                  : `Could not load ${activeFilterLabel.toLowerCase()} supplier orders. Check your connection and try again.`
-              }
+              title="Couldn't load supplier orders."
+              error={error}
               onRetry={() => refetch()}
             />
           )}
-          {!isLoading && !isError && items.length === 0 && (
+          {pharmacyApiEnabled && !isLoading && !isError && items.length === 0 && (
             <EmptyState
               title={emptyCopy.title}
               description={emptyCopy.description}
             />
           )}
-          {!isLoading && !isError && items.length > 0 && (
+          {pharmacyApiEnabled && !isLoading && !isError && items.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -458,7 +459,9 @@ export default function PharmacySupplierOrdersPage() {
     <ProtectedRoute
       allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
     >
-      <PharmacySupplierOrdersInner />
+      <PharmacistLayout>
+        <PharmacySupplierOrdersInner />
+      </PharmacistLayout>
     </ProtectedRoute>
   );
 }

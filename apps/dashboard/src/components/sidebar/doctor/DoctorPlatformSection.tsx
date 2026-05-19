@@ -214,8 +214,8 @@ const DoctorPlatformSection = ({
           <SidebarItem
             icon={<FileText className="w-5 h-5 mr-3" />}
             label="Prescriptions"
-            isActive={section === "prescriptions"}
-            onClick={() => navigateToLink("?section=prescriptions")}
+            isActive={location.pathname.startsWith("/prescriptions")}
+            onClick={() => navigateToLink("/prescriptions")}
           />
         )}
       </SidebarSection>

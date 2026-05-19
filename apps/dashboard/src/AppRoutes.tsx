@@ -48,8 +48,10 @@ import AcceptInvite from "@/pages/AcceptInvite";
 import VerifyEmailSystemRouter from "@/auth-v2/components/VerifyEmailSystemRouter";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import RequireRoleGuard from "@/components/auth/RequireRoleGuard";
-import CreatePrescription from "@/pages/CreatePrescription";
-import EditPrescription from "@/pages/EditPrescription";
+import {
+  LegacyCreatePrescriptionRedirect,
+  LegacyEditPrescriptionRedirect,
+} from "@/components/routing/LegacyPrescriptionRedirects";
 import PrescriptionDetail from "@/pages/PrescriptionDetail";
 import PrescriptionsListPage from "@/pages/prescriptions/PrescriptionsListPage";
 import PrescriptionNewPage from "@/pages/prescriptions/PrescriptionNewPage";
@@ -137,23 +139,36 @@ const AppRoutes = () => {
                 "doctor",
                 "cabinet_owner",
                 "doctor_owner",
+                "veterinarian",
+                "dentist",
+                "midwife",
                 "superadmin",
               ]}
             >
-              <CreatePrescription />
+              <LegacyCreatePrescriptionRedirect />
             </ProtectedRoute>
           }
         />
-        <Route path="/edit-prescription/:id" element={<EditPrescription />} />
-        {/* Frontend PR 1 — doctor-side read-only prescription list lives
-            inside the dashboard shell so the sidebar / tenant switcher
-            stay visible. */}
+        <Route
+          path="/edit-prescription/:id"
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                "doctor",
+                "cabinet_owner",
+                "doctor_owner",
+                "veterinarian",
+                "dentist",
+                "midwife",
+                "superadmin",
+              ]}
+            >
+              <LegacyEditPrescriptionRedirect />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/prescriptions" element={<PrescriptionsListPage />} />
-        {/* Frontend PR 4 — doctor-side write actions. The new pages
-            live alongside the legacy /create-prescription and
-            /edit-prescription routes (still mounted above) so
-            existing deep links keep working while we migrate
-            traffic to the new flow. */}
+        {/* Doctor prescriber workflow — list, draft create/edit, detail. */}
         <Route path="/prescriptions/new" element={<PrescriptionNewPage />} />
         <Route
           path="/prescriptions/:id/edit"

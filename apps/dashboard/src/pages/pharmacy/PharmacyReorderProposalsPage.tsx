@@ -8,7 +8,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
+import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { usePharmacyApiEnabled } from "@/hooks/auth/useWorkspaceContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +84,7 @@ function ProposalStatusBadge({ status }: { status: ReorderProposalStatus }) {
 }
 
 function PharmacyReorderProposalsInner() {
+  const pharmacyApiEnabled = usePharmacyApiEnabled();
   const { userRole } = useAuth();
   const canApprove = userRole === "pharmacy_owner" || userRole === "superadmin";
   const queryClient = useQueryClient();
@@ -104,6 +107,7 @@ function PharmacyReorderProposalsInner() {
         status: status === "all" ? undefined : status,
         limit: 100,
       }),
+    enabled: pharmacyApiEnabled,
   });
 
   const approveMutation = useMutation({
@@ -193,22 +197,23 @@ function PharmacyReorderProposalsInner() {
           </div>
         </CardHeader>
         <CardContent>
-          {isLoading && <LoadingPanel label="Loading proposals…" />}
+          {(!pharmacyApiEnabled || isLoading) && (
+            <LoadingPanel label="Loading proposals…" />
+          )}
           {isError && (
             <ErrorPanel
-              message={
-                error instanceof Error ? error.message : "Failed to load proposals."
-              }
+              title="Couldn't load reorder proposals."
+              error={error}
               onRetry={() => refetch()}
             />
           )}
-          {!isLoading && !isError && items.length === 0 && (
+          {pharmacyApiEnabled && !isLoading && !isError && items.length === 0 && (
             <EmptyState
               title="No proposals"
               description="There are no reorder proposals for this filter."
             />
           )}
-          {!isLoading && !isError && items.length > 0 && (
+          {pharmacyApiEnabled && !isLoading && !isError && items.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -362,7 +367,9 @@ export default function PharmacyReorderProposalsPage() {
     <ProtectedRoute
       allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
     >
-      <PharmacyReorderProposalsInner />
+      <PharmacistLayout>
+        <PharmacyReorderProposalsInner />
+      </PharmacistLayout>
     </ProtectedRoute>
   );
 }

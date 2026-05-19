@@ -1,4 +1,4 @@
-
+import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
@@ -15,10 +15,21 @@ import {
   GraduationCap,
   FileSignature,
   MessageSquare,
+  Package,
+  ClipboardList,
+  Truck,
+  Boxes,
 } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
 import SidebarLink from "../SidebarLink";
+import SidebarCollapsibleItem from "../SidebarCollapsibleItem";
+import SidebarSubItem from "../SidebarSubItem";
+import {
+  PHARMACY_OPERATIONAL_NAV,
+  isPharmacyOperationalPath,
+  pharmacyOperationalNavItemForPath,
+} from "@/lib/navigation/pharmacyOperationalNav";
 
 interface PharmacistNavigationProps {
   canViewProducts?: boolean;
@@ -27,33 +38,26 @@ interface PharmacistNavigationProps {
   canViewPrescriptions?: boolean;
 }
 
+const DASHBOARD_BASE = "/dashboard";
+
 const PharmacistNavigation = ({
   canViewProducts = true,
-  canEditProducts = false,
-  canManagePrescriptions = false,
-  canViewPrescriptions = true
+  canViewPrescriptions = true,
 }: PharmacistNavigationProps) => {
-  const DASHBOARD_BASE = "/dashboard";
   const navigate = useNavigate();
   const location = useLocation();
   const { userRole } = useAuth();
   const navRole =
     userRole && isPharmacistLikeRole(userRole) ? userRole : "pharmacist";
-  const { 
-    navigateToLink,
-    isLinkActive
-  } = useSidebarNavigation(navRole);
+  const { navigateToLink, isLinkActive } = useSidebarNavigation(navRole);
 
-  const handleDashboardClick = () => {
-    navigate(`${DASHBOARD_BASE}?view=pharmacy&section=dashboard`, {
-      state: { preserveAuth: true },
-      replace: false
-    });
-  };
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isOperationsOpen, setIsOperationsOpen] = useState(false);
 
   const dashboardSearch = new URLSearchParams(location.search);
   const dashboardSection = dashboardSearch.get("section");
   const profileTab = dashboardSearch.get("profileTab") || "personal";
+
   const isPharmacyDashboardHome =
     location.pathname === DASHBOARD_BASE &&
     (dashboardSection === null ||
@@ -65,8 +69,32 @@ const PharmacistNavigation = ({
     dashboardSearch.get("view") === "pharmacy" &&
     dashboardSection === "profile";
 
+  const activeOperationsItem = pharmacyOperationalNavItemForPath(
+    location.pathname,
+  );
+  const isOperationsActive = activeOperationsItem !== null;
+
+  useEffect(() => {
+    if (isPharmacyProfile) {
+      setIsProfileOpen(true);
+    }
+  }, [isPharmacyProfile]);
+
+  useEffect(() => {
+    if (isPharmacyOperationalPath(location.pathname)) {
+      setIsOperationsOpen(true);
+    }
+  }, [location.pathname]);
+
   const profileLink = (tab: string) =>
     `${DASHBOARD_BASE}?view=pharmacy&section=profile&profileTab=${encodeURIComponent(tab)}`;
+
+  const handleDashboardClick = () => {
+    navigate(`${DASHBOARD_BASE}?view=pharmacy&section=dashboard`, {
+      state: { preserveAuth: true },
+      replace: false,
+    });
+  };
 
   return (
     <>
@@ -82,75 +110,141 @@ const PharmacistNavigation = ({
           <SidebarLink
             icon={<ShoppingCart className="h-4 w-4" />}
             label="Products"
-            onClick={() => navigateToLink('/products')}
-            active={isLinkActive('/products')}
+            onClick={() => navigateToLink("/products")}
+            active={isLinkActive("/products")}
           />
         )}
-        
+
         {canViewPrescriptions && (
           <SidebarLink
             icon={<FileText className="h-4 w-4" />}
             label="Prescriptions"
-            onClick={() => navigateToLink('/dashboard?view=pharmacy&section=prescriptions')}
-            active={location.pathname === DASHBOARD_BASE && location.search.includes('section=prescriptions')}
+            onClick={() =>
+              navigateToLink("/dashboard?view=pharmacy&section=prescriptions")}
+            active={
+              location.pathname === DASHBOARD_BASE &&
+              location.search.includes("section=prescriptions")
+            }
           />
         )}
-        
+
         <SidebarLink
           icon={<Users className="h-4 w-4" />}
           label="Patients"
-          onClick={() => navigateToLink('/dashboard?view=pharmacy&section=patients')}
-          active={location.pathname === DASHBOARD_BASE && location.search.includes('section=patients')}
+          onClick={() =>
+            navigateToLink("/dashboard?view=pharmacy&section=patients")}
+          active={
+            location.pathname === DASHBOARD_BASE &&
+            location.search.includes("section=patients")
+          }
         />
 
         <SidebarLink
           icon={<MessageSquare className="h-4 w-4" />}
           label="Messages"
-          onClick={() => navigateToLink('/dashboard?view=pharmacy&section=messages')}
+          onClick={() =>
+            navigateToLink("/dashboard?view=pharmacy&section=messages")}
           active={
             location.pathname === DASHBOARD_BASE &&
-            location.search.includes('section=messages')
+            location.search.includes("section=messages")
           }
         />
 
-        <SidebarSection title="Your profile">
-          <SidebarLink
-            icon={<User className="h-4 w-4" />}
-            label="Personal details"
-            onClick={() => navigate(profileLink("personal"))}
-            active={isPharmacyProfile && profileTab === "personal"}
+        <SidebarCollapsibleItem
+          icon={<Boxes className="h-4 w-4" />}
+          label="Operations"
+          isOpen={isOperationsOpen}
+          isActive={isOperationsActive}
+          onOpenChange={setIsOperationsOpen}
+        >
+          <SidebarSubItem
+            icon={<Package className="h-4 w-4" />}
+            label={PHARMACY_OPERATIONAL_NAV.inventory.label}
+            isActive={activeOperationsItem === "inventory"}
+            onClick={() => {
+              setIsOperationsOpen(true);
+              navigate(PHARMACY_OPERATIONAL_NAV.inventory.path);
+            }}
           />
-          <SidebarLink
+          <SidebarSubItem
+            icon={<ClipboardList className="h-4 w-4" />}
+            label={PHARMACY_OPERATIONAL_NAV.reorderProposals.label}
+            isActive={activeOperationsItem === "reorderProposals"}
+            onClick={() => {
+              setIsOperationsOpen(true);
+              navigate(PHARMACY_OPERATIONAL_NAV.reorderProposals.path);
+            }}
+          />
+          <SidebarSubItem
+            icon={<Truck className="h-4 w-4" />}
+            label={PHARMACY_OPERATIONAL_NAV.supplierOrders.label}
+            isActive={activeOperationsItem === "supplierOrders"}
+            onClick={() => {
+              setIsOperationsOpen(true);
+              navigate(PHARMACY_OPERATIONAL_NAV.supplierOrders.path);
+            }}
+          />
+        </SidebarCollapsibleItem>
+
+        <SidebarCollapsibleItem
+          icon={<User className="h-4 w-4" />}
+          label="Profile"
+          isOpen={isProfileOpen}
+          isActive={isPharmacyProfile}
+          onOpenChange={setIsProfileOpen}
+        >
+          <SidebarSubItem
+            icon={<User className="h-4 w-4" />}
+            label="Personal Details"
+            isActive={isPharmacyProfile && profileTab === "personal"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigate(profileLink("personal"));
+            }}
+          />
+          <SidebarSubItem
             icon={<MapPin className="h-4 w-4" />}
             label="Addresses"
-            onClick={() => navigate(profileLink("addresses"))}
-            active={isPharmacyProfile && profileTab === "addresses"}
+            isActive={isPharmacyProfile && profileTab === "addresses"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigate(profileLink("addresses"));
+            }}
           />
-          <SidebarLink
+          <SidebarSubItem
             icon={<Heart className="h-4 w-4" />}
-            label="Next of kin"
-            onClick={() => navigate(profileLink("nextofkin"))}
-            active={isPharmacyProfile && profileTab === "nextofkin"}
+            label="Next of Kin"
+            isActive={isPharmacyProfile && profileTab === "nextofkin"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigate(profileLink("nextofkin"));
+            }}
           />
-          <SidebarLink
+          <SidebarSubItem
             icon={<GraduationCap className="h-4 w-4" />}
             label="Qualifications"
-            onClick={() => navigate(profileLink("qualifications"))}
-            active={isPharmacyProfile && profileTab === "qualifications"}
+            isActive={isPharmacyProfile && profileTab === "qualifications"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigate(profileLink("qualifications"));
+            }}
           />
-          <SidebarLink
+          <SidebarSubItem
             icon={<FileSignature className="h-4 w-4" />}
-            label="Stamp & signature"
-            onClick={() => navigate(profileLink("stamp"))}
-            active={isPharmacyProfile && profileTab === "stamp"}
+            label="Stamp & Signature"
+            isActive={isPharmacyProfile && profileTab === "stamp"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigate(profileLink("stamp"));
+            }}
           />
-        </SidebarSection>
+        </SidebarCollapsibleItem>
 
         <SidebarLink
           icon={<Gift className="h-4 w-4" />}
           label="Referrals"
-          onClick={() => navigateToLink('/referral')}
-          active={location.pathname === '/referral'}
+          onClick={() => navigateToLink("/referral")}
+          active={location.pathname === "/referral"}
         />
       </SidebarSection>
 
@@ -159,8 +253,12 @@ const PharmacistNavigation = ({
           <SidebarLink
             icon={<Settings className="h-4 w-4" />}
             label="Settings"
-            onClick={() => navigateToLink('/dashboard?view=pharmacy&section=settings')}
-            active={location.pathname === DASHBOARD_BASE && location.search.includes('section=settings')}
+            onClick={() =>
+              navigateToLink("/dashboard?view=pharmacy&section=settings")}
+            active={
+              location.pathname === DASHBOARD_BASE &&
+              location.search.includes("section=settings")
+            }
           />
         </SidebarSection>
       </div>

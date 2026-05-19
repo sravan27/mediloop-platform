@@ -37,6 +37,16 @@ export interface SourceRecordRow {
   createdAt: string;
 }
 
+/** Catalog row tied to an import batch (for rollback preview / apply). */
+export interface CatalogRowForBatchRollback {
+  id: string;
+  code: string;
+  codeSystem: string;
+  name: string;
+  isActive: boolean;
+  marketingAuthorizationStatus: string | null;
+}
+
 export class MedicationImportRepository {
   async createBatch(
     input: {
@@ -359,6 +369,130 @@ export class MedicationImportRepository {
       offset: 0,
     }, runner);
     return records;
+  }
+
+  async countAppliedSourceRecordsForBatch(
+    batchId: string,
+    runner: Querier = postgresService,
+  ): Promise<number> {
+    const { rows } = await runner.query(
+      `SELECT COUNT(*)::text AS total
+         FROM medication_source_records
+        WHERE import_batch_id = $1
+          AND apply_status = 'applied'`,
+      [batchId],
+    );
+    return Number((rows[0] as { total: string }).total);
+  }
+
+  /**
+   * Catalog rows linked to a batch via applied source records or import_batch_id.
+   */
+  async listCatalogRowsForBatchRollback(
+    batchId: string,
+    runner: Querier = postgresService,
+  ): Promise<CatalogRowForBatchRollback[]> {
+    const { rows } = await runner.query(
+      `SELECT DISTINCT mc.id::text AS id,
+              mc.code,
+              mc.code_system,
+              mc.name,
+              mc.is_active,
+              mc.marketing_authorization_status
+         FROM medication_catalog mc
+        WHERE mc.id IN (
+                SELECT medication_catalog_id
+                  FROM medication_source_records
+                 WHERE import_batch_id = $1
+                   AND apply_status = 'applied'
+                   AND medication_catalog_id IS NOT NULL
+                UNION
+                SELECT id FROM medication_catalog WHERE import_batch_id = $1
+              )
+        ORDER BY mc.code_system, mc.code`,
+      [batchId],
+    );
+    return rows.map((r) => {
+      const row = r as Record<string, unknown>;
+      return {
+        id: String(row.id),
+        code: String(row.code),
+        codeSystem: String(row.code_system),
+        name: String(row.name),
+        isActive: Boolean(row.is_active),
+        marketingAuthorizationStatus: row.marketing_authorization_status == null
+          ? null
+          : String(row.marketing_authorization_status),
+      };
+    });
+  }
+
+  /**
+   * Soft-deactivate catalog rows (no DELETE). Preserves fhir_resource_links and source records.
+   */
+  async deactivateCatalogRowsByIds(
+    input: {
+      catalogIds: string[];
+      importBatchId: string;
+      reason: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<CatalogRowForBatchRollback[]> {
+    if (input.catalogIds.length === 0) return [];
+
+    const rollbackMeta = JSON.stringify({
+      importBatchId: input.importBatchId,
+      reason: input.reason,
+      deactivatedAt: new Date().toISOString(),
+    });
+
+    const { rows } = await runner.query(
+      `UPDATE medication_catalog
+          SET is_active = false,
+              marketing_authorization_status = 'withdrawn',
+              metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object(
+                'rollbackDeactivation', $3::jsonb
+              ),
+              updated_at = now()
+        WHERE id = ANY($1::uuid[])
+          AND is_active = true
+        RETURNING id::text AS id, code, code_system, name, is_active,
+                  marketing_authorization_status`,
+      [input.catalogIds, rollbackMeta],
+    );
+
+    return rows.map((r) => {
+      const row = r as Record<string, unknown>;
+      return {
+        id: String(row.id),
+        code: String(row.code),
+        codeSystem: String(row.code_system),
+        name: String(row.name),
+        isActive: Boolean(row.is_active),
+        marketingAuthorizationStatus: row.marketing_authorization_status == null
+          ? null
+          : String(row.marketing_authorization_status),
+      };
+    });
+  }
+
+  async finalizeBatchRollback(
+    batchId: string,
+    input: {
+      stats: MedicationImportBatchStats;
+      errorSummary: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<void> {
+    await runner.query(
+      `UPDATE medication_import_batches
+          SET status = 'cancelled',
+              stats = $2::jsonb,
+              error_summary = $3,
+              completed_at = COALESCE(completed_at, now())
+        WHERE id = $1`,
+      [batchId, JSON.stringify(input.stats), input.errorSummary],
+    );
   }
 
   async findCatalogByCode(

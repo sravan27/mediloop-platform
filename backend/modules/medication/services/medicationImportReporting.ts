@@ -68,6 +68,7 @@ export function toBatchListItem(row: {
   createdBy: string | null;
 }): MedicationImportBatchListItem {
   const meta = batchStatsMeta(row.stats);
+  const rollback = row.stats.rollback;
   return {
     id: row.id,
     sourceSystem: row.sourceSystem,
@@ -84,6 +85,8 @@ export function toBatchListItem(row: {
     startedAt: row.startedAt,
     completedAt: row.completedAt,
     createdBy: row.createdBy,
+    rollbackDeactivated: rollback?.marker === "deactivated_by_rollback",
+    rollback,
   };
 }
 

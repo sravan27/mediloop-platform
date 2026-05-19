@@ -65,6 +65,15 @@ export type MedicationSourceRecordApplyStatus =
   | "conflict"
   | "error";
 
+/** Recorded on import batch `stats` when a rollback CLI deactivates catalog rows. */
+export interface MedicationImportBatchRollbackMeta {
+  deactivatedAt: string;
+  reason: string;
+  affectedCatalogCount: number;
+  fhirEventsEmitted: number;
+  marker: "deactivated_by_rollback";
+}
+
 export interface MedicationImportBatchStats {
   parsed: number;
   inserted: number;
@@ -76,6 +85,7 @@ export interface MedicationImportBatchStats {
   filesProcessed?: string[];
   warnings?: string[];
   conflictSourceIdentifiers?: string[];
+  rollback?: MedicationImportBatchRollbackMeta;
 }
 
 export interface MedicationImportReport {

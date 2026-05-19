@@ -32,6 +32,8 @@ import {
   getSupplierPortalOrder,
   shipSupplierPortalOrder,
 } from "@/services/supplierApi";
+import { SupplierInactiveWorkspaceBanner } from "@/components/supplier/SupplierInactiveWorkspaceBanner";
+import { isSupplierInactiveWorkspaceCode } from "@/lib/supplier/supplierInactiveWorkspace";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
 
 function mapActionError(e: unknown): string {
@@ -42,7 +44,7 @@ function mapActionError(e: unknown): string {
     if (e.code === "supplier_order_not_found") {
       return "Order not found or not assigned to your supplier workspace.";
     }
-    if (e.code === "supplier_tenant_not_active") {
+    if (isSupplierInactiveWorkspaceCode(e.code)) {
       return "Your supplier workspace is not active.";
     }
     return e.message;
@@ -108,7 +110,7 @@ function SupplierOrderDetailInner() {
   const detail = detailQuery.data;
   const inactive =
     detailQuery.error instanceof PrescriptionsApiError &&
-    detailQuery.error.code === "supplier_tenant_not_active";
+    isSupplierInactiveWorkspaceCode(detailQuery.error.code);
 
   const showAcknowledge = detail && canAcknowledgeSupplierOrder(detail);
   const showShip = detail && canShipSupplierOrder(detail);
@@ -123,14 +125,12 @@ function SupplierOrderDetailInner() {
         </Link>
       </Button>
 
+      {inactive && <SupplierInactiveWorkspaceBanner />}
+
       {detailQuery.isLoading && <LoadingPanel label="Loading order…" />}
-      {detailQuery.isError && (
+      {detailQuery.isError && !inactive && (
         <ErrorPanel
-          message={
-            inactive
-              ? "Your supplier workspace is not active."
-              : mapActionError(detailQuery.error)
-          }
+          message={mapActionError(detailQuery.error)}
           onRetry={() => detailQuery.refetch()}
         />
       )}

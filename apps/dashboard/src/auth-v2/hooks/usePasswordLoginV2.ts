@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { authClient } from "@/services/authClient";
 import { toast } from "@/components/ui/use-toast";
-import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
+import { resolvePostLoginPath } from "@/lib/auth/resolvePostLoginPath";
 import {
   isConnectivityError,
   isLikelyConnectivityFailure,
@@ -41,8 +41,15 @@ export const usePasswordLoginV2 = () => {
         description: 'Welcome back!'
       });
       
-      const dashboard = getDashboardRouteByRole(response.user?.role);
-      window.location.href = dashboard;
+      const returnTo =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("returnTo")
+          : null;
+      const destination = resolvePostLoginPath({
+        returnTo,
+        role: response.user?.role,
+      });
+      window.location.href = destination;
       
       return { success: true, user: response.user };
     } catch (error) {

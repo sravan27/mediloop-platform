@@ -49,5 +49,10 @@ describe("getDashboardRouteByRole", () => {
   it("keeps superadmin route unchanged", () => {
     expect(getDashboardRouteByRole("superadmin")).toBe("/superadmin/dashboard");
   });
+
+  it("routes supplier roles to supplier portal orders", () => {
+    expect(getDashboardRouteByRole("supplier_admin")).toBe("/supplier/orders");
+    expect(getDashboardRouteByRole("supplier_staff")).toBe("/supplier/orders");
+  });
 });
 

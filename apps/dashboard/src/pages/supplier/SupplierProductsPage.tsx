@@ -24,6 +24,8 @@ import {
 } from "@/components/supplier/SupplierProductStatusBadge";
 import { regulationTypeLabel } from "@/lib/supplier/supplierProductCopy";
 import { listSupplierProducts } from "@/services/supplierProductsApi";
+import { SupplierInactiveWorkspaceBanner } from "@/components/supplier/SupplierInactiveWorkspaceBanner";
+import { isSupplierInactiveWorkspaceError } from "@/lib/supplier/supplierInactiveWorkspace";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
 
 export default function SupplierProductsPage() {
@@ -35,9 +37,7 @@ export default function SupplierProductsPage() {
     queryFn: () => listSupplierProducts({ limit: 100 }),
   });
 
-  const inactive =
-    error instanceof PrescriptionsApiError &&
-    error.code === "supplier_tenant_not_active";
+  const inactive = isSupplierInactiveWorkspaceError(error);
 
   return (
     <div className="space-y-4" data-testid="supplier-products-page">
@@ -64,14 +64,7 @@ export default function SupplierProductsPage() {
         </p>
       )}
 
-      {inactive && (
-        <div
-          className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm"
-          data-testid="supplier-inactive-banner"
-        >
-          Supplier workspace is not active.
-        </div>
-      )}
+      {inactive && <SupplierInactiveWorkspaceBanner />}
 
       <Card>
         <CardHeader className="py-3">

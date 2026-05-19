@@ -74,6 +74,7 @@ import { ThemeProvider } from "./components/theme-provider";
 import { TenantProvider } from "./contexts/TenantContext";
 import { FirebaseNotificationProvider } from "./providers/FirebaseNotificationProvider";
 import { OnlineProvider } from "@/providers/OnlineProvider";
+import { WorkspaceContextProvider } from "@/providers/WorkspaceContextProvider";
 
 function App() {
   // Create QueryClient instance outside of render function to avoid recreation on each render
@@ -92,6 +93,7 @@ function App() {
         <ThemeProvider defaultTheme="light" storageKey="vite-ui-theme">
           <OnlineProvider>
             <AuthProvider>
+              <WorkspaceContextProvider>
               <CurrencyProvider>
                 <CartProvider>
                   <TenantProvider>
@@ -109,6 +111,7 @@ function App() {
                   </TenantProvider>
                 </CartProvider>
               </CurrencyProvider>
+              </WorkspaceContextProvider>
             </AuthProvider>
           </OnlineProvider>
         </ThemeProvider>

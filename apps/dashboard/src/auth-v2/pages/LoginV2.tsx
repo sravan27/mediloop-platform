@@ -1,28 +1,32 @@
 
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoginFormV2 } from "../components/LoginFormV2";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { Loader } from "lucide-react";
-import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
+import { resolvePostLoginPath } from "@/lib/auth/resolvePostLoginPath";
 import { useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 
 const LoginV2 = () => {
   const { isAuthenticated, isLoading, profile } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = searchParams.get("returnTo");
 
-  // Redirect authenticated users to their appropriate dashboard
   useEffect(() => {
     if (isAuthenticated && profile?.role) {
-      const dashboardRoute = getDashboardRouteByRole(profile.role);
-      console.log(`[LoginV2] Redirecting authenticated user to ${dashboardRoute}`);
-      navigate(dashboardRoute, { 
+      const destination = resolvePostLoginPath({
+        returnTo,
+        role: profile.role,
+        dbDashboardRoute: profile.dashboard_route,
+      });
+      navigate(destination, {
         replace: true,
-        state: { preserveAuth: true }
+        state: { preserveAuth: true },
       });
     }
-  }, [isAuthenticated, profile, navigate]);
+  }, [isAuthenticated, profile, navigate, returnTo]);
 
   // Show loading state during initial load
   if (isLoading) {

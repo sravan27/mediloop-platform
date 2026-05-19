@@ -1051,7 +1051,7 @@ const TeleconsultationWorkspaceRightPanel: React.FC<TeleconsultationWorkspaceRig
                       type="button"
                       className="h-11 w-full rounded-2xl"
                       onClick={() =>
-                        startMiniAndNavigate(navigate, "/create-prescription", {
+                        startMiniAndNavigate(navigate, "/prescriptions/new", {
                           state: {
                             settingsReturnBase: `${location.pathname}${location.search}`,
                           },

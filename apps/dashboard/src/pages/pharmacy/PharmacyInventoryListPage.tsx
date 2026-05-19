@@ -11,6 +11,8 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
+import PharmacistLayout from "@/components/layout/PharmacistLayout";
+import { usePharmacyApiEnabled } from "@/hooks/auth/useWorkspaceContext";
 import { PharmacyStockStatusBadge } from "@/components/pharmacy/PharmacyStockStatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -80,6 +82,7 @@ function supplierHint(row: ApiPharmacyStockListItem): string {
 }
 
 function PharmacyInventoryListInner() {
+  const pharmacyApiEnabled = usePharmacyApiEnabled();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedItem, setSelectedItem] =
     React.useState<ApiPharmacyStockListItem | null>(null);
@@ -102,6 +105,7 @@ function PharmacyInventoryListInner() {
   const { data: summary } = useQuery({
     queryKey: ["pharmacy", "stock", "summary"],
     queryFn: () => getPharmacyStockSummary(),
+    enabled: pharmacyApiEnabled,
   });
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
@@ -124,6 +128,7 @@ function PharmacyInventoryListInner() {
         discontinued: discontinued || undefined,
       }),
     placeholderData: keepPreviousData,
+    enabled: pharmacyApiEnabled,
   });
 
   const items = data?.items ?? [];
@@ -274,10 +279,14 @@ function PharmacyInventoryListInner() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {isLoading ? (
+            {!pharmacyApiEnabled || isLoading ? (
               <LoadingPanel label="Loading inventory…" />
             ) : isError ? (
-              <ErrorPanel error={error} onRetry={() => refetch()} />
+              <ErrorPanel
+                title="Couldn't load inventory."
+                error={error}
+                onRetry={() => refetch()}
+              />
             ) : items.length === 0 ? (
               <EmptyState
                 title="No stock items"
@@ -370,7 +379,9 @@ const PharmacyInventoryListPage = () => (
   <ProtectedRoute
     allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
   >
-    <PharmacyInventoryListInner />
+    <PharmacistLayout>
+      <PharmacyInventoryListInner />
+    </PharmacistLayout>
   </ProtectedRoute>
 );
 

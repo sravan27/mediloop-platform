@@ -234,7 +234,7 @@ export default function DoctorDashboardPage() {
       label: "Create Prescription",
       icon: FileText,
       onClick: () =>
-        navigate("/create-prescription", {
+        navigate("/prescriptions/new", {
           state: {
             settingsReturnBase: `${location.pathname}${location.search}`,
           },

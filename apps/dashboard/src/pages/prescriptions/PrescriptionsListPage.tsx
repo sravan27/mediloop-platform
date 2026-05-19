@@ -18,8 +18,8 @@
  *      primitives.
  *
  * Wiring note: this page is rendered directly at `/prescriptions` by
- * `AppRoutes`. The legacy `/dashboard?section=prescriptions` view stays
- * intact for now — PRs 2 & 3 will reconcile both surfaces.
+ * `AppRoutes`. Legacy `/dashboard?section=prescriptions` redirects to
+ * this list via `DoctorPrescriptionsView`.
  */
 
 import * as React from "react";
@@ -135,7 +135,7 @@ function PrescriptionsListInner() {
           <div>
             <h1 className="text-2xl font-semibold">Prescriptions</h1>
             <p className="text-sm text-muted-foreground">
-              Read-only view of prescriptions issued in this workspace.
+              Create, review, and manage prescriptions in this workspace.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

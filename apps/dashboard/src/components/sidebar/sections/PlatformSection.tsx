@@ -106,12 +106,12 @@ export function PlatformSection() {
         icon: Package,
       },
       {
-        title: "Reorder proposals",
+        title: "Reorder Proposals",
         href: "/pharmacy/reorder-proposals",
         icon: Package,
       },
       {
-        title: "Supplier orders",
+        title: "Supplier Orders",
         href: "/pharmacy/supplier-orders",
         icon: ShoppingCart,
       },

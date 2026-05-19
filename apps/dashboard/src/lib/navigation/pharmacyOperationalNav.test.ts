@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import {
+  PHARMACY_OPERATIONAL_NAV,
+  isPharmacyOperationalPath,
+  pharmacyOperationalNavItemForPath,
+} from "./pharmacyOperationalNav";
+
+describe("pharmacyOperationalNav", () => {
+  it("recognizes operational paths", () => {
+    expect(isPharmacyOperationalPath("/pharmacy/inventory")).toBe(true);
+    expect(isPharmacyOperationalPath("/pharmacy/reorder-proposals")).toBe(
+      true,
+    );
+    expect(
+      isPharmacyOperationalPath("/pharmacy/supplier-orders?orderId=x"),
+    ).toBe(true);
+    expect(isPharmacyOperationalPath("/supplier/orders")).toBe(false);
+    expect(isPharmacyOperationalPath("/dashboard")).toBe(false);
+  });
+
+  it("maps paths to nav item keys", () => {
+    expect(pharmacyOperationalNavItemForPath("/pharmacy/inventory")).toBe(
+      "inventory",
+    );
+    expect(
+      pharmacyOperationalNavItemForPath("/pharmacy/reorder-proposals"),
+    ).toBe("reorderProposals");
+    expect(
+      pharmacyOperationalNavItemForPath("/pharmacy/supplier-orders"),
+    ).toBe("supplierOrders");
+  });
+
+  it("uses consistent labels", () => {
+    expect(PHARMACY_OPERATIONAL_NAV.reorderProposals.label).toBe(
+      "Reorder Proposals",
+    );
+    expect(PHARMACY_OPERATIONAL_NAV.supplierOrders.label).toBe(
+      "Supplier Orders",
+    );
+  });
+});

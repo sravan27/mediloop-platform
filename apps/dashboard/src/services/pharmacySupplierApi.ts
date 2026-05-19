@@ -172,8 +172,19 @@ async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
     code?: string;
   };
   if (!res.ok) {
-    const code = (data.code as string | undefined) ?? "request_failed";
-    const message = data.error ?? res.statusText ?? "Request failed.";
+    const body = data as {
+      error?: string;
+      message?: string;
+      detail?: string;
+      code?: string;
+    };
+    const code = body.code ?? "request_failed";
+    const message =
+      body.error ??
+      body.message ??
+      body.detail ??
+      res.statusText ??
+      "Request failed.";
     throw new PrescriptionsApiError(res.status, code, message);
   }
   return data as T;

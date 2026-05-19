@@ -10,7 +10,8 @@ import { format } from "date-fns";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { usePharmacyApiEnabled } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyWorkspaceQueryScope } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PharmacySupplierOrderCreateForm } from "@/components/pharmacy/PharmacySupplierOrderCreateForm";
@@ -85,7 +86,12 @@ function OrderStatusBadge({ status }: { status: SupplierOrderStatus }) {
 }
 
 function PharmacySupplierOrdersInner() {
-  const pharmacyApiEnabled = usePharmacyApiEnabled();
+  const {
+    enabled: pharmacyApiEnabled,
+    bootstrapping,
+    needsPharmacyWorkspace,
+  } = usePharmacyOperationalApi();
+  const workspaceScope = usePharmacyWorkspaceQueryScope();
   const { userRole } = useAuth();
   const canCreate = userRole === "pharmacy_owner" || userRole === "superadmin";
   const canSubmit = canCreate;
@@ -111,7 +117,7 @@ function PharmacySupplierOrdersInner() {
       : "all";
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["pharmacy-supplier-orders", status],
+    queryKey: ["pharmacy-supplier-orders", workspaceScope?.tenantId, status],
     queryFn: () =>
       listSupplierOrders({
         status: status === "all" ? undefined : status,
@@ -121,7 +127,11 @@ function PharmacySupplierOrdersInner() {
   });
 
   const detailQuery = useQuery({
-    queryKey: ["pharmacy-supplier-order-detail", selectedOrderId],
+    queryKey: [
+      "pharmacy-supplier-order-detail",
+      workspaceScope?.tenantId,
+      selectedOrderId,
+    ],
     queryFn: () => getSupplierOrder(selectedOrderId!),
     enabled: pharmacyApiEnabled && Boolean(selectedOrderId),
   });
@@ -272,7 +282,16 @@ function PharmacySupplierOrdersInner() {
           </div>
         </CardHeader>
         <CardContent>
-          {(!pharmacyApiEnabled || isLoading) && (
+          {bootstrapping && (
+            <LoadingPanel label={`Loading ${activeFilterLabel.toLowerCase()} supplier orders…`} />
+          )}
+          {needsPharmacyWorkspace && (
+            <ErrorPanel
+              title="Pharmacy workspace required"
+              message="Select your pharmacy in the workspace switcher at the top of the page, then try again."
+            />
+          )}
+          {pharmacyApiEnabled && isLoading && (
             <LoadingPanel label={`Loading ${activeFilterLabel.toLowerCase()} supplier orders…`} />
           )}
           {isError && (

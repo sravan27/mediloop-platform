@@ -12,7 +12,8 @@ import { format } from "date-fns";
 
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import PharmacistLayout from "@/components/layout/PharmacistLayout";
-import { usePharmacyApiEnabled } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyWorkspaceQueryScope } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
 import { PharmacyStockStatusBadge } from "@/components/pharmacy/PharmacyStockStatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -84,7 +85,12 @@ function supplierHint(row: ApiPharmacyStockListItem): string {
 }
 
 function PharmacyInventoryListInner() {
-  const pharmacyApiEnabled = usePharmacyApiEnabled();
+  const {
+    enabled: pharmacyApiEnabled,
+    bootstrapping,
+    needsPharmacyWorkspace,
+  } = usePharmacyOperationalApi();
+  const workspaceScope = usePharmacyWorkspaceQueryScope();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedItem, setSelectedItem] =
     React.useState<ApiPharmacyStockListItem | null>(null);
@@ -109,7 +115,7 @@ function PharmacyInventoryListInner() {
   const search = searchParams.get("search")?.trim() ?? "";
 
   const { data: summary } = useQuery({
-    queryKey: ["pharmacy", "stock", "summary"],
+    queryKey: ["pharmacy", "stock", "summary", workspaceScope?.tenantId],
     queryFn: () => getPharmacyStockSummary(),
     enabled: pharmacyApiEnabled,
   });
@@ -118,6 +124,7 @@ function PharmacyInventoryListInner() {
     queryKey: [
       "pharmacy",
       "stock",
+      workspaceScope?.tenantId,
       search,
       status,
       lowStock,
@@ -285,7 +292,14 @@ function PharmacyInventoryListInner() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {!pharmacyApiEnabled || isLoading ? (
+            {bootstrapping ? (
+              <LoadingPanel label="Loading inventory…" />
+            ) : needsPharmacyWorkspace ? (
+              <ErrorPanel
+                title="Pharmacy workspace required"
+                message="Select your pharmacy in the workspace switcher at the top of the page, then try again."
+              />
+            ) : pharmacyApiEnabled && isLoading ? (
               <LoadingPanel label="Loading inventory…" />
             ) : isError ? (
               <ErrorPanel

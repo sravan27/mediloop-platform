@@ -63,6 +63,7 @@ export class PharmacyStockRepository {
       `SELECT
          id::text                          AS id,
          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_catalog_id::text       AS medication_catalog_id,
          medication_code,
          medication_code_system,
          medication_name,
@@ -192,9 +193,11 @@ export class PharmacyStockRepository {
     const { rows } = await postgresService.query(
       `SELECT
          si.id,
+         si.medication_catalog_id::text AS medication_catalog_id,
          si.medication_code,
          si.medication_code_system,
          si.medication_name,
+         COALESCE(mc.normalized_display_name, mc.name) AS catalog_display_name,
          si.batch_number,
          si.quantity_available,
          si.quantity_reserved,
@@ -204,6 +207,7 @@ export class PharmacyStockRepository {
          pending.has_pending_supplier_order,
          pending.expected_restock_date
        FROM pharmacy_stock_items si
+       LEFT JOIN medication_catalog mc ON mc.id = si.medication_catalog_id
        LEFT JOIN LATERAL (
          SELECT MAX(sm.created_at) AS last_movement_at
          FROM stock_movements sm
@@ -416,6 +420,7 @@ export class PharmacyStockRepository {
       `SELECT
          id::text                          AS id,
          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_catalog_id::text       AS medication_catalog_id,
          medication_code,
          medication_code_system,
          medication_name,
@@ -592,6 +597,7 @@ export class PharmacyStockRepository {
       `SELECT
          id::text                          AS id,
          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_catalog_id::text       AS medication_catalog_id,
          medication_code,
          medication_code_system,
          medication_name,
@@ -634,6 +640,7 @@ export class PharmacyStockRepository {
       `SELECT
          id::text                          AS id,
          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_catalog_id::text       AS medication_catalog_id,
          medication_code,
          medication_code_system,
          medication_name,
@@ -822,6 +829,200 @@ export class PharmacyStockRepository {
     );
   }
 
+  /**
+   * Active stock row for the same medication + batch (duplicate guard).
+   */
+  async findActiveByMedicationAndBatch(
+    pharmacyTenantId: string,
+    medicationCode: string,
+    medicationCodeSystem: string,
+    batchNumber: string | null,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    const { rows } = await runner.query(
+      `SELECT
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_catalog_id::text       AS medication_catalog_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         supplier_reference,
+         expiry_date,
+         batch_number,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at
+       FROM pharmacy_stock_items
+       WHERE pharmacy_tenant_id = $1
+         AND medication_code = $2
+         AND medication_code_system = $3
+         AND availability_status <> 'not_stocked_anymore'
+         AND (
+           ($4::text IS NULL AND batch_number IS NULL)
+           OR batch_number = $4
+         )
+       LIMIT 1`,
+      [pharmacyTenantId, medicationCode, medicationCodeSystem, batchNumber],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  async insertStockItem(
+    input: {
+      pharmacyTenantId: string;
+      medicationCatalogId: string;
+      medicationCode: string;
+      medicationCodeSystem: MedicationCodeSystem;
+      medicationName: string;
+      activeSubstance: string | null;
+      genericGroupCode: string | null;
+      quantityAvailable: number;
+      quantityReserved: number;
+      reorderThreshold: number;
+      availabilityStatus: MedicationAvailabilityStatus;
+      supplierReference: string | null;
+      expiryDate: string | null;
+      batchNumber: string | null;
+      salePrice: number | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem> {
+    const { rows } = await runner.query(
+      `INSERT INTO pharmacy_stock_items (
+         pharmacy_tenant_id,
+         medication_catalog_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         availability_status,
+         supplier_reference,
+         expiry_date,
+         batch_number,
+         sale_price
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date, $14, $15)
+       RETURNING
+         id::text                          AS id,
+         pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_catalog_id::text       AS medication_catalog_id,
+         medication_code,
+         medication_code_system,
+         medication_name,
+         active_substance,
+         generic_group_code,
+         quantity_available,
+         quantity_reserved,
+         reorder_threshold,
+         reorder_quantity,
+         availability_status,
+         supplier_reference,
+         expiry_date,
+         batch_number,
+         unit_cost,
+         sale_price,
+         reimbursement_rate,
+         created_at,
+         updated_at`,
+      [
+        input.pharmacyTenantId,
+        input.medicationCatalogId,
+        input.medicationCode,
+        input.medicationCodeSystem,
+        input.medicationName,
+        input.activeSubstance,
+        input.genericGroupCode,
+        input.quantityAvailable,
+        input.quantityReserved,
+        input.reorderThreshold,
+        input.availabilityStatus,
+        input.supplierReference,
+        input.expiryDate,
+        input.batchNumber,
+        input.salePrice,
+      ],
+    );
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  async linkMedicationCatalog(
+    stockItemId: string,
+    pharmacyTenantId: string,
+    patch: {
+      medicationCatalogId: string;
+      medicationCode: string;
+      medicationCodeSystem: MedicationCodeSystem;
+      medicationName: string;
+      activeSubstance: string | null;
+      genericGroupCode: string | null;
+      availabilityStatus: MedicationAvailabilityStatus;
+    },
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockItem | null> {
+    const { rows } = await runner.query(
+      `UPDATE pharmacy_stock_items
+          SET medication_catalog_id = $3,
+              medication_code = $4,
+              medication_code_system = $5,
+              medication_name = $6,
+              active_substance = $7,
+              generic_group_code = $8,
+              availability_status = $9
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+        RETURNING
+          id::text                          AS id,
+          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+          medication_catalog_id::text       AS medication_catalog_id,
+          medication_code,
+          medication_code_system,
+          medication_name,
+          active_substance,
+          generic_group_code,
+          quantity_available,
+          quantity_reserved,
+          reorder_threshold,
+          reorder_quantity,
+          availability_status,
+          supplier_reference,
+          expiry_date,
+          batch_number,
+          unit_cost,
+          sale_price,
+          reimbursement_rate,
+          created_at,
+          updated_at`,
+      [
+        stockItemId,
+        pharmacyTenantId,
+        patch.medicationCatalogId,
+        patch.medicationCode,
+        patch.medicationCodeSystem,
+        patch.medicationName,
+        patch.activeSubstance,
+        patch.genericGroupCode,
+        patch.availabilityStatus,
+      ],
+    );
+    if (rows.length === 0) return null;
+    return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
   async listLowStockCandidatesForPharmacy(
     pharmacyTenantId: string,
     limit = 200,
@@ -832,6 +1033,7 @@ export class PharmacyStockRepository {
       `SELECT
          id::text                          AS id,
          pharmacy_tenant_id::text          AS pharmacy_tenant_id,
+         medication_catalog_id::text       AS medication_catalog_id,
          medication_code,
          medication_code_system,
          medication_name,
@@ -900,6 +1102,12 @@ function rowToStockListItem(row: Record<string, unknown>): PharmacyStockListItem
     medicationCode: String(row.medication_code),
     medicationCodeSystem: row.medication_code_system as MedicationCodeSystem,
     medicationName: String(row.medication_name),
+    medicationCatalogId: row.medication_catalog_id == null
+      ? null
+      : String(row.medication_catalog_id),
+    catalogDisplayName: row.catalog_display_name == null
+      ? null
+      : String(row.catalog_display_name),
     batchNumber: row.batch_number == null ? null : String(row.batch_number),
     quantityAvailable,
     quantityReserved: toNumber(row.quantity_reserved),
@@ -916,6 +1124,9 @@ function rowToStockItem(row: Record<string, unknown>): PharmacyStockItem {
   return {
     id: String(row.id),
     pharmacyTenantId: String(row.pharmacy_tenant_id),
+    medicationCatalogId: row.medication_catalog_id == null
+      ? null
+      : String(row.medication_catalog_id),
     medicationCode: String(row.medication_code),
     medicationCodeSystem: row.medication_code_system as MedicationCodeSystem,
     medicationName: String(row.medication_name),

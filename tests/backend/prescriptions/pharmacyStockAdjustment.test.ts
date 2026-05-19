@@ -32,6 +32,7 @@ function fakeItem(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockItem
   return {
     id: STOCK_ID,
     pharmacyTenantId: TENANT,
+    medicationCatalogId: null,
     medicationCode: "3400930000000",
     medicationCodeSystem: "CIP13",
     medicationName: "Test Med",

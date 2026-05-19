@@ -5,13 +5,23 @@
  *   GET  /api/pharmacy/stock/summary
  *   GET  /api/pharmacy/stock/:stockItemId/movements
  *   POST /api/pharmacy/stock/:stockItemId/adjust
+ *   POST /api/pharmacy/stock/from-medication-catalog
+ *   POST /api/pharmacy/stock/:stockItemId/link-medication-catalog
  */
 
 import { Context, Router, RouterContext } from "oak";
 import { requireRole } from "../../auth/middleware/roleMiddleware.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 import { buildPrescriptionActor } from "./buildPrescriptionActor.ts";
-import type { AdjustPharmacyStockBody } from "../types/index.ts";
+import type {
+  AdjustPharmacyStockBody,
+  CreateStockFromMedicationCatalogBody,
+  LinkStockToMedicationCatalogBody,
+} from "../types/index.ts";
+import {
+  PharmacyStockCatalogService,
+  pharmacyStockCatalogService,
+} from "../services/pharmacyStockCatalogService.ts";
 import {
   PharmacyStockService,
   pharmacyStockService,
@@ -188,6 +198,71 @@ router.post(
   "/api/pharmacy/stock/:stockItemId/adjust",
   pharmacyGuard,
   adjustStockHandler(),
+);
+
+export function createStockFromMedicationCatalogHandler(
+  service: PharmacyStockCatalogService = pharmacyStockCatalogService,
+) {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildPrescriptionActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const body = (await readJsonBody(ctx)) as CreateStockFromMedicationCatalogBody;
+      const result = await service.createFromMedicationCatalog(actor, body);
+      ctx.response.status = 201;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function linkStockMedicationCatalogHandler(
+  service: PharmacyStockCatalogService = pharmacyStockCatalogService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/stock/:stockItemId/link-medication-catalog">,
+  ): Promise<void> => {
+    const actor = buildPrescriptionActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const body = (await readJsonBody(ctx)) as LinkStockToMedicationCatalogBody;
+      const result = await service.linkMedicationCatalog(
+        actor,
+        ctx.params.stockItemId ?? "",
+        body,
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+router.post(
+  "/api/pharmacy/stock/from-medication-catalog",
+  pharmacyGuard,
+  createStockFromMedicationCatalogHandler(),
+);
+router.post(
+  "/api/pharmacy/stock/:stockItemId/link-medication-catalog",
+  pharmacyGuard,
+  linkStockMedicationCatalogHandler(),
 );
 
 export const pharmacyStockRoutes = router;

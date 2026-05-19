@@ -62,7 +62,8 @@ export class MedicationCatalogSearchRepository {
 
     const countSql =
       `SELECT COUNT(*)::text AS total FROM medication_catalog ${whereSql}`;
-    const listSql = `SELECT code,
+    const listSql = `SELECT id::text AS medication_catalog_id,
+                            code,
                             code_system,
                             source_system,
                             COALESCE(normalized_display_name, name) AS normalized_display_name,
@@ -106,6 +107,7 @@ function rowToPharmacyItem(
   const requiresSecureFlow = Boolean(row.requires_secure_flow);
   const isControlled = Boolean(row.is_controlled);
   return {
+    medicationCatalogId: String(row.medication_catalog_id),
     code: String(row.code),
     codeSystem: String(row.code_system) as MedicationCodeSystem,
     sourceSystem: row.source_system == null

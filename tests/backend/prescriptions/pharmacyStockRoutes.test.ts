@@ -106,6 +106,8 @@ function fakeStockRow(
     medicationCode: "3400930000000",
     medicationCodeSystem: "CIP13",
     medicationName: "Paracetamol 500mg",
+    medicationCatalogId: null,
+    catalogDisplayName: null,
     batchNumber: "LOT-1",
     quantityAvailable: 4,
     quantityReserved: 1,

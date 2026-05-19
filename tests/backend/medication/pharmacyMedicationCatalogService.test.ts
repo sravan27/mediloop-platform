@@ -1,0 +1,110 @@
+/**
+ * Pharmacy medication catalog service — auth + safe DTO mapping.
+ */
+
+import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { PharmacyMedicationCatalogService } from "../../../backend/modules/medication/services/pharmacyMedicationCatalogService.ts";
+import type { MedicationCatalogSearchRepository } from "../../../backend/modules/medication/repositories/medicationCatalogSearchRepository.ts";
+import type { PrescriptionActor } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
+import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
+
+const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
+
+const pharmacist: PrescriptionActor = {
+  userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  role: "pharmacist",
+  tenantId: "66666666-6666-4666-8666-666666666666",
+  membershipId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+};
+
+const rxRow = {
+  code: "3400930000000",
+  codeSystem: "CIP13" as const,
+  sourceSystem: "BDPM" as const,
+  normalizedDisplayName: "Doliprane 500 mg",
+  brandName: "Doliprane",
+  genericName: null,
+  activeSubstance: "PARACETAMOL",
+  strength: "500 mg",
+  dosageForm: "comprimé",
+  routeOfAdministration: null,
+  packageUnitCount: null,
+  packageUnitType: null,
+  atcCode: "N02BE01",
+  prescriptionRequired: true,
+  securedPrescriptionRequired: false,
+  controlledSubstanceFlag: false,
+  marketingAuthorizationStatus: "authorized",
+  country: "FR" as const,
+  language: "fr",
+};
+
+const securedRow = {
+  ...rxRow,
+  code: "9999999999999",
+  normalizedDisplayName: "Morphine 10 mg",
+  prescriptionRequired: true,
+  securedPrescriptionRequired: true,
+  controlledSubstanceFlag: true,
+};
+
+Deno.test({
+  name: "pharmacy catalog search allows pharmacist with capability",
+  ...testOpts,
+}, async () => {
+  let searched = false;
+  const repo = {
+    search: async () => {
+      searched = true;
+      return { items: [rxRow, securedRow], total: 2 };
+    },
+  } as unknown as MedicationCatalogSearchRepository;
+
+  const service = new PharmacyMedicationCatalogService(repo);
+  const result = await service.search(pharmacist, { search: "dolip" });
+
+  assertEquals(searched, true);
+  assertEquals(result.total, 2);
+  assertEquals(result.items[1].securedPrescriptionRequired, true);
+  assertEquals(result.items[1].controlledSubstanceFlag, true);
+});
+
+Deno.test({
+  name: "pharmacy catalog search rejects patient role",
+  ...testOpts,
+}, async () => {
+  const repo = {
+    search: async () => ({ items: [], total: 0 }),
+  } as unknown as MedicationCatalogSearchRepository;
+  const service = new PharmacyMedicationCatalogService(repo);
+
+  const err = await assertRejects(
+    () =>
+      service.search({
+        ...pharmacist,
+        role: "patient",
+      }, {}),
+    PrescriptionServiceError,
+  );
+  assertEquals(err.code, "role_cannot_access_pharmacy");
+});
+
+Deno.test({
+  name: "pharmacy catalog search rejects doctor without capability",
+  ...testOpts,
+}, async () => {
+  const repo = {
+    search: async () => ({ items: [], total: 0 }),
+  } as unknown as MedicationCatalogSearchRepository;
+  const service = new PharmacyMedicationCatalogService(repo);
+
+  const err = await assertRejects(
+    () =>
+      service.search({
+        ...pharmacist,
+        role: "doctor",
+      }, {}),
+    PrescriptionServiceError,
+  );
+  assertEquals(err.code, "role_cannot_access_pharmacy");
+});

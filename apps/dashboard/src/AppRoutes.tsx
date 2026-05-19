@@ -62,6 +62,7 @@ import RecurringPlansListPage from "@/pages/recurring/RecurringPlansListPage";
 import AdherenceDetailPage from "@/pages/adherence/AdherenceDetailPage";
 import PharmacyInboxListPage from "@/pages/pharmacy/PharmacyInboxListPage";
 import PharmacyInventoryListPage from "@/pages/pharmacy/PharmacyInventoryListPage";
+import PharmacyMedicationCatalogPage from "@/pages/pharmacy/PharmacyMedicationCatalogPage";
 import PharmacyReorderProposalsPage from "@/pages/pharmacy/PharmacyReorderProposalsPage";
 import PharmacySupplierOrdersPage from "@/pages/pharmacy/PharmacySupplierOrdersPage";
 import SupplierLayout from "@/layouts/SupplierLayout";
@@ -190,6 +191,10 @@ const AppRoutes = () => {
             `/pharmacy/prescriptions/:id` — that path now belongs to the
             pharmacy preparation flow. Pharmacists still reach individual
             prescriptions via `/prescriptions/:id`, which is role-agnostic. */}
+        <Route
+          path="/pharmacy/medication-catalog"
+          element={<PharmacyMedicationCatalogPage />}
+        />
         <Route
           path="/pharmacy/inventory"
           element={<PharmacyInventoryListPage />}

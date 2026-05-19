@@ -15,6 +15,7 @@ import {
   type QueryRunner,
   withTransaction,
 } from "../../../shared/services/transaction.ts";
+import { buildPersistedBatchStats } from "./medicationImportReporting.ts";
 
 export type MedicationImportTransactionFn = <T>(
   fn: (runner: QueryRunner) => Promise<T>,
@@ -221,11 +222,18 @@ export class MedicationImportService {
         }
       }
 
+      const persistedStats = buildPersistedBatchStats(
+        stats,
+        conflictSourceIdentifiers,
+        parsed.filesProcessed,
+        parsed.warnings,
+      );
+
       await this.repo.completeBatch(
         batch.id,
         {
           status: stats.errors > 0 ? "failed" : "completed",
-          stats,
+          stats: persistedStats,
           errorSummary: errorMessages.length
             ? errorMessages.slice(0, 5).join("; ")
             : null,
@@ -238,7 +246,7 @@ export class MedicationImportService {
         sourceSystem: adapter.sourceSystem,
         sourceVersion: parsed.sourceVersion,
         dryRun: false,
-        stats,
+        stats: persistedStats,
         conflictSourceIdentifiers,
         errorMessages,
         filesProcessed: parsed.filesProcessed,

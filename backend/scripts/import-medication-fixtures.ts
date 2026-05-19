@@ -81,7 +81,10 @@ const importOptions = {
 if (parseOnly) {
   console.log(`Parse-only ${adapter.sourceSystem} (no database)...`);
   const report = await runParseOnly(adapter, importOptions);
-  console.log(JSON.stringify(report, null, 2));
+  const { formatMedicationImportCliReport } = await import(
+    "../modules/medication/services/medicationImportReporting.ts"
+  );
+  console.log(JSON.stringify(formatMedicationImportCliReport(report), null, 2));
   if (report.warnings?.length) {
     console.warn("\nWarnings:");
     for (const w of report.warnings) console.warn(`  - ${w}`);
@@ -120,7 +123,10 @@ try {
     dryRun,
     ...importOptions,
   });
-  console.log(JSON.stringify(report, null, 2));
+  const { formatMedicationImportCliReport } = await import(
+    "../modules/medication/services/medicationImportReporting.ts"
+  );
+  console.log(JSON.stringify(formatMedicationImportCliReport(report), null, 2));
 
   if (report.warnings?.length) {
     console.warn("\nWarnings:");

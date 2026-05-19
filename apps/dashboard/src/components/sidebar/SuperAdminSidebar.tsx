@@ -28,7 +28,8 @@ import {
   Users,
   CreditCard,
   Bell,
-  Building2
+  Building2,
+  Pill,
 } from "lucide-react";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -205,6 +206,18 @@ export function SuperAdminSidebar() {
                     <Link to="/superadmin/tenants">
                       <Building2 className="h-4 w-4" />
                       <span>Tenant Management</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={location.pathname.startsWith("/superadmin/medication-imports")}
+                  >
+                    <Link to="/superadmin/medication-imports">
+                      <Pill className="h-4 w-4" />
+                      <span>Medication imports</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

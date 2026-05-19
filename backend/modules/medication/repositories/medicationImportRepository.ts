@@ -18,6 +18,25 @@ export interface ImportBatchRow {
   stats: MedicationImportBatchStats;
 }
 
+export interface ImportBatchDetailRow extends ImportBatchRow {
+  errorSummary: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  createdBy: string | null;
+}
+
+export interface SourceRecordRow {
+  id: string;
+  sourceSystem: MedicationSourceSystem;
+  sourceIdentifier: string;
+  contentHash: string;
+  normalizedRecord: NormalizedMedicationRecord;
+  applyStatus: MedicationSourceRecordApplyStatus;
+  medicationCatalogId: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
 export class MedicationImportRepository {
   async createBatch(
     input: {
@@ -239,6 +258,109 @@ export class MedicationImportRepository {
     };
   }
 
+  async listBatches(
+    input: { limit?: number; offset?: number; sourceSystem?: MedicationSourceSystem },
+    runner: Querier = postgresService,
+  ): Promise<{ batches: ImportBatchDetailRow[]; total: number }> {
+    const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+    const offset = Math.max(input.offset ?? 0, 0);
+    const params: unknown[] = [];
+    let where = "";
+    if (input.sourceSystem) {
+      params.push(input.sourceSystem);
+      where = `WHERE source_system = $${params.length}`;
+    }
+    const countSql =
+      `SELECT COUNT(*)::text AS total FROM medication_import_batches ${where}`;
+    const listSql = `SELECT id::text AS id, source_system, source_version, dry_run, status,
+                            stats, error_summary, started_at, completed_at, created_by
+                       FROM medication_import_batches
+                       ${where}
+                      ORDER BY started_at DESC
+                      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(limit, offset);
+
+    const [{ rows: countRows }, { rows }] = await Promise.all([
+      runner.query(countSql, input.sourceSystem ? [input.sourceSystem] : []),
+      runner.query(listSql, params),
+    ]);
+
+    return {
+      total: Number((countRows[0] as { total: string }).total),
+      batches: rows.map((r) => rowToBatchDetail(r as Record<string, unknown>)),
+    };
+  }
+
+  async getBatchById(
+    batchId: string,
+    runner: Querier = postgresService,
+  ): Promise<ImportBatchDetailRow | null> {
+    const { rows } = await runner.query(
+      `SELECT id::text AS id, source_system, source_version, dry_run, status,
+              stats, error_summary, started_at, completed_at, created_by
+         FROM medication_import_batches
+        WHERE id = $1`,
+      [batchId],
+    );
+    if (!rows.length) return null;
+    return rowToBatchDetail(rows[0] as Record<string, unknown>);
+  }
+
+  async listSourceRecordsForBatch(
+    batchId: string,
+    input: {
+      applyStatus?: MedicationSourceRecordApplyStatus;
+      limit?: number;
+      offset?: number;
+    } = {},
+    runner: Querier = postgresService,
+  ): Promise<{ records: SourceRecordRow[]; total: number }> {
+    const limit = Math.min(Math.max(input.limit ?? 100, 1), 500);
+    const offset = Math.max(input.offset ?? 0, 0);
+    const params: unknown[] = [batchId];
+    let where = "WHERE import_batch_id = $1";
+    if (input.applyStatus) {
+      params.push(input.applyStatus);
+      where += ` AND apply_status = $${params.length}`;
+    }
+    const countParams = [...params];
+    const listParams = [...params, limit, offset];
+
+    const [{ rows: countRows }, { rows }] = await Promise.all([
+      runner.query(
+        `SELECT COUNT(*)::text AS total FROM medication_source_records ${where}`,
+        countParams,
+      ),
+      runner.query(
+        `SELECT id::text AS id, source_system, source_identifier, content_hash,
+                normalized_record, apply_status, medication_catalog_id::text,
+                error_message, created_at
+           FROM medication_source_records
+           ${where}
+          ORDER BY created_at DESC
+          LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+        listParams,
+      ),
+    ]);
+
+    return {
+      total: Number((countRows[0] as { total: string }).total),
+      records: rows.map((r) => rowToSourceRecord(r as Record<string, unknown>)),
+    };
+  }
+
+  async listConflictsForBatch(
+    batchId: string,
+    runner: Querier = postgresService,
+  ): Promise<SourceRecordRow[]> {
+    const { records } = await this.listSourceRecordsForBatch(batchId, {
+      applyStatus: "conflict",
+      limit: 500,
+      offset: 0,
+    }, runner);
+    return records;
+  }
+
   async findCatalogByCode(
     code: string,
     codeSystem: string,
@@ -260,6 +382,36 @@ export class MedicationImportRepository {
         : String(r.content_hash_hint),
     };
   }
+}
+
+function rowToBatchDetail(row: Record<string, unknown>): ImportBatchDetailRow {
+  const base = rowToBatch(row);
+  return {
+    ...base,
+    errorSummary: row.error_summary == null ? null : String(row.error_summary),
+    startedAt: String(row.started_at),
+    completedAt: row.completed_at == null ? null : String(row.completed_at),
+    createdBy: row.created_by == null ? null : String(row.created_by),
+  };
+}
+
+function rowToSourceRecord(row: Record<string, unknown>): SourceRecordRow {
+  const normalized = row.normalized_record;
+  return {
+    id: String(row.id),
+    sourceSystem: String(row.source_system) as MedicationSourceSystem,
+    sourceIdentifier: String(row.source_identifier),
+    contentHash: String(row.content_hash),
+    normalizedRecord: (typeof normalized === "object" && normalized != null
+      ? normalized
+      : {}) as NormalizedMedicationRecord,
+    applyStatus: String(row.apply_status) as MedicationSourceRecordApplyStatus,
+    medicationCatalogId: row.medication_catalog_id == null
+      ? null
+      : String(row.medication_catalog_id),
+    errorMessage: row.error_message == null ? null : String(row.error_message),
+    createdAt: String(row.created_at),
+  };
 }
 
 function rowToBatch(row: Record<string, unknown>): ImportBatchRow {

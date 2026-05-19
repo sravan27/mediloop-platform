@@ -72,6 +72,10 @@ export interface MedicationImportBatchStats {
   skipped: number;
   conflicts: number;
   errors: number;
+  /** Persisted on batch row `stats` JSONB for operator reporting. */
+  filesProcessed?: string[];
+  warnings?: string[];
+  conflictSourceIdentifiers?: string[];
 }
 
 export interface MedicationImportReport {

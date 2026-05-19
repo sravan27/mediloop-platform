@@ -24,6 +24,15 @@ const API_BASE = MEDILOOP_API_BASE;
 
 const ACTIVE_CONTEXT_KEY = "mediloop_active_context_v1";
 
+/** In-memory mirror of React workspace state (avoids localStorage read races). */
+let runtimeActiveContext: ActiveContextSelection | null = null;
+
+export function setRuntimeActiveContext(
+  value: ActiveContextSelection | null,
+): void {
+  runtimeActiveContext = value;
+}
+
 export interface WorkspaceMembershipContext {
   membership_id: string;
   tenant_id: string;
@@ -93,14 +102,43 @@ export function clearStoredActiveContext(): void {
   localStorage.removeItem(ACTIVE_CONTEXT_KEY);
 }
 
+const PHARMACY_MEMBERSHIP_ROLES = new Set(["pharmacist", "pharmacy_owner"]);
+
+export function isPharmacyWorkspaceMembership(
+  membership: WorkspaceMembershipContext | null | undefined,
+): boolean {
+  if (!membership?.is_active || membership.status !== "active") return false;
+  const tenantType = membership.tenant.tenant_type?.toLowerCase() ?? "";
+  const role = membership.role?.toLowerCase() ?? "";
+  return tenantType === "pharmacy" && PHARMACY_MEMBERSHIP_ROLES.has(role);
+}
+
+/** Prefer the operational pharmacy tenant over personal-health for B2B stock flows. */
+export function pickPharmacyWorkspace(
+  memberships: WorkspaceMembershipContext[],
+): ActiveContextSelection | null {
+  const match = memberships.find(isPharmacyWorkspaceMembership);
+  if (!match) return null;
+  return {
+    membershipId: match.membership_id,
+    tenantId: match.tenant_id,
+  };
+}
+
 export function resolveDefaultContext(
   memberships: WorkspaceMembershipContext[],
   currentContext?: MyContextsResponse["current_context"] | null,
+  options?: { preferPharmacyWorkspace?: boolean },
 ): ActiveContextSelection | null {
   const activeMemberships = memberships.filter(
     (m) => m.is_active && m.status === "active",
   );
   if (!activeMemberships.length) return null;
+
+  if (options?.preferPharmacyWorkspace) {
+    const pharmacy = pickPharmacyWorkspace(activeMemberships);
+    if (pharmacy) return pharmacy;
+  }
 
   if (currentContext?.membershipId && currentContext?.tenantId) {
     const exists = activeMemberships.some(
@@ -142,7 +180,7 @@ export function buildAuthHeaders(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const active = getStoredActiveContext();
+  const active = runtimeActiveContext ?? getStoredActiveContext();
   if (active?.tenantId && active?.membershipId) {
     headers["X-Mediloop-Tenant-Id"] = active.tenantId;
     headers["X-Mediloop-Membership-Id"] = active.membershipId;

@@ -7,7 +7,8 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import PharmacistLayout from "@/components/layout/PharmacistLayout";
-import { usePharmacyApiEnabled } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyWorkspaceQueryScope } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,7 +49,9 @@ function RegulatoryBadges({ row }: { row: PharmacyMedicationCatalogItem }) {
 }
 
 const PharmacyMedicationCatalogPage = () => {
-  const apiEnabled = usePharmacyApiEnabled();
+  const { enabled: apiEnabled, bootstrapping, needsPharmacyWorkspace } =
+    usePharmacyOperationalApi();
+  const workspaceScope = usePharmacyWorkspaceQueryScope();
   const [search, setSearch] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [rxOnly, setRxOnly] = React.useState(false);
@@ -62,7 +65,12 @@ const PharmacyMedicationCatalogPage = () => {
   }, [search]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["pharmacy-medication-catalog", debounced, rxOnly],
+    queryKey: [
+      "pharmacy-medication-catalog",
+      workspaceScope?.tenantId,
+      debounced,
+      rxOnly,
+    ],
     queryFn: () =>
       searchPharmacyMedicationCatalog({
         search: debounced || undefined,

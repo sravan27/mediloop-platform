@@ -9,36 +9,17 @@
 
 import { Context, Router, RouterContext } from "oak";
 import { requireRole } from "../../auth/middleware/roleMiddleware.ts";
-import type { ResolvedActiveContext } from "../../auth/types/activeContext.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
+import { buildPrescriptionActor } from "./buildPrescriptionActor.ts";
 import type { AdjustPharmacyStockBody } from "../types/index.ts";
 import {
   PharmacyStockService,
   pharmacyStockService,
 } from "../services/pharmacyStockService.ts";
-import type { PrescriptionActor } from "../services/prescriptionService.ts";
-
 const PHARMACY_ROLES = ["pharmacist", "pharmacy_owner"];
 
 const router = new Router();
 const pharmacyGuard = requireRole(PHARMACY_ROLES);
-
-function buildActor(ctx: Context): PrescriptionActor | null {
-  const user = (ctx.state as { user?: { id?: string; role?: string } }).user;
-  const active = (ctx.state as { activeContext?: ResolvedActiveContext })
-    .activeContext;
-
-  if (!user?.id || !active?.tenantId || !active?.membershipId) {
-    return null;
-  }
-
-  return {
-    userId: user.id,
-    role: user.role ?? "",
-    tenantId: active.tenantId,
-    membershipId: active.membershipId,
-  };
-}
 
 function writeError(ctx: Context, err: unknown): void {
   if (err instanceof PrescriptionServiceError) {
@@ -81,7 +62,7 @@ export function stockSummaryHandler(
   service: PharmacyStockService = pharmacyStockService,
 ) {
   return async (ctx: Context): Promise<void> => {
-    const actor = buildActor(ctx);
+    const actor = buildPrescriptionActor(ctx);
     if (!actor) {
       ctx.response.status = 401;
       ctx.response.type = "json";
@@ -104,7 +85,7 @@ export function listStockHandler(
   service: PharmacyStockService = pharmacyStockService,
 ) {
   return async (ctx: Context): Promise<void> => {
-    const actor = buildActor(ctx);
+    const actor = buildPrescriptionActor(ctx);
     if (!actor) {
       ctx.response.status = 401;
       ctx.response.type = "json";
@@ -138,7 +119,7 @@ export function listStockMovementsHandler(
   return async (
     ctx: RouterContext<"/api/pharmacy/stock/:stockItemId/movements">,
   ): Promise<void> => {
-    const actor = buildActor(ctx);
+    const actor = buildPrescriptionActor(ctx);
     if (!actor) {
       ctx.response.status = 401;
       ctx.response.type = "json";
@@ -168,7 +149,7 @@ export function adjustStockHandler(
   return async (
     ctx: RouterContext<"/api/pharmacy/stock/:stockItemId/adjust">,
   ): Promise<void> => {
-    const actor = buildActor(ctx);
+    const actor = buildPrescriptionActor(ctx);
     if (!actor) {
       ctx.response.status = 401;
       ctx.response.type = "json";

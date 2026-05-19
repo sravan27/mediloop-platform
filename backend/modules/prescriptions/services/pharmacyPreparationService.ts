@@ -440,6 +440,7 @@ export class PharmacyPreparationService {
         prescriptionType: prescription.prescriptionType,
         signedAt: prescription.signedAt,
         status: prescription.status,
+        prescriptionSecurityLevel: prescription.prescriptionSecurityLevel,
       },
       preparationStartedAt: inbox.preparationStartedAt ?? "",
       preparationStartedByMembershipId: inbox.preparationStartedByMembershipId,

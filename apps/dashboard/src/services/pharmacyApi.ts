@@ -126,6 +126,7 @@ export interface ApiPreparationSummary {
     prescriptionType: string;
     signedAt: string | null;
     status: string;
+    prescriptionSecurityLevel?: string;
   };
   preparationStartedAt: string;
   preparationStartedByMembershipId: string | null;

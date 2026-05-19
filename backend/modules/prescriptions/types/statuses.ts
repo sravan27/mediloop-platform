@@ -20,6 +20,31 @@ export type CountryCode = "FR" | "LU";
 
 export const ALL_COUNTRY_CODES: readonly CountryCode[] = ["FR", "LU"] as const;
 
+/** Level 1–3 security tier for prescriptions. */
+export type PrescriptionSecurityLevel =
+  | "internal"
+  | "mediloop_secured"
+  | "official_national";
+
+export type Jurisdiction = "FR" | "LU" | "EU_OTHER";
+
+export type OfficialSubmissionStatus =
+  | "not_applicable"
+  | "pending"
+  | "submitted"
+  | "accepted"
+  | "rejected"
+  | "unavailable";
+
+export type SecuredArtifactType =
+  | "signed_pdf"
+  | "verification_qr"
+  | "canonical_payload"
+  | "signature_manifest";
+
+/** Recurring plan secured-refill behaviour (migration_096). */
+export type SecuredRefillMode = "inherit" | "required" | "off";
+
 // ---------------------------------------------------------------------------
 // Prescription
 // ---------------------------------------------------------------------------
@@ -295,6 +320,9 @@ export type DomainEventType =
   | "prescription.draft_created"
   | "prescription.validated"
   | "prescription.signed"
+  | "prescription.secured_created"
+  | "prescription.secured_revoked"
+  | "prescription.secured_superseded"
   | "prescription.routed_to_pharmacy"
   | "prescription.official_submission_pending"
   | "prescription.official_submission_succeeded"
@@ -336,7 +364,9 @@ export type DomainEventType =
   | "refill.approved"
   | "refill.rejected"
   | "refill.sent_to_pharmacy"
+  | "refill.secured_artifact_created"
   | "refill.fulfilled"
+  | "prescription.secured_refill_authorizations_invalidated"
   // Recurring plan lifecycle (Phase 2 PR 9 — prescriber-driven plans).
   | "recurring_plan.created"
   | "recurring_plan.paused"

@@ -59,10 +59,10 @@ const ViewPrescription = ({ data: defaultData }: { data: PrescriptionData }) => 
   const handleEdit = () => {
     const first = data.prescriptionIds?.[0];
     if (first) {
-      navigate(`/edit-prescription/${first}`);
+      navigate(`/prescriptions/${first}/edit`);
       return;
     }
-    navigate("/create-prescription", {
+    navigate("/prescriptions/new", {
       state: {
         data,
         settingsReturnBase: `${location.pathname}${location.search}`,
@@ -105,7 +105,7 @@ const ViewPrescription = ({ data: defaultData }: { data: PrescriptionData }) => 
       <PrescriptionDetails {...data} />
       <PrescriptionActions
         onNew={() =>
-          navigate("/create-prescription", {
+          navigate("/prescriptions/new", {
             state: {
               settingsReturnBase: `${location.pathname}${location.search}`,
             },

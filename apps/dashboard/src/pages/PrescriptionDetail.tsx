@@ -32,7 +32,7 @@
  *   changing the UI.
  *
  * No write actions are wired in PR 1. The existing "Edit" button stays
- * for doctors and routes to the legacy `/edit-prescription/:id` form;
+ * for doctors and routes to `/prescriptions/:id/edit` for draft edits;
  * a future PR will retire that page in favour of a slot-based editor.
  */
 
@@ -59,6 +59,7 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { PrescriptionActionsPanel } from "@/components/prescriptions/PrescriptionActionsPanel";
+import { SecuredPrescriptionSection } from "@/components/prescriptions/SecuredPrescriptionSection";
 import { PrescriptionStatusBadge } from "@/components/prescriptions/PrescriptionStatusBadge";
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
 import {
@@ -229,6 +230,14 @@ function PrescriptionDetailInner() {
               role={profile?.role}
               userId={profile?.id}
               onMutated={() => {
+                void prescriptionQuery.refetch();
+              }}
+            />
+            <SecuredPrescriptionSection
+              prescription={prescriptionQuery.data}
+              role={profile?.role}
+              userId={profile?.id}
+              onPrescriptionUpdated={() => {
                 void prescriptionQuery.refetch();
               }}
             />

@@ -80,6 +80,18 @@ export interface ApiPrescription {
   status: PrescriptionStatus;
   secureControlStatus: SecurePrescriptionControlStatus;
   officialSystemStatus: OfficialSystemStatus;
+  prescriptionSecurityLevel?:
+    | "internal"
+    | "mediloop_secured"
+    | "official_national";
+  jurisdiction?: "FR" | "LU" | "EU_OTHER";
+  officialSubmissionStatus?:
+    | "not_applicable"
+    | "pending"
+    | "submitted"
+    | "accepted"
+    | "rejected"
+    | "unavailable";
   clinicalContext: string | null;
   officialPrescriptionId: string | null;
   officialPrescriptionQrPayloadRef: string | null;
@@ -137,6 +149,7 @@ export interface ApiRecurringPlan {
   nextEligibleRefillDate: string | null;
   status: RecurringPlanStatus;
   requiresDoctorApprovalEachTime: boolean;
+  securedRefillMode?: "inherit" | "required" | "off";
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -464,6 +477,93 @@ export async function signPrescription(
     { method: "POST", body: JSON.stringify({}) },
   );
   return body.prescription;
+}
+
+export interface ApiSecuredArtifact {
+  id: string;
+  artifactType: string;
+  status: "valid" | "revoked" | "superseded" | "expired" | "not_found";
+  createdAt: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  supersededByArtifactId: string | null;
+  hasSignedPdf: boolean;
+}
+
+export interface AuthenticatedSecuredVerifyResponse {
+  result: ApiSecuredArtifact["status"];
+  prescriptionId: string;
+  artifactId: string | null;
+  artifactStatus: ApiSecuredArtifact["status"];
+  jurisdiction: string | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+  payloadHashPrefix: string | null;
+  lineItemCount: number | null;
+  prescriptionStatus: string | null;
+  officialSubmissionStatus: string | null;
+  hasSignedPdfArtifact: boolean;
+  signedPdfPlaceholderNote: string;
+}
+
+export interface SecurePrescriptionResponse {
+  prescriptionId: string;
+  securityLevel: string;
+  jurisdiction: string;
+  officialSubmissionStatus: string;
+  payloadHash: string;
+  verificationUrl: string;
+  verificationToken: string;
+  artifacts: ApiSecuredArtifact[];
+}
+
+/** POST /api/prescriptions/:id/secure — prescriber only, requires signed status. */
+export async function securePrescription(
+  prescriptionId: string,
+): Promise<SecurePrescriptionResponse> {
+  return await fetchJson<SecurePrescriptionResponse>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/secure`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+/** GET /api/prescriptions/:id/secured-artifacts */
+export async function listSecuredArtifacts(prescriptionId: string): Promise<{
+  artifacts: ApiSecuredArtifact[];
+}> {
+  return await fetchJson<{ artifacts: ApiSecuredArtifact[] }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/secured-artifacts`,
+    { method: "GET" },
+  );
+}
+
+/** POST /api/prescriptions/:id/secured-verify — authenticated richer verify. */
+export async function verifySecuredPrescriptionAuthenticated(
+  prescriptionId: string,
+): Promise<AuthenticatedSecuredVerifyResponse> {
+  return await fetchJson<AuthenticatedSecuredVerifyResponse>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/secured-verify`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+/** POST /api/prescriptions/:id/secured-artifacts/:artifactId/revoke — prescriber only. */
+export async function revokeSecuredArtifact(
+  prescriptionId: string,
+  artifactId: string,
+): Promise<{ revokedArtifactIds: string[] }> {
+  return await fetchJson<{ revokedArtifactIds: string[] }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/secured-artifacts/${encodeURIComponent(artifactId)}/revoke`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
 }
 
 export interface RouteToPharmacyBody {

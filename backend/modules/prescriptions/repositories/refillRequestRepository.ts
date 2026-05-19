@@ -260,6 +260,27 @@ export class RefillRequestRepository {
   }
 
   /**
+   * Cancel pending doctor approvals when the parent prescription secured layer
+   * is fully revoked (unused refill authorizations only).
+   */
+  async cancelPendingForPrescription(
+    prescriptionId: string,
+    runner: Querier = postgresService,
+  ): Promise<string[]> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests rr
+          SET status = 'cancelled'
+         FROM recurring_prescription_plans rpp
+        WHERE rr.recurring_plan_id = rpp.id
+          AND rpp.prescription_id = $1
+          AND rr.status = 'pending_doctor_approval'
+        RETURNING rr.id::text AS id`,
+      [prescriptionId],
+    );
+    return (rows as { id: string }[]).map((r) => String(r.id));
+  }
+
+  /**
    * Guarded transition `approved` -> `sent_to_pharmacy`. Same SQL
    * UPDATE bundles both: the inbox row is created inside the same
    * service-level transaction, so a rollback unwinds both.

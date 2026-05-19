@@ -31,3 +31,11 @@ export {
   aiMedicationReferenceDisclaimer,
 } from "./services/medicationComplianceGuards.ts";
 export { toFhirMedication } from "./fhir/medication.mapper.ts";
+export {
+  createFhirMedicationMirrorHandler,
+  type FhirMedicationMirrorHandlerOptions,
+} from "./eventHandlers/fhirMedicationMirrorHandler.ts";
+export {
+  isMedicationFhirMirrorEnabled,
+  isMedicationFhirMirrorActive,
+} from "./fhir/fhirMedicationMirrorConfig.ts";

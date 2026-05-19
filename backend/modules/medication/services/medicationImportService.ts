@@ -16,6 +16,11 @@ import {
   withTransaction,
 } from "../../../shared/services/transaction.ts";
 import { buildPersistedBatchStats } from "./medicationImportReporting.ts";
+import {
+  OutboxRepository,
+  outboxRepository,
+} from "../../shared/events/outboxRepository.ts";
+import type { DomainEventType } from "../../prescriptions/types/statuses.ts";
 
 export type MedicationImportTransactionFn = <T>(
   fn: (runner: QueryRunner) => Promise<T>,
@@ -35,6 +40,7 @@ export class MedicationImportService {
   constructor(
     private readonly repo: MedicationImportRepository = medicationImportRepository,
     private readonly runInTransaction: MedicationImportTransactionFn = withTransaction,
+    private readonly outbox: OutboxRepository = outboxRepository,
   ) {}
 
   private async parseAdapter(
@@ -209,6 +215,31 @@ export class MedicationImportService {
               normalizedRecord: record,
               applyStatus: "applied",
               medicationCatalogId: result.id,
+            },
+            runner,
+          );
+
+          const eventType: DomainEventType = result.action === "inserted"
+            ? "medication.catalog.created"
+            : "medication.catalog.updated";
+
+          await this.outbox.appendEvent(
+            {
+              eventType,
+              aggregateType: "medication_catalog",
+              aggregateId: result.id,
+              tenantId: null,
+              payload: {
+                catalogId: result.id,
+                code: record.code,
+                codeSystem: record.codeSystem,
+                sourceSystem: record.sourceSystem,
+                sourceIdentifier: record.sourceIdentifier,
+                importBatchId: batch.id,
+                contentHash,
+                action: result.action,
+              },
+              correlationId: batch.id,
             },
             runner,
           );

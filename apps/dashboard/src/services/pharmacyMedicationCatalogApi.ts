@@ -3,6 +3,7 @@ import { buildAuthHeaders } from "@/lib/activeContext";
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
 export type PharmacyMedicationCatalogItem = {
+  medicationCatalogId: string;
   code: string;
   codeSystem: string;
   sourceSystem: string | null;

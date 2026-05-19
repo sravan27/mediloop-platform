@@ -19,6 +19,9 @@ export interface PharmacyStockListItem {
   medicationCode: string;
   medicationCodeSystem: MedicationCodeSystem;
   medicationName: string;
+  /** Set when stock row is linked to platform medication_catalog. */
+  medicationCatalogId: string | null;
+  catalogDisplayName: string | null;
   batchNumber: string | null;
   quantityAvailable: number;
   quantityReserved: number;
@@ -34,6 +37,7 @@ export interface PharmacyStockListItem {
 export interface PharmacyStockItem {
   id: string;
   pharmacyTenantId: string;
+  medicationCatalogId: string | null;
   medicationCode: string;
   medicationCodeSystem: MedicationCodeSystem;
   medicationName: string;
@@ -99,6 +103,55 @@ export interface PharmacyStockAdjustResult {
     quantityAvailable: number;
     quantityReserved: number;
   };
+}
+
+/** Summary of the catalog row used for stock create/link (pharmacy-internal). */
+export interface MedicationCatalogStockSummary {
+  medicationCatalogId: string;
+  code: string;
+  codeSystem: MedicationCodeSystem;
+  normalizedDisplayName: string;
+  sourceSystem: string | null;
+  prescriptionRequired: boolean;
+  securedPrescriptionRequired: boolean;
+  controlledSubstanceFlag: boolean;
+}
+
+/** POST /api/pharmacy/stock/from-medication-catalog */
+export interface CreateStockFromMedicationCatalogBody {
+  medicationCatalogId?: string;
+  code?: string;
+  codeSystem?: string;
+  quantityAvailable: number;
+  quantityReserved?: number;
+  reorderThreshold?: number;
+  salePrice?: number | null;
+  batchNumber?: string | null;
+  expiryDate?: string | null;
+  supplierReference?: string | null;
+  locationCode?: string | null;
+  /** Pharmacist confirmed loading expired lot into private stock. */
+  allowExpiredBatch?: boolean;
+}
+
+/** POST /api/pharmacy/stock/:stockItemId/link-medication-catalog */
+export interface LinkStockToMedicationCatalogBody {
+  medicationCatalogId?: string;
+  code?: string;
+  codeSystem?: string;
+}
+
+export interface CreateStockFromMedicationCatalogResult {
+  stockItem: PharmacyStockItem;
+  movement: StockMovement;
+  catalog: MedicationCatalogStockSummary;
+  warnings: string[];
+}
+
+export interface LinkStockToMedicationCatalogResult {
+  stockItem: PharmacyStockItem;
+  catalog: MedicationCatalogStockSummary;
+  warnings: string[];
 }
 
 // ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ const pharmacist: PrescriptionActor = {
 };
 
 const rxRow = {
+  medicationCatalogId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   code: "3400930000000",
   codeSystem: "CIP13" as const,
   sourceSystem: "BDPM" as const,

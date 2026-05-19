@@ -37,6 +37,8 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { PharmacyInventoryStockDrawer } from "@/components/pharmacy/PharmacyInventoryStockDrawer";
+import { LinkStockToMedicationCatalogDialog } from "@/components/pharmacy/LinkStockToMedicationCatalogDialog";
+import { Button } from "@/components/ui/button";
 import {
   getPharmacyStockSummary,
   listPharmacyStock,
@@ -87,6 +89,10 @@ function PharmacyInventoryListInner() {
   const [selectedItem, setSelectedItem] =
     React.useState<ApiPharmacyStockListItem | null>(null);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [linkItem, setLinkItem] = React.useState<ApiPharmacyStockListItem | null>(
+    null,
+  );
+  const [linkDialogOpen, setLinkDialogOpen] = React.useState(false);
   const [searchDraft, setSearchDraft] = React.useState(
     () => searchParams.get("search") ?? "",
   );
@@ -302,6 +308,7 @@ function PharmacyInventoryListInner() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product</TableHead>
+                    <TableHead>Databank</TableHead>
                     <TableHead>Code / batch</TableHead>
                     <TableHead className="text-right">Available</TableHead>
                     <TableHead className="text-right">Reserved</TableHead>
@@ -324,6 +331,29 @@ function PharmacyInventoryListInner() {
                     >
                       <TableCell className="font-medium">
                         {row.medicationName}
+                      </TableCell>
+                      <TableCell
+                        className="text-sm"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {row.medicationCatalogId ? (
+                          <span className="text-muted-foreground">
+                            {row.catalogDisplayName ?? "Linked"}
+                          </span>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="link"
+                            className="h-auto p-0"
+                            onClick={() => {
+                              setLinkItem(row);
+                              setLinkDialogOpen(true);
+                            }}
+                          >
+                            Link to medication databank
+                          </Button>
+                        )}
                       </TableCell>
                       <TableCell className="font-mono text-xs">
                         <div>{row.medicationCode}</div>
@@ -369,6 +399,13 @@ function PharmacyInventoryListInner() {
             setDrawerOpen(next);
             if (!next) setSelectedItem(null);
           }}
+        />
+
+        <LinkStockToMedicationCatalogDialog
+          stockItem={linkItem}
+          open={linkDialogOpen}
+          onOpenChange={setLinkDialogOpen}
+          onSuccess={() => refetch()}
         />
       </div>
     </div>

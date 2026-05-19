@@ -24,6 +24,8 @@ export interface ApiPharmacyStockListItem {
   medicationCode: string;
   medicationCodeSystem: string;
   medicationName: string;
+  medicationCatalogId: string | null;
+  catalogDisplayName: string | null;
   batchNumber: string | null;
   quantityAvailable: number;
   quantityReserved: number;
@@ -207,6 +209,85 @@ export async function adjustPharmacyStock(
     `${MEDILOOP_API_BASE}/api/pharmacy/stock/${
       encodeURIComponent(stockItemId)
     }/adjust`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export interface CreateStockFromCatalogParams {
+  medicationCatalogId?: string;
+  code?: string;
+  codeSystem?: string;
+  quantityAvailable: number;
+  quantityReserved?: number;
+  reorderThreshold?: number;
+  salePrice?: number | null;
+  batchNumber?: string | null;
+  expiryDate?: string | null;
+  supplierReference?: string | null;
+  locationCode?: string | null;
+  allowExpiredBatch?: boolean;
+}
+
+export interface MedicationCatalogStockSummary {
+  medicationCatalogId: string;
+  code: string;
+  codeSystem: string;
+  normalizedDisplayName: string;
+  sourceSystem: string | null;
+  prescriptionRequired: boolean;
+  securedPrescriptionRequired: boolean;
+  controlledSubstanceFlag: boolean;
+}
+
+export interface CreateStockFromCatalogResponse {
+  stockItem: ApiPharmacyStockItemDetail & {
+    medicationCatalogId?: string | null;
+    availabilityStatus?: PharmacyStockAvailabilityStatus;
+  };
+  movement: ApiStockMovement;
+  catalog: MedicationCatalogStockSummary;
+  warnings: string[];
+}
+
+export async function createPharmacyStockFromMedicationCatalog(
+  body: CreateStockFromCatalogParams,
+): Promise<CreateStockFromCatalogResponse> {
+  return await fetchJson<CreateStockFromCatalogResponse>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/stock/from-medication-catalog`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export interface LinkStockToCatalogParams {
+  medicationCatalogId?: string;
+  code?: string;
+  codeSystem?: string;
+}
+
+export interface LinkStockToCatalogResponse {
+  stockItem: ApiPharmacyStockItemDetail & {
+    medicationCatalogId?: string | null;
+  };
+  catalog: MedicationCatalogStockSummary;
+  warnings: string[];
+}
+
+export async function linkPharmacyStockToMedicationCatalog(
+  stockItemId: string,
+  body: LinkStockToCatalogParams,
+): Promise<LinkStockToCatalogResponse> {
+  return await fetchJson<LinkStockToCatalogResponse>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/stock/${
+      encodeURIComponent(stockItemId)
+    }/link-medication-catalog`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },

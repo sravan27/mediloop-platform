@@ -24,6 +24,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { EmptyState } from "@/components/prescriptions/EmptyState";
+import { Button } from "@/components/ui/button";
+import { AddToPharmacyStockModal } from "@/components/pharmacy/AddToPharmacyStockModal";
 import {
   searchPharmacyMedicationCatalog,
   type PharmacyMedicationCatalogItem,
@@ -50,6 +52,9 @@ const PharmacyMedicationCatalogPage = () => {
   const [search, setSearch] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [rxOnly, setRxOnly] = React.useState(false);
+  const [stockModalItem, setStockModalItem] =
+    React.useState<PharmacyMedicationCatalogItem | null>(null);
+  const [stockModalOpen, setStockModalOpen] = React.useState(false);
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -144,11 +149,14 @@ const PharmacyMedicationCatalogPage = () => {
                       <TableHead>Code</TableHead>
                       <TableHead>Substance / strength</TableHead>
                       <TableHead>Regulatory</TableHead>
+                      <TableHead className="w-[140px]">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {data.items.map((row) => (
-                      <TableRow key={`${row.codeSystem}:${row.code}`}>
+                      <TableRow
+                        key={`${row.medicationCatalogId}:${row.codeSystem}:${row.code}`}
+                      >
                         <TableCell className="font-medium">
                           {row.normalizedDisplayName}
                           {row.sourceSystem && (
@@ -167,6 +175,20 @@ const PharmacyMedicationCatalogPage = () => {
                         <TableCell>
                           <RegulatoryBadges row={row} />
                         </TableCell>
+                        <TableCell>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={!apiEnabled}
+                            onClick={() => {
+                              setStockModalItem(row);
+                              setStockModalOpen(true);
+                            }}
+                          >
+                            Add to pharmacy stock
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -176,6 +198,11 @@ const PharmacyMedicationCatalogPage = () => {
           )}
         </CardContent>
       </Card>
+      <AddToPharmacyStockModal
+        item={stockModalItem}
+        open={stockModalOpen}
+        onOpenChange={setStockModalOpen}
+      />
     </div>
   );
 };

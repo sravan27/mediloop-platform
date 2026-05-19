@@ -6,6 +6,8 @@ import type { CountryCode, MedicationCodeSystem } from "../../prescriptions/type
 import type { MedicationSourceSystem } from "./normalizedMedication.ts";
 
 export interface PharmacyMedicationCatalogItem {
+  /** Internal id for pharmacy stock linking only — never expose on public APIs. */
+  medicationCatalogId: string;
   code: string;
   codeSystem: MedicationCodeSystem;
   sourceSystem: MedicationSourceSystem | null;

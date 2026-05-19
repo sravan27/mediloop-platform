@@ -38,3 +38,6 @@ auth-backend/powerscripts/*
 playwright-report/
 test-results/
 e2e-captures/
+
+# ANSM BDPM flat files (large; operator-provided under backend/data/bdpm/<date>/)
+backend/data/bdpm/**/*.txt

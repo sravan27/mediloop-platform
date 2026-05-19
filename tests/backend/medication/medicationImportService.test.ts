@@ -366,3 +366,60 @@ Deno.test({
     true,
   );
 });
+
+Deno.test({
+  name: "MedicationImportService apply with disableOutbox writes no events",
+  ...testOpts,
+}, async () => {
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map(),
+    latestHashBySourceId: new Map(),
+    outboxEvents: [],
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+    createMockOutbox(state) as never,
+  );
+  await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-no-outbox",
+    disableOutbox: true,
+  });
+  assertEquals(state.outboxEvents.length, 0);
+});
+
+Deno.test({
+  name: "MedicationImportService apply uses multiple transactions when chunk-size=1",
+  ...testOpts,
+}, async () => {
+  let txCount = 0;
+  const countingTx: MedicationImportTransactionFn = async (fn) => {
+    txCount++;
+    return await inlineTransaction(fn);
+  };
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map(),
+    latestHashBySourceId: new Map(),
+    outboxEvents: [],
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    countingTx,
+    createMockOutbox(state) as never,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-chunked",
+    chunkSize: 1,
+    disableOutbox: true,
+  });
+  assertEquals(report.stats.parsed, 2);
+  assertEquals(txCount, 2);
+});

@@ -19,6 +19,7 @@ import {
   BDPM_OPTIONAL_MINIMAL,
   BDPM_REQUIRED_MINIMAL,
 } from "./bdpmFlatFileNames.ts";
+import { decodeBdpmFileBytes } from "./bdpmTextEncoding.ts";
 
 export class BdpmMissingRequiredFileError extends Error {
   constructor(
@@ -38,6 +39,8 @@ export interface BdpmFlatFileParseOptions {
   fileDir: string;
   sourceVersion?: string;
   fileSet?: BdpmFileSet;
+  /** Cap emitted CIP13 rows (operational sampling). */
+  limit?: number;
 }
 
 export interface BdpmFlatFileParseResult {
@@ -46,6 +49,8 @@ export interface BdpmFlatFileParseResult {
   filesProcessed: string[];
   warnings: string[];
   lineErrors: string[];
+  /** Per-file text encodings detected or configured during read. */
+  fileEncodings?: Record<string, string>;
 }
 
 interface CompoRow {
@@ -134,8 +139,17 @@ function inferControlled(substances: string[]): boolean {
   return substances.some((s) => CONTROLLED_SUBSTANCE_RE.test(s));
 }
 
-async function readBdpmFile(dir: string, name: string): Promise<string> {
-  return stripBom(await Deno.readTextFile(join(dir, name)));
+async function readBdpmFile(
+  dir: string,
+  name: string,
+  warnings: string[],
+  fileEncodings: Record<string, string>,
+): Promise<string> {
+  const bytes = await Deno.readFile(join(dir, name));
+  const decoded = decodeBdpmFileBytes(bytes, name);
+  fileEncodings[name] = decoded.encoding;
+  for (const w of decoded.warnings) warnings.push(w);
+  return stripBom(decoded.text);
 }
 
 function parseCisCipFile(
@@ -251,6 +265,7 @@ export async function parseBdpmFlatFileDirectory(
   const warnings: string[] = [];
   const lineErrors: string[] = [];
   const filesProcessed: string[] = [];
+  const fileEncodings: Record<string, string> = {};
 
   for (const required of BDPM_REQUIRED_MINIMAL) {
     try {
@@ -260,7 +275,12 @@ export async function parseBdpmFlatFileDirectory(
     }
   }
 
-  const cipContent = await readBdpmFile(fileDir, BDPM_FILE_CIS_CIP);
+  const cipContent = await readBdpmFile(
+    fileDir,
+    BDPM_FILE_CIS_CIP,
+    warnings,
+    fileEncodings,
+  );
   filesProcessed.push(BDPM_FILE_CIS_CIP);
 
   let compoByCis = new Map<string, CompoRow[]>();
@@ -275,7 +295,7 @@ export async function parseBdpmFlatFileDirectory(
       warnings.push(`Optional BDPM file missing (skipped): ${optional}`);
       continue;
     }
-    const content = await readBdpmFile(fileDir, optional);
+    const content = await readBdpmFile(fileDir, optional, warnings, fileEncodings);
     filesProcessed.push(optional);
     if (optional === BDPM_FILE_CIS_COMPO) {
       compoByCis = parseCisCompoFile(content);
@@ -360,11 +380,20 @@ export async function parseBdpmFlatFileDirectory(
     records.push(record);
   }
 
+  let finalRecords = records;
+  if (options.limit != null && options.limit > 0 && records.length > options.limit) {
+    finalRecords = records.slice(0, options.limit);
+    warnings.push(
+      `limit: emitted ${finalRecords.length} of ${records.length} parsed CIP13 row(s).`,
+    );
+  }
+
   return {
     sourceVersion: resolveBdpmSourceVersion(fileDir, options.sourceVersion),
-    records,
+    records: finalRecords,
     filesProcessed,
     warnings,
     lineErrors,
+    fileEncodings,
   };
 }

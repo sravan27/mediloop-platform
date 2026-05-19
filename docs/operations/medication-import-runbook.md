@@ -12,8 +12,24 @@ Operator guide for **Medication Intelligence Phase 2**: national catalog import 
 |-------------|--------|
 | PostgreSQL | `DATABASE_URL` or `TEST_DATABASE_URL` |
 | Migration 097 | `medication_import_batches`, `medication_source_records`, `medication_catalog` extensions |
+| Migration 100 | `unaccent` extension for accent-insensitive pharmacy search |
 | Superadmin role | Dashboard import reports at `/superadmin/medication-imports` |
 | BDPM files (apply) | Manually obtained ANSM flat-file drop on disk — **no live download in platform** |
+
+### Environment target (do not mix databases)
+
+Imports must use the **same PostgreSQL branch as the running API**, or pharmacist search will show no rows while another host has data.
+
+| Target | Typical setup |
+|--------|----------------|
+| **Local dev API** | Neon `ep-small-base-…` fallback when Vault is unavailable (`deno task start-app`) |
+| **TEST branch** | `TEST_DATABASE_URL` in `.env.test` (e.g. `ep-icy-river-…`) — **separate** from local fallback |
+
+- **Local pharmacist smoke tests:** import into the local dev DB the API uses, not TEST, unless the API is intentionally pointed at TEST.
+- **CLI aligned with `main.ts`:** `MEDILOOP_IGNORE_TEST_DATABASE_URL=1` before import so scripts skip `TEST_DATABASE_URL`.
+- **Before apply:** read import stdout — `Using TEST_DATABASE_URL` vs `Using fallback database URL` — and confirm the **hostname** matches your API.
+
+Full detail, Phase B capped command (`--limit=1500`), encoding (UTF-8 vs Windows-1252), and workflows: **[bdpm-operational-import-test.md](./bdpm-operational-import-test.md)** (sections *Environment target*, *Encoding*).
 
 ---
 
@@ -111,23 +127,36 @@ Unchanged source hashes are **skipped** (no event). Hash **conflicts** are recor
 
 ## 4. BDPM flat-file import (production path)
 
+**Operational TEST guide (real ANSM drop, chunking, flags):** [bdpm-operational-import-test.md](./bdpm-operational-import-test.md)
+
 Obtain ANSM BDPM files out of band and point at a directory on the importer host.
 
 ```bash
 deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
   --source=BDPM \
-  --file-dir=/data/bdpm/2026-05-15 \
-  --source-version=bdpm-2026-05-15 \
+  --file-dir=backend/data/bdpm/2026-05-28 \
+  --source-version=bdpm-2026-05-28 \
   --dry-run
 
 deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
   --source=BDPM \
-  --file-dir=/data/bdpm/2026-05-15 \
-  --source-version=bdpm-2026-05-15 \
-  --apply
+  --file-dir=backend/data/bdpm/2026-05-28 \
+  --source-version=bdpm-2026-05-28 \
+  --apply \
+  --disable-outbox \
+  --chunk-size=500 \
+  --only-active
 ```
 
 Use a stable `source-version` (directory date or ANSM release id) for audit and operator dashboards.
+
+| Flag | Meaning |
+|------|---------|
+| `--disable-outbox` / `--skip-fhir` | No outbox rows during bulk load |
+| `--chunk-size=500` | Rows per transaction (default 500) |
+| `--only-active` | Skip discontinued CIP rows |
+| `--limit=N` | Cap rows (smoke tests) |
+| `--resume-batch=<uuid>` | Continue a failed apply batch |
 
 ---
 

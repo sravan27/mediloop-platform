@@ -1,6 +1,8 @@
 /**
  * Import medication fixtures (BDPM / EMA) — no network calls.
  *
+ * Operational BDPM (TEST): see docs/operations/bdpm-operational-import-test.md
+ *
  *   # Parse fixtures only (no DB, no Vault)
  *   deno run --allow-read --allow-env backend/scripts/import-medication-fixtures.ts -- --source=BDPM --parse-only
  *
@@ -8,27 +10,61 @@
  *   deno run --allow-read --allow-env backend/scripts/import-medication-fixtures.ts -- \
  *     --source=BDPM --file-dir=/data/bdpm/2026-05-15 --source-version=bdpm-2026-05-15 --dry-run
  *
- *   # Dry-run against DB (read-only; no batch or catalog writes)
- *   deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- --source=BDPM --dry-run
- *
- *   # Apply to catalog (requires migration_097)
- *   deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- --source=BDPM --apply
+ *   # Apply to catalog (requires migration_097; migration_099 recommended for search)
+ *   deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+ *     --source=BDPM --file-dir=/data/bdpm/2026-05-15 --source-version=bdpm-2026-05-15 \
+ *     --apply --disable-outbox --chunk-size=500
  */
 import { loadEnvironment } from "../shared/config/envLoader.ts";
 import type { MedicationDataSourceAdapter } from "../modules/medication/adapters/medicationDataSourceAdapter.ts";
 import type { MedicationImportReport } from "../modules/medication/types/normalizedMedication.ts";
+import type { MedicationImportRunOptions } from "../modules/medication/services/medicationImportApplyOptions.ts";
 
-const args = Deno.args;
-const source = args.find((a) => a.startsWith("--source="))?.split("=")[1] ??
-  "BDPM";
-const fileDir = args.find((a) => a.startsWith("--file-dir="))?.split("=")
-  .slice(1).join("=");
-const sourceVersion = args.find((a) => a.startsWith("--source-version="))
-  ?.split("=")
-  .slice(1).join("=");
-const parseOnly = args.includes("--parse-only");
-const apply = args.includes("--apply");
-const dryRun = args.includes("--dry-run") || (!apply && !parseOnly);
+function flagValue(name: string): string | undefined {
+  const prefix = `--${name}=`;
+  const hit = Deno.args.find((a) => a.startsWith(prefix));
+  if (!hit) return undefined;
+  return hit.slice(prefix.length);
+}
+
+function flagInt(name: string): number | undefined {
+  const raw = flagValue(name);
+  if (raw == null || raw === "") return undefined;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function parseCliOptions(): MedicationImportRunOptions & {
+  source: string;
+  parseOnly: boolean;
+  apply: boolean;
+  dryRun: boolean;
+} {
+  const args = Deno.args;
+  const source = flagValue("source") ?? "BDPM";
+  const parseOnly = args.includes("--parse-only");
+  const apply = args.includes("--apply");
+  const dryRun = args.includes("--dry-run") || (!apply && !parseOnly);
+
+  const disableOutbox = args.includes("--disable-outbox") ||
+    args.includes("--skip-fhir");
+
+  return {
+    source,
+    parseOnly,
+    apply,
+    dryRun,
+    fileDir: flagValue("file-dir"),
+    sourceVersion: flagValue("source-version"),
+    createdBy: flagValue("created-by"),
+    limit: flagInt("limit"),
+    chunkSize: flagInt("chunk-size"),
+    progressEvery: flagInt("progress-every"),
+    disableOutbox,
+    onlyActive: args.includes("--only-active"),
+    resumeBatchId: flagValue("resume-batch"),
+  };
+}
 
 async function loadAdapter(
   key: string,
@@ -51,10 +87,7 @@ async function loadAdapter(
 
 async function runParseOnly(
   adapter: MedicationDataSourceAdapter,
-  importOptions: {
-    fileDir?: string;
-    sourceVersion?: string;
-  },
+  importOptions: MedicationImportRunOptions,
 ): Promise<MedicationImportReport> {
   const { medicationImportService } = await import(
     "../modules/medication/services/medicationImportService.ts"
@@ -62,23 +95,32 @@ async function runParseOnly(
   return await medicationImportService.runParseOnly(adapter, importOptions);
 }
 
-const adapter = await loadAdapter(source);
+const cli = parseCliOptions();
+const adapter = await loadAdapter(cli.source);
 if (!adapter) {
-  console.error(`Unknown source: ${source}. Use BDPM or EMA.`);
+  console.error(`Unknown source: ${cli.source}. Use BDPM or EMA.`);
   Deno.exit(1);
 }
 
-if (source.toUpperCase() === "EMA" && fileDir) {
+if (cli.source.toUpperCase() === "EMA" && cli.fileDir) {
   console.error("EMA flat-file import is not supported. Use BDPM --file-dir.");
   Deno.exit(1);
 }
 
-const importOptions = {
-  fileDir: fileDir || undefined,
-  sourceVersion: sourceVersion || undefined,
+const importOptions: MedicationImportRunOptions = {
+  fileDir: cli.fileDir || undefined,
+  sourceVersion: cli.sourceVersion || undefined,
+  createdBy: cli.createdBy || undefined,
+  limit: cli.limit,
+  chunkSize: cli.chunkSize,
+  progressEvery: cli.progressEvery,
+  disableOutbox: cli.disableOutbox,
+  onlyActive: cli.onlyActive,
+  resumeBatchId: cli.resumeBatchId,
+  dryRun: cli.dryRun,
 };
 
-if (parseOnly) {
+if (cli.parseOnly) {
   console.log(`Parse-only ${adapter.sourceSystem} (no database)...`);
   const report = await runParseOnly(adapter, importOptions);
   const { formatMedicationImportCliReport } = await import(
@@ -110,19 +152,24 @@ try {
   Deno.exit(1);
 }
 
+if (cli.disableOutbox) {
+  console.log(
+    "ℹ️  Outbox disabled for this run (--disable-outbox / --skip-fhir). Set MEDICATION_FHIR_MIRROR_ENABLED=false on workers.",
+  );
+}
+
 console.log(
-  `Import ${adapter.sourceSystem} (dryRun=${dryRun}${
-    fileDir ? `, fileDir=${fileDir}` : ""
-  })...`,
+  `Import ${adapter.sourceSystem} (dryRun=${cli.dryRun}${
+    importOptions.fileDir ? `, fileDir=${importOptions.fileDir}` : ""
+  }${importOptions.limit != null ? `, limit=${importOptions.limit}` : ""}${
+    importOptions.chunkSize != null ? `, chunkSize=${importOptions.chunkSize}` : ""
+  }${importOptions.resumeBatchId ? `, resume=${importOptions.resumeBatchId}` : ""})...`,
 );
 
 const vaultTokenSet = Boolean((Deno.env.get("VAULT_TOKEN") ?? "").trim());
 
 try {
-  const report = await medicationImportService.runImport(adapter, {
-    dryRun,
-    ...importOptions,
-  });
+  const report = await medicationImportService.runImport(adapter, importOptions);
   const { formatMedicationImportCliReport } = await import(
     "../modules/medication/services/medicationImportReporting.ts"
   );
@@ -136,10 +183,15 @@ try {
   const { parsed, inserted, updated, skipped, errors } = report.stats;
   if (errors > 0) {
     console.error(`\n❌ Import finished with ${errors} error(s).`);
+    if (!cli.dryRun && report.batchId !== "dry-run-no-database") {
+      console.error(
+        `   Resume with: --resume-batch=${report.batchId} (after fixing the cause)`,
+      );
+    }
     Deno.exit(1);
   }
 
-  if (dryRun) {
+  if (cli.dryRun) {
     console.log(
       `\n✅ Dry-run OK: ${parsed} record(s) parsed; would insert=${inserted}, update=${updated}, skip=${skipped}. No database writes.`,
     );
@@ -149,7 +201,7 @@ try {
     );
   } else {
     console.log(
-      `\n✅ Apply OK: inserted=${inserted}, updated=${updated}, skipped=${skipped}.`,
+      `\n✅ Apply OK: inserted=${inserted}, updated=${updated}, skipped=${skipped}. Batch ${report.batchId}`,
     );
   }
 

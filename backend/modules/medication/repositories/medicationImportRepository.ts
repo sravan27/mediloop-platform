@@ -516,6 +516,55 @@ export class MedicationImportRepository {
         : String(r.content_hash_hint),
     };
   }
+
+  /** Re-open a failed apply batch for `--resume-batch` chunked continue. */
+  async prepareBatchResume(batchId: string): Promise<ImportBatchRow> {
+    const { rows } = await postgresService.query(
+      `SELECT id::text AS id, source_system, source_version, dry_run, status, stats
+         FROM medication_import_batches
+        WHERE id = $1::uuid
+        LIMIT 1`,
+      [batchId],
+    );
+    if (!rows.length) {
+      throw new Error(`Import batch not found: ${batchId}`);
+    }
+    const batch = rowToBatch(rows[0] as Record<string, unknown>);
+    if (batch.dryRun) {
+      throw new Error(`Cannot resume dry-run batch ${batchId}`);
+    }
+    if (batch.status === "running") {
+      throw new Error(
+        `Batch ${batchId} is still running; wait for it to fail or complete before resume.`,
+      );
+    }
+    if (batch.status === "completed") {
+      throw new Error(
+        `Batch ${batchId} already completed; start a new apply instead of resume.`,
+      );
+    }
+    await postgresService.query(
+      `UPDATE medication_import_batches
+          SET status = 'running',
+              completed_at = NULL,
+              error_summary = NULL
+        WHERE id = $1::uuid`,
+      [batchId],
+    );
+    return batch;
+  }
+
+  async listSourceIdentifiersForBatch(batchId: string): Promise<string[]> {
+    const { rows } = await postgresService.query(
+      `SELECT source_identifier
+         FROM medication_source_records
+        WHERE import_batch_id = $1::uuid`,
+      [batchId],
+    );
+    return rows.map((r) =>
+      String((r as { source_identifier: string }).source_identifier)
+    );
+  }
 }
 
 function rowToBatchDetail(row: Record<string, unknown>): ImportBatchDetailRow {

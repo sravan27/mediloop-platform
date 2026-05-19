@@ -42,11 +42,13 @@ export class BdpmMedicationAdapter implements MedicationDataSourceAdapter {
   async parseFromDirectory(input: {
     fileDir: string;
     sourceVersion?: string;
+    limit?: number;
   }): Promise<MedicationDataSourceParseResult> {
     const parsed = await parseBdpmFlatFileDirectory({
       fileDir: input.fileDir,
       sourceVersion: input.sourceVersion,
       fileSet: "minimal",
+      limit: input.limit,
     });
     return {
       sourceVersion: parsed.sourceVersion,

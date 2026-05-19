@@ -19,7 +19,7 @@ export async function assertMedicationIntelligenceSchema(): Promise<void> {
   if (!row?.has_batches || !row?.has_catalog_extensions) {
     throw new Error(
       "Medication intelligence schema is missing. Apply migration_097 first:\n" +
-        "  deno run --allow-env --allow-read --allow-net backend/scripts/apply-secured-prescription-migrations.ts",
+        "  deno run --allow-env --allow-read --allow-net backend/scripts/apply-medication-intelligence-migration.ts",
     );
   }
 }

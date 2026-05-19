@@ -136,6 +136,49 @@ Deno.test({
 });
 
 Deno.test({
+  name: "batch deactivation apply works for update-only batch stats",
+  ...testOpts,
+}, async () => {
+  const state: DeactivationMockState = {
+    batch: {
+      ...baseBatch,
+      stats: {
+        parsed: 1046,
+        inserted: 0,
+        updated: 1046,
+        skipped: 193,
+        conflicts: 0,
+        errors: 0,
+      },
+    },
+    catalogRows,
+    deactivatedIds: [],
+    outboxEvents: [],
+    finalizeCalled: false,
+    fhirLinksDeleted: false,
+    sourceRecordsDeleted: false,
+  };
+  const { repo, outbox, inlineTx } = createMocks(state);
+  const service = new MedicationImportBatchDeactivationService(
+    repo,
+    outbox as never,
+    inlineTx,
+  );
+
+  const report = await service.run({
+    batchId: BATCH_ID,
+    reason: "encoding re-import rollback test",
+    apply: true,
+    emitFhirEvents: false,
+  });
+
+  assertEquals(report.apply, true);
+  assertEquals(report.affectedCatalogCount, 2);
+  assertEquals(state.deactivatedIds.length, 2);
+  assertEquals(state.finalizeCalled, true);
+});
+
+Deno.test({
   name: "batch deactivation apply marks rows inactive",
   ...testOpts,
 }, async () => {

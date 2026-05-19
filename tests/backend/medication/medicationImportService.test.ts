@@ -24,10 +24,17 @@ const inlineTransaction: MedicationImportTransactionFn = async (fn) => {
   return await fn(runner);
 };
 
+type MockCatalogRow = {
+  id: string;
+  contentHashHint: string | null;
+  sourceIdentifier: string | null;
+  metadata: Record<string, unknown>;
+};
+
 type MockState = {
   batchesCreated: number;
   sourceRecords: Array<{ applyStatus: string; contentHash: string }>;
-  catalog: Map<string, { id: string; contentHashHint: string | null }>;
+  catalog: Map<string, MockCatalogRow>;
   latestHashBySourceId: Map<string, string>;
   outboxEvents: Array<{ eventType: string; aggregateId: string }>;
 };
@@ -101,15 +108,29 @@ function createMockRepo(state: MockState): MedicationImportRepository {
       const existing = state.catalog.get(key);
       if (!existing) {
         const id = `cat-${state.catalog.size + 1}`;
-        state.catalog.set(key, { id, contentHashHint: hash });
+        state.catalog.set(key, {
+          id,
+          contentHashHint: hash,
+          sourceIdentifier: record.sourceIdentifier,
+          metadata: { ...(record.metadata ?? {}) },
+        });
         return { id, action: "inserted" as const };
       }
-      state.catalog.set(key, { id: existing.id, contentHashHint: hash });
+      state.catalog.set(key, {
+        id: existing.id,
+        contentHashHint: hash,
+        sourceIdentifier: record.sourceIdentifier,
+        metadata: { ...(record.metadata ?? {}) },
+      });
       return { id: existing.id, action: "updated" as const };
     },
     findCatalogByCode: async (code: string, codeSystem: string) => {
       const row = state.catalog.get(catalogKey(code, codeSystem));
-      return row ?? null;
+      if (!row) return null;
+      return {
+        ...row,
+        isActive: true,
+      };
     },
   } as unknown as MedicationImportRepository;
 }
@@ -247,6 +268,51 @@ Deno.test({
 });
 
 Deno.test({
+  name: "MedicationImportService re-apply skips when catalog lastContentHash matches",
+  ...testOpts,
+}, async () => {
+  const parsed = await bdpmMedicationAdapter.parseFromDirectory({
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-catalog-skip",
+  });
+  const staleSourceHash =
+    "deadbeef000000000000000000000000000000000000000000000000";
+  const catalog = new Map<string, MockCatalogRow>();
+  const latestHashBySourceId = new Map<string, string>();
+  let idx = 0;
+  for (const record of parsed.records) {
+    const hash = await hashMedicationRecord(record);
+    catalog.set(catalogKey(record.code, record.codeSystem), {
+      id: `existing-${++idx}`,
+      contentHashHint: hash,
+      sourceIdentifier: record.sourceIdentifier,
+      metadata: { lastContentHash: hash },
+    });
+    latestHashBySourceId.set(record.sourceIdentifier, staleSourceHash);
+  }
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog,
+    latestHashBySourceId,
+    outboxEvents: [],
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+    createMockOutbox(state) as never,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-catalog-skip",
+  });
+  assertEquals(report.stats.skipped, parsed.records.length);
+  assertEquals(report.stats.updated, 0);
+  assertEquals(state.outboxEvents.length, 0);
+});
+
+Deno.test({
   name: "MedicationImportService re-apply skips unchanged rows",
   ...testOpts,
 }, async () => {
@@ -282,26 +348,65 @@ Deno.test({
 });
 
 Deno.test({
-  name: "MedicationImportService catalog hash conflict does not upsert",
+  name: "MedicationImportService stale catalog hash updates without manual cleanup",
   ...testOpts,
 }, async () => {
   const record = await firstFlatRecord();
-  const parsed = await bdpmMedicationAdapter.parseFromDirectory({
-    fileDir: BDPM_FLAT_FIXTURE_DIR,
-    sourceVersion: "bdpm-test",
-  });
-  const staleHash = "deadbeef";
-  const catalog = new Map<string, { id: string; contentHashHint: string | null }>();
-  for (const r of parsed.records) {
-    catalog.set(catalogKey(r.code, r.codeSystem), {
-      id: `existing-${catalog.size + 1}`,
-      contentHashHint: staleHash,
-    });
-  }
+  const newHash = await hashMedicationRecord(record);
+  const staleHash = "deadbeef000000000000000000000000000000000000000000000000";
   const state: MockState = {
     batchesCreated: 0,
     sourceRecords: [],
-    catalog,
+    catalog: new Map([
+      [
+        catalogKey(record.code, record.codeSystem),
+        {
+          id: "existing-1",
+          contentHashHint: staleHash,
+          sourceIdentifier: record.sourceIdentifier,
+          metadata: { lastContentHash: staleHash },
+        },
+      ],
+    ]),
+    latestHashBySourceId: new Map([[record.sourceIdentifier, staleHash]]),
+    outboxEvents: [],
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+    createMockOutbox(state) as never,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-encoding-v2",
+  });
+
+  assertEquals(report.stats.conflicts, 0);
+  assertEquals(report.stats.updated >= 1, true);
+  assertEquals(state.catalog.get(catalogKey(record.code, record.codeSystem))
+    ?.contentHashHint, newHash);
+});
+
+Deno.test({
+  name: "MedicationImportService manualOverride blocks update",
+  ...testOpts,
+}, async () => {
+  const record = await firstFlatRecord();
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map([
+      [
+        catalogKey(record.code, record.codeSystem),
+        {
+          id: "existing-1",
+          contentHashHint: "old",
+          sourceIdentifier: record.sourceIdentifier,
+          metadata: { manualOverride: true },
+        },
+      ],
+    ]),
     latestHashBySourceId: new Map(),
     outboxEvents: [],
   };
@@ -313,17 +418,55 @@ Deno.test({
   const report = await service.runImport(bdpmMedicationAdapter, {
     dryRun: false,
     fileDir: BDPM_FLAT_FIXTURE_DIR,
-    sourceVersion: "bdpm-test",
+    sourceVersion: "bdpm-blocked",
   });
-
   assertEquals(report.stats.conflicts >= 1, true);
-  assertEquals(state.outboxEvents.length, 0);
-  assertEquals(
-    report.conflictSourceIdentifiers.includes(record.sourceIdentifier),
-    true,
+  const protectedRow = state.catalog.get(
+    catalogKey(record.code, record.codeSystem),
   );
-  const conflict = state.sourceRecords.find((r) => r.applyStatus === "conflict");
-  assertEquals(Boolean(conflict), true);
+  assertEquals(protectedRow?.metadata.manualOverride, true);
+  assertEquals(
+    state.outboxEvents.some((e) => e.aggregateId === "existing-1"),
+    false,
+  );
+});
+
+Deno.test({
+  name: "MedicationImportService dry-run reports would-update without writes",
+  ...testOpts,
+}, async () => {
+  const record = await firstFlatRecord();
+  const oldHash = "stale-hash";
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map([
+      [
+        catalogKey(record.code, record.codeSystem),
+        {
+          id: "existing-1",
+          contentHashHint: oldHash,
+          sourceIdentifier: record.sourceIdentifier,
+          metadata: { lastContentHash: oldHash },
+        },
+      ],
+    ]),
+    latestHashBySourceId: new Map([[record.sourceIdentifier, oldHash]]),
+    outboxEvents: [],
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+    createMockOutbox(state) as never,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: true,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-dry",
+  });
+  assertEquals(report.stats.updated >= 1, true);
+  assertEquals(report.stats.conflicts, 0);
+  assertEquals(state.sourceRecords.length, 0);
 });
 
 Deno.test({
@@ -341,7 +484,12 @@ Deno.test({
     catalog: new Map([
       [
         catalogKey(record.code, record.codeSystem),
-        { id: "existing-1", contentHashHint: null },
+        {
+          id: "existing-1",
+          contentHashHint: null,
+          sourceIdentifier: record.sourceIdentifier,
+          metadata: {},
+        },
       ],
     ]),
     latestHashBySourceId: new Map([[record.sourceIdentifier, oldHash]]),

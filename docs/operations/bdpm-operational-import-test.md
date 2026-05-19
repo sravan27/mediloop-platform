@@ -213,6 +213,45 @@ Replace `--file-dir` with your unzipped ANSM folder. Adjust `--limit` (e.g. `500
 
 Verify in dashboard: `/pharmacy/medication-catalog` (search brand, substance, CIP13). Superadmin: `/superadmin/medication-imports` for batch stats.
 
+### Re-import / encoding fix (idempotent, no manual DB cleanup)
+
+After correcting parser encoding or refreshing the same ANSM directory, **re-apply with a new `--source-version`** (audit trail). The importer:
+
+- **Skips** rows whose latest `medication_source_records` hash is unchanged (no outbox).
+- **Updates** rows when the normalized hash changed — even if `metadata.lastContentHash` on the catalog row is stale (e.g. prior UTF-8 misread).
+- Does **not** require clearing `lastContentHash` in SQL.
+- Does **not** delete catalog entries missing from the new file drop (use batch rollback instead).
+
+Example (same directory, post-encoding fix):
+
+```powershell
+$env:MEDILOOP_IGNORE_TEST_DATABASE_URL = "1"
+
+# 1) Dry-run — expect mostly updated/skipped, conflicts only on manualOverride rows
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- `
+  --source=BDPM `
+  --file-dir=backend/data/bdpm/2026-05-28 `
+  --source-version=bdpm-2026-05-28-v2 `
+  --dry-run `
+  --only-active `
+  --limit=1500
+
+# 2) Apply
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- `
+  --source=BDPM `
+  --file-dir=backend/data/bdpm/2026-05-28 `
+  --source-version=bdpm-2026-05-28-v2 `
+  --apply `
+  --only-active `
+  --disable-outbox `
+  --limit=1500 `
+  --chunk-size=500
+
+# 3) Identical second apply — expect skipped ≈ limit, updated = 0
+```
+
+Full decision matrix: [medication-import-runbook.md § Repeated import idempotency](./medication-import-runbook.md#repeated-import-idempotency).
+
 ### Phase C — Dry-run (full catalog, no writes)
 
 ```bash

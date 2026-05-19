@@ -99,7 +99,7 @@ deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-
 | `--dry-run` (default) | No | No | No |
 | `--apply` | Yes | Yes (insert/update) | `medication.catalog.created` / `.updated` on changed rows only |
 
-Unchanged source hashes are **skipped** (no event). Hash **conflicts** are recorded but do not upsert.
+Unchanged source hashes are **skipped** (no catalog write, no outbox). Changed hashes **update** the catalog safely. **Conflicts** are rare (manual protection or `source_identifier` mismatch) — see [§ Repeated import idempotency](#repeated-import-idempotency).
 
 ### Example apply JSON (stdout)
 
@@ -205,17 +205,57 @@ Inactive rows stay in the database. Existing `prescription_items` and lookups by
 
 ---
 
-## 6. Conflict review flow
+## 6. Repeated import idempotency
+
+Repeated BDPM applies are **incremental synchronization**, not blind re-insert. You do **not** need to clear `metadata.lastContentHash` manually after an encoding fix or corrected ANSM drop.
+
+| Incoming row vs database | Decision | Catalog write | Outbox (when enabled) |
+|--------------------------|----------|---------------|------------------------|
+| New `source_identifier` (no catalog row for code) | **insert** | Yes | `medication.catalog.created` |
+| Same `source_identifier`, same `content_hash` as latest applied/skipped source record | **skip** | No | None |
+| Same `source_identifier`, new `content_hash`, catalog not manually protected | **update** | Yes (merged metadata) | `medication.catalog.updated` |
+| Catalog has `metadata.manualOverride` or `importLocked` | **conflict** | No | None |
+| Same `(code, code_system)` but different `source_identifier` | **conflict** | No | None |
+
+**Hash sources**
+
+- **Primary skip key:** latest `medication_source_records.content_hash` for `(source_system, source_identifier)` with `apply_status` in `applied`, `skipped`.
+- **Catalog sync key:** if `metadata.lastContentHash` (or `contentHashHint`) already equals the incoming hash and `source_identifier` matches, the row is **skipped** even when source history has a newer stale hash row (common after encoding re-imports).
+- Re-imports do **not** require clearing `lastContentHash` manually.
+
+**Protected fields**
+
+- `metadata.manualOverride` / `importLocked` block automated overwrite (conflict).
+- `metadata.curatedDisplayName` is preserved across imports when already set.
+- Import does **not** DELETE catalog rows when a CIP disappears from ANSM files.
+
+**Removed / deprecated ANSM rows**
+
+- Rows missing from a new file drop are **not** auto-deleted or deactivated.
+- Use explicit **batch rollback** (`deactivate-medication-import-batch`) or a future dedicated deactivation workflow — never rely on re-import to purge catalog.
+
+**Typical re-import workflow (e.g. encoding fix)**
+
+1. `--parse-only` on the directory (validate counts / encoding warnings).
+2. `--dry-run` with a new `--source-version` (reports `inserted` / `updated` / `skipped` / `conflicts` without writes).
+3. `--apply` with `--disable-outbox` for bulk load; omit flag when you want FHIR mirror events per changed row.
+4. Second **identical** apply should show `skipped` ≈ row count, `updated` = 0, no new outbox events.
+
+---
+
+## 7. Conflict review flow
 
 1. Run import **apply**; note `conflicts` in CLI JSON or dashboard.
 2. Open batch **detail** → **Conflicts** table.
-3. Each conflict: same `(code, code_system)` exists with a **different content hash** than the incoming row — auto-overwrite is blocked.
-4. Resolve operationally (manual catalog fix, or fix source file and re-import after clearing conflict strategy per your SOP).
+3. Each conflict is one of:
+   - **Manual protection** — `metadata.manualOverride` or `importLocked` on the catalog row.
+   - **Source identity clash** — existing catalog row for `(code, code_system)` is tied to a different `source_identifier` than the incoming BDPM row.
+4. Resolve operationally: clear protection only if automation should resume, or fix catalog/source mapping; do **not** clear `lastContentHash` as a routine step.
 5. Conflicts do **not** emit outbox / FHIR events.
 
 ---
 
-## 7. Rollback / deactivation
+## 8. Rollback / deactivation
 
 When an **apply** batch is bad, use the rollback CLI (not the dashboard — read-only marker only).
 
@@ -289,20 +329,21 @@ Handler: POST/PUT via `fhir_resource_links` (`medication_catalog` → `Medicatio
 
 ---
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Check |
 |---------|--------|
 | Schema error on import | Run migration 097; run stack smoke script |
 | Dry-run listed in dashboard | Only **apply** creates batch rows — expected |
 | No FHIR Medication updates | Both FHIR flags; outbox worker running; event type in dead-letter table |
-| Conflicts spike | Stale catalog hash vs new source file; review conflict table |
+| Conflicts spike | Manual override rows, or `source_identifier` clash — not routine hash drift |
+| Re-import shows 1000+ conflicts after encoding fix | Old build treated hash hint as conflict; upgrade idempotency policy and re-apply (no `lastContentHash` cleanup) |
 | Rollback rejected | Batch must be apply with inserted/updated > 0; not `running` |
 | Vault warnings in CLI | Set `VAULT_TOKEN` or rely on `.env` `DATABASE_URL` |
 
 ---
 
-## 10. Rollback / recovery playbook
+## 11. Rollback / recovery playbook
 
 | Scenario | Action |
 |----------|--------|

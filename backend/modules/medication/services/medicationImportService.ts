@@ -29,6 +29,10 @@ import {
   resolveChunkSize,
   resolveProgressEvery,
 } from "./medicationImportApplyOptions.ts";
+import {
+  evaluateMedicationImportSync,
+  mergeCatalogMetadataForImport,
+} from "./medicationImportSyncPolicy.ts";
 
 export type MedicationImportTransactionFn = <T>(
   fn: (runner: QueryRunner) => Promise<T>,
@@ -301,7 +305,20 @@ export class MedicationImportService {
         runner,
       );
 
-      if (previousHash === contentHash) {
+      const catalog = await this.repo.findCatalogByCode(
+        record.code,
+        record.codeSystem,
+        runner,
+      );
+
+      const decision = evaluateMedicationImportSync({
+        contentHash,
+        previousSourceHash: previousHash,
+        record,
+        catalog,
+      });
+
+      if (decision.action === "skip") {
         stats.skipped++;
         await this.repo.insertSourceRecord(
           {
@@ -311,21 +328,14 @@ export class MedicationImportService {
             contentHash,
             normalizedRecord: record,
             applyStatus: "skipped",
+            medicationCatalogId: catalog?.id ?? null,
           },
           runner,
         );
         return;
       }
 
-      const existing = await this.repo.findCatalogByCode(
-        record.code,
-        record.codeSystem,
-        runner,
-      );
-      if (
-        existing?.contentHashHint &&
-        existing.contentHashHint !== contentHash
-      ) {
+      if (decision.action === "conflict") {
         stats.conflicts++;
         conflictSourceIdentifiers.push(record.sourceIdentifier);
         await this.repo.insertSourceRecord(
@@ -336,21 +346,25 @@ export class MedicationImportService {
             contentHash,
             normalizedRecord: record,
             applyStatus: "conflict",
-            medicationCatalogId: existing.id,
-            errorMessage: "Catalog row exists with different content hash.",
+            medicationCatalogId: catalog?.id ?? null,
+            errorMessage: decision.conflictReason ??
+              "Import conflict.",
           },
           runner,
         );
         return;
       }
 
+      const mergedMetadata = mergeCatalogMetadataForImport(
+        catalog?.metadata,
+        record.metadata,
+        contentHash,
+      );
+
       const result = await this.repo.upsertCatalogFromNormalized(
         {
           ...record,
-          metadata: {
-            ...(record.metadata ?? {}),
-            lastContentHash: contentHash,
-          },
+          metadata: mergedMetadata,
         },
         batchId,
         runner,
@@ -421,29 +435,31 @@ export class MedicationImportService {
         adapter.sourceSystem,
         record.sourceIdentifier,
       );
-
-      if (previousHash === contentHash) {
-        stats.skipped++;
-        continue;
-      }
-
-      const existing = await this.repo.findCatalogByCode(
+      const catalog = await this.repo.findCatalogByCode(
         record.code,
         record.codeSystem,
       );
-      if (
-        existing?.contentHashHint &&
-        existing.contentHashHint !== contentHash
-      ) {
-        stats.conflicts++;
-        conflictSourceIdentifiers.push(record.sourceIdentifier);
-        continue;
-      }
+      const decision = evaluateMedicationImportSync({
+        contentHash,
+        previousSourceHash: previousHash,
+        record,
+        catalog,
+      });
 
-      if (existing) {
-        stats.updated++;
-      } else {
-        stats.inserted++;
+      switch (decision.action) {
+        case "skip":
+          stats.skipped++;
+          break;
+        case "conflict":
+          stats.conflicts++;
+          conflictSourceIdentifiers.push(record.sourceIdentifier);
+          break;
+        case "insert":
+          stats.inserted++;
+          break;
+        case "update":
+          stats.updated++;
+          break;
       }
     }
   }

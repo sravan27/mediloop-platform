@@ -136,7 +136,13 @@ export class MedicationImportRepository {
          content_hash, normalized_record, apply_status,
          medication_catalog_id, error_message
        ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
-       ON CONFLICT (source_system, source_identifier, content_hash) DO NOTHING`,
+       ON CONFLICT (source_system, source_identifier, content_hash) DO UPDATE SET
+         import_batch_id = EXCLUDED.import_batch_id,
+         normalized_record = EXCLUDED.normalized_record,
+         apply_status = EXCLUDED.apply_status,
+         medication_catalog_id = EXCLUDED.medication_catalog_id,
+         error_message = EXCLUDED.error_message,
+         created_at = now()`,
       [
         input.importBatchId,
         input.sourceSystem,
@@ -499,9 +505,19 @@ export class MedicationImportRepository {
     code: string,
     codeSystem: string,
     runner: Querier = postgresService,
-  ): Promise<{ id: string; contentHashHint: string | null } | null> {
+  ): Promise<{
+    id: string;
+    contentHashHint: string | null;
+    sourceIdentifier: string | null;
+    metadata: Record<string, unknown>;
+    isActive: boolean;
+  } | null> {
     const { rows } = await runner.query(
-      `SELECT id::text AS id, metadata->>'lastContentHash' AS content_hash_hint
+      `SELECT id::text AS id,
+              metadata->>'lastContentHash' AS content_hash_hint,
+              source_identifier,
+              metadata,
+              is_active
          FROM medication_catalog
         WHERE code = $1 AND code_system = $2
         LIMIT 1`,
@@ -509,11 +525,19 @@ export class MedicationImportRepository {
     );
     if (!rows.length) return null;
     const r = rows[0] as Record<string, unknown>;
+    const metadata = r.metadata;
     return {
       id: String(r.id),
       contentHashHint: r.content_hash_hint == null
         ? null
         : String(r.content_hash_hint),
+      sourceIdentifier: r.source_identifier == null
+        ? null
+        : String(r.source_identifier),
+      metadata: typeof metadata === "object" && metadata !== null
+        ? metadata as Record<string, unknown>
+        : {},
+      isActive: Boolean(r.is_active),
     };
   }
 

@@ -86,7 +86,10 @@ export function WorkspaceContextProvider({ children }: { children: ReactNode }) 
           )
         : false;
 
-      const roleHint = resolveProfessionalRoleHint(userRole);
+      const roleHint = resolveProfessionalRoleHint(
+        userRole,
+        data.memberships || [],
+      );
       const preferPharmacy = isPharmacistLikeRole(roleHint);
       let next: ActiveContextSelection | null = null;
 

@@ -1,6 +1,11 @@
 {
   "version": "5",
   "specifiers": {
+    "jsr:@std/fs@*": "1.0.19",
+    "jsr:@std/internal@^1.0.12": "1.0.13",
+    "jsr:@std/internal@^1.0.9": "1.0.13",
+    "jsr:@std/path@*": "1.1.4",
+    "jsr:@std/path@^1.1.1": "1.1.4",
     "npm:@aws-sdk/client-s3@3.721.0": "3.721.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0___@aws-sdk+client-sts@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0___@aws-sdk+client-sso-oidc@3.721.0",
     "npm:@aws-sdk/s3-request-presigner@3.721.0": "3.721.0",
     "npm:@dnd-kit/core@^6.3.1": "6.3.1_react@18.3.1_react-dom@18.3.1__react@18.3.1",
@@ -112,6 +117,24 @@
     "npm:vite@^7.3.1": "7.3.2_@types+node@22.19.17_picomatch@4.0.4",
     "npm:vitest@^4.1.2": "4.1.5_@types+node@22.19.17_vite@7.3.2__@types+node@22.19.17__picomatch@4.0.4",
     "npm:zod@^3.23.8": "3.25.76"
+  },
+  "jsr": {
+    "@std/fs@1.0.19": {
+      "integrity": "051968c2b1eae4d2ea9f79a08a3845740ef6af10356aff43d3e2ef11ed09fb06",
+      "dependencies": [
+        "jsr:@std/internal@^1.0.9",
+        "jsr:@std/path@^1.1.1"
+      ]
+    },
+    "@std/internal@1.0.13": {
+      "integrity": "2f9546691d4ac2d32859c82dff284aaeac980ddeca38430d07941e7e288725c0"
+    },
+    "@std/path@1.1.4": {
+      "integrity": "1d2d43f39efb1b42f0b1882a25486647cb851481862dc7313390b2bb044314b5",
+      "dependencies": [
+        "jsr:@std/internal@^1.0.12"
+      ]
+    }
   },
   "npm": {
     "@adobe/css-tools@4.4.4": {

@@ -46,6 +46,7 @@ export interface MedicationDataSourceAdapter {
     input: {
       fileDir: string;
       sourceVersion?: string;
+      limit?: number;
     },
   ): Promise<MedicationDataSourceParseResult>;
 

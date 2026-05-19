@@ -1,3 +1,5 @@
+import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
+
 /**
  * API origin for Mediloop Deno routes.
  *
@@ -123,6 +125,25 @@ export function pickPharmacyWorkspace(
     membershipId: match.membership_id,
     tenantId: match.tenant_id,
   };
+}
+
+/**
+ * JWT role is not always the operational membership role (e.g. patient JWT + pharmacy membership).
+ * Prefer an explicit pharmacist-like JWT; otherwise infer from pharmacy memberships.
+ */
+export function resolveProfessionalRoleHint(
+  jwtRole: string | null | undefined,
+  memberships: WorkspaceMembershipContext[] = [],
+): string | null {
+  const jwt = jwtRole?.trim().toLowerCase() || null;
+  if (jwt && isPharmacistLikeRole(jwt)) return jwt;
+
+  const pharmacyMembership = memberships.find(isPharmacyWorkspaceMembership);
+  if (pharmacyMembership?.role) {
+    return pharmacyMembership.role.toLowerCase();
+  }
+
+  return jwt;
 }
 
 export function resolveDefaultContext(

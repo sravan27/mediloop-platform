@@ -8,7 +8,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import PharmacyMedicationCatalogPage from "./PharmacyMedicationCatalogPage";
 
 vi.mock("@/hooks/auth/useWorkspaceContext", () => ({
-  usePharmacyApiEnabled: () => true,
+  usePharmacyOperationalApi: () => ({
+    enabled: true,
+    bootstrapping: false,
+    needsPharmacyWorkspace: false,
+  }),
+}));
+
+vi.mock("@/hooks/auth/useAutoPharmacyOperationalWorkspace", () => ({
+  useAutoPharmacyOperationalWorkspace: () => {},
+  usePharmacyWorkspaceQueryScope: () => ({
+    membershipId: "ph-membership",
+    tenantId: "pharmacy-tenant",
+  }),
 }));
 
 vi.mock("@/components/routing/ProtectedRoute", () => ({

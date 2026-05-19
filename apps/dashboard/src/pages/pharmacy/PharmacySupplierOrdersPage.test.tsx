@@ -26,6 +26,22 @@ vi.mock("@/hooks/auth/useAuth", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+vi.mock("@/hooks/auth/useWorkspaceContext", () => ({
+  usePharmacyOperationalApi: () => ({
+    enabled: true,
+    bootstrapping: false,
+    needsPharmacyWorkspace: false,
+  }),
+}));
+
+vi.mock("@/hooks/auth/useAutoPharmacyOperationalWorkspace", () => ({
+  useAutoPharmacyOperationalWorkspace: () => {},
+  usePharmacyWorkspaceQueryScope: () => ({
+    membershipId: "ph-membership",
+    tenantId: "pharmacy-tenant",
+  }),
+}));
+
 import PharmacySupplierOrdersPage from "./PharmacySupplierOrdersPage";
 
 function renderPage(initial = "/pharmacy/supplier-orders") {

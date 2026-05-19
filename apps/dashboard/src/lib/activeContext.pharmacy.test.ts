@@ -3,6 +3,7 @@ import {
   isPharmacyWorkspaceMembership,
   pickPharmacyWorkspace,
   resolveDefaultContext,
+  resolveProfessionalRoleHint,
   type WorkspaceMembershipContext,
 } from "./activeContext";
 
@@ -67,6 +68,31 @@ describe("pharmacy workspace helpers", () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  it("infers pharmacist role from pharmacy membership when JWT is patient", () => {
+    const memberships = [
+      membership({
+        membership_id: "ph-membership",
+        tenant_id: "pharmacy-tenant",
+        role: "pharmacist",
+        tenant_type: "pharmacy",
+      }),
+      membership({
+        membership_id: "personal-membership",
+        tenant_id: "personal-tenant",
+        role: "patient",
+        tenant_type: "personal_health",
+        is_default: true,
+      }),
+    ];
+
+    expect(resolveProfessionalRoleHint("patient", memberships)).toBe(
+      "pharmacist",
+    );
+    expect(resolveProfessionalRoleHint("pharmacist", memberships)).toBe(
+      "pharmacist",
+    );
   });
 
   it("prefers pharmacy tenant over personal health for pharmacists", () => {

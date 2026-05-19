@@ -12,6 +12,22 @@ vi.mock("@/hooks/auth/useAuth", () => ({
   useAuth: vi.fn(),
 }));
 
+vi.mock("@/hooks/auth/useWorkspaceContext", () => ({
+  usePharmacyOperationalApi: () => ({
+    enabled: true,
+    bootstrapping: false,
+    needsPharmacyWorkspace: false,
+  }),
+}));
+
+vi.mock("@/hooks/auth/useAutoPharmacyOperationalWorkspace", () => ({
+  useAutoPharmacyOperationalWorkspace: () => {},
+  usePharmacyWorkspaceQueryScope: () => ({
+    membershipId: "ph-membership",
+    tenantId: "pharmacy-tenant",
+  }),
+}));
+
 vi.mock("@/services/pharmacySupplierApi", () => ({
   listReorderProposals: vi.fn().mockResolvedValue({ items: [] }),
   approveReorderProposal: vi.fn(),

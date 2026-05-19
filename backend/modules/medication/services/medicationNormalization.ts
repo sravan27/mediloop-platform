@@ -22,6 +22,11 @@ export function normalizeMedicationName(name: string): string {
     .trim();
 }
 
+/** Accent-insensitive fold for pharmacy catalog search (ASCII-oriented pattern). */
+export function foldAccentsForSearch(text: string): string {
+  return normalizeMedicationName(text);
+}
+
 export function normalizeStrength(strength: string | null | undefined): string | null {
   if (!strength) return null;
   return strength

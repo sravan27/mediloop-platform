@@ -13,7 +13,19 @@ vi.mock("@/components/layout/PharmacistLayout", () => ({
 }));
 
 vi.mock("@/hooks/auth/useWorkspaceContext", () => ({
-  usePharmacyApiEnabled: () => true,
+  usePharmacyOperationalApi: () => ({
+    enabled: true,
+    bootstrapping: false,
+    needsPharmacyWorkspace: false,
+  }),
+}));
+
+vi.mock("@/hooks/auth/useAutoPharmacyOperationalWorkspace", () => ({
+  useAutoPharmacyOperationalWorkspace: () => {},
+  usePharmacyWorkspaceQueryScope: () => ({
+    membershipId: "ph-membership",
+    tenantId: "pharmacy-tenant",
+  }),
 }));
 
 vi.mock("@/services/pharmacyInventoryApi", () => ({

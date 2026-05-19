@@ -7,6 +7,7 @@ import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type { MedicationCodeSystem } from "../../prescriptions/types/statuses.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
 import type { PharmacyMedicationCatalogItem } from "../types/pharmacyMedicationCatalog.ts";
+import { foldAccentsForSearch } from "../services/medicationNormalization.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -53,8 +54,18 @@ export class MedicationCatalogSearchRepository {
     if (search) {
       params.push(`%${search}%`);
       const p = `$${params.length}`;
+      const folded = foldAccentsForSearch(search) || search.toLowerCase();
+      params.push(`%${folded}%`);
+      const pf = `$${params.length}`;
       where.push(
-        `(name ILIKE ${p} OR normalized_display_name ILIKE ${p} OR code ILIKE ${p} OR active_substance ILIKE ${p} OR brand_name ILIKE ${p})`,
+        `(
+          name ILIKE ${p} OR normalized_display_name ILIKE ${p} OR code ILIKE ${p}
+          OR active_substance ILIKE ${p} OR brand_name ILIKE ${p}
+          OR unaccent(lower(COALESCE(name::text, ''))) ILIKE ${pf}
+          OR unaccent(lower(COALESCE(normalized_display_name::text, ''))) ILIKE ${pf}
+          OR unaccent(lower(COALESCE(active_substance, ''))) ILIKE ${pf}
+          OR unaccent(lower(COALESCE(brand_name, ''))) ILIKE ${pf}
+        )`,
       );
     }
 

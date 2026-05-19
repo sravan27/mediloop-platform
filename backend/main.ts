@@ -49,6 +49,7 @@ import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
 import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
 import { pharmacyStockRoutes } from "./modules/prescriptions/routes/pharmacyStock.ts";
+import { securedPrescriptionRoutes } from "./modules/prescriptions/routes/securedPrescriptions.ts";
 import { pharmacySupplierRoutes } from "./modules/prescriptions/routes/pharmacySupplier.ts";
 import { pharmacyPreparationRoutes } from "./modules/prescriptions/routes/pharmacyPreparation.ts";
 import { pharmacyOrdersRoutes } from "./modules/prescriptions/routes/pharmacyOrders.ts";
@@ -313,6 +314,8 @@ app.use(fhirAdminRoutes.allowedMethods());
 // Pharmacy/payment/delivery/refill routes ship in later PRs.
 app.use(prescriptionRoutes.routes());
 app.use(prescriptionRoutes.allowedMethods());
+app.use(securedPrescriptionRoutes.routes());
+app.use(securedPrescriptionRoutes.allowedMethods());
 app.use(pharmacyInboxRoutes.routes());
 app.use(pharmacyInboxRoutes.allowedMethods());
 app.use(pharmacyStockRoutes.routes());

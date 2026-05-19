@@ -302,6 +302,28 @@ export class PrescriptionRepository {
     );
   }
 
+  async markMediloopSecured(
+    id: string,
+    input: {
+      jurisdiction: string;
+      officialSubmissionStatus: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<Prescription | null> {
+    const { rows } = await runner.query(
+      `UPDATE prescriptions
+          SET prescription_security_level = 'mediloop_secured',
+              jurisdiction = $2,
+              official_submission_status = $3
+        WHERE id = $1
+          AND status = 'signed'
+        RETURNING ${PRESCRIPTION_COLUMNS}`,
+      [id, input.jurisdiction, input.officialSubmissionStatus],
+    );
+    if (rows.length === 0) return null;
+    return rowToPrescription(rows[0] as Record<string, unknown>);
+  }
+
   /**
    * Flexible partial update. The service is responsible for whitelisting
    * which fields a given caller may patch (and for state guards like
@@ -511,6 +533,9 @@ const PRESCRIPTION_COLUMNS = `
   status,
   secure_control_status,
   official_system_status,
+  prescription_security_level,
+  jurisdiction,
+  official_submission_status,
   clinical_context,
   official_prescription_id,
   official_prescription_qr_payload_ref,
@@ -576,6 +601,11 @@ function rowToPrescription(row: Record<string, unknown>): Prescription {
     status: row.status as PrescriptionStatus,
     secureControlStatus: row.secure_control_status as SecurePrescriptionControlStatus,
     officialSystemStatus: row.official_system_status as OfficialSystemStatus,
+    prescriptionSecurityLevel:
+      (row.prescription_security_level ?? "internal") as Prescription["prescriptionSecurityLevel"],
+    jurisdiction: (row.jurisdiction ?? row.country_code ?? "EU_OTHER") as Prescription["jurisdiction"],
+    officialSubmissionStatus:
+      (row.official_submission_status ?? "not_applicable") as Prescription["officialSubmissionStatus"],
     clinicalContext: row.clinical_context == null ? null : String(row.clinical_context),
     officialPrescriptionId:
       row.official_prescription_id == null ? null : String(row.official_prescription_id),

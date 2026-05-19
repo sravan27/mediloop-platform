@@ -1,10 +1,13 @@
 import type {
   CountryCode,
+  Jurisdiction,
   MedicationCodeSystem,
+  OfficialSubmissionStatus,
   OfficialSystemStatus,
   PrescriberType,
   PrescriptionItemFulfilmentStatus,
   PrescriptionRecurrenceType,
+  PrescriptionSecurityLevel,
   PrescriptionStatus,
   PrescriptionType,
   SecurePrescriptionControlStatus,
@@ -43,6 +46,9 @@ export interface Prescription {
   status: PrescriptionStatus;
   secureControlStatus: SecurePrescriptionControlStatus;
   officialSystemStatus: OfficialSystemStatus;
+  prescriptionSecurityLevel: PrescriptionSecurityLevel;
+  jurisdiction: Jurisdiction;
+  officialSubmissionStatus: OfficialSubmissionStatus;
   clinicalContext: string | null;
   officialPrescriptionId: string | null;
   officialPrescriptionQrPayloadRef: string | null;

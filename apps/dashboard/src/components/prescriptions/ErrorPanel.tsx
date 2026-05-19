@@ -1,37 +1,61 @@
 /**
- * Frontend PR 1 — shared error panel for read-only prescription views.
- *
- * Renders a destructive-tinted card with the backend's stable error
- * `code` (when present) so support can grep prod logs against the same
- * string. Falls back to the user-readable message otherwise.
- *
- * For 403 / 404 we delegate to the caller to decide if EmptyState would
- * be friendlier — this component only handles "something went wrong".
+ * Shared error panel for prescription and pharmacy operational views.
  */
 
-import * as React from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
 
 export interface ErrorPanelProps {
-  error: unknown;
-  /** Optional retry callback (e.g. TanStack Query's `refetch`). */
+  error?: unknown;
+  message?: string;
+  title?: string;
   onRetry?: () => void;
   className?: string;
 }
 
-function readableMessage(error: unknown): { message: string; code?: string } {
+function isNetworkFailure(msg: string): boolean {
+  const m = msg.toLowerCase();
+  return (
+    m.includes("failed to fetch") ||
+    m.includes("networkerror") ||
+    m.includes("network request failed") ||
+    m.includes("load failed")
+  );
+}
+
+function readableMessage(
+  error: unknown | undefined,
+  message: string | undefined,
+): { message: string; code?: string; hint?: string } {
+  if (message?.trim()) {
+    return { message: message.trim() };
+  }
   if (error instanceof PrescriptionsApiError) {
     return { message: error.message, code: error.code };
   }
-  if (error instanceof Error) return { message: error.message };
+  if (error instanceof Error) {
+    if (isNetworkFailure(error.message)) {
+      return {
+        message: error.message,
+        hint:
+          "The dashboard could not reach the API. Start the backend (port 8000 by default) or check VITE_API_URL.",
+      };
+    }
+    return { message: error.message };
+  }
   return { message: "Something went wrong." };
 }
 
-export function ErrorPanel({ error, onRetry, className }: ErrorPanelProps) {
-  const { message, code } = readableMessage(error);
+export function ErrorPanel({
+  error,
+  message,
+  title = "Couldn't load data.",
+  onRetry,
+  className,
+}: ErrorPanelProps) {
+  const { message: body, code, hint } = readableMessage(error, message);
   return (
     <div
       role="alert"
@@ -44,8 +68,11 @@ export function ErrorPanel({ error, onRetry, className }: ErrorPanelProps) {
       <div className="flex items-start gap-2 text-destructive">
         <AlertTriangle className="mt-0.5 h-4 w-4" aria-hidden="true" />
         <div className="space-y-1">
-          <p className="font-medium">Couldn't load prescription data.</p>
-          <p className="text-destructive/90">{message}</p>
+          <p className="font-medium">{title}</p>
+          <p className="text-destructive/90">{body}</p>
+          {hint ? (
+            <p className="text-xs text-destructive/80">{hint}</p>
+          ) : null}
           {code ? (
             <p className="text-xs text-destructive/70" data-testid="error-code">
               code: {code}

@@ -1,6 +1,7 @@
 
 import { useAuth } from "@/hooks/auth/useAuth";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
+import { buildLoginPathWithReturnTo } from "@/lib/auth/resolvePostLoginPath";
 import { ReactNode } from "react";
 import { Loader } from "lucide-react";
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
@@ -19,6 +20,7 @@ const ProtectedRoute = ({
   showUnauthorizedPage = false 
 }: ProtectedRouteProps) => {
   const { isAuthenticated, isLoading, profile } = useAuth();
+  const location = useLocation();
 
   // Show loading state while we're determining authentication
   if (isLoading) {
@@ -32,9 +34,11 @@ const ProtectedRoute = ({
     );
   }
 
-  // Redirect to login if not authenticated
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    const intended = `${location.pathname}${location.search}`;
+    return (
+      <Navigate to={buildLoginPathWithReturnTo(intended)} replace />
+    );
   }
 
   const role = profile?.role?.toLowerCase();

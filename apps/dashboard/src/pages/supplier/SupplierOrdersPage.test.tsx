@@ -72,15 +72,20 @@ describe("SupplierOrdersPage", () => {
     });
   });
 
-  it("shows inactive supplier message from API", async () => {
+  it.each([
+    "supplier_tenant_not_active",
+    "supplier_tenant_pending",
+    "supplier_tenant_suspended",
+  ] as const)("shows inactive banner for %s", async (code) => {
     const { PrescriptionsApiError } = await import("@/services/prescriptionsApi");
     mockList.mockRejectedValue(
-      new PrescriptionsApiError(403, "supplier_tenant_not_active", "Suspended"),
+      new PrescriptionsApiError(403, code, "Workspace inactive"),
     );
     renderPage();
     expect(
       await screen.findByTestId("supplier-inactive-banner"),
     ).toBeTruthy();
+    expect(screen.queryByText("Pharmacy Centrale")).toBeNull();
   });
 
   it("response shape has no PHI keys", async () => {

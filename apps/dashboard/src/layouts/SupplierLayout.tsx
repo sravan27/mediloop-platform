@@ -3,8 +3,19 @@
  */
 
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { Package, Boxes } from "lucide-react";
+import { Boxes, LogOut, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSidebarLogout } from "@/components/sidebar/hooks/useSidebarLogout";
+import { useWorkspaceContext } from "@/providers/WorkspaceContextProvider";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const NAV = [
   { to: "/supplier/orders", label: "Orders", icon: Package },
@@ -13,12 +24,23 @@ const NAV = [
 
 export default function SupplierLayout() {
   const location = useLocation();
+  const { handleLogout } = useSidebarLogout();
+  const { activeMembership } = useWorkspaceContext();
+  const workspaceName = activeMembership?.tenant?.name;
 
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
           <span className="font-semibold text-foreground">Supplier portal</span>
+          {workspaceName ? (
+            <span
+              className="text-sm text-muted-foreground"
+              data-testid="supplier-workspace-name"
+            >
+              {workspaceName}
+            </span>
+          ) : null}
           <nav className="flex gap-1">
             {NAV.map((item) => {
               const Icon = item.icon;
@@ -43,6 +65,41 @@ export default function SupplierLayout() {
           <span className="text-xs text-muted-foreground">
             B2B only — not public marketplace
           </span>
+          <div className="ml-auto">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="supplier-user-menu"
+                >
+                  Account
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {workspaceName ? (
+                  <>
+                    <DropdownMenuLabel className="font-normal">
+                      <span className="text-xs text-muted-foreground">
+                        Workspace
+                      </span>
+                      <p className="text-sm font-medium text-foreground">
+                        {workspaceName}
+                      </p>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
+                <DropdownMenuItem
+                  onClick={() => void handleLogout()}
+                  data-testid="supplier-logout"
+                >
+                  <LogOut className="mr-2 h-4 w-4" aria-hidden />
+                  Log out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">
@@ -51,3 +108,4 @@ export default function SupplierLayout() {
     </div>
   );
 }
+

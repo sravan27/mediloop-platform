@@ -6,7 +6,7 @@ import { authClient } from '@/services/authClient'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Loader } from 'lucide-react'
 import { toast } from '@/components/ui/use-toast'
-import { getDashboardRouteByRole } from '@/utils/auth/getDashboardRouteByRole'
+import { resolvePostLoginPath } from '@/lib/auth/resolvePostLoginPath'
 
 const AuthCallback = () => {
   const [searchParams] = useSearchParams()
@@ -47,7 +47,10 @@ const AuthCallback = () => {
             })
             
             const userRole = verification.payload?.role
-            navigate(getDashboardRouteByRole(userRole))
+            const returnTo = searchParams.get('returnTo')
+            navigate(
+              resolvePostLoginPath({ returnTo, role: userRole }),
+            )
           } else {
             throw new Error('Token verification failed')
           }

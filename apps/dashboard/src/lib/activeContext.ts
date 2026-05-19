@@ -1,8 +1,24 @@
+/**
+ * API origin for Mediloop Deno routes.
+ *
+ * In local dashboard dev, default to same-origin (`""`) so `/api/*` hits the
+ * Vite proxy (`vite.config.ts` → localhost:8000). Set `VITE_API_URL` when the
+ * API is hosted elsewhere.
+ */
+function resolveMediloopApiBase(): string {
+  const explicit =
+    import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL;
+  if (explicit && String(explicit).trim()) {
+    return String(explicit).replace(/\/$/, "");
+  }
+  if (import.meta.env.DEV && typeof window !== "undefined") {
+    return "";
+  }
+  return "http://localhost:8000";
+}
+
 /** Use this for every Mediloop Deno API URL (matches other clients). */
-export const MEDILOOP_API_BASE =
-  import.meta.env.VITE_API_URL ||
-  import.meta.env.VITE_API_BASE_URL ||
-  "http://localhost:8000";
+export const MEDILOOP_API_BASE = resolveMediloopApiBase();
 
 const API_BASE = MEDILOOP_API_BASE;
 

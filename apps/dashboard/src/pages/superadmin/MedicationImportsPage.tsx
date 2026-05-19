@@ -81,7 +81,15 @@ const MedicationImportsPage = () => {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Medication imports</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          BDPM / EMA catalog import batches (internal operators only).
+          BDPM / EMA catalog import batches (internal operators only).{" "}
+          <a
+            href="https://github.com/sbenou/mediloop-platform/blob/main/docs/operations/medication-import-runbook.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary underline underline-offset-2"
+          >
+            Operational runbook
+          </a>
         </p>
       </div>
 

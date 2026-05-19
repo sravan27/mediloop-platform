@@ -1,0 +1,299 @@
+# Medication import — operational runbook
+
+Operator guide for **Medication Intelligence Phase 2**: national catalog import (BDPM flat files), superadmin reporting, FHIR Medication mirror, and batch rollback. This stack does **not** download live ANSM feeds, run schedulers, or integrate VIDAL.
+
+**Related architecture:** `docs/architecture/medication-intelligence-layer.md`, ADR-008/009/010.
+
+---
+
+## Prerequisites
+
+| Requirement | Notes |
+|-------------|--------|
+| PostgreSQL | `DATABASE_URL` or `TEST_DATABASE_URL` |
+| Migration 097 | `medication_import_batches`, `medication_source_records`, `medication_catalog` extensions |
+| Superadmin role | Dashboard import reports at `/superadmin/medication-imports` |
+| BDPM files (apply) | Manually obtained ANSM flat-file drop on disk — **no live download in platform** |
+
+---
+
+## 1. Apply migration 097
+
+One-time per environment:
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/apply-medication-intelligence-migration.ts
+```
+
+Verify:
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/check-medication-intelligence-stack.ts
+```
+
+---
+
+## 2. Smoke-check the stack
+
+Automated, non-destructive checks (dry-run import, optional rollback dry-run if an apply batch exists):
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/check-medication-intelligence-stack.ts
+```
+
+| Flag | Effect |
+|------|--------|
+| `--skip-db` | Static + parse-only only (no DB) |
+| `--probe-hapi` | GET HAPI `/metadata` when `FHIR_ENABLED=true` |
+
+The smoke script **never** runs `import --apply` or `deactivate --apply`.
+
+---
+
+## 3. Fixture import (dev / CI)
+
+Bundled JSON fixtures — no network, no ANSM directory.
+
+### Parse only (no database)
+
+```bash
+deno run --allow-read --allow-env backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM --parse-only
+```
+
+### Dry-run (reads DB for idempotency; **no batch row**, no catalog writes)
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM --dry-run
+```
+
+### Apply (writes batch + catalog + outbox events)
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM --apply
+```
+
+**Dry-run vs apply**
+
+| Mode | `medication_import_batches` row | Catalog writes | Outbox events |
+|------|----------------------------------|----------------|---------------|
+| `--parse-only` | No | No | No |
+| `--dry-run` (default) | No | No | No |
+| `--apply` | Yes | Yes (insert/update) | `medication.catalog.created` / `.updated` on changed rows only |
+
+Unchanged source hashes are **skipped** (no event). Hash **conflicts** are recorded but do not upsert.
+
+### Example apply JSON (stdout)
+
+```json
+{
+  "batchId": "uuid",
+  "sourceSystem": "BDPM",
+  "sourceVersion": "bdpm-test",
+  "dryRun": false,
+  "runMode": "apply",
+  "stats": {
+    "parsed": 2,
+    "inserted": 2,
+    "updated": 0,
+    "skipped": 0,
+    "conflicts": 0,
+    "errors": 0
+  },
+  "conflicts": { "count": 0, "sourceIdentifiers": [] },
+  "errors": { "count": 0, "messages": [] }
+}
+```
+
+---
+
+## 4. BDPM flat-file import (production path)
+
+Obtain ANSM BDPM files out of band and point at a directory on the importer host.
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM \
+  --file-dir=/data/bdpm/2026-05-15 \
+  --source-version=bdpm-2026-05-15 \
+  --dry-run
+
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM \
+  --file-dir=/data/bdpm/2026-05-15 \
+  --source-version=bdpm-2026-05-15 \
+  --apply
+```
+
+Use a stable `source-version` (directory date or ANSM release id) for audit and operator dashboards.
+
+---
+
+## 5. Superadmin import dashboard
+
+**URL:** `/superadmin/medication-imports` (dashboard app, **superadmin** JWT only).
+
+| Screen | Purpose |
+|--------|---------|
+| List | Apply batches only (dry-run CLI runs do not appear) |
+| Detail | Stats, files processed, warnings, conflicts, rollback marker |
+| Source records | Per-row apply status summaries — **no raw `normalized_record` JSON** |
+
+### Who should have access?
+
+- **Superadmin** platform operators only (catalog national data, conflict resolution, rollback decisions).
+- Not doctors, pharmacists, or suppliers — they use the operational catalog via prescriptions/stock, not import tooling.
+
+### Why are raw payloads hidden?
+
+- Reduce leakage of full national source payloads in the browser.
+- API rejects `includePayload=true` on source-record endpoints.
+- Operators still see **summaries** (code, name, ATC, strength) and conflict messages.
+
+### Why is rollback soft-deactivation only?
+
+- Prescriptions and stock may already reference `medication_catalog` rows by `(code, code_system)`.
+- **DELETE** would break FK integrity and historical audit.
+- Rollback sets `is_active = false`, `marketing_authorization_status = withdrawn`, and records `stats.rollback` on the batch — rows remain for lookup and FHIR link history.
+
+### Prescriptions referencing inactive catalog rows
+
+Inactive rows stay in the database. Existing `prescription_items` and lookups by code remain valid; new prescribing should prefer active alternatives via your clinical UX (catalog search typically filters `is_active`).
+
+---
+
+## 6. Conflict review flow
+
+1. Run import **apply**; note `conflicts` in CLI JSON or dashboard.
+2. Open batch **detail** → **Conflicts** table.
+3. Each conflict: same `(code, code_system)` exists with a **different content hash** than the incoming row — auto-overwrite is blocked.
+4. Resolve operationally (manual catalog fix, or fix source file and re-import after clearing conflict strategy per your SOP).
+5. Conflicts do **not** emit outbox / FHIR events.
+
+---
+
+## 7. Rollback / deactivation
+
+When an **apply** batch is bad, use the rollback CLI (not the dashboard — read-only marker only).
+
+### Preview (default)
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/deactivate-medication-import-batch.ts -- \
+  --batch-id=<uuid> \
+  --reason="incorrect ANSM drop 2026-05-15"
+```
+
+### Apply deactivation
+
+```bash
+deno run --allow-env --allow-read --allow-net backend/scripts/deactivate-medication-import-batch.ts -- \
+  --batch-id=<uuid> \
+  --reason="incorrect ANSM drop 2026-05-15" \
+  --apply
+```
+
+### Optional FHIR mirror events
+
+Requires `FHIR_ENABLED=true`, `MEDICATION_FHIR_MIRROR_ENABLED=true`, and explicit flag:
+
+```bash
+  --apply --emit-fhir-events=true
+```
+
+### Example rollback JSON (stdout)
+
+```json
+{
+  "batchId": "uuid",
+  "dryRun": true,
+  "apply": false,
+  "reason": "incorrect ANSM drop",
+  "affectedCatalogCount": 42,
+  "affectedSourceRecordCount": 42,
+  "affectedCodes": [{ "code": "3400930000000", "codeSystem": "CIP13", "name": "..." }],
+  "fhirEventsEmitted": 0,
+  "warnings": [],
+  "errors": []
+}
+```
+
+**Safety:** non-empty `--reason`, rejects missing/dry-run batches and batches with no inserts/updates. Does not delete rows or `fhir_resource_links`.
+
+---
+
+## 8. FHIR Medication mirror
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `FHIR_ENABLED` | off | Master FHIR integration |
+| `MEDICATION_FHIR_MIRROR_ENABLED` | off | Catalog → HAPI `Medication` outbox handler |
+| `HAPI_FHIR_BASE_URL` | `http://localhost:8080/fhir` | HAPI base |
+
+Mirror is active only when **both** `FHIR_ENABLED` and `MEDICATION_FHIR_MIRROR_ENABLED` are `true`.
+
+**Recommendation:** Keep `MEDICATION_FHIR_MIRROR_ENABLED=false` during **large bulk BDPM applies** unless you intentionally want one outbox event per changed row. Enable after bulk load, or run a controlled backfill.
+
+Events:
+
+| Import apply | Outbox |
+|--------------|--------|
+| Insert | `medication.catalog.created` |
+| Update | `medication.catalog.updated` |
+| Rollback `--apply --emit-fhir-events=true` | `medication.catalog.deactivated` |
+
+Handler: POST/PUT via `fhir_resource_links` (`medication_catalog` → `Medication`). Prescription **MedicationRequest** / **MedicationDispense** mirrors are unchanged.
+
+---
+
+## 9. Troubleshooting
+
+| Symptom | Check |
+|---------|--------|
+| Schema error on import | Run migration 097; run stack smoke script |
+| Dry-run listed in dashboard | Only **apply** creates batch rows — expected |
+| No FHIR Medication updates | Both FHIR flags; outbox worker running; event type in dead-letter table |
+| Conflicts spike | Stale catalog hash vs new source file; review conflict table |
+| Rollback rejected | Batch must be apply with inserted/updated > 0; not `running` |
+| Vault warnings in CLI | Set `VAULT_TOKEN` or rely on `.env` `DATABASE_URL` |
+
+---
+
+## 10. Rollback / recovery playbook
+
+| Scenario | Action |
+|----------|--------|
+| Bad apply batch | `deactivate-medication-import-batch` dry-run → review codes → `--apply` |
+| Wrong FHIR state after rollback | Re-enable mirror; events on `--emit-fhir-events=true` or manual HAPI fix |
+| Need re-import same version | Fix source data; resolve conflicts; apply again (idempotent skips) |
+| Catastrophic catalog corruption | Restore DB backup; do not rely on DELETE in platform tooling |
+
+---
+
+## Command quick reference
+
+```bash
+# Migration
+deno run --allow-env --allow-read --allow-net backend/scripts/apply-medication-intelligence-migration.ts
+
+# Smoke
+deno run --allow-env --allow-read --allow-net backend/scripts/check-medication-intelligence-stack.ts
+
+# Import
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- --source=BDPM --dry-run
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- --source=BDPM --apply
+
+# BDPM directory
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM --file-dir=/path/to/bdpm --source-version=bdpm-YYYY-MM-DD --apply
+
+# Rollback
+deno run --allow-env --allow-read --allow-net backend/scripts/deactivate-medication-import-batch.ts -- \
+  --batch-id=<uuid> --reason="..." 
+
+# Rollback apply + FHIR
+deno run --allow-env --allow-read --allow-net backend/scripts/deactivate-medication-import-batch.ts -- \
+  --batch-id=<uuid> --reason="..." --apply --emit-fhir-events=true
+```

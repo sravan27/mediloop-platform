@@ -64,13 +64,6 @@ import {
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 import type { PrescriptionActor } from "./prescriptionService.ts";
-import {
-  resolveSecuredRefillMintDecision,
-} from "./securedRefillPolicy.ts";
-import {
-  SecuredPrescriptionRefillMintService,
-  securedPrescriptionRefillMintService,
-} from "./securedPrescriptionRefillMint.ts";
 import type {
   ApprovedRefillResult,
   ApproveRefillBody,
@@ -166,8 +159,6 @@ export class RefillApprovalService {
       userPreferencesRepository,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
-    private readonly securedRefillMint: SecuredPrescriptionRefillMintService =
-      securedPrescriptionRefillMintService,
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
   ) {
     this.createInboxForRefill = makeInboxCreateForRefill(this.inboxRepo);
@@ -246,11 +237,6 @@ export class RefillApprovalService {
       plan.patientId,
     );
 
-    const hasSourceArtifact = await this.securedRefillMint.hasSourceSecuredArtifact(
-      prescription.id,
-    );
-    const mintDecision = resolveSecuredRefillMintDecision(plan, hasSourceArtifact);
-
     return await this.txRunner(async (runner) => {
       // Approve.
       const approved = await this.requestRepo.markApproved(
@@ -268,43 +254,6 @@ export class RefillApprovalService {
           `Cannot approve: request transitioned to "${fresh?.status ?? "unknown"}".`,
           { currentStatus: fresh?.status ?? "unknown" },
         );
-      }
-
-      let approvedRequest = approved;
-      let securedArtifactId: string | null = null;
-
-      if (mintDecision.action === "mint") {
-        try {
-          const minted = await this.securedRefillMint.mintOnRefillApproval(
-            actor,
-            prescription.id,
-            runner,
-            {
-              refillRequestId: approved.id,
-              recurringPlanId: plan.id,
-            },
-          );
-          securedArtifactId = minted.artifactId;
-          const linked = await this.requestRepo.setSecuredArtifactId(
-            { requestId: approved.id, securedArtifactId },
-            runner,
-          );
-          if (!linked) {
-            throw PrescriptionServiceError.conflict(
-              "invalid_request_status",
-              "Cannot link secured artifact — refill request state changed.",
-            );
-          }
-          approvedRequest = linked;
-        } catch (err) {
-          if (mintDecision.required) {
-            if (err instanceof PrescriptionServiceError) throw err;
-            throw PrescriptionServiceError.conflict(
-              "secured_artifact_required",
-              "Secured refill artifact is required but could not be created.",
-            );
-          }
-        }
       }
 
       // Create the inbox row. The partial unique index on
@@ -336,7 +285,7 @@ export class RefillApprovalService {
 
       // Send-to-pharmacy.
       const sent = await this.requestRepo.markSentToPharmacy(
-        approvedRequest.id,
+        approved.id,
         runner,
       );
       if (!sent) {
@@ -375,7 +324,6 @@ export class RefillApprovalService {
             decidedByMembershipId: actor.membershipId,
             pharmacyTenantId,
             pharmacyInboxItemId: inboxItemId,
-            securedArtifactId,
             planRefillsUsed: bumped.refillsUsed,
             planRefillsRemaining:
               bumped.totalAllowedRefills - bumped.refillsUsed,
@@ -462,8 +410,6 @@ export class RefillApprovalService {
         plan: bumped,
         pharmacyInboxItemId: inboxItemId,
         pharmacyTenantId,
-        securedArtifactId,
-        securedRefillMinted: securedArtifactId != null,
       };
     });
   }

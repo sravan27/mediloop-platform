@@ -48,7 +48,6 @@ export interface ApiRefillRequest {
   doctorDecisionUserId: string | null;
   doctorDecisionAt: string | null;
   doctorRejectionReason: string | null;
-  securedArtifactId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -172,21 +171,20 @@ export interface RejectRefillBody {
 
 export interface RefillDecisionResult {
   request: ApiRefillRequest;
-  securedArtifactId?: string | null;
-  securedRefillMinted?: boolean;
 }
 
 /** POST /api/refill-requests/:id/approve */
 export async function approveRefillRequest(
   refillRequestId: string,
   body: ApproveRefillBody = {},
-): Promise<RefillDecisionResult> {
-  return await fetchJson<RefillDecisionResult>(
+): Promise<ApiRefillRequest> {
+  const data = await fetchJson<RefillDecisionResult>(
     `${MEDILOOP_API_BASE}/api/refill-requests/${
       encodeURIComponent(refillRequestId)
     }/approve`,
     { method: "POST", body: JSON.stringify(body) },
   );
+  return data.request;
 }
 
 /** POST /api/refill-requests/:id/reject */

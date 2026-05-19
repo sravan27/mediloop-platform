@@ -143,8 +143,6 @@ export interface PharmacyInboxItem {
   preparationStartedAt: string | null;
   /** Phase 2 PR 4 — acting pharmacist membership at preparation-start. */
   preparationStartedByMembershipId: string | null;
-  /** Set when this inbox row was created from an approved refill (migration_083). */
-  refillRequestId: string | null;
   updatedAt: string;
 }
 
@@ -729,17 +727,4 @@ export interface PreparationSummary {
   preparationStartedByMembershipId: string | null;
   items: PreparationItemAvailability[];
   overallStatus: "ready_to_assemble" | "needs_attention";
-  /** Present when inbox row is linked to a refill with secured metadata. */
-  securedRefill: PreparationSecuredRefillInfo | null;
-}
-
-export interface PreparationSecuredRefillInfo {
-  refillRequestId: string;
-  securedArtifactId: string | null;
-  artifactLifecycleStatus:
-    | "valid"
-    | "revoked"
-    | "superseded"
-    | "expired"
-    | "unavailable";
 }

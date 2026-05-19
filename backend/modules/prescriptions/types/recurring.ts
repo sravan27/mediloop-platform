@@ -21,7 +21,6 @@ import type {
   RecurringPlanCycleType,
   RecurringPlanStatus,
   RefillRequestStatus,
-  SecuredRefillMode,
 } from "./statuses.ts";
 
 // ---------------------------------------------------------------------------
@@ -46,7 +45,6 @@ export interface RecurringPrescriptionPlan {
 
   status: RecurringPlanStatus;
   requiresDoctorApprovalEachTime: boolean;
-  securedRefillMode: SecuredRefillMode;
   notes: string | null;
 
   createdAt: string;
@@ -94,8 +92,6 @@ export interface RefillRequest {
   doctorDecisionUserId: string | null;
   doctorDecisionAt: string | null;
   doctorRejectionReason: string | null;
-  /** Set when refill approval mints a secured artifact (migration_096). */
-  securedArtifactId: string | null;
 
   createdAt: string;
   updatedAt: string;
@@ -178,8 +174,6 @@ export interface ApprovedRefillResult {
    *  request for audit + downstream order linkage. */
   pharmacyInboxItemId: string;
   pharmacyTenantId: string;
-  securedArtifactId?: string | null;
-  securedRefillMinted?: boolean;
 }
 
 export interface RejectedRefillResult {

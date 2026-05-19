@@ -250,7 +250,6 @@ const INBOX_COLUMNS = `
   rejection_reason,
   preparation_started_at,
   preparation_started_by_membership_id::text     AS preparation_started_by_membership_id,
-  refill_request_id::text                        AS refill_request_id,
   updated_at
 `;
 
@@ -285,9 +284,6 @@ function rowToInbox(row: Record<string, unknown>): PharmacyInboxItem {
       row.preparation_started_by_membership_id == null
         ? null
         : String(row.preparation_started_by_membership_id),
-    refillRequestId: row.refill_request_id == null
-      ? null
-      : String(row.refill_request_id),
     updatedAt: toIso(row.updated_at) ?? "",
   };
 }

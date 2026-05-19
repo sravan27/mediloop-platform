@@ -42,9 +42,6 @@ import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import { PharmacyInboxRepository } from "../repositories/pharmacyInboxRepository.ts";
 import { PharmacyStockRepository } from "../repositories/pharmacyStockRepository.ts";
 import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
-import { RefillRequestRepository } from "../repositories/refillRequestRepository.ts";
-import { SecuredPrescriptionArtifactRepository } from "../repositories/securedPrescriptionArtifactRepository.ts";
-import { resolveArtifactLifecycleStatus } from "./securedArtifactStatus.ts";
 import {
   type QueryRunner,
   withTransaction,
@@ -54,7 +51,6 @@ import type {
   PharmacyInboxItem,
   PharmacyStockItem,
   PreparationItemAvailability,
-  PreparationSecuredRefillInfo,
   PreparationSummary,
   PrescriptionItem,
 } from "../types/index.ts";
@@ -88,10 +84,6 @@ export class PharmacyPreparationService {
       new PrescriptionRepository(),
     private readonly stockRepo: PharmacyStockRepository =
       new PharmacyStockRepository(),
-    private readonly refillRepo: RefillRequestRepository =
-      new RefillRequestRepository(),
-    private readonly securedArtifactRepo: SecuredPrescriptionArtifactRepository =
-      new SecuredPrescriptionArtifactRepository(),
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
@@ -250,7 +242,7 @@ export class PharmacyPreparationService {
       return flipped;
     });
 
-    return await this.buildSummary({
+    return this.buildSummary({
       inbox: updatedInbox,
       prescription,
       items: itemsAvailability,
@@ -320,7 +312,7 @@ export class PharmacyPreparationService {
     );
     const overallStatus = computeOverallStatus(itemsAvailability);
 
-    return await this.buildSummary({
+    return this.buildSummary({
       inbox,
       prescription,
       items: itemsAvailability,
@@ -422,12 +414,12 @@ export class PharmacyPreparationService {
     }
   }
 
-  private async buildSummary(input: {
+  private buildSummary(input: {
     inbox: PharmacyInboxItem;
     prescription: Awaited<ReturnType<PrescriptionRepository["findById"]>>;
     items: PreparationItemAvailability[];
     overallStatus: "ready_to_assemble" | "needs_attention";
-  }): Promise<PreparationSummary> {
+  }): PreparationSummary {
     const { inbox, prescription, items, overallStatus } = input;
     if (!prescription) {
       // Should be impossible at this point (callers already 404 on
@@ -437,8 +429,6 @@ export class PharmacyPreparationService {
         "Underlying prescription no longer exists.",
       );
     }
-    const securedRefill = await this.loadSecuredRefillInfo(inbox);
-
     return {
       inbox,
       prescription: {
@@ -456,34 +446,6 @@ export class PharmacyPreparationService {
       preparationStartedByMembershipId: inbox.preparationStartedByMembershipId,
       items,
       overallStatus,
-      securedRefill,
-    };
-  }
-
-  private async loadSecuredRefillInfo(
-    inbox: PharmacyInboxItem,
-  ): Promise<PreparationSecuredRefillInfo | null> {
-    if (!inbox.refillRequestId) return null;
-
-    const refill = await this.refillRepo.findById(inbox.refillRequestId);
-    if (!refill) return null;
-
-    let artifactLifecycleStatus: PreparationSecuredRefillInfo["artifactLifecycleStatus"] =
-      "unavailable";
-
-    if (refill.securedArtifactId) {
-      const artifact = await this.securedArtifactRepo.findById(
-        refill.securedArtifactId,
-      );
-      if (artifact) {
-        artifactLifecycleStatus = resolveArtifactLifecycleStatus(artifact);
-      }
-    }
-
-    return {
-      refillRequestId: refill.id,
-      securedArtifactId: refill.securedArtifactId,
-      artifactLifecycleStatus,
     };
   }
 }

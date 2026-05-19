@@ -73,12 +73,8 @@ export function RefillRequestActions(props: RefillRequestActionsProps) {
   async function handleApprove() {
     setApproving(true);
     try {
-      const result = await approveRefillRequest(refill.id);
-      toast.success(
-        result.securedRefillMinted
-          ? "Refill approved — new Mediloop verification link created for pharmacy"
-          : "Refill approved and sent to pharmacy",
-      );
+      await approveRefillRequest(refill.id);
+      toast.success("Refill approved and sent to pharmacy");
       onMutated?.();
     } catch (err) {
       if (err instanceof PrescriptionsApiError) {

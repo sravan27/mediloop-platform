@@ -382,7 +382,6 @@ function PreparationBody(props: {
         prescriptionSecurityLevel={
           prepQuery.data.prescription.prescriptionSecurityLevel
         }
-        securedRefill={prepQuery.data.securedRefill ?? null}
       />
       <Card>
         <CardHeader>

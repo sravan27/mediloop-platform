@@ -47,7 +47,6 @@ const COLUMNS = `
   next_eligible_refill_date,
   status,
   requires_doctor_approval_each_time,
-  secured_refill_mode,
   notes,
   created_at,
   updated_at
@@ -63,7 +62,6 @@ export interface CreateRecurringPlanRow {
   startDate: string;
   endDate: string | null;
   requiresDoctorApprovalEachTime: boolean;
-  securedRefillMode?: string;
   notes: string | null;
 }
 
@@ -83,12 +81,11 @@ export class RecurringPlanRepository {
          start_date,
          end_date,
          requires_doctor_approval_each_time,
-         secured_refill_mode,
          notes,
          status
        )
        VALUES (
-         $1, $2, $3, $4, $5, $6, $7::date, $8::date, $9, $10, $11, 'active'
+         $1, $2, $3, $4, $5, $6, $7::date, $8::date, $9, $10, 'active'
        )
        RETURNING ${COLUMNS}`,
       [
@@ -101,7 +98,6 @@ export class RecurringPlanRepository {
         input.startDate,
         input.endDate,
         input.requiresDoctorApprovalEachTime,
-        input.securedRefillMode ?? "inherit",
         input.notes,
       ],
     );
@@ -381,7 +377,6 @@ function rowToPlan(row: Record<string, unknown>): RecurringPrescriptionPlan {
     requiresDoctorApprovalEachTime: Boolean(
       row.requires_doctor_approval_each_time,
     ),
-    securedRefillMode: String(row.secured_refill_mode ?? "inherit") as RecurringPrescriptionPlan["securedRefillMode"],
     notes: row.notes == null ? null : String(row.notes),
     createdAt: toIso(row.created_at) ?? "",
     updatedAt: toIso(row.updated_at) ?? "",

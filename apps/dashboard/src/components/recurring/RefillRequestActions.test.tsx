@@ -132,9 +132,7 @@ describe("RefillRequestActions", () => {
   // ---------------- approve happy + error ----------------
 
   it("approve success calls the API and invokes onMutated", async () => {
-    vi.mocked(approveRefillRequest).mockResolvedValue({
-      request: makeRefill("approved"),
-    });
+    vi.mocked(approveRefillRequest).mockResolvedValue(makeRefill("approved"));
     const onMutated = vi.fn();
     render(
       <RefillRequestActions

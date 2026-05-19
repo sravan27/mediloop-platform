@@ -190,7 +190,6 @@ function RecurringPlansListInner() {
                     <TableHead>Plan</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Refills used</TableHead>
-                    <TableHead>Secured refill</TableHead>
                     <TableHead>Next eligible refill</TableHead>
                     <TableHead className="text-right">Open</TableHead>
                   </TableRow>
@@ -223,13 +222,6 @@ function RecurringPlansListInner() {
                         <span className="font-mono text-sm">
                           {plan.refillsUsed} / {plan.totalAllowedRefills}
                         </span>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {plan.securedRefillMode === "off"
-                          ? "Off"
-                          : plan.securedRefillMode === "required"
-                          ? "Required"
-                          : "Inherit"}
                       </TableCell>
                       <TableCell>
                         {formatDate(plan.nextEligibleRefillDate)}

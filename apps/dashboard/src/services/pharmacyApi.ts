@@ -132,16 +132,6 @@ export interface ApiPreparationSummary {
   preparationStartedByMembershipId: string | null;
   items: ApiPreparationItemAvailability[];
   overallStatus: "ready_to_assemble" | "needs_attention";
-  securedRefill?: {
-    refillRequestId: string;
-    securedArtifactId: string | null;
-    artifactLifecycleStatus:
-      | "valid"
-      | "revoked"
-      | "superseded"
-      | "expired"
-      | "unavailable";
-  } | null;
 }
 
 // ---------------------------------------------------------------------------

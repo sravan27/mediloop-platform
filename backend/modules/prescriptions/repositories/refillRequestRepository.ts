@@ -42,7 +42,6 @@ const COLUMNS = `
   doctor_decision_user_id::text           AS doctor_decision_user_id,
   doctor_decision_at,
   doctor_rejection_reason,
-  secured_artifact_id::text                AS secured_artifact_id,
   created_at,
   updated_at
 `;
@@ -176,7 +175,6 @@ export class RefillRequestRepository {
         rr.doctor_decision_user_id::text         AS doctor_decision_user_id,
         rr.doctor_decision_at,
         rr.doctor_rejection_reason,
-        rr.secured_artifact_id::text              AS secured_artifact_id,
         rr.created_at,
         rr.updated_at
        FROM refill_requests rr
@@ -262,27 +260,6 @@ export class RefillRequestRepository {
   }
 
   /**
-   * Guarded transition `approved` -> `sent_to_pharmacy`. Same SQL
-   * UPDATE bundles both: the inbox row is created inside the same
-   * service-level transaction, so a rollback unwinds both.
-   */
-  async setSecuredArtifactId(
-    input: { requestId: string; securedArtifactId: string },
-    runner: Querier = postgresService,
-  ): Promise<RefillRequest | null> {
-    const { rows } = await runner.query(
-      `UPDATE refill_requests
-          SET secured_artifact_id = $2
-        WHERE id = $1
-          AND status = 'approved'
-        RETURNING ${COLUMNS}`,
-      [input.requestId, input.securedArtifactId],
-    );
-    if (rows.length === 0) return null;
-    return rowToRequest(rows[0] as Record<string, unknown>);
-  }
-
-  /**
    * Cancel pending doctor approvals when the parent prescription secured layer
    * is fully revoked (unused refill authorizations only).
    */
@@ -303,6 +280,11 @@ export class RefillRequestRepository {
     return (rows as { id: string }[]).map((r) => String(r.id));
   }
 
+  /**
+   * Guarded transition `approved` -> `sent_to_pharmacy`. Same SQL
+   * UPDATE bundles both: the inbox row is created inside the same
+   * service-level transaction, so a rollback unwinds both.
+   */
   async markSentToPharmacy(
     requestId: string,
     runner: Querier = postgresService,
@@ -397,9 +379,6 @@ function rowToRequest(row: Record<string, unknown>): RefillRequest {
     doctorRejectionReason: row.doctor_rejection_reason == null
       ? null
       : String(row.doctor_rejection_reason),
-    securedArtifactId: row.secured_artifact_id == null
-      ? null
-      : String(row.secured_artifact_id),
     createdAt: toIso(row.created_at) ?? "",
     updatedAt: toIso(row.updated_at) ?? "",
   };

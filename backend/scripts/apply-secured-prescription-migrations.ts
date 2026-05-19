@@ -1,9 +1,7 @@
 /**
- * Apply secured-prescription migration 094 only.
+ * Apply secured-prescription migration 095 (requires 094 from PR1).
  *
  *   deno run --allow-env --allow-read --allow-net backend/scripts/apply-secured-prescription-migrations.ts
- *
- * Uses DATABASE_URL or TEST_DATABASE_URL (no psql required).
  */
 import { join } from "jsr:@std/path/join";
 import { loadEnvironment } from "../shared/config/envLoader.ts";
@@ -18,15 +16,9 @@ if (!conn) {
 }
 
 const migrationsDir = join(Deno.cwd(), "backend", "migrations");
-const FILES = [
-  "migration_094_secured_prescription_layer.sql",
-] as const;
-
-for (const name of FILES) {
-  const path = join(migrationsDir, name);
-  const sql = await Deno.readTextFile(path);
-  console.log(`Applying ${name}...`);
-  await postgresService.query(sql);
-}
-
-console.log("Applied secured prescription layer migration (094).");
+const name = "migration_095_secured_prescription_operational.sql";
+const path = join(migrationsDir, name);
+const sql = await Deno.readTextFile(path);
+console.log(`Applying ${name}...`);
+await postgresService.query(sql);
+console.log("Applied secured prescription operational migration (095).");

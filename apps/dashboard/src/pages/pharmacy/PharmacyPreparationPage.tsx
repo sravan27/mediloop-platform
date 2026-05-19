@@ -70,6 +70,7 @@ import {
 } from "@/services/pharmacyApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
 import { pageErrorMessage } from "@/lib/prescriptions/prescriptionErrorMessages";
+import { SecuredPrescriptionPharmacyPanel } from "@/components/prescriptions/SecuredPrescriptionPharmacyPanel";
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -376,6 +377,12 @@ function PreparationBody(props: {
 
   return (
     <>
+      <SecuredPrescriptionPharmacyPanel
+        prescriptionId={prepQuery.data.prescription.id}
+        prescriptionSecurityLevel={
+          prepQuery.data.prescription.prescriptionSecurityLevel
+        }
+      />
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-2">

@@ -1,0 +1,2 @@
+60001234	DOLIPRANE 500 mg, comprimé	comprimé	orale	Autorisation active	Procédure nationale	Commercialisée	01/01/2020			 SANOFI	Non
+70009999	ACTISKENAN 10 mg, gélule	gélule	orale	Autorisation active	Procédure nationale	Commercialisée	01/06/2021			 MAYOLY	Non

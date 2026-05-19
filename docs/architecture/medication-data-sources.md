@@ -151,4 +151,24 @@ When the same `(code, code_system)` is imported from multiple sources:
 | Scheduler / cron | **Out of scope** |
 | Phase 2 ADRs | [009 BDPM file pipeline](./adr/009-bdpm-file-pipeline.md) |
 
-**Phase 2 CLI (planned):** `--file-dir` for manual BDPM `.txt` import — see ADR-009.
+## Phase 2 — BDPM flat-file CLI
+
+Manual import from an ANSM directory on disk (no network from the app):
+
+```bash
+# Parse only (no database)
+deno run --allow-read --allow-env backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM --file-dir=/data/bdpm/2026-05-15 --parse-only
+
+# Dry-run (read-only DB checks; no batch or catalog writes)
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM --file-dir=/data/bdpm/2026-05-15 --source-version=bdpm-2026-05-15 --dry-run
+
+# Apply (requires migration_097)
+deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- \
+  --source=BDPM --file-dir=/data/bdpm/2026-05-15 --source-version=bdpm-2026-05-15 --apply
+```
+
+**Minimal files:** `CIS_CIP_bdpm.txt` (required), `CIS_COMPO_bdpm.txt`, `CIS_ATC_bdpm.txt`, optional `CIS_bdpm.txt`.
+
+Golden samples: `backend/modules/medication/fixtures/bdpm-flat-minimal/`.

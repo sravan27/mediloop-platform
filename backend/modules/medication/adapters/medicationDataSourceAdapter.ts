@@ -13,6 +13,9 @@ import type {
 export interface MedicationDataSourceParseResult {
   sourceVersion: string;
   records: NormalizedMedicationRecord[];
+  filesProcessed?: string[];
+  warnings?: string[];
+  lineErrors?: string[];
 }
 
 export interface MedicationDataSourceAdapter {
@@ -31,8 +34,20 @@ export interface MedicationDataSourceAdapter {
    */
   parseFromFixtures(input: {
     fixturePath?: string;
+    fileDir?: string;
+    sourceVersion?: string;
     records?: NormalizedMedicationRecord[];
   }): Promise<MedicationDataSourceParseResult>;
+
+  /**
+   * Optional: parse ANSM BDPM flat files from a directory (no network).
+   */
+  parseFromDirectory?(
+    input: {
+      fileDir: string;
+      sourceVersion?: string;
+    },
+  ): Promise<MedicationDataSourceParseResult>;
 
   /**
    * Optional: compute stable hash for a normalized record (adapter may include

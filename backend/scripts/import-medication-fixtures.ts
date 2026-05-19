@@ -4,7 +4,11 @@
  *   # Parse fixtures only (no DB, no Vault)
  *   deno run --allow-read --allow-env backend/scripts/import-medication-fixtures.ts -- --source=BDPM --parse-only
  *
- *   # Dry-run against DB (writes import batch audit row, does not upsert catalog)
+ *   # BDPM flat files (manual ANSM directory on disk)
+ *   deno run --allow-read --allow-env backend/scripts/import-medication-fixtures.ts -- \
+ *     --source=BDPM --file-dir=/data/bdpm/2026-05-15 --source-version=bdpm-2026-05-15 --dry-run
+ *
+ *   # Dry-run against DB (read-only; no batch or catalog writes)
  *   deno run --allow-env --allow-read --allow-net backend/scripts/import-medication-fixtures.ts -- --source=BDPM --dry-run
  *
  *   # Apply to catalog (requires migration_097)
@@ -17,6 +21,11 @@ import type { MedicationImportReport } from "../modules/medication/types/normali
 const args = Deno.args;
 const source = args.find((a) => a.startsWith("--source="))?.split("=")[1] ??
   "BDPM";
+const fileDir = args.find((a) => a.startsWith("--file-dir="))?.split("=")
+  .slice(1).join("=");
+const sourceVersion = args.find((a) => a.startsWith("--source-version="))
+  ?.split("=")
+  .slice(1).join("=");
 const parseOnly = args.includes("--parse-only");
 const apply = args.includes("--apply");
 const dryRun = args.includes("--dry-run") || (!apply && !parseOnly);
@@ -42,24 +51,15 @@ async function loadAdapter(
 
 async function runParseOnly(
   adapter: MedicationDataSourceAdapter,
+  importOptions: {
+    fileDir?: string;
+    sourceVersion?: string;
+  },
 ): Promise<MedicationImportReport> {
-  const parsed = await adapter.parseFromFixtures({});
-  return {
-    batchId: "parse-only-no-database",
-    sourceSystem: adapter.sourceSystem,
-    sourceVersion: parsed.sourceVersion,
-    dryRun: true,
-    stats: {
-      parsed: parsed.records.length,
-      inserted: parsed.records.length,
-      updated: 0,
-      skipped: 0,
-      conflicts: 0,
-      errors: 0,
-    },
-    conflictSourceIdentifiers: [],
-    errorMessages: [],
-  };
+  const { medicationImportService } = await import(
+    "../modules/medication/services/medicationImportService.ts"
+  );
+  return await medicationImportService.runParseOnly(adapter, importOptions);
 }
 
 const adapter = await loadAdapter(source);
@@ -68,11 +68,25 @@ if (!adapter) {
   Deno.exit(1);
 }
 
+if (source.toUpperCase() === "EMA" && fileDir) {
+  console.error("EMA flat-file import is not supported. Use BDPM --file-dir.");
+  Deno.exit(1);
+}
+
+const importOptions = {
+  fileDir: fileDir || undefined,
+  sourceVersion: sourceVersion || undefined,
+};
+
 if (parseOnly) {
   console.log(`Parse-only ${adapter.sourceSystem} (no database)...`);
-  const report = await runParseOnly(adapter);
+  const report = await runParseOnly(adapter, importOptions);
   console.log(JSON.stringify(report, null, 2));
-  Deno.exit(0);
+  if (report.warnings?.length) {
+    console.warn("\nWarnings:");
+    for (const w of report.warnings) console.warn(`  - ${w}`);
+  }
+  Deno.exit(report.stats.errors > 0 ? 1 : 0);
 }
 
 await loadEnvironment();
@@ -94,14 +108,24 @@ try {
 }
 
 console.log(
-  `Import ${adapter.sourceSystem} (dryRun=${dryRun})...`,
+  `Import ${adapter.sourceSystem} (dryRun=${dryRun}${
+    fileDir ? `, fileDir=${fileDir}` : ""
+  })...`,
 );
 
 const vaultTokenSet = Boolean((Deno.env.get("VAULT_TOKEN") ?? "").trim());
 
 try {
-  const report = await medicationImportService.runImport(adapter, { dryRun });
+  const report = await medicationImportService.runImport(adapter, {
+    dryRun,
+    ...importOptions,
+  });
   console.log(JSON.stringify(report, null, 2));
+
+  if (report.warnings?.length) {
+    console.warn("\nWarnings:");
+    for (const w of report.warnings) console.warn(`  - ${w}`);
+  }
 
   const { parsed, inserted, updated, skipped, errors } = report.stats;
   if (errors > 0) {
@@ -111,11 +135,11 @@ try {
 
   if (dryRun) {
     console.log(
-      `\n✅ Dry-run OK: ${parsed} record(s) would be written (${inserted} new / ${updated} updates). No catalog changes.`,
+      `\n✅ Dry-run OK: ${parsed} record(s) parsed; would insert=${inserted}, update=${updated}, skip=${skipped}. No database writes.`,
     );
   } else if (skipped === parsed && inserted === 0 && updated === 0) {
     console.log(
-      `\n✅ Apply OK (idempotent): all ${parsed} fixture(s) already in the catalog with the same content — nothing to change.`,
+      `\n✅ Apply OK (idempotent): all ${parsed} record(s) already in the catalog with the same content — nothing to change.`,
     );
   } else {
     console.log(

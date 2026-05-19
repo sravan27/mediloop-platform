@@ -11,12 +11,18 @@ import {
   type ActiveContextSelection,
   clearStoredActiveContext,
   fetchMyContexts,
+  getAccessToken,
   getStoredActiveContext,
+  isPharmacyWorkspaceMembership,
+  pickPharmacyWorkspace,
   resolveDefaultContext,
+  resolveProfessionalRoleHint,
+  setRuntimeActiveContext,
   setStoredActiveContext,
   type WorkspaceMembershipContext,
 } from "@/lib/activeContext";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 
 export interface WorkspaceContextValue {
   isLoading: boolean;
@@ -31,8 +37,28 @@ export interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
+function reconcilePharmacyWorkspace(
+  memberships: WorkspaceMembershipContext[],
+  selection: ActiveContextSelection,
+  profileRole: string | null | undefined,
+): ActiveContextSelection {
+  const match = memberships.find(
+    (m) =>
+      m.membership_id === selection.membershipId &&
+      m.tenant_id === selection.tenantId,
+  );
+  if (match && isPharmacyWorkspaceMembership(match)) {
+    return selection;
+  }
+  if (!isPharmacistLikeRole(profileRole)) {
+    return selection;
+  }
+  const pharmacy = pickPharmacyWorkspace(memberships);
+  return pharmacy ?? selection;
+}
+
 export function WorkspaceContextProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, userRole, isLoading: authLoading } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [memberships, setMemberships] = useState<WorkspaceMembershipContext[]>(
@@ -43,7 +69,7 @@ export function WorkspaceContextProvider({ children }: { children: ReactNode }) 
   );
 
   const refreshContexts = useCallback(async () => {
-    if (!isAuthenticated || !user?.id) return;
+    if (!isAuthenticated || !user?.id || authLoading) return;
     setIsLoading(true);
     try {
       const data = await fetchMyContexts();
@@ -60,43 +86,67 @@ export function WorkspaceContextProvider({ children }: { children: ReactNode }) 
           )
         : false;
 
+      const roleHint = resolveProfessionalRoleHint(userRole);
+      const preferPharmacy = isPharmacistLikeRole(roleHint);
+      let next: ActiveContextSelection | null = null;
+
       if (validStored && stored) {
-        setActive(stored);
+        next = reconcilePharmacyWorkspace(
+          data.memberships || [],
+          stored,
+          roleHint,
+        );
       } else {
-        const fallback = resolveDefaultContext(
+        next = resolveDefaultContext(
           data.memberships || [],
           data.current_context,
+          { preferPharmacyWorkspace: preferPharmacy },
         );
-        if (fallback) {
-          setStoredActiveContext(fallback);
-          setActive(fallback);
-        } else {
-          clearStoredActiveContext();
-          setActive(null);
-        }
       }
+
+      if (next) {
+        setStoredActiveContext(next);
+        setRuntimeActiveContext(next);
+        setActive(next);
+      } else {
+        clearStoredActiveContext();
+        setRuntimeActiveContext(null);
+        setActive(null);
+      }
+    } catch (err) {
+      console.warn("[WorkspaceContext] fetchMyContexts failed:", err);
     } finally {
       setIsLoading(false);
       setIsReady(true);
     }
-  }, [isAuthenticated, user?.id]);
+  }, [isAuthenticated, user?.id, userRole, authLoading]);
 
   const setActiveContext = useCallback((next: ActiveContextSelection) => {
     setStoredActiveContext(next);
+    setRuntimeActiveContext(next);
     setActive(next);
   }, []);
+
+  useEffect(() => {
+    setRuntimeActiveContext(active);
+  }, [active]);
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id) {
       setMemberships([]);
       setActive(null);
       clearStoredActiveContext();
+      setRuntimeActiveContext(null);
       setIsReady(true);
+      return;
+    }
+    if (authLoading) {
+      setIsReady(false);
       return;
     }
     setIsReady(false);
     void refreshContexts();
-  }, [isAuthenticated, user?.id, refreshContexts]);
+  }, [isAuthenticated, user?.id, authLoading, refreshContexts]);
 
   const activeMembership = useMemo(() => {
     if (!active) return null;
@@ -145,9 +195,49 @@ export function useWorkspaceContext(): WorkspaceContextValue {
   return ctx;
 }
 
-/** Gate pharmacy B2B API calls until auth + workspace headers are resolved. */
+/** Gate pharmacy B2B API calls until auth + pharmacy workspace headers are ready. */
 export function usePharmacyApiEnabled(): boolean {
+  return usePharmacyOperationalApi().enabled;
+}
+
+export function usePharmacyOperationalApi(): {
+  enabled: boolean;
+  bootstrapping: boolean;
+  needsPharmacyWorkspace: boolean;
+} {
   const { isAuthenticated } = useAuth();
-  const { isReady } = useWorkspaceContext();
-  return isAuthenticated && isReady;
+  const { isReady, isLoading, activeMembership } = useWorkspaceContext();
+  const bootstrapping = isAuthenticated && (!isReady || isLoading);
+  const hasToken = Boolean(getAccessToken());
+  const pharmacyWorkspace = isPharmacyWorkspaceMembership(activeMembership);
+
+  if (!isAuthenticated || bootstrapping) {
+    return {
+      enabled: false,
+      bootstrapping,
+      needsPharmacyWorkspace: false,
+    };
+  }
+
+  if (!hasToken) {
+    return {
+      enabled: false,
+      bootstrapping: false,
+      needsPharmacyWorkspace: false,
+    };
+  }
+
+  if (!pharmacyWorkspace) {
+    return {
+      enabled: false,
+      bootstrapping: false,
+      needsPharmacyWorkspace: true,
+    };
+  }
+
+  return {
+    enabled: true,
+    bootstrapping: false,
+    needsPharmacyWorkspace: false,
+  };
 }

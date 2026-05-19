@@ -10,7 +10,8 @@ import { format } from "date-fns";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { usePharmacyApiEnabled } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
+import { usePharmacyWorkspaceQueryScope } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,7 +85,12 @@ function ProposalStatusBadge({ status }: { status: ReorderProposalStatus }) {
 }
 
 function PharmacyReorderProposalsInner() {
-  const pharmacyApiEnabled = usePharmacyApiEnabled();
+  const {
+    enabled: pharmacyApiEnabled,
+    bootstrapping,
+    needsPharmacyWorkspace,
+  } = usePharmacyOperationalApi();
+  const workspaceScope = usePharmacyWorkspaceQueryScope();
   const { userRole } = useAuth();
   const canApprove = userRole === "pharmacy_owner" || userRole === "superadmin";
   const queryClient = useQueryClient();
@@ -101,7 +107,7 @@ function PharmacyReorderProposalsInner() {
       : "pending";
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["pharmacy-reorder-proposals", status],
+    queryKey: ["pharmacy-reorder-proposals", workspaceScope?.tenantId, status],
     queryFn: () =>
       listReorderProposals({
         status: status === "all" ? undefined : status,
@@ -197,7 +203,14 @@ function PharmacyReorderProposalsInner() {
           </div>
         </CardHeader>
         <CardContent>
-          {(!pharmacyApiEnabled || isLoading) && (
+          {bootstrapping && <LoadingPanel label="Loading proposals…" />}
+          {needsPharmacyWorkspace && (
+            <ErrorPanel
+              title="Pharmacy workspace required"
+              message="Select your pharmacy in the workspace switcher at the top of the page, then try again."
+            />
+          )}
+          {pharmacyApiEnabled && isLoading && (
             <LoadingPanel label="Loading proposals…" />
           )}
           {isError && (

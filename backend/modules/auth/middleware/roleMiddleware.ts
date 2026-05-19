@@ -16,6 +16,7 @@ import {
   Middleware,
 } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import type { ResolvedActiveContext } from "../types/activeContext.ts";
 
 /**
  * Cache for role category lookups to avoid database queries on every request
@@ -154,6 +155,21 @@ async function isRoleAllowed(
  * // Mix of roles and categories
  * requireRole(['admin', 'healthcare_provider', 'compliance'])
  */
+/**
+ * Role used for route guards: active workspace membership role when resolved,
+ * otherwise the global JWT role (legacy sessions without workspace headers).
+ */
+export function effectiveRoleForRequest(ctx: Context): string {
+  const user = (ctx.state as { user?: { role?: string } }).user;
+  const active = (ctx.state as { activeContext?: ResolvedActiveContext })
+    .activeContext;
+  return (
+    active?.tenantRole?.trim() ||
+    user?.role?.trim() ||
+    ""
+  );
+}
+
 export function requireRole(allowedRolesOrCategories: string[]): Middleware {
   return async (ctx: Context, next: Next) => {
     const user = ctx.state.user;
@@ -167,7 +183,8 @@ export function requireRole(allowedRolesOrCategories: string[]): Middleware {
       return;
     }
 
-    const isAllowed = await isRoleAllowed(user.role, allowedRolesOrCategories);
+    const role = effectiveRoleForRequest(ctx);
+    const isAllowed = await isRoleAllowed(role, allowedRolesOrCategories);
 
     if (!isAllowed) {
       ctx.response.status = 403;

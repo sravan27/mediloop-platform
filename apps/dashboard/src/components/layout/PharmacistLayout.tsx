@@ -13,6 +13,7 @@ import {
 } from "@/lib/auth/bootstrapV2Profile";
 import { clearV2SessionStorageKeys } from "@/lib/auth/v2SessionStorage";
 import { useLocation } from "react-router-dom";
+import { useAutoPharmacyOperationalWorkspace } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
 import { Advertisements } from "@/components/activity/Advertisements";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,6 +29,7 @@ const PharmacistLayout = ({ children }: PharmacistLayoutProps) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const location = useLocation();
   const { state } = location;
+  useAutoPharmacyOperationalWorkspace();
 
   // Activity drawer state
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);

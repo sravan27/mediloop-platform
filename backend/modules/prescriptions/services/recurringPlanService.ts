@@ -57,6 +57,7 @@ import type {
   RecurringPlanStatus,
   RecurringPrescriptionPlan,
 } from "../types/index.ts";
+import { normalizeSecuredRefillMode } from "./securedRefillPolicy.ts";
 import { consumptionEstimateRepository } from "../repositories/consumptionEstimateRepository.ts";
 
 type WithTransactionFn = typeof withTransaction;
@@ -247,6 +248,7 @@ export class RecurringPlanService {
           endDate: body.endDate ?? null,
           requiresDoctorApprovalEachTime:
             body.requiresDoctorApprovalEachTime ?? true,
+          securedRefillMode: normalizeSecuredRefillMode(body.securedRefillMode),
           notes: body.notes ?? null,
         },
         runner,

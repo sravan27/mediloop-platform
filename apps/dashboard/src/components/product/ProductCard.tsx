@@ -83,7 +83,7 @@ export const ProductCard = ({ product, userRole }: ProductCardProps) => {
 
   return (
     <Card 
-      className="overflow-hidden flex flex-col cursor-pointer hover:shadow-md transition-shadow duration-200"
+      className="overflow-hidden flex flex-col cursor-pointer border-gray-200 hover:shadow-xl transition-all duration-300"
       onClick={handleCardClick}
     >
       <div 
@@ -110,10 +110,9 @@ export const ProductCard = ({ product, userRole }: ProductCardProps) => {
         <div className="flex justify-between items-center mt-auto">
           <span className="font-medium">{displayPrice}</span>
           <Button
-            variant="outline"
             size="sm"
             onClick={handleAddToCart}
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white border-0"
           >
             <ShoppingCart className="h-4 w-4" />
             <span>Add to Cart</span>

@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from "react";
+import { Card } from "@/components/ui/card";
 import { ProductFilters } from "./ProductFilters";
 import { ProductSort } from "./ProductSort";
 import { ProductGrid } from "./ProductGrid";
@@ -26,77 +27,106 @@ export const ProductSearch = () => {
     currentPage,
     filters,
     sortBy,
-    itemsPerPage: ITEMS_PER_PAGE
+    itemsPerPage: ITEMS_PER_PAGE,
   });
 
   useEffect(() => {
-    const handleFilterProducts = (event: CustomEvent<{ type: string; category: string; subcategory: string; description: string }>) => {
-      console.log('Filter event received:', event.detail);
+    const handleFilterProducts = (
+      event: CustomEvent<{
+        type: string;
+        category: string;
+        subcategory: string;
+        description: string;
+      }>,
+    ) => {
       setFilters({
         type: event.detail.type,
         category: event.detail.category,
         subcategory: event.detail.subcategory,
-        description: event.detail.description
+        description: event.detail.description,
       });
-      setCurrentPage(1); // Reset to first page when filters change
+      setCurrentPage(1);
     };
 
-    window.addEventListener('filterProducts', handleFilterProducts as EventListener);
-
+    window.addEventListener(
+      "filterProducts",
+      handleFilterProducts as EventListener,
+    );
     return () => {
-      window.removeEventListener('filterProducts', handleFilterProducts as EventListener);
+      window.removeEventListener(
+        "filterProducts",
+        handleFilterProducts as EventListener,
+      );
     };
   }, []);
 
-  const handleFilterChange = (newFilters: { type?: string; category?: string; subcategory?: string; description?: string }) => {
-    console.log('Applying new filters:', newFilters);
+  const handleFilterChange = (newFilters: {
+    type?: string;
+    category?: string;
+    subcategory?: string;
+    description?: string;
+  }) => {
     setFilters(newFilters);
-    setCurrentPage(1); // Reset to first page when filters change
+    setCurrentPage(1);
   };
 
+  const total = productsData?.total ?? 0;
+
   return (
-    <div className="container mx-auto px-4">
-      <div className="flex gap-6">
-        <div className="w-64 space-y-6">
-          <ProductFilters 
+    <div className="flex flex-col lg:flex-row gap-8">
+      <aside className="w-full lg:w-72 shrink-0">
+        <Card className="p-6 sticky top-4 border-gray-200 shadow-sm space-y-6">
+          <ProductFilters
             userRole={productsData?.userProfile?.role || null}
             onFilterChange={handleFilterChange}
           />
-          {productsData?.userProfile?.role === 'pharmacist' && (
+          {productsData?.userProfile?.role === "pharmacist" && (
             <ProductUploader />
           )}
-        </div>
-        
-        <div className="flex-1 space-y-6">
-          <div className="flex items-center justify-between">
-            <ProductSearchBar 
-              value={searchTerm}
-              onChange={(value) => {
-                setSearchTerm(value);
-                setCurrentPage(1); // Reset to first page when search changes
+        </Card>
+      </aside>
+
+      <div className="flex-1 min-w-0 space-y-6">
+        <Card className="p-4 md:p-6 border-gray-200 shadow-sm">
+          <div className="flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
+            <div className="flex-1 min-w-0">
+              <ProductSearchBar
+                value={searchTerm}
+                onChange={(value) => {
+                  setSearchTerm(value);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+            <ProductSort
+              onSortChange={(value) => {
+                setSortBy(value);
+                setCurrentPage(1);
               }}
             />
-            <ProductSort onSortChange={(value) => {
-              setSortBy(value);
-              setCurrentPage(1); // Reset to first page when sort changes
-            }} />
           </div>
-
-          <ProductGrid 
-            products={productsData?.products || []}
-            isLoading={isLoading}
-            userRole={productsData?.userProfile?.role}
-          />
-
-          {productsData && productsData.total > ITEMS_PER_PAGE && (
-            <ProductPagination
-              currentPage={currentPage}
-              totalPages={Math.ceil(productsData.total / ITEMS_PER_PAGE)}
-              onPageChange={setCurrentPage}
-            />
+          {!isLoading && total > 0 && (
+            <p className="text-sm text-muted-foreground mt-3">
+              {total} product{total === 1 ? "" : "s"} found
+            </p>
           )}
-        </div>
+        </Card>
+
+        <ProductGrid
+          products={productsData?.products || []}
+          isLoading={isLoading}
+          userRole={productsData?.userProfile?.role}
+        />
+
+        {productsData && productsData.total > ITEMS_PER_PAGE && (
+          <ProductPagination
+            currentPage={currentPage}
+            totalPages={Math.ceil(productsData.total / ITEMS_PER_PAGE)}
+            onPageChange={setCurrentPage}
+          />
+        )}
       </div>
     </div>
   );
 };
+

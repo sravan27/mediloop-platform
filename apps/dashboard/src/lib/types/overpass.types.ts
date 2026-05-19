@@ -39,6 +39,11 @@ export interface Pharmacy extends Location {
   hours: string;
   phone?: string;
   email?: string;
+  source?: "database" | "overpass";
+  /** Mediloop pharmacy tenant id when source === database */
+  tenantId?: string;
+  city?: string;
+  postal_code?: string;
 }
 
 export interface Doctor {

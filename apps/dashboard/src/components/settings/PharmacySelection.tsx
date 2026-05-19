@@ -12,6 +12,7 @@ import {
   putPatientDefaultPharmacyApi,
   type PatientDefaultPharmacyApiRow,
 } from "@/services/clinicalApi";
+import { getMyPreferredPharmacy } from "@/services/prescriptionsApi";
 
 /** Props shape for `PharmacyCard` (single-line address for display). */
 function mapApiPharmacyToCardProps(p: PatientDefaultPharmacyApiRow) {
@@ -40,7 +41,19 @@ const PharmacySelection = () => {
       const token = getAccessToken();
       if (token) {
         const row = await fetchPatientDefaultPharmacyApi();
-        return row ? mapApiPharmacyToCardProps(row) : null;
+        if (row) return mapApiPharmacyToCardProps(row);
+        const preferred = await getMyPreferredPharmacy();
+        if (preferred) {
+          return {
+            id: preferred.tenantId,
+            name: preferred.displayName,
+            address: "Mediloop pharmacy workspace",
+            hours: "",
+            phone: "",
+            distance: "—",
+          };
+        }
+        return null;
       }
 
       const {

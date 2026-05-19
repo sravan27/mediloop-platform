@@ -1,23 +1,49 @@
 
-import React from 'react';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { MapPin, Phone, Clock, ArrowRight } from 'lucide-react';
-import type { Pharmacy } from '@/lib/types/overpass.types';
-import { Skeleton } from '@/components/ui/skeleton';
+import React from "react";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { MapPin, Phone, Clock, Send } from "lucide-react";
+import type { Pharmacy } from "@/lib/types/overpass.types";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMutation } from "@tanstack/react-query";
+import { putMyPreferredPharmacy } from "@/services/prescriptionsApi";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { toast } from "@/components/ui/use-toast";
 
 interface PharmacyFinderListProps {
   pharmacies: Pharmacy[];
   isLoading: boolean;
   userLocation: { lat: number; lon: number } | null;
+  onPreferredPharmacySet?: () => void;
 }
 
-export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({ 
-  pharmacies, 
+export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
+  pharmacies,
   isLoading,
-  userLocation
+  onPreferredPharmacySet,
 }) => {
+  const { isAuthenticated } = useAuth();
+
+  const setDefaultMutation = useMutation({
+    mutationFn: (tenantId: string) => putMyPreferredPharmacy(tenantId),
+    onSuccess: () => {
+      toast({
+        title: "Default pharmacy saved",
+        description:
+          "This Mediloop pharmacy is now your default for prescription routing.",
+      });
+      onPreferredPharmacySet?.();
+    },
+    onError: (err: Error) => {
+      toast({
+        variant: "destructive",
+        title: "Could not save default pharmacy",
+        description: err.message,
+      });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -31,7 +57,6 @@ export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
               <div className="space-y-2">
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-5/6" />
-                <Skeleton className="h-4 w-4/6" />
               </div>
             </CardContent>
             <CardFooter>
@@ -56,48 +81,97 @@ export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      {pharmacies.map((pharmacy) => (
-        <Card key={pharmacy.id} className="overflow-hidden hover:shadow-md transition-shadow">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-xl">{pharmacy.name}</CardTitle>
-            {pharmacy.distance && (
-              <CardDescription>
-                <Badge variant="outline" className="font-normal">
-                  {pharmacy.distance}km away
+      {pharmacies.map((pharmacy) => {
+        const isRegistered = pharmacy.source === "database";
+        const distanceLabel =
+          typeof pharmacy.distance === "number"
+            ? `${pharmacy.distance.toFixed(1)} km away`
+            : pharmacy.distance && pharmacy.distance !== "—"
+            ? `${pharmacy.distance} km away`
+            : null;
+
+        return (
+          <Card
+            key={`${pharmacy.source ?? "osm"}:${pharmacy.id}`}
+            className="overflow-hidden hover:shadow-md transition-shadow"
+          >
+            <CardHeader className="pb-2">
+              <div className="flex items-start justify-between gap-2">
+                <CardTitle className="text-xl leading-snug">{pharmacy.name}</CardTitle>
+                <Badge variant={isRegistered ? "default" : "secondary"}>
+                  {isRegistered ? "Registered" : "Listed"}
                 </Badge>
-              </CardDescription>
-            )}
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2 text-sm">
-              <div className="flex items-start gap-2">
-                <MapPin className="h-4 w-4 mt-0.5 text-muted-foreground" />
-                <span>{pharmacy.address || 'Address not available'}</span>
               </div>
-              
-              {pharmacy.hours && (
-                <div className="flex items-start gap-2">
-                  <Clock className="h-4 w-4 mt-0.5 text-muted-foreground" />
-                  <span>{pharmacy.hours}</span>
-                </div>
+              {distanceLabel && (
+                <CardDescription>
+                  <Badge variant="outline" className="font-normal">
+                    {distanceLabel}
+                  </Badge>
+                </CardDescription>
               )}
-              
-              {pharmacy.phone && (
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2 text-sm">
                 <div className="flex items-start gap-2">
-                  <Phone className="h-4 w-4 mt-0.5 text-muted-foreground" />
-                  <span>{pharmacy.phone}</span>
+                  <MapPin className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
+                  <span>{pharmacy.address || "Address not available"}</span>
                 </div>
+
+                {pharmacy.hours && pharmacy.hours !== "Hours not available" && (
+                  <div className="flex items-start gap-2">
+                    <Clock className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
+                    <span>{pharmacy.hours}</span>
+                  </div>
+                )}
+
+                {pharmacy.phone && (
+                  <div className="flex items-start gap-2">
+                    <Phone className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
+                    <span>{pharmacy.phone}</span>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+            <CardFooter>
+              {isRegistered ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  disabled={
+                    !isAuthenticated ||
+                    setDefaultMutation.isPending ||
+                    !pharmacy.tenantId
+                  }
+                  onClick={() => {
+                    if (!pharmacy.tenantId) return;
+                    setDefaultMutation.mutate(pharmacy.tenantId);
+                  }}
+                >
+                  Set as default pharmacy
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full justify-center gap-2"
+                  onClick={() => {
+                    toast({
+                      title: "Invite to Mediloop",
+                      description:
+                        "This pharmacy is listed from OpenStreetMap only. Ask them to join Mediloop to route prescriptions here.",
+                    });
+                  }}
+                >
+                  <Send className="h-4 w-4" />
+                  Invite to Mediloop
+                </Button>
               )}
-            </div>
-          </CardContent>
-          <CardFooter>
-            <Button variant="outline" size="sm" className="w-full justify-between">
-              <span>Get Directions</span>
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </CardFooter>
-        </Card>
-      ))}
+            </CardFooter>
+          </Card>
+        );
+      })}
     </div>
   );
 };

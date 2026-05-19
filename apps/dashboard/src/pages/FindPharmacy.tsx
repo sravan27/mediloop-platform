@@ -1,130 +1,216 @@
 
-import React, { useState, useEffect } from 'react';
-import { useRecoilValue } from 'recoil';
-import { userLocationState } from '@/store/location/atoms';
-import UnifiedHeader from '@/components/layout/UnifiedHeader';
-import Footer from '@/components/layout/Footer';
-import { PharmacyFinderMap } from '@/components/pharmacy/finder/PharmacyFinderMap';
-import { PharmacyFinderList } from '@/components/pharmacy/finder/PharmacyFinderList';
-import { PharmacySearch } from '@/components/pharmacy/finder/PharmacySearch';
-import { usePharmacyFinder } from '@/hooks/usePharmacyFinder';
-import { toast } from '@/components/ui/use-toast';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MapPin, Search } from "lucide-react";
-import { Card, CardContent } from '@/components/ui/card';
+import React, { useState, useEffect, useMemo } from "react";
+import { useRecoilState } from "recoil";
+import { userLocationState, isUsingLocationState } from "@/store/location/atoms";
+import UnifiedHeader from "@/components/layout/UnifiedHeader";
+import Footer from "@/components/layout/Footer";
+import { toast } from "@/components/ui/use-toast";
+import { usePharmacyFinder } from "@/hooks/usePharmacyFinder";
+import { PharmacyFinderMap } from "@/components/pharmacy/finder/PharmacyFinderMap";
+import SearchHeader from "@/components/pharmacy/SearchHeader";
+import { LocationToggle } from "@/components/shared/LocationToggle";
+import { PharmacyFinderList } from "@/components/pharmacy/finder/PharmacyFinderList";
+import { PharmacySearch } from "@/components/pharmacy/finder/PharmacySearch";
+import { Button } from "@/components/ui/button";
+import { ChevronLeft, ChevronRight, LayoutGrid, List } from "lucide-react";
+
+const PHARMACY_PAGE_SIZE = 12;
 
 const FindPharmacy = () => {
-  console.log('FindPharmacy component rendering');
-  const userLocation = useRecoilValue(userLocationState);
-  console.log('User location from state:', userLocation);
-  
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
-  const [leafletFilteredPharmacies, setLeafletFilteredPharmacies] = useState<any[]>([]);
-  
-  // Use our custom hook for pharmacy finding logic
-  const { 
-    pharmacies, 
+  const [userLocation, setUserLocation] = useRecoilState(userLocationState);
+  const [isUsingLocation, setIsUsingLocation] = useRecoilState(
+    isUsingLocationState,
+  );
+  const [listVariant, setListVariant] = useState<"list" | "card">("card");
+
+  const {
     filteredPharmacies,
-    isLoading, 
+    isLoading,
     error,
     searchQuery,
     setSearchQuery,
     useLocationFilter,
-    setUseLocationFilter
+    setUseLocationFilter,
+    invalidatePreferredPharmacy,
   } = usePharmacyFinder(userLocation);
 
-  console.log('Pharmacies loaded:', pharmacies?.length || 0);
-  console.log('Filtered pharmacies:', filteredPharmacies?.length || 0);
-  console.log('Loading state:', isLoading);
-  console.log('Error state:', error);
+  const [page, setPage] = useState(1);
+  const total = filteredPharmacies.length;
+  const totalPages = Math.max(1, Math.ceil(total / PHARMACY_PAGE_SIZE));
 
-  // Initialize filtered pharmacies with all pharmacies
+  const paginated = useMemo(() => {
+    const start = (page - 1) * PHARMACY_PAGE_SIZE;
+    return filteredPharmacies.slice(start, start + PHARMACY_PAGE_SIZE);
+  }, [filteredPharmacies, page]);
+
   useEffect(() => {
-    if (filteredPharmacies && filteredPharmacies.length > 0) {
-      console.log('Setting filtered pharmacies:', filteredPharmacies.length);
-      setLeafletFilteredPharmacies(filteredPharmacies);
-    }
-  }, [filteredPharmacies]);
+    setPage(1);
+  }, [searchQuery]);
 
-  // Show error if API fails
+  useEffect(() => {
+    setPage((p) => Math.min(p, totalPages));
+  }, [totalPages]);
+
   useEffect(() => {
     if (error) {
-      console.error('Error loading pharmacies:', error);
       toast({
         title: "Error loading pharmacies",
-        description: "There was a problem loading pharmacy data. Please try again later.",
-        variant: "destructive"
+        description:
+          "There was a problem loading pharmacy data. Please try again later.",
+        variant: "destructive",
       });
     }
   }, [error]);
 
-  // Handle pharmacies filtered by map shape
-  const handlePharmaciesInShape = (shapeFilteredPharmacies: any[]) => {
-    console.log("Pharmacies in shape:", shapeFilteredPharmacies.length);
-    setLeafletFilteredPharmacies(shapeFilteredPharmacies);
+  const handleCitySearch = (city: string) => {
+    setSearchQuery(city);
   };
-
-  console.log('Rendering FindPharmacy with view mode:', viewMode);
 
   return (
     <div className="min-h-screen flex flex-col">
       <UnifiedHeader />
-      
-      <main className="flex-1 container mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">Find a Pharmacy Near You</h1>
-          <p className="text-muted-foreground">
-            Browse pharmacy locations and find one that meets your needs
+
+      <main className="flex-1 w-full">
+        <div className="container mx-auto py-8 px-4">
+          <SearchHeader
+            onSearch={handleCitySearch}
+            title="Find a Pharmacy Near You"
+          />
+
+          <p className="text-sm text-muted-foreground mb-4 max-w-3xl">
+            Pharmacies registered on Mediloop appear first. Additional locations
+            are listed from OpenStreetMap and can be invited to join the platform.
           </p>
-        </div>
-        
-        {/* Search and filter controls */}
-        <PharmacySearch 
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          useLocationFilter={useLocationFilter}
-          setUseLocationFilter={setUseLocationFilter}
-          userLocation={userLocation}
-        />
-        
-        {/* View mode tabs */}
-        <Tabs defaultValue="list" className="mt-6" onValueChange={(value) => {
-          console.log('Changing view mode to:', value);
-          setViewMode(value as 'list' | 'map');
-        }}>
-          <TabsList className="grid w-full max-w-md grid-cols-2">
-            <TabsTrigger value="list" className="flex items-center gap-2">
-              <Search className="h-4 w-4" />
-              List View
-            </TabsTrigger>
-            <TabsTrigger value="map" className="flex items-center gap-2">
-              <MapPin className="h-4 w-4" />
-              Map View
-            </TabsTrigger>
-          </TabsList>
-          
-          <TabsContent value="list" className="mt-4">
-            <PharmacyFinderList 
-              pharmacies={filteredPharmacies}
+
+          <PharmacySearch
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            useLocationFilter={useLocationFilter}
+            setUseLocationFilter={setUseLocationFilter}
+            userLocation={userLocation}
+          />
+
+          <LocationToggle
+            showDefaultLocation={isUsingLocation}
+            onLocationToggle={(checked) => {
+              if (!checked) {
+                setUserLocation({ lat: 49.8153, lon: 6.1296 });
+                setIsUsingLocation(false);
+              } else if ("geolocation" in navigator) {
+                navigator.geolocation.getCurrentPosition(
+                  (position) => {
+                    setUserLocation({
+                      lat: position.coords.latitude,
+                      lon: position.coords.longitude,
+                    });
+                    setIsUsingLocation(true);
+                    toast({
+                      title: "Using your location",
+                      description: "Showing pharmacies near you",
+                    });
+                  },
+                  () => {
+                    setUserLocation({ lat: 49.8153, lon: 6.1296 });
+                    setIsUsingLocation(false);
+                    toast({
+                      title: "Location error",
+                      description: "Using Luxembourg City as default.",
+                      variant: "destructive",
+                    });
+                  },
+                );
+              }
+            }}
+          />
+
+          <div className="w-full max-w-6xl mx-auto space-y-4 mt-4">
+            <div className="h-[600px] rounded-lg overflow-hidden border border-border">
+              <PharmacyFinderMap
+                pharmacies={filteredPharmacies}
+                userLocation={isUsingLocation ? userLocation : null}
+                useLocationFilter={useLocationFilter}
+              />
+            </div>
+
+            <div className="flex justify-between items-center flex-wrap gap-3">
+              <div>
+                <h2 className="text-xl font-semibold">
+                  {isLoading
+                    ? "Finding pharmacies..."
+                    : total > 0
+                    ? `Found ${total} pharmacies`
+                    : "No pharmacies found"}
+                </h2>
+                {!isLoading && total > 0 && (
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Showing {(page - 1) * PHARMACY_PAGE_SIZE + 1}–
+                    {Math.min(page * PHARMACY_PAGE_SIZE, total)} of {total}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant={listVariant === "list" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setListVariant("list")}
+                >
+                  <List className="h-4 w-4 mr-1" />
+                  List
+                </Button>
+                <Button
+                  type="button"
+                  variant={listVariant === "card" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setListVariant("card")}
+                >
+                  <LayoutGrid className="h-4 w-4 mr-1" />
+                  Card
+                </Button>
+              </div>
+            </div>
+
+            <PharmacyFinderList
+              pharmacies={paginated}
               isLoading={isLoading}
               userLocation={userLocation}
+              onPreferredPharmacySet={invalidatePreferredPharmacy}
             />
-          </TabsContent>
-          
-          <TabsContent value="map" className="mt-4">
-            <Card className="p-1 shadow-sm">
-              <CardContent className="p-0 h-[600px] relative">
-                <PharmacyFinderMap 
-                  pharmacies={filteredPharmacies}
-                  userLocation={userLocation}
-                  useLocationFilter={useLocationFilter}
-                />
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+
+            {!isLoading && total > PHARMACY_PAGE_SIZE && (
+              <nav
+                className="flex items-center justify-center gap-2 pt-2 pb-1"
+                aria-label="Pharmacy list pagination"
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft className="h-4 w-4 mr-1" />
+                  Previous
+                </Button>
+                <span className="text-sm text-muted-foreground tabular-nums px-2">
+                  Page {page} of {totalPages}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4 ml-1" />
+                </Button>
+              </nav>
+            )}
+          </div>
+        </div>
       </main>
-      
+
       <Footer />
     </div>
   );

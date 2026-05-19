@@ -221,8 +221,19 @@ async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> 
   });
   const data = await parseJson<T & { error?: string; code?: string }>(res);
   if (!res.ok) {
-    const code = (data.code as string | undefined) ?? "request_failed";
-    const message = data.error ?? res.statusText ?? "Request failed.";
+    const body = data as {
+      error?: string;
+      message?: string;
+      detail?: string;
+      code?: string;
+    };
+    const code = body.code ?? "request_failed";
+    const message =
+      body.error ??
+      body.message ??
+      body.detail ??
+      res.statusText ??
+      "Request failed.";
     throw new PrescriptionsApiError(res.status, code, message);
   }
   return data as T;
@@ -649,6 +660,22 @@ export async function getMyPreferredPharmacy(): Promise<
     { method: "GET" },
   );
   return body.pharmacy;
+}
+
+/** PUT /api/me/preferred-pharmacy — sets auth.users.preferred_pharmacy_tenant_id. */
+export async function putMyPreferredPharmacy(
+  pharmacyTenantId: string | null,
+): Promise<ApiPharmacyDirectoryEntry | null> {
+  const body = await fetchJson<{
+    ok?: boolean;
+    pharmacy: ApiPharmacyDirectoryEntry | null;
+    error?: string;
+  }>(`${MEDILOOP_API_BASE}/api/me/preferred-pharmacy`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pharmacyTenantId }),
+  });
+  return body.pharmacy ?? null;
 }
 
 /** GET /api/refill-requests/:requestId. */

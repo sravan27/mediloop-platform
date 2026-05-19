@@ -8,13 +8,13 @@ interface ProductSearchBarProps {
 
 export const ProductSearchBar = ({ value, onChange }: ProductSearchBarProps) => {
   return (
-    <div className="relative w-96">
-      <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+    <div className="relative w-full">
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
       <Input
         placeholder="Search products..."
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="pl-10"
+        className="pl-10 h-12 rounded-xl border-gray-200"
       />
     </div>
   );

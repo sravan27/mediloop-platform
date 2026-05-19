@@ -2,6 +2,14 @@ import { buildAuthHeaders } from "@/lib/activeContext";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
+export type MedicationImportBatchRollbackMeta = {
+  deactivatedAt: string;
+  reason: string;
+  affectedCatalogCount: number;
+  fhirEventsEmitted: number;
+  marker: "deactivated_by_rollback";
+};
+
 export type MedicationImportBatchStats = {
   parsed: number;
   inserted: number;
@@ -12,6 +20,7 @@ export type MedicationImportBatchStats = {
   filesProcessed?: string[];
   warnings?: string[];
   conflictSourceIdentifiers?: string[];
+  rollback?: MedicationImportBatchRollbackMeta;
 };
 
 export type MedicationImportBatchListItem = {
@@ -30,6 +39,8 @@ export type MedicationImportBatchListItem = {
   startedAt: string;
   completedAt: string | null;
   createdBy: string | null;
+  rollbackDeactivated: boolean;
+  rollback?: MedicationImportBatchRollbackMeta;
 };
 
 export type MedicationImportConflictDetail = {

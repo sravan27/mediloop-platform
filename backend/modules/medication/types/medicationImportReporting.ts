@@ -24,6 +24,9 @@ export interface MedicationImportBatchListItem {
   startedAt: string;
   completedAt: string | null;
   createdBy: string | null;
+  /** Present when batch was rolled back via deactivate-medication-import-batch CLI. */
+  rollbackDeactivated: boolean;
+  rollback?: MedicationImportBatchStats["rollback"];
 }
 
 export interface MedicationImportBatchDetail extends MedicationImportBatchListItem {

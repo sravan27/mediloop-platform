@@ -14,6 +14,11 @@ export {
 
 export { medicationImportService, MedicationImportService } from "./services/medicationImportService.ts";
 export {
+  medicationImportBatchDeactivationService,
+  MedicationImportBatchDeactivationService,
+  formatMedicationBatchDeactivationReport,
+} from "./services/medicationImportBatchDeactivationService.ts";
+export {
   normalizeMedicationName,
   normalizeStrength,
   normalizeDosageForm,

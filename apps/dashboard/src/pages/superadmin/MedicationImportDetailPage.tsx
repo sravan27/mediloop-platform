@@ -97,12 +97,17 @@ const MedicationImportDetailPage = () => {
               <CardTitle>
                 {batch.sourceSystem} — {batch.sourceVersion}
               </CardTitle>
-              <CardDescription>
-                {batch.runMode} · {batch.status} · started{" "}
-                {new Date(batch.startedAt).toLocaleString()}
-                {batch.completedAt
-                  ? ` · finished ${new Date(batch.completedAt).toLocaleString()}`
-                  : ""}
+              <CardDescription className="flex flex-wrap items-center gap-2">
+                <span>
+                  {batch.runMode} · {batch.status} · started{" "}
+                  {new Date(batch.startedAt).toLocaleString()}
+                  {batch.completedAt
+                    ? ` · finished ${new Date(batch.completedAt).toLocaleString()}`
+                    : ""}
+                </span>
+                {batch.rollbackDeactivated && (
+                  <Badge variant="destructive">Deactivated by rollback</Badge>
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-3 text-sm">
@@ -140,6 +145,16 @@ const MedicationImportDetailPage = () => {
                   </ul>
                 )}
               </div>
+              {batch.rollback && (
+                <div className="md:col-span-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                  <p className="font-medium text-destructive">Rollback deactivation</p>
+                  <p className="text-muted-foreground mt-1">
+                    {batch.rollback.affectedCatalogCount} catalog row(s) ·{" "}
+                    {new Date(batch.rollback.deactivatedAt).toLocaleString()}
+                  </p>
+                  <p className="mt-1">{batch.rollback.reason}</p>
+                </div>
+              )}
             </CardContent>
           </Card>
 

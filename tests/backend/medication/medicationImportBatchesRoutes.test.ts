@@ -83,6 +83,8 @@ const fakeBatch = {
   startedAt: "2026-05-19T10:00:00.000Z",
   completedAt: "2026-05-19T10:01:00.000Z",
   createdBy: null,
+  rollbackDeactivated: false,
+  rollback: undefined,
 };
 
 const fakeService = {

@@ -4,6 +4,7 @@ import {
   MedicationImportService,
   type MedicationImportTransactionFn,
 } from "../../../backend/modules/medication/services/medicationImportService.ts";
+import { formatMedicationImportCliReport } from "../../../backend/modules/medication/services/medicationImportReporting.ts";
 import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
 import type { MedicationImportRepository } from "../../../backend/modules/medication/repositories/medicationImportRepository.ts";
 import type {
@@ -130,6 +131,37 @@ Deno.test({
   assertEquals(state.sourceRecords.length, 0);
   assertEquals(report.stats.parsed, 2);
   assertEquals(report.stats.inserted, 2);
+
+  const cli = formatMedicationImportCliReport(report);
+  assertEquals(cli.runMode, "dry_run");
+  assertEquals(cli.batchId, "dry-run-no-database");
+});
+
+Deno.test({
+  name: "MedicationImportService apply report includes batchId for CLI",
+  ...testOpts,
+}, async () => {
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map(),
+    latestHashBySourceId: new Map(),
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+  const cli = formatMedicationImportCliReport(report) as {
+    batchId: string;
+    runMode: string;
+  };
+  assertEquals(cli.runMode, "apply");
+  assertEquals(cli.batchId, "batch-test-1");
 });
 
 Deno.test({

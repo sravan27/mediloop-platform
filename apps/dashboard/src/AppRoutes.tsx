@@ -35,6 +35,8 @@ import SuperAdminDashboard from "@/pages/superadmin/SuperAdminDashboard";
 import TenantManagement from "@/pages/superadmin/TenantManagement";
 import LegacyClinicalReviewPage from "@/pages/superadmin/LegacyClinicalReviewPage";
 import RotationQueuePage from "@/pages/superadmin/RotationQueuePage";
+import MedicationImportsPage from "@/pages/superadmin/MedicationImportsPage";
+import MedicationImportDetailPage from "@/pages/superadmin/MedicationImportDetailPage";
 import ProtectedDoctorDashboard from "@/router/roles/ProtectedDoctorDashboard";
 import DoctorDashboardPage from "@/pages/doctor-dashboard";
 import ProtectedDoctorProfilePage from "@/router/roles/ProtectedDoctorProfilePage";
@@ -328,6 +330,11 @@ const AppRoutes = () => {
       <Route path="/superadmin/tenants" element={<TenantManagement />} />
       <Route path="/superadmin/legacy-clinical" element={<LegacyClinicalReviewPage />} />
       <Route path="/superadmin/rotation-queue" element={<RotationQueuePage />} />
+      <Route path="/superadmin/medication-imports" element={<MedicationImportsPage />} />
+      <Route
+        path="/superadmin/medication-imports/:batchId"
+        element={<MedicationImportDetailPage />}
+      />
 
       {/* 404 Route - Must be last */}
       <Route path="*" element={<NotFound />} />

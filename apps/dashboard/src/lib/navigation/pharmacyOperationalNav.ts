@@ -3,6 +3,10 @@
  */
 
 export const PHARMACY_OPERATIONAL_NAV = {
+  medicationCatalog: {
+    path: "/pharmacy/medication-catalog",
+    label: "Medication databank",
+  },
   inventory: {
     path: "/pharmacy/inventory",
     label: "Inventory",
@@ -19,6 +23,7 @@ export const PHARMACY_OPERATIONAL_NAV = {
 
 export function isPharmacyOperationalPath(pathname: string): boolean {
   return (
+    pathname === PHARMACY_OPERATIONAL_NAV.medicationCatalog.path ||
     pathname === PHARMACY_OPERATIONAL_NAV.inventory.path ||
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.reorderProposals.path) ||
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.supplierOrders.path)
@@ -28,6 +33,9 @@ export function isPharmacyOperationalPath(pathname: string): boolean {
 export function pharmacyOperationalNavItemForPath(
   pathname: string,
 ): keyof typeof PHARMACY_OPERATIONAL_NAV | null {
+  if (pathname === PHARMACY_OPERATIONAL_NAV.medicationCatalog.path) {
+    return "medicationCatalog";
+  }
   if (pathname === PHARMACY_OPERATIONAL_NAV.inventory.path) {
     return "inventory";
   }

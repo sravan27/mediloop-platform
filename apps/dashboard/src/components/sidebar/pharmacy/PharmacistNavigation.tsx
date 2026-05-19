@@ -19,6 +19,7 @@ import {
   ClipboardList,
   Truck,
   Boxes,
+  Pill,
 } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
@@ -157,6 +158,15 @@ const PharmacistNavigation = ({
           isActive={isOperationsActive}
           onOpenChange={setIsOperationsOpen}
         >
+          <SidebarSubItem
+            icon={<Pill className="h-4 w-4" />}
+            label={PHARMACY_OPERATIONAL_NAV.medicationCatalog.label}
+            isActive={activeOperationsItem === "medicationCatalog"}
+            onClick={() => {
+              setIsOperationsOpen(true);
+              navigate(PHARMACY_OPERATIONAL_NAV.medicationCatalog.path);
+            }}
+          />
           <SidebarSubItem
             icon={<Package className="h-4 w-4" />}
             label={PHARMACY_OPERATIONAL_NAV.inventory.label}

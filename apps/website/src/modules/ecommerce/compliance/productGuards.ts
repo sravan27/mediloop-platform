@@ -67,13 +67,13 @@ export function isPublicMarketplace(visibility: ProductVisibility): boolean {
 
 /**
  * Whether a product may appear on public marketplace browse/search.
- * Prescription-tied rows may appear only as `reference_only` (not purchasable listings).
+ * Regulated medicines (Rx / secured) must not appear on the patient marketplace at all.
  */
 export function canProductBePubliclyListed(product: ProductGuardInput): boolean {
   if (!isPublicMarketplace(product.visibility)) return false;
 
   if (requiresPrescriptionFlow(product.regulationType)) {
-    return product.marketplaceDisplayMode === "reference_only";
+    return false;
   }
 
   if (product.regulationType === "pharmacy_only") return false;

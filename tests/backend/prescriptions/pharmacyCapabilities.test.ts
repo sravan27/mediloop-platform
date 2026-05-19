@@ -27,6 +27,10 @@ const owner: PrescriptionActor = {
 
 Deno.test("pharmacist can read stock and proposals but not approve", testOpts, () => {
   assertEquals(hasPharmacyCapability("pharmacist", "pharmacy.stock.read"), true);
+  assertEquals(
+    hasPharmacyCapability("pharmacist", "pharmacy.medication_catalog.read"),
+    true,
+  );
   assertEquals(hasPharmacyCapability("pharmacist", "pharmacy.stock.adjust"), true);
   assertEquals(
     hasPharmacyCapability("pharmacist", "pharmacy.reorder_proposal.read"),

@@ -37,6 +37,7 @@ import { clinicalDirectMessageRoutes } from "./modules/clinical/routes/clinicalD
 import { legacyClinicalAdminRoutes } from "./modules/admin/routes/legacyClinicalReview.ts";
 import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatform.ts";
 import { medicationImportBatchRoutes } from "./modules/medication/routes/medicationImportBatches.ts";
+import pharmacyMedicationCatalogRoutes from "./modules/medication/routes/pharmacyMedicationCatalog.ts";
 import { professionalWorkspaceRoutes } from "./modules/professional/routes/professionalWorkspace.ts";
 import { meWorkplacesRoutes } from "./modules/professional/routes/meWorkplaces.ts";
 import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
@@ -324,6 +325,8 @@ app.use(pharmacyInboxRoutes.routes());
 app.use(pharmacyInboxRoutes.allowedMethods());
 app.use(pharmacyStockRoutes.routes());
 app.use(pharmacyStockRoutes.allowedMethods());
+app.use(pharmacyMedicationCatalogRoutes.routes());
+app.use(pharmacyMedicationCatalogRoutes.allowedMethods());
 app.use(pharmacySupplierRoutes.routes());
 app.use(pharmacySupplierRoutes.allowedMethods());
 app.use(supplierOrdersRoutes.routes());

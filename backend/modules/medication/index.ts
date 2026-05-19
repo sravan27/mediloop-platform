@@ -19,6 +19,14 @@ export {
   formatMedicationBatchDeactivationReport,
 } from "./services/medicationImportBatchDeactivationService.ts";
 export {
+  pharmacyMedicationCatalogService,
+  PharmacyMedicationCatalogService,
+} from "./services/pharmacyMedicationCatalogService.ts";
+export {
+  isExcludedFromPublicEcommerce,
+  isSecuredPrescriptionCatalogRow,
+} from "./services/medicationCatalogVisibility.ts";
+export {
   normalizeMedicationName,
   normalizeStrength,
   normalizeDosageForm,

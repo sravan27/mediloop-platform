@@ -1,0 +1,34 @@
+/**
+ * Pharmacy-facing medication catalog DTOs (no import internals).
+ */
+
+import type { CountryCode, MedicationCodeSystem } from "../../prescriptions/types/statuses.ts";
+import type { MedicationSourceSystem } from "./normalizedMedication.ts";
+
+export interface PharmacyMedicationCatalogItem {
+  code: string;
+  codeSystem: MedicationCodeSystem;
+  sourceSystem: MedicationSourceSystem | null;
+  normalizedDisplayName: string;
+  brandName: string | null;
+  genericName: string | null;
+  activeSubstance: string | null;
+  strength: string | null;
+  dosageForm: string | null;
+  routeOfAdministration: string | null;
+  packageUnitCount: number | null;
+  packageUnitType: string | null;
+  atcCode: string | null;
+  prescriptionRequired: boolean;
+  /** True when secured signing workflow applies (`requires_secure_flow` or controlled). */
+  securedPrescriptionRequired: boolean;
+  controlledSubstanceFlag: boolean;
+  marketingAuthorizationStatus: string | null;
+  country: CountryCode | null;
+  language: string | null;
+}
+
+export interface PharmacyMedicationCatalogSearchResult {
+  items: PharmacyMedicationCatalogItem[];
+  total: number;
+}

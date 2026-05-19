@@ -6,9 +6,9 @@ import {
   requiresPrescriptionFlow,
 } from "../compliance/productGuards";
 
-/** Shown on reference-only / prescription catalogue rows (not checkout copy). */
+/** Legacy copy — regulated medicines are no longer listed on the public marketplace. */
 export const PRESCRIPTION_REFERENCE_COPY =
-  "Prescription-only reference. Fulfilment must go through a signed prescription and pharmacy workflow.";
+  "Prescription-only medicines are not available on the public marketplace.";
 
 /** Phrases that must not appear in patient marketplace compliance UI. */
 export const FORBIDDEN_MARKETPLACE_UI_PHRASES = [
@@ -103,12 +103,12 @@ export function filterPublicCatalogProducts(products: CatalogProduct[]): Catalog
     .filter((p) => canProductBePubliclyListed(toGuardInput(p)));
 }
 
-/** Demo rows for compliance QA — merged into catalog in ProductsPage. */
+/** Demo rows for compliance QA — Rx/secured rows must not appear on public marketplace. */
 export const CATALOG_COMPLIANCE_FIXTURES: CatalogProduct[] = [
   {
     id: "rx-ref-amoxicillin",
     name: "Amoxicillin 500mg (reference)",
-    description: "FHIR Medication reference — not sold via marketplace cart",
+    description: "Must not appear on public marketplace",
     price: 0,
     image: "https://images.unsplash.com/photo-1584308666744-24d5c474f2bc?w=400",
     category: "pharmacy",
@@ -124,7 +124,7 @@ export const CATALOG_COMPLIANCE_FIXTURES: CatalogProduct[] = [
   {
     id: "rx-secured-morphine",
     name: "Morphine sulfate (secured reference)",
-    description: "Secured prescription reference listing",
+    description: "Must not appear on public marketplace",
     price: 0,
     image: "https://images.unsplash.com/photo-1576602976047-174eefc2d1b?w=400",
     category: "pharmacy",

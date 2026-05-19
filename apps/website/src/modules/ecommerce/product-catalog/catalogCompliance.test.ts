@@ -32,7 +32,7 @@ const privateStock = CATALOG_COMPLIANCE_FIXTURES.find((p) => p.id === "internal-
 const b2bOnly = CATALOG_COMPLIANCE_FIXTURES.find((p) => p.id === "b2b-supplier-paracetamol")!;
 
 describe("filterPublicCatalogProducts", () => {
-  it("includes public purchasable and Rx reference-only rows", () => {
+  it("includes only public OTC/wellness rows — excludes regulated medicines", () => {
     const listed = filterPublicCatalogProducts([
       publicPurchasable,
       rxReference,
@@ -42,8 +42,8 @@ describe("filterPublicCatalogProducts", () => {
     ]);
     const ids = listed.map((p) => p.id);
     expect(ids).toContain("otc-1");
-    expect(ids).toContain("rx-ref-amoxicillin");
-    expect(ids).toContain("rx-secured-morphine");
+    expect(ids).not.toContain("rx-ref-amoxicillin");
+    expect(ids).not.toContain("rx-secured-morphine");
     expect(ids).not.toContain("internal-pharmacy-stock");
     expect(ids).not.toContain("b2b-supplier-paracetamol");
   });
@@ -57,17 +57,16 @@ describe("getCatalogComplianceState", () => {
     expect(state.showPrescriptionNotice).toBe(false);
   });
 
-  it("shows Rx reference on marketplace but blocks cart", () => {
+  it("does not list Rx medicines on public marketplace", () => {
     const state = getCatalogComplianceState(rxReference);
-    expect(state.isPubliclyListed).toBe(true);
+    expect(state.isPubliclyListed).toBe(false);
     expect(state.canAddToCart).toBe(false);
     expect(state.isReferenceOnly).toBe(true);
-    expect(state.showPrescriptionNotice).toBe(true);
   });
 
-  it("blocks secured Rx from cart", () => {
+  it("does not list secured Rx on public marketplace", () => {
     const state = getCatalogComplianceState(securedRx);
-    expect(state.isPubliclyListed).toBe(true);
+    expect(state.isPubliclyListed).toBe(false);
     expect(state.canAddToCart).toBe(false);
     expect(state.requiresPrescription).toBe(true);
   });
@@ -94,10 +93,13 @@ describe("getCatalogComplianceState", () => {
 });
 
 describe("prescription reference copy", () => {
-  it("uses required workflow wording", () => {
-    expect(PRESCRIPTION_REFERENCE_COPY).toContain("Prescription-only reference");
-    expect(PRESCRIPTION_REFERENCE_COPY).toContain("signed prescription");
-    expect(PRESCRIPTION_REFERENCE_COPY).toContain("pharmacy workflow");
+  it("states medicines are not on public marketplace", () => {
+    expect(PRESCRIPTION_REFERENCE_COPY.toLowerCase()).toContain(
+      "not available",
+    );
+    expect(PRESCRIPTION_REFERENCE_COPY.toLowerCase()).toContain(
+      "public marketplace",
+    );
   });
 
   it("does not include fake official QR / prescription checkout copy", () => {

@@ -131,7 +131,19 @@ Use a stable `source-version` (directory date or ANSM release id) for audit and 
 
 ---
 
-## 5. Superadmin import dashboard
+## 5. Catalog visibility (e-commerce vs pharmacy)
+
+| Audience | Regulated medicines (`prescription_required`, secured, controlled) |
+|----------|---------------------------------------------------------------------|
+| **Public e-commerce** | **Never shown** — OTC / parapharmacy / wellness only |
+| **Pharmacy dashboard** | **Visible** — `GET /api/pharmacy/medication-catalog` (pharmacist / pharmacy_owner) |
+| **Superadmin** | Import batches only — not patient catalog browse |
+
+Pharmacy UI: `/pharmacy/medication-catalog` (Operations → Medication databank).
+
+---
+
+## 6. Superadmin import dashboard
 
 **URL:** `/superadmin/medication-imports` (dashboard app, **superadmin** JWT only).
 

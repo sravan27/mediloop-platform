@@ -428,7 +428,11 @@ export type DomainEventType =
   | "delivery.qr_verified"
   | "delivery.completed"
   | "delivery.failed"
-  | "delivery.returned_to_pharmacy";
+  | "delivery.returned_to_pharmacy"
+  // Medication catalog (platform reference data — Phase 2 PR 3 FHIR mirror)
+  | "medication.catalog.created"
+  | "medication.catalog.updated"
+  | "medication.catalog.deactivated";
 
 /**
  * Aggregate types referenced by domain events. Keep aligned with the table
@@ -446,4 +450,5 @@ export type DomainAggregateType =
   | "reorder_proposal"
   | "supplier_order"
   | "package"
-  | "delivery";
+  | "delivery"
+  | "medication_catalog";

@@ -29,7 +29,23 @@ type MockState = {
   sourceRecords: Array<{ applyStatus: string; contentHash: string }>;
   catalog: Map<string, { id: string; contentHashHint: string | null }>;
   latestHashBySourceId: Map<string, string>;
+  outboxEvents: Array<{ eventType: string; aggregateId: string }>;
 };
+
+function createMockOutbox(state: MockState) {
+  return {
+    appendEvent: async (input: {
+      eventType: string;
+      aggregateId: string;
+    }) => {
+      state.outboxEvents.push({
+        eventType: input.eventType,
+        aggregateId: input.aggregateId,
+      });
+      return {} as never;
+    },
+  };
+}
 
 function catalogKey(code: string, codeSystem: string): string {
   return `${codeSystem}:${code}`;
@@ -115,10 +131,12 @@ Deno.test({
     sourceRecords: [],
     catalog: new Map(),
     latestHashBySourceId: new Map(),
+    outboxEvents: [],
   };
   const service = new MedicationImportService(
     createMockRepo(state),
     inlineTransaction,
+    createMockOutbox(state) as never,
   );
   const report = await service.runImport(bdpmMedicationAdapter, {
     dryRun: true,
@@ -135,6 +153,7 @@ Deno.test({
   const cli = formatMedicationImportCliReport(report);
   assertEquals(cli.runMode, "dry_run");
   assertEquals(cli.batchId, "dry-run-no-database");
+  assertEquals(state.outboxEvents.length, 0);
 });
 
 Deno.test({
@@ -146,10 +165,12 @@ Deno.test({
     sourceRecords: [],
     catalog: new Map(),
     latestHashBySourceId: new Map(),
+    outboxEvents: [],
   };
   const service = new MedicationImportService(
     createMockRepo(state),
     inlineTransaction,
+    createMockOutbox(state) as never,
   );
   const report = await service.runImport(bdpmMedicationAdapter, {
     dryRun: false,
@@ -162,6 +183,35 @@ Deno.test({
   };
   assertEquals(cli.runMode, "apply");
   assertEquals(cli.batchId, "batch-test-1");
+  assertEquals(state.outboxEvents.length, 2);
+});
+
+Deno.test({
+  name: "MedicationImportService apply emits medication.catalog.created",
+  ...testOpts,
+}, async () => {
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map(),
+    latestHashBySourceId: new Map(),
+    outboxEvents: [],
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+    createMockOutbox(state) as never,
+  );
+  await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+  assertEquals(
+    state.outboxEvents.filter((e) => e.eventType === "medication.catalog.created")
+      .length,
+    2,
+  );
 });
 
 Deno.test({
@@ -173,10 +223,12 @@ Deno.test({
     sourceRecords: [],
     catalog: new Map(),
     latestHashBySourceId: new Map(),
+    outboxEvents: [],
   };
   const service = new MedicationImportService(
     createMockRepo(state),
     inlineTransaction,
+    createMockOutbox(state) as never,
   );
   const report = await service.runImport(bdpmMedicationAdapter, {
     dryRun: false,
@@ -203,10 +255,12 @@ Deno.test({
     sourceRecords: [],
     catalog: new Map(),
     latestHashBySourceId: new Map(),
+    outboxEvents: [],
   };
   const service = new MedicationImportService(
     createMockRepo(state),
     inlineTransaction,
+    createMockOutbox(state) as never,
   );
 
   await service.runImport(bdpmMedicationAdapter, {
@@ -224,6 +278,7 @@ Deno.test({
   assertEquals(report2.stats.skipped, 2);
   assertEquals(report2.stats.inserted, 0);
   assertEquals(report2.stats.updated, 0);
+  assertEquals(state.outboxEvents.length, 2);
 });
 
 Deno.test({
@@ -231,21 +286,29 @@ Deno.test({
   ...testOpts,
 }, async () => {
   const record = await firstFlatRecord();
+  const parsed = await bdpmMedicationAdapter.parseFromDirectory({
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
   const staleHash = "deadbeef";
+  const catalog = new Map<string, { id: string; contentHashHint: string | null }>();
+  for (const r of parsed.records) {
+    catalog.set(catalogKey(r.code, r.codeSystem), {
+      id: `existing-${catalog.size + 1}`,
+      contentHashHint: staleHash,
+    });
+  }
   const state: MockState = {
     batchesCreated: 0,
     sourceRecords: [],
-    catalog: new Map([
-      [
-        catalogKey(record.code, record.codeSystem),
-        { id: "existing-1", contentHashHint: staleHash },
-      ],
-    ]),
+    catalog,
     latestHashBySourceId: new Map(),
+    outboxEvents: [],
   };
   const service = new MedicationImportService(
     createMockRepo(state),
     inlineTransaction,
+    createMockOutbox(state) as never,
   );
   const report = await service.runImport(bdpmMedicationAdapter, {
     dryRun: false,
@@ -254,6 +317,7 @@ Deno.test({
   });
 
   assertEquals(report.stats.conflicts >= 1, true);
+  assertEquals(state.outboxEvents.length, 0);
   assertEquals(
     report.conflictSourceIdentifiers.includes(record.sourceIdentifier),
     true,
@@ -281,10 +345,12 @@ Deno.test({
       ],
     ]),
     latestHashBySourceId: new Map([[record.sourceIdentifier, oldHash]]),
+    outboxEvents: [],
   };
   const service = new MedicationImportService(
     createMockRepo(state),
     inlineTransaction,
+    createMockOutbox(state) as never,
   );
   const report = await service.runImport(bdpmMedicationAdapter, {
     dryRun: false,
@@ -295,4 +361,8 @@ Deno.test({
   assertEquals(report.stats.updated >= 1, true);
   const applied = state.sourceRecords.filter((r) => r.applyStatus === "applied");
   assertEquals(applied.length >= 1, true);
+  assertEquals(
+    state.outboxEvents.some((e) => e.eventType === "medication.catalog.updated"),
+    true,
+  );
 });

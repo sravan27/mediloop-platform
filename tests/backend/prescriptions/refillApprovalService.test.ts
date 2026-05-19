@@ -93,6 +93,7 @@ function fakeRequest(overrides: Partial<RefillRequest> = {}): RefillRequest {
     doctorDecisionUserId: null,
     doctorDecisionAt: null,
     doctorRejectionReason: null,
+    securedArtifactId: null,
     createdAt: "2026-05-14T00:00:00.000Z",
     updatedAt: "2026-05-14T00:00:00.000Z",
     ...overrides,
@@ -114,6 +115,7 @@ function fakePlan(overrides: Partial<RecurringPrescriptionPlan> = {}): Recurring
     nextEligibleRefillDate: null,
     status: "active",
     requiresDoctorApprovalEachTime: true,
+    securedRefillMode: "inherit",
     notes: null,
     createdAt: "2026-05-13T08:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
@@ -144,6 +146,9 @@ function fakePrescription(overrides: Partial<Prescription> = {}): Prescription {
     signedAt: "2026-05-13T08:00:00.000Z",
     cancelledAt: null,
     cancellationReason: null,
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "not_applicable",
     createdAt: "2026-05-13T07:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
     ...overrides,
@@ -351,7 +356,14 @@ function makeService(opts: {
       return Promise.reject(opts.throwOnAuditCall.error);
     }
     return Promise.resolve();
-  }) as unknown as ConstructorParameters<typeof RefillApprovalService>[7];
+  }) as unknown as ConstructorParameters<typeof RefillApprovalService>[8];
+
+  const securedMint = {
+    hasSourceSecuredArtifact: async () => false,
+    mintOnRefillApproval: async () => ({
+      artifactId: "00000000-0000-4000-8000-000000000099",
+    }),
+  } as unknown as ConstructorParameters<typeof RefillApprovalService>[7];
 
   const service = new RefillApprovalService(
     requestRepo,
@@ -361,6 +373,7 @@ function makeService(opts: {
     userPrefsRepo,
     outbox,
     tx,
+    securedMint,
     auditFn,
   );
   return { service, calls };

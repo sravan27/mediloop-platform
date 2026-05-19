@@ -99,7 +99,7 @@ describe("recurringApi (write actions)", () => {
   it("approveRefillRequest POSTs an empty body by default", async () => {
     const f = mockFetchOnce({ request: REFILL });
     const out = await approveRefillRequest("refill-1");
-    expect(out).toEqual(REFILL);
+    expect(out).toEqual({ request: REFILL });
     const url = f.mock.calls[0]?.[0] as string;
     const init = f.mock.calls[0]?.[1] as RequestInit;
     expect(url).toBe("http://api.test/api/refill-requests/refill-1/approve");

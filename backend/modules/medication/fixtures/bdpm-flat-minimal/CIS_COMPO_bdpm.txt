@@ -1,0 +1,2 @@
+60001234	comprimé	12345	PARACETAMOL	500 mg	un comprimé	SA	1
+70009999	gélule	67890	MORPHINE SULFATE	10 mg	un comprimé	SA	1

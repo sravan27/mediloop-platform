@@ -11,9 +11,12 @@ function canonicalize(record: NormalizedMedicationRecord): string {
     sourceSystem: record.sourceSystem,
     sourceIdentifier: record.sourceIdentifier,
     name: record.name,
+    activeSubstance: record.activeSubstance ?? null,
     strength: record.strength ?? null,
     dosageForm: record.dosageForm ?? null,
+    atcCode: record.atcCode ?? null,
     boxSize: record.boxSize ?? null,
+    packageUnitCount: record.packageUnitCount ?? null,
     isControlled: record.isControlled ?? false,
     prescriptionRequired: record.prescriptionRequired ?? false,
   };

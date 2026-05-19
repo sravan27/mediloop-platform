@@ -1,5 +1,5 @@
 /**
- * Medication databank import — dry-run, idempotent apply, fixture-only Phase 1.
+ * Medication databank import — dry-run (no DB writes), idempotent apply.
  */
 
 import type { MedicationDataSourceAdapter } from "../adapters/medicationDataSourceAdapter.ts";
@@ -11,30 +11,64 @@ import type {
   MedicationImportBatchStats,
   MedicationImportReport,
 } from "../types/normalizedMedication.ts";
-import { withTransaction } from "../../../shared/services/transaction.ts";
+import {
+  type QueryRunner,
+  withTransaction,
+} from "../../../shared/services/transaction.ts";
+
+export type MedicationImportTransactionFn = <T>(
+  fn: (runner: QueryRunner) => Promise<T>,
+) => Promise<T>;
+
+const DRY_RUN_BATCH_ID = "dry-run-no-database";
+
+export interface MedicationImportRunOptions {
+  dryRun?: boolean;
+  fixturePath?: string;
+  fileDir?: string;
+  sourceVersion?: string;
+  createdBy?: string | null;
+}
 
 export class MedicationImportService {
   constructor(
     private readonly repo: MedicationImportRepository = medicationImportRepository,
+    private readonly runInTransaction: MedicationImportTransactionFn = withTransaction,
   ) {}
+
+  private async parseAdapter(
+    adapter: MedicationDataSourceAdapter,
+    options: MedicationImportRunOptions,
+  ) {
+    const input = {
+      fixturePath: options.fixturePath,
+      fileDir: options.fileDir,
+      sourceVersion: options.sourceVersion,
+    };
+    if (options.fileDir && adapter.parseFromDirectory) {
+      return await adapter.parseFromDirectory({
+        fileDir: options.fileDir,
+        sourceVersion: options.sourceVersion,
+      });
+    }
+    return await adapter.parseFromFixtures(input);
+  }
 
   /**
    * Parse fixtures and hash records only — no database connection required.
    */
   async runParseOnly(
     adapter: MedicationDataSourceAdapter,
-    options: { fixturePath?: string } = {},
+    options: MedicationImportRunOptions = {},
   ): Promise<MedicationImportReport> {
-    const parsed = await adapter.parseFromFixtures({
-      fixturePath: options.fixturePath,
-    });
+    const parsed = await this.parseAdapter(adapter, options);
     const stats: MedicationImportBatchStats = {
       parsed: parsed.records.length,
       inserted: parsed.records.length,
       updated: 0,
       skipped: 0,
       conflicts: 0,
-      errors: 0,
+      errors: parsed.lineErrors?.length ?? 0,
     };
     return {
       batchId: "parse-only-no-database",
@@ -43,25 +77,21 @@ export class MedicationImportService {
       dryRun: true,
       stats,
       conflictSourceIdentifiers: [],
-      errorMessages: [],
+      errorMessages: parsed.lineErrors ?? [],
+      filesProcessed: parsed.filesProcessed,
+      warnings: parsed.warnings,
     };
   }
 
   async runImport(
     adapter: MedicationDataSourceAdapter,
-    options: {
-      dryRun?: boolean;
-      fixturePath?: string;
-      createdBy?: string | null;
-    } = {},
+    options: MedicationImportRunOptions = {},
   ): Promise<MedicationImportReport> {
     if (!adapter.isEnabled()) {
       throw new Error(`Adapter ${adapter.sourceSystem} is not enabled.`);
     }
 
-    const parsed = await adapter.parseFromFixtures({
-      fixturePath: options.fixturePath,
-    });
+    const parsed = await this.parseAdapter(adapter, options);
     const dryRun = options.dryRun ?? false;
 
     const stats: MedicationImportBatchStats = {
@@ -70,17 +100,32 @@ export class MedicationImportService {
       updated: 0,
       skipped: 0,
       conflicts: 0,
-      errors: 0,
+      errors: parsed.lineErrors?.length ?? 0,
     };
     const conflictSourceIdentifiers: string[] = [];
-    const errorMessages: string[] = [];
+    const errorMessages: string[] = [...(parsed.lineErrors ?? [])];
 
-    return await withTransaction(async (runner) => {
+    if (dryRun) {
+      await this.simulateDryRun(adapter, parsed.records, stats, conflictSourceIdentifiers);
+      return {
+        batchId: DRY_RUN_BATCH_ID,
+        sourceSystem: adapter.sourceSystem,
+        sourceVersion: parsed.sourceVersion,
+        dryRun: true,
+        stats,
+        conflictSourceIdentifiers,
+        errorMessages,
+        filesProcessed: parsed.filesProcessed,
+        warnings: parsed.warnings,
+      };
+    }
+
+    return await this.runInTransaction(async (runner) => {
       const batch = await this.repo.createBatch(
         {
           sourceSystem: adapter.sourceSystem,
           sourceVersion: parsed.sourceVersion,
-          dryRun,
+          dryRun: false,
           createdBy: options.createdBy,
         },
         runner,
@@ -97,19 +142,17 @@ export class MedicationImportService {
 
           if (previousHash === contentHash) {
             stats.skipped++;
-            if (!dryRun) {
-              await this.repo.insertSourceRecord(
-                {
-                  importBatchId: batch.id,
-                  sourceSystem: adapter.sourceSystem,
-                  sourceIdentifier: record.sourceIdentifier,
-                  contentHash,
-                  normalizedRecord: record,
-                  applyStatus: "skipped",
-                },
-                runner,
-              );
-            }
+            await this.repo.insertSourceRecord(
+              {
+                importBatchId: batch.id,
+                sourceSystem: adapter.sourceSystem,
+                sourceIdentifier: record.sourceIdentifier,
+                contentHash,
+                normalizedRecord: record,
+                applyStatus: "skipped",
+              },
+              runner,
+            );
             continue;
           }
 
@@ -124,26 +167,20 @@ export class MedicationImportService {
           ) {
             stats.conflicts++;
             conflictSourceIdentifiers.push(record.sourceIdentifier);
-            if (!dryRun) {
-              await this.repo.insertSourceRecord(
-                {
-                  importBatchId: batch.id,
-                  sourceSystem: adapter.sourceSystem,
-                  sourceIdentifier: record.sourceIdentifier,
-                  contentHash,
-                  normalizedRecord: record,
-                  applyStatus: "conflict",
-                  medicationCatalogId: existing.id,
-                  errorMessage: "Catalog row exists with different content hash.",
-                },
-                runner,
-              );
-            }
-            continue;
-          }
-
-          if (dryRun) {
-            stats.inserted++;
+            await this.repo.insertSourceRecord(
+              {
+                importBatchId: batch.id,
+                sourceSystem: adapter.sourceSystem,
+                sourceIdentifier: record.sourceIdentifier,
+                contentHash,
+                normalizedRecord: record,
+                applyStatus: "conflict",
+                medicationCatalogId: existing.id,
+                errorMessage:
+                  "Catalog row exists with different content hash.",
+              },
+              runner,
+            );
             continue;
           }
 
@@ -200,12 +237,56 @@ export class MedicationImportService {
         batchId: batch.id,
         sourceSystem: adapter.sourceSystem,
         sourceVersion: parsed.sourceVersion,
-        dryRun,
+        dryRun: false,
         stats,
         conflictSourceIdentifiers,
         errorMessages,
+        filesProcessed: parsed.filesProcessed,
+        warnings: parsed.warnings,
       };
     });
+  }
+
+  /** Read-only simulation — no INSERT/UPDATE. */
+  private async simulateDryRun(
+    adapter: MedicationDataSourceAdapter,
+    records: Awaited<
+      ReturnType<MedicationDataSourceAdapter["parseFromFixtures"]>
+    >["records"],
+    stats: MedicationImportBatchStats,
+    conflictSourceIdentifiers: string[],
+  ): Promise<void> {
+    for (const record of records) {
+      const contentHash = await adapter.hashRecord(record);
+      const previousHash = await this.repo.findLatestSourceHash(
+        adapter.sourceSystem,
+        record.sourceIdentifier,
+      );
+
+      if (previousHash === contentHash) {
+        stats.skipped++;
+        continue;
+      }
+
+      const existing = await this.repo.findCatalogByCode(
+        record.code,
+        record.codeSystem,
+      );
+      if (
+        existing?.contentHashHint &&
+        existing.contentHashHint !== contentHash
+      ) {
+        stats.conflicts++;
+        conflictSourceIdentifiers.push(record.sourceIdentifier);
+        continue;
+      }
+
+      if (existing) {
+        stats.updated++;
+      } else {
+        stats.inserted++;
+      }
+    }
   }
 }
 

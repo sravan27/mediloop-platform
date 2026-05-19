@@ -1,0 +1,266 @@
+import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { bdpmMedicationAdapter } from "../../../backend/modules/medication/adapters/bdpmMedicationAdapter.ts";
+import {
+  MedicationImportService,
+  type MedicationImportTransactionFn,
+} from "../../../backend/modules/medication/services/medicationImportService.ts";
+import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
+import type { MedicationImportRepository } from "../../../backend/modules/medication/repositories/medicationImportRepository.ts";
+import type {
+  MedicationSourceRecordApplyStatus,
+  MedicationSourceSystem,
+  NormalizedMedicationRecord,
+} from "../../../backend/modules/medication/types/normalizedMedication.ts";
+import { BDPM_FLAT_FIXTURE_DIR } from "../../../backend/modules/medication/adapters/bdpmMedicationAdapter.ts";
+import { hashMedicationRecord } from "../../../backend/modules/medication/services/medicationRecordHash.ts";
+
+const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
+
+const inlineTransaction: MedicationImportTransactionFn = async (fn) => {
+  const runner = {
+    query: async () => ({ rows: [] as Record<string, unknown>[] }),
+  } as QueryRunner;
+  return await fn(runner);
+};
+
+type MockState = {
+  batchesCreated: number;
+  sourceRecords: Array<{ applyStatus: string; contentHash: string }>;
+  catalog: Map<string, { id: string; contentHashHint: string | null }>;
+  latestHashBySourceId: Map<string, string>;
+};
+
+function catalogKey(code: string, codeSystem: string): string {
+  return `${codeSystem}:${code}`;
+}
+
+function createMockRepo(state: MockState): MedicationImportRepository {
+  return {
+    createBatch: async () => {
+      state.batchesCreated++;
+      return {
+        id: "batch-test-1",
+        sourceSystem: "BDPM",
+        sourceVersion: "bdpm-test",
+        dryRun: false,
+        status: "running",
+        stats: {
+          parsed: 0,
+          inserted: 0,
+          updated: 0,
+          skipped: 0,
+          conflicts: 0,
+          errors: 0,
+        },
+      };
+    },
+    completeBatch: async () => {},
+    findLatestSourceHash: async (
+      _sys: MedicationSourceSystem,
+      sourceIdentifier: string,
+    ) => state.latestHashBySourceId.get(sourceIdentifier) ?? null,
+    insertSourceRecord: async (input: {
+      sourceIdentifier: string;
+      contentHash: string;
+      applyStatus: MedicationSourceRecordApplyStatus;
+    }) => {
+      state.sourceRecords.push({
+        applyStatus: input.applyStatus,
+        contentHash: input.contentHash,
+      });
+      if (input.applyStatus === "applied" || input.applyStatus === "skipped") {
+        state.latestHashBySourceId.set(
+          input.sourceIdentifier,
+          input.contentHash,
+        );
+      }
+    },
+    upsertCatalogFromNormalized: async (
+      record: NormalizedMedicationRecord,
+      _batchId: string,
+    ) => {
+      const key = catalogKey(record.code, record.codeSystem);
+      const hash = String(record.metadata?.lastContentHash ?? "");
+      const existing = state.catalog.get(key);
+      if (!existing) {
+        const id = `cat-${state.catalog.size + 1}`;
+        state.catalog.set(key, { id, contentHashHint: hash });
+        return { id, action: "inserted" as const };
+      }
+      state.catalog.set(key, { id: existing.id, contentHashHint: hash });
+      return { id: existing.id, action: "updated" as const };
+    },
+    findCatalogByCode: async (code: string, codeSystem: string) => {
+      const row = state.catalog.get(catalogKey(code, codeSystem));
+      return row ?? null;
+    },
+  } as unknown as MedicationImportRepository;
+}
+
+async function firstFlatRecord(): Promise<NormalizedMedicationRecord> {
+  const parsed = await bdpmMedicationAdapter.parseFromDirectory({
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+  return parsed.records[0];
+}
+
+Deno.test({
+  name: "MedicationImportService dry-run performs no writes",
+  ...testOpts,
+}, async () => {
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map(),
+    latestHashBySourceId: new Map(),
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: true,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+
+  assertEquals(report.batchId, "dry-run-no-database");
+  assertEquals(state.batchesCreated, 0);
+  assertEquals(state.sourceRecords.length, 0);
+  assertEquals(report.stats.parsed, 2);
+  assertEquals(report.stats.inserted, 2);
+});
+
+Deno.test({
+  name: "MedicationImportService apply writes batch and source records",
+  ...testOpts,
+}, async () => {
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map(),
+    latestHashBySourceId: new Map(),
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+
+  assertEquals(state.batchesCreated, 1);
+  assertEquals(report.stats.inserted, 2);
+  assertEquals(state.sourceRecords.length, 2);
+  assertEquals(
+    state.sourceRecords.every((r) => r.applyStatus === "applied"),
+    true,
+  );
+  assertEquals(state.catalog.size, 2);
+});
+
+Deno.test({
+  name: "MedicationImportService re-apply skips unchanged rows",
+  ...testOpts,
+}, async () => {
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map(),
+    latestHashBySourceId: new Map(),
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+  );
+
+  await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+
+  const report2 = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+
+  assertEquals(report2.stats.skipped, 2);
+  assertEquals(report2.stats.inserted, 0);
+  assertEquals(report2.stats.updated, 0);
+});
+
+Deno.test({
+  name: "MedicationImportService catalog hash conflict does not upsert",
+  ...testOpts,
+}, async () => {
+  const record = await firstFlatRecord();
+  const staleHash = "deadbeef";
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map([
+      [
+        catalogKey(record.code, record.codeSystem),
+        { id: "existing-1", contentHashHint: staleHash },
+      ],
+    ]),
+    latestHashBySourceId: new Map(),
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test",
+  });
+
+  assertEquals(report.stats.conflicts >= 1, true);
+  assertEquals(
+    report.conflictSourceIdentifiers.includes(record.sourceIdentifier),
+    true,
+  );
+  const conflict = state.sourceRecords.find((r) => r.applyStatus === "conflict");
+  assertEquals(Boolean(conflict), true);
+});
+
+Deno.test({
+  name: "MedicationImportService changed source hash updates catalog",
+  ...testOpts,
+}, async () => {
+  const record = await firstFlatRecord();
+  const oldHash = await hashMedicationRecord({
+    ...record,
+    atcCode: "OLD00000",
+  });
+  const state: MockState = {
+    batchesCreated: 0,
+    sourceRecords: [],
+    catalog: new Map([
+      [
+        catalogKey(record.code, record.codeSystem),
+        { id: "existing-1", contentHashHint: null },
+      ],
+    ]),
+    latestHashBySourceId: new Map([[record.sourceIdentifier, oldHash]]),
+  };
+  const service = new MedicationImportService(
+    createMockRepo(state),
+    inlineTransaction,
+  );
+  const report = await service.runImport(bdpmMedicationAdapter, {
+    dryRun: false,
+    fileDir: BDPM_FLAT_FIXTURE_DIR,
+    sourceVersion: "bdpm-test-v2",
+  });
+
+  assertEquals(report.stats.updated >= 1, true);
+  const applied = state.sourceRecords.filter((r) => r.applyStatus === "applied");
+  assertEquals(applied.length >= 1, true);
+});

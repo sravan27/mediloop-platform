@@ -82,4 +82,6 @@ export interface MedicationImportReport {
   stats: MedicationImportBatchStats;
   conflictSourceIdentifiers: string[];
   errorMessages: string[];
+  filesProcessed?: string[];
+  warnings?: string[];
 }

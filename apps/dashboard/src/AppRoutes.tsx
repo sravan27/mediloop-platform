@@ -1,6 +1,7 @@
 import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import FindDoctor from "@/pages/FindDoctor";
+import FindPharmacy from "@/pages/FindPharmacy";
 import Products from "./pages/Products";
 import ProductDetail from "./pages/ProductDetail";
 import AuthSystemRouter from "./auth-v2/components/AuthSystemRouter";
@@ -119,6 +120,8 @@ const AppRoutes = () => {
       {/* <Route path="/pharmacies/:id" element={<PharmacyDetailsPage />} /> */}
       <Route path="/find-doctor" element={<FindDoctor />} />
       <Route path="/doctors" element={<Navigate to="/find-doctor" replace />} />
+      <Route path="/search-pharmacy" element={<FindPharmacy />} />
+      <Route path="/find-pharmacy" element={<Navigate to="/search-pharmacy" replace />} />
       {/* <Route path="/doctors/:id" element={<DoctorDetailsPage />} /> */}
       {/* <Route path="/contact" element={<Contact />} /> */}
       {/* <Route path="/about" element={<About />} /> */}

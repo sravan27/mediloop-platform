@@ -1,131 +1,248 @@
-
-import { useState, useEffect, useCallback } from "react";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { searchPharmacies } from "@/lib/overpass";
-import { toast } from "@/components/ui/use-toast";
-import { LocalCache } from "@/lib/cache";
+import {
+  fetchPharmacyDirectoryNeon,
+  type NeonPharmacyDirectoryRow,
+} from "@/services/publicDiscoverApi";
+import { fetchPatientAddressesApi } from "@/services/clinicalApi";
+import { getCoordinates } from "@/services/geocoding";
+import { calculateDistance } from "@/lib/utils/distance";
+import { useRecoilValue } from "recoil";
+import { selectedCountryState } from "@/store/location/atoms";
+import { useAuth } from "@/hooks/auth/useAuth";
 import type { Pharmacy } from "@/lib/types/overpass.types";
 
+function numericDistanceKm(p: Pharmacy): number {
+  const x = p.distance;
+  if (typeof x === "number" && Number.isFinite(x)) return x;
+  if (typeof x === "string") {
+    const n = parseFloat(x);
+    if (Number.isFinite(n)) return n;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+/** Registered Mediloop pharmacies first; then distance; then name. */
+function sortPharmaciesMediloopFirst(pharmacies: Pharmacy[]): Pharmacy[] {
+  const tier = (p: Pharmacy) => (p.source === "database" ? 0 : 1);
+  return [...pharmacies].sort((a, b) => {
+    const t = tier(a) - tier(b);
+    if (t !== 0) return t;
+    const da = numericDistanceKm(a);
+    const db = numericDistanceKm(b);
+    if (da !== db) return da - db;
+    return (a.name || "").localeCompare(b.name || "", undefined, {
+      sensitivity: "base",
+    });
+  });
+}
+
+type FinderAnchor =
+  | { mode: "country" }
+  | { mode: "home"; lat: number; lon: number };
+
+const FINDER_COUNTRY_ANCHOR: FinderAnchor = { mode: "country" };
+
+const HOME_RADIUS_START_M = 2000;
+const HOME_RADIUS_STEP_M = 2000;
+const HOME_RADIUS_MAX_M = 50000;
+
+function mapDbPharmacy(
+  row: NeonPharmacyDirectoryRow,
+  anchor: FinderAnchor,
+): Pharmacy {
+  const lat = row.visit_lat == null ? null : Number(row.visit_lat);
+  const lng = row.visit_lng == null ? null : Number(row.visit_lng);
+  const cityLine = [row.postal_code, row.city].filter(Boolean).join(" ");
+  const address =
+    row.address?.trim() ||
+    cityLine ||
+    "Address not available";
+
+  let distance: number | string = "—";
+  if (
+    anchor.mode === "home" &&
+    lat != null &&
+    lng != null &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng)
+  ) {
+    distance = calculateDistance(anchor.lat, anchor.lon, lat, lng);
+  }
+
+  return {
+    id: row.id,
+    tenantId: row.id,
+    name: row.display_name?.trim() || "Pharmacy",
+    address,
+    city: row.city ?? undefined,
+    postal_code: row.postal_code ?? undefined,
+    distance,
+    hours: row.hours?.trim() || "Hours not available",
+    phone: row.phone ?? undefined,
+    email: row.email ?? undefined,
+    source: "database",
+    coordinates:
+      lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)
+        ? { lat, lon: lng }
+        : { lat: 49.8153, lon: 6.1296 },
+  };
+}
+
+async function fetchOverpassForAnchor(
+  anchor: FinderAnchor,
+): Promise<Pharmacy[]> {
+  const refLat = anchor.mode === "home" ? anchor.lat : 49.8153;
+  const refLon = anchor.mode === "home" ? anchor.lon : 6.1296;
+
+  if (anchor.mode === "home") {
+    let radius = HOME_RADIUS_START_M;
+    let last: Pharmacy[] = [];
+    while (radius <= HOME_RADIUS_MAX_M) {
+      last = await searchPharmacies(refLat, refLon, radius);
+      if (last.length > 0) break;
+      radius += HOME_RADIUS_STEP_M;
+    }
+    return last;
+  }
+
+  return searchPharmacies(refLat, refLon, 0);
+}
+
 export const usePharmacyFinder = (
-  coordinates: { lat: number; lon: number } | null
+  _userLocation: { lat: number; lon: number } | null,
 ) => {
-  console.log('usePharmacyFinder hook called with coordinates:', coordinates);
-  
-  const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
-  const [filteredPharmacies, setFilteredPharmacies] = useState<Pharmacy[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  void _userLocation;
+  const queryClient = useQueryClient();
+  const selectedCountry = useRecoilValue(selectedCountryState);
+  const { isAuthenticated, user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [useLocationFilter, setUseLocationFilter] = useState(false);
 
-  // Fetch pharmacies when coordinates change
-  useEffect(() => {
-    if (!coordinates) {
-      console.log('usePharmacyFinder: No coordinates provided');
-      return;
-    }
-    
-    const fetchPharmacies = async () => {
-      setIsLoading(true);
-      setError(null);
-      
+  const needsAddressAnchor = Boolean(isAuthenticated && user?.id);
+  const countryCode = (selectedCountry || "LU").toUpperCase();
+
+  const {
+    data: anchorMode,
+    isPending: anchorPending,
+    isError: anchorError,
+  } = useQuery({
+    queryKey: ["finder-pharmacy-address-anchor", user?.id],
+    enabled: needsAddressAnchor,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async (): Promise<FinderAnchor> => {
       try {
-        console.log(`usePharmacyFinder: Fetching pharmacies near ${coordinates.lat}, ${coordinates.lon}`);
-        
-        // Round coordinates to 4 decimal places for consistent caching
-        const roundedLat = Math.round(coordinates.lat * 10000) / 10000;
-        const roundedLon = Math.round(coordinates.lon * 10000) / 10000;
-        
-        // Check if we have cached data
-        const cacheKey = `pharmacies-${roundedLat}-${roundedLon}`;
-        const cachedData = LocalCache.get<Pharmacy[]>(cacheKey);
-        
-        let results: Pharmacy[];
-        
-        if (cachedData) {
-          console.log('usePharmacyFinder: Using cached pharmacy data');
-          results = cachedData;
-        } else {
-          console.log('usePharmacyFinder: No cache found, fetching from API');
-          results = await searchPharmacies(coordinates.lat, coordinates.lon, 5000);
-          
-          // Cache the results
-          LocalCache.set(cacheKey, results);
+        const rows = await fetchPatientAddressesApi();
+        const def = rows.find((a) => a.is_default);
+        if (!def) return FINDER_COUNTRY_ANCHOR;
+        const q = [def.street, def.city, def.postal_code, def.country]
+          .filter(Boolean)
+          .join(", ");
+        if (!q.trim()) return FINDER_COUNTRY_ANCHOR;
+        const coords = await getCoordinates(q);
+        if (!coords) return FINDER_COUNTRY_ANCHOR;
+        const plat = parseFloat(coords.lat);
+        const plon = parseFloat(coords.lon);
+        if (!Number.isFinite(plat) || !Number.isFinite(plon)) {
+          return FINDER_COUNTRY_ANCHOR;
         }
-        
-        console.log(`usePharmacyFinder: Found ${results.length} pharmacies`);
-        console.log('usePharmacyFinder: First pharmacy example:', results.length > 0 ? results[0] : 'No pharmacies');
-        setPharmacies(results);
-        setFilteredPharmacies(results);
-      } catch (err) {
-        console.error("Error fetching pharmacies:", err);
-        setError(err instanceof Error ? err : new Error("Failed to fetch pharmacies"));
-      } finally {
-        setIsLoading(false);
+        return { mode: "home", lat: plat, lon: plon };
+      } catch {
+        return FINDER_COUNTRY_ANCHOR;
       }
-    };
-    
-    fetchPharmacies();
-  }, [coordinates]);
-  
-  // Filter pharmacies based on search query and location filter
-  useEffect(() => {
-    if (!pharmacies.length) {
-      console.log('usePharmacyFinder: No pharmacies to filter');
-      return;
+    },
+  });
+
+  const resolvedAnchor = useMemo((): FinderAnchor | null => {
+    if (!needsAddressAnchor) return FINDER_COUNTRY_ANCHOR;
+    if (anchorPending) return null;
+    if (anchorError) return FINDER_COUNTRY_ANCHOR;
+    return anchorMode ?? FINDER_COUNTRY_ANCHOR;
+  }, [needsAddressAnchor, anchorPending, anchorError, anchorMode]);
+
+  const pharmaciesQueryKey = useMemo(() => {
+    if (resolvedAnchor === null) {
+      return ["pharmacies-finder", countryCode, "pending"] as const;
     }
-    
-    console.log('usePharmacyFinder: Filtering pharmacies', {
-      searchQuery,
-      useLocationFilter,
-      totalPharmacies: pharmacies.length
-    });
-    
+    if (resolvedAnchor.mode === "home") {
+      return [
+        "pharmacies-finder",
+        countryCode,
+        "home",
+        resolvedAnchor.lat.toFixed(5),
+        resolvedAnchor.lon.toFixed(5),
+      ] as const;
+    }
+    return ["pharmacies-finder", countryCode, "country"] as const;
+  }, [countryCode, resolvedAnchor]);
+
+  const {
+    data: pharmacies,
+    isLoading: pharmaciesQueryLoading,
+    error,
+  } = useQuery({
+    queryKey: pharmaciesQueryKey,
+    enabled: resolvedAnchor !== null,
+    queryFn: async () => {
+      const anchor = resolvedAnchor!;
+      const neonRows = await fetchPharmacyDirectoryNeon();
+      const formattedDb = neonRows.map((row) => mapDbPharmacy(row, anchor));
+      const overpassPharmacies = await fetchOverpassForAnchor(anchor);
+      return sortPharmaciesMediloopFirst([
+        ...formattedDb,
+        ...overpassPharmacies,
+      ]);
+    },
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    retry: 2,
+    retryDelay: 1000,
+  });
+
+  const filteredPharmacies = useMemo(() => {
+    if (!pharmacies) return [] as Pharmacy[];
+
     let filtered = [...pharmacies];
-    
-    // Filter by search query if provided
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
-      filtered = filtered.filter(pharmacy => 
-        pharmacy.name.toLowerCase().includes(query) || 
-        pharmacy.address.toLowerCase().includes(query)
+      filtered = filtered.filter(
+        (p) =>
+          p.name.toLowerCase().includes(query) ||
+          p.address.toLowerCase().includes(query) ||
+          (p.city?.toLowerCase().includes(query) ?? false),
       );
-      console.log(`usePharmacyFinder: After text search - ${filtered.length} pharmacies`);
     }
-    
-    // Apply location filter if enabled
-    if (useLocationFilter && coordinates) {
-      // Filter to pharmacies within 2km
-      filtered = filtered.filter(pharmacy => {
-        // Calculate if pharmacy is within 2km
-        // This is a simple check - the actual distance is already in the pharmacy object
-        const distance = pharmacy.distance;
-        if (typeof distance === 'string') {
-          const distanceNum = parseFloat(distance);
-          return !isNaN(distanceNum) && distanceNum <= 2;
-        }
-        return false;
-      });
-      
-      console.log(`usePharmacyFinder: After distance filter - ${filtered.length} pharmacies`);
-      
-      // Show toast notification about location filter
-      toast({
-        title: "Location filter applied",
-        description: `Showing pharmacies within 2km of your location`,
+
+    if (useLocationFilter && _userLocation) {
+      filtered = filtered.filter((p) => {
+        const d = numericDistanceKm(p);
+        return Number.isFinite(d) && d <= 2;
       });
     }
-    
-    setFilteredPharmacies(filtered);
-  }, [searchQuery, pharmacies, useLocationFilter, coordinates]);
-  
+
+    return sortPharmaciesMediloopFirst(filtered);
+  }, [pharmacies, searchQuery, useLocationFilter, _userLocation]);
+
+  const isLoading =
+    (needsAddressAnchor && anchorPending) || pharmaciesQueryLoading;
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["pharmacies-finder"] });
+    queryClient.invalidateQueries({ queryKey: ["defaultPharmacy"] });
+    queryClient.invalidateQueries({ queryKey: ["me", "preferred-pharmacy"] });
+  };
+
   return {
-    pharmacies,
+    pharmacies: Array.isArray(pharmacies) ? pharmacies : ([] as Pharmacy[]),
     filteredPharmacies,
     isLoading,
     error,
     searchQuery,
     setSearchQuery,
     useLocationFilter,
-    setUseLocationFilter
+    setUseLocationFilter,
+    invalidatePreferredPharmacy: invalidate,
   };
 };

@@ -166,7 +166,129 @@ export async function getMyPreferredPharmacyHandler(
   }
 }
 
+// ---------------------------------------------------------------------------
+// PUT /api/me/preferred-pharmacy
+// Body: { pharmacyTenantId: "<uuid>" | null }
+// ---------------------------------------------------------------------------
+
+export async function putMyPreferredPharmacyHandler(
+  ctx: Context,
+): Promise<void> {
+  const userId = getUserId(ctx);
+  if (!userId) {
+    writeUnauthenticated(ctx);
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = await ctx.request.body({ type: "json" }).value;
+  } catch {
+    ctx.response.status = 400;
+    ctx.response.type = "json";
+    ctx.response.body = { error: "Invalid JSON body." };
+    return;
+  }
+
+  if (raw === null || typeof raw !== "object") {
+    ctx.response.status = 400;
+    ctx.response.type = "json";
+    ctx.response.body = { error: "Invalid JSON body." };
+    return;
+  }
+
+  const body = raw as Record<string, unknown>;
+  if (!("pharmacyTenantId" in body)) {
+    ctx.response.status = 400;
+    ctx.response.type = "json";
+    ctx.response.body = {
+      error: "pharmacyTenantId is required (use null to clear).",
+    };
+    return;
+  }
+
+  const tenantRaw = body.pharmacyTenantId;
+  if (tenantRaw === null) {
+    try {
+      await postgresService.query(
+        `UPDATE auth.users
+            SET preferred_pharmacy_tenant_id = NULL
+          WHERE id = $1::uuid`,
+        [userId],
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { ok: true, pharmacy: null };
+    } catch (err) {
+      console.error("[PUT /api/me/preferred-pharmacy] clear failed", err);
+      ctx.response.status = 500;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Could not clear default pharmacy." };
+    }
+    return;
+  }
+
+  if (typeof tenantRaw !== "string") {
+    ctx.response.status = 400;
+    ctx.response.type = "json";
+    ctx.response.body = { error: "pharmacyTenantId must be a UUID string or null." };
+    return;
+  }
+
+  const tenantId = tenantRaw.trim();
+  const uuidRe =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuidRe.test(tenantId)) {
+    ctx.response.status = 400;
+    ctx.response.type = "json";
+    ctx.response.body = { error: "Invalid pharmacyTenantId." };
+    return;
+  }
+
+  try {
+    const { rows } = await postgresService.query(
+      `SELECT id::text AS tenant_id, name AS display_name
+         FROM public.tenants
+        WHERE id = $1::uuid
+          AND tenant_type = 'pharmacy'
+          AND is_active = true
+        LIMIT 1`,
+      [tenantId],
+    );
+    if (rows.length === 0) {
+      ctx.response.status = 404;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Pharmacy not found or inactive." };
+      return;
+    }
+
+    await postgresService.query(
+      `UPDATE auth.users
+          SET preferred_pharmacy_tenant_id = $2::uuid
+        WHERE id = $1::uuid`,
+      [userId, tenantId],
+    );
+
+    const row = rows[0] as { tenant_id: string; display_name: string };
+    ctx.response.status = 200;
+    ctx.response.type = "json";
+    ctx.response.body = {
+      ok: true,
+      pharmacy: {
+        tenantId: row.tenant_id,
+        displayName: row.display_name ?? "",
+      },
+    };
+  } catch (err) {
+    console.error("[PUT /api/me/preferred-pharmacy] failed", err);
+    ctx.response.status = 500;
+    ctx.response.type = "json";
+    ctx.response.body = { error: "Could not save default pharmacy." };
+  }
+}
+
 router.get("/api/pharmacies", listPharmaciesHandler);
 router.get("/api/me/preferred-pharmacy", getMyPreferredPharmacyHandler);
+router.put("/api/me/preferred-pharmacy", putMyPreferredPharmacyHandler);
 
 export { router as pharmacyDirectoryRoutes };

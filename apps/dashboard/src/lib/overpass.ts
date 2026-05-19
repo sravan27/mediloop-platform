@@ -104,6 +104,7 @@ export const searchPharmacies = async (lat: number, lon: number, radius: number 
           hours: tags?.opening_hours || 'Hours not available',
           phone: tags?.['contact:phone'] || '',
           email: tags?.['contact:email'] || tags?.email || '',
+          source: "overpass" as const,
           coordinates: {
             lat: lat,
             lon: lon

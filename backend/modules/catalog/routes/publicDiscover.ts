@@ -73,3 +73,35 @@ publicDiscoverRouter.get("/api/public/doctor-directory", async (ctx: Context) =>
     }
   }
 });
+
+/** GET /api/public/pharmacy-directory — registered pharmacy tenants for find-pharmacy UI. */
+publicDiscoverRouter.get("/api/public/pharmacy-directory", async (ctx: Context) => {
+  ctx.response.type = "json";
+  try {
+    const result = await postgresService.query(
+      `SELECT t.id::text AS id,
+              t.name AS display_name,
+              t.visit_address_line AS address,
+              NULL::text AS city,
+              NULL::text AS postal_code,
+              NULL::text AS phone,
+              NULL::text AS hours,
+              NULL::text AS email,
+              t.visit_lat,
+              t.visit_lng
+         FROM public.tenants t
+        WHERE t.tenant_type = 'pharmacy'
+          AND COALESCE(t.is_active, true) = true
+        ORDER BY t.name ASC NULLS LAST
+        LIMIT 500`,
+    );
+    ctx.response.body = { pharmacies: result.rows };
+  } catch (err) {
+    console.error("[public] pharmacy-directory error:", err);
+    ctx.response.status = 500;
+    ctx.response.body = {
+      error: "Failed to load pharmacies",
+      pharmacies: [] as unknown[],
+    };
+  }
+});

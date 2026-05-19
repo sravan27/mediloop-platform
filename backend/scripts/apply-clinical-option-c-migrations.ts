@@ -104,6 +104,7 @@ const MIGRATIONS = [
   "migration_091_b2b_supplier_products.sql",
   "migration_092_b2b_catalog_order_linkage.sql",
   "migration_093_partner_applications.sql",
+  "migration_097_medication_intelligence_foundation.sql",
 ] as const;
 
 const scriptDir = dirname(fromFileUrl(import.meta.url));

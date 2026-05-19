@@ -1,0 +1,26 @@
+[
+  {
+    "code": "EMEA-H-000123",
+    "codeSystem": "internal",
+    "sourceSystem": "EMA",
+    "sourceIdentifier": "ema-h-000123",
+    "name": "Ibuprofen 400 mg film-coated tablets",
+    "normalizedDisplayName": "Ibuprofen 400 mg — film-coated tablet",
+    "genericName": "Ibuprofen",
+    "activeSubstance": "Ibuprofen",
+    "dosageForm": "film-coated tablet",
+    "strength": "400 mg",
+    "route": "oral",
+    "emaProductNumber": "EMEA/H/000123",
+    "atcCode": "M01AE01",
+    "isGeneric": true,
+    "isControlled": false,
+    "requiresSecureFlow": false,
+    "prescriptionRequired": false,
+    "countryCode": "FR",
+    "language": "en",
+    "marketingAuthorizationStatus": "authorized",
+    "isActive": true,
+    "metadata": { "emaFixture": true }
+  }
+]

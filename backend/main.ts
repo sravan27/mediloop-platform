@@ -328,6 +328,9 @@ app.use(pharmacyStockRoutes.routes());
 app.use(pharmacyStockRoutes.allowedMethods());
 app.use(pharmacyMarketplaceProductsRoutes.routes());
 app.use(pharmacyMarketplaceProductsRoutes.allowedMethods());
+console.log(
+  "[startup] Pharmacy marketplace routes mounted: GET/PUT /api/pharmacy/marketplace-products",
+);
 app.use(pharmacyMedicationCatalogRoutes.routes());
 app.use(pharmacyMedicationCatalogRoutes.allowedMethods());
 app.use(pharmacySupplierRoutes.routes());

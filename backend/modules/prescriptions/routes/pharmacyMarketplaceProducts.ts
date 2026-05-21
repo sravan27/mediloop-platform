@@ -6,7 +6,7 @@
  *   PUT /api/pharmacy/marketplace-products/:stockItemId
  */
 
-import { Context, Router } from "oak";
+import { Context, Router, type RouterContext } from "oak";
 import { requireRole } from "../../auth/middleware/roleMiddleware.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 import { buildPrescriptionActor } from "./buildPrescriptionActor.ts";
@@ -91,7 +91,9 @@ export function listMarketplaceProductsHandler(
 export function getMarketplaceProductHandler(
   service: PharmacyMarketplaceProductService = pharmacyMarketplaceProductService,
 ) {
-  return async (ctx: Context): Promise<void> => {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/marketplace-products/:stockItemId">,
+  ): Promise<void> => {
     const actor = buildPrescriptionActor(ctx);
     if (!actor) {
       ctx.response.status = 401;
@@ -114,7 +116,9 @@ export function getMarketplaceProductHandler(
 export function upsertMarketplaceProductHandler(
   service: PharmacyMarketplaceProductService = pharmacyMarketplaceProductService,
 ) {
-  return async (ctx: Context): Promise<void> => {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/marketplace-products/:stockItemId">,
+  ): Promise<void> => {
     const actor = buildPrescriptionActor(ctx);
     if (!actor) {
       ctx.response.status = 401;

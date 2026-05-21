@@ -152,9 +152,9 @@ function PharmacyInventoryListInner() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Pharmacy inventory</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Stock on hand for this pharmacy workspace. Open a row to view movement
-          history or record a manual adjustment. No supplier reorder or marketplace
-          checkout here.
+          Your pharmacy&apos;s private stock on hand — not the national Medication
+          Databank reference catalog. Open a row to view movement history or record
+          a manual adjustment. No supplier reorder or marketplace checkout here.
         </p>
       </div>
 
@@ -302,7 +302,7 @@ function PharmacyInventoryListInner() {
                   description={
                     hasActiveFilters
                       ? "No rows match the current filters for this pharmacy."
-                      : undefined
+                      : "Add medications from the Medication Databank to start building your pharmacy stock."
                   }
                   action={
                     hasActiveFilters ? undefined : (
@@ -311,7 +311,7 @@ function PharmacyInventoryListInner() {
                         className="bg-gradient-to-r from-teal-600 to-cyan-600 text-white hover:from-teal-700 hover:to-cyan-700"
                       >
                         <Link to="/pharmacy/medication-catalog">
-                          Add from medication databank
+                          Open Medication Databank
                         </Link>
                       </Button>
                     )
@@ -335,14 +335,16 @@ function PharmacyInventoryListInner() {
                 </CatalogProductGrid>
               )}
 
-              <CatalogPagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                itemsPerPage={itemsPerPage}
-                totalItems={data.total}
-                onPageChange={setCurrentPage}
-                onPageSizeChange={setItemsPerPage}
-              />
+              {data.total > 0 ? (
+                <CatalogPagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  itemsPerPage={itemsPerPage}
+                  totalItems={data.total}
+                  onPageChange={setCurrentPage}
+                  onPageSizeChange={setItemsPerPage}
+                />
+              ) : null}
             </>
           ) : null}
         </CatalogBrowseLayout>

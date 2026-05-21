@@ -187,9 +187,17 @@ describe("PharmacyInventoryListPage", () => {
     vi.mocked(listPharmacyStock).mockResolvedValue({ items: [], total: 0 });
     renderPage();
     expect(await screen.findByText("No stock items yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /add from medication databank/i })).toBeTruthy();
+    expect(
+      screen.getByText(
+        /add medications from the medication databank to start building your pharmacy stock/i,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /open medication databank/i }),
+    ).toHaveAttribute("href", "/pharmacy/medication-catalog");
     expect(screen.getByText("Total stock items")).toBeTruthy();
     expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByText("Doliprane")).toBeNull();
   });
 
   it("shows filter empty state without databank CTA when filters match nothing", async () => {
@@ -199,7 +207,7 @@ describe("PharmacyInventoryListPage", () => {
       target: { value: "missing-product" },
     });
     expect(await screen.findByText("No matches")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /add from medication databank/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /open medication databank/i })).toBeNull();
   });
 
   it("shows read-only inventory copy without marketplace purchase CTAs", async () => {
@@ -208,7 +216,8 @@ describe("PharmacyInventoryListPage", () => {
     expect(
       await screen.findByRole("heading", { name: /pharmacy inventory/i }),
     ).toBeTruthy();
-    expect(screen.getByText(/open a row to view movement history/i)).toBeTruthy();
+    expect(screen.getByText(/your pharmacy's private stock on hand/i)).toBeTruthy();
+    expect(screen.getByText(/not the national medication databank/i)).toBeTruthy();
     expect(screen.queryByText(/add to cart/i)).toBeNull();
     expect(screen.queryByText(/buy now/i)).toBeNull();
   });

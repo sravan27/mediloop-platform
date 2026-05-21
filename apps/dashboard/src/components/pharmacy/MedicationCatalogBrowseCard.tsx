@@ -49,7 +49,7 @@ export function MedicationCatalogBrowseCard({
             className="bg-gradient-to-r from-teal-600 to-cyan-600 text-white hover:from-teal-700 hover:to-cyan-700"
             onClick={onAddToStock}
           >
-            {viewMode === "grid" ? "Add to stock" : "Add to pharmacy stock"}
+            Add to Stock
           </Button>
         ) : undefined
       }

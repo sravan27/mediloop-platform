@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import { PharmacyMedicationCatalogBrowsePage } from "@/pages/pharmacy/PharmacyMedicationCatalogPage";
@@ -36,23 +37,25 @@ function renderAccess(role: string | null) {
   });
 
   return render(
-    <MemoryRouter initialEntries={["/pharmacy/medication-catalog"]}>
-      <Routes>
-        <Route
-          path="/pharmacy/medication-catalog"
-          element={
-            <ProtectedRoute
-              allowedRoles={["pharmacist", "pharmacy_owner"]}
-              showUnauthorizedPage
-            >
-              <PharmacyMedicationCatalogBrowsePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/login" element={<div data-testid="login-page" />} />
-        <Route path="/unauthorized" element={<div data-testid="unauthorized-page" />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/pharmacy/medication-catalog"]}>
+        <Routes>
+          <Route
+            path="/pharmacy/medication-catalog"
+            element={
+              <ProtectedRoute
+                allowedRoles={["pharmacist", "pharmacy_owner"]}
+                showUnauthorizedPage
+              >
+                <PharmacyMedicationCatalogBrowsePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/login" element={<div data-testid="login-page" />} />
+          <Route path="/unauthorized" element={<div data-testid="unauthorized-page" />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

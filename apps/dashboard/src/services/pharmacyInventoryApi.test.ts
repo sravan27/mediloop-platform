@@ -38,12 +38,14 @@ describe("pharmacyInventoryApi", () => {
   });
 
   it("calls /api/pharmacy/stock with search and filter params", async () => {
-    const f = mockFetchOnce({ items: [] });
+    const f = mockFetchOnce({ items: [], total: 0 });
     await listPharmacyStock({
       search: "amox",
       status: "low_stock",
       lowStock: true,
       underOrder: true,
+      sortBy: "name",
+      sortDir: "asc",
       limit: 80,
     });
     const url = new URL(f.mock.calls[0]?.[0] as string);
@@ -52,6 +54,8 @@ describe("pharmacyInventoryApi", () => {
     expect(url.searchParams.get("status")).toBe("low_stock");
     expect(url.searchParams.get("lowStock")).toBe("true");
     expect(url.searchParams.get("underOrder")).toBe("true");
+    expect(url.searchParams.get("sortBy")).toBe("name");
+    expect(url.searchParams.get("sortDir")).toBe("asc");
     expect(url.searchParams.get("limit")).toBe("80");
   });
 
@@ -72,6 +76,8 @@ describe("pharmacyInventoryApi", () => {
           medicationCode: "123",
           medicationCodeSystem: "CIP13",
           medicationName: "Test",
+          medicationCatalogId: null,
+          catalogDisplayName: null,
           batchNumber: null,
           quantityAvailable: 5,
           quantityReserved: 0,
@@ -81,11 +87,17 @@ describe("pharmacyInventoryApi", () => {
           hasPendingSupplierOrder: false,
           expectedRestockDate: null,
           lastMovementAt: null,
+          expiryDate: null,
+          prescriptionRequired: false,
+          securedPrescriptionRequired: false,
+          controlledSubstanceFlag: false,
         },
       ],
+      total: 1,
     });
     const res = await listPharmacyStock();
     expect(res.items).toHaveLength(1);
+    expect(res.total).toBe(1);
     expect(res.items[0].isLowStock).toBe(true);
   });
 

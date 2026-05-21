@@ -111,12 +111,14 @@ export function listStockHandler(
         lowStock: sp.get("lowStock"),
         underOrder: sp.get("underOrder"),
         discontinued: sp.get("discontinued"),
+        sortBy: sp.get("sortBy"),
+        sortDir: sp.get("sortDir"),
         limit: sp.get("limit"),
         offset: sp.get("offset"),
       });
       ctx.response.status = 200;
       ctx.response.type = "json";
-      ctx.response.body = { items: page.items };
+      ctx.response.body = { items: page.items, total: page.total };
     } catch (err) {
       writeError(ctx, err);
     }

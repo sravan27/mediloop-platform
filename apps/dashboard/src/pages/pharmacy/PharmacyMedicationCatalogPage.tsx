@@ -114,7 +114,7 @@ export function PharmacyMedicationCatalogBrowsePage() {
       queryParams,
     ],
     queryFn: () => searchPharmacyMedicationCatalog(queryParams),
-    enabled: apiEnabled && debouncedSearch.length >= 2,
+    enabled: apiEnabled,
   });
 
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / itemsPerPage));
@@ -149,7 +149,7 @@ export function PharmacyMedicationCatalogBrowsePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Medication databank</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Search imported national catalog rows for stock matching, preparation, and
+          Browse imported national catalog rows for stock matching, preparation, and
           substitution. Prescription and secured medicines are shown here only — not on
           the public marketplace.
         </p>
@@ -237,22 +237,18 @@ export function PharmacyMedicationCatalogBrowsePage() {
 
           {!apiEnabled ? (
             <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
-              Select an active pharmacy workspace to search the catalog.
-            </Card>
-          ) : debouncedSearch.length < 2 ? (
-            <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
-              Enter at least 2 characters to query the databank.
+              Select an active pharmacy workspace to browse the catalog.
             </Card>
           ) : null}
 
-          {isLoading && debouncedSearch.length >= 2 ? <LoadingPanel /> : null}
+          {apiEnabled && isLoading ? <LoadingPanel /> : null}
           {error ? (
             <ErrorPanel
               message={error instanceof Error ? error.message : "Search failed"}
             />
           ) : null}
 
-          {data && debouncedSearch.length >= 2 ? (
+          {apiEnabled && data && !isLoading ? (
             <>
               <div className="flex items-center justify-between">
                 <p className="text-gray-600">

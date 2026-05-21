@@ -32,6 +32,11 @@ export interface PharmacyStockListItem {
   hasPendingSupplierOrder: boolean;
   expectedRestockDate: string | null;
   lastMovementAt: string | null;
+  expiryDate: string | null;
+  /** From linked medication_catalog when present. */
+  prescriptionRequired: boolean;
+  securedPrescriptionRequired: boolean;
+  controlledSubstanceFlag: boolean;
 }
 
 export interface PharmacyStockItem {

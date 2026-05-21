@@ -19,6 +19,8 @@ export type PharmacyStockAvailabilityStatus =
   | "controlled_stock_requires_validation"
   | "unknown";
 
+export type InventorySortKey = "low_stock" | "name" | "updated";
+
 export interface ApiPharmacyStockListItem {
   id: string;
   medicationCode: string;
@@ -35,6 +37,10 @@ export interface ApiPharmacyStockListItem {
   hasPendingSupplierOrder: boolean;
   expectedRestockDate: string | null;
   lastMovementAt: string | null;
+  expiryDate: string | null;
+  prescriptionRequired: boolean;
+  securedPrescriptionRequired: boolean;
+  controlledSubstanceFlag: boolean;
 }
 
 export interface ListPharmacyStockParams {
@@ -43,16 +49,22 @@ export interface ListPharmacyStockParams {
   lowStock?: boolean;
   underOrder?: boolean;
   discontinued?: boolean;
+  sortBy?: InventorySortKey;
+  sortDir?: "asc" | "desc";
   limit?: number;
   offset?: number;
 }
 
 export interface ListPharmacyStockResponse {
   items: ApiPharmacyStockListItem[];
+  total: number;
 }
 
 export interface PharmacyStockInventorySummary {
+  totalStockItems: number;
   lowStockCount: number;
+  expiringSoonCount: number;
+  linkedToDatabankCount: number;
   pendingReorderProposalCount: number;
 }
 
@@ -188,6 +200,8 @@ export async function listPharmacyStock(
   if (params.lowStock) url.searchParams.set("lowStock", "true");
   if (params.underOrder) url.searchParams.set("underOrder", "true");
   if (params.discontinued) url.searchParams.set("discontinued", "true");
+  if (params.sortBy) url.searchParams.set("sortBy", params.sortBy);
+  if (params.sortDir) url.searchParams.set("sortDir", params.sortDir);
   if (params.limit != null) url.searchParams.set("limit", String(params.limit));
   if (params.offset != null) {
     url.searchParams.set("offset", String(params.offset));

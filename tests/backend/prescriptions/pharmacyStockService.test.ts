@@ -35,6 +35,7 @@ Deno.test("list: scopes repository to actor tenant", testOpts, async () => {
       filters = f;
       return Promise.resolve([]);
     },
+    countInventoryForPharmacy: () => Promise.resolve(0),
   } as unknown as PharmacyStockRepository;
 
   const service = new PharmacyStockService(repo);
@@ -48,6 +49,7 @@ Deno.test("list: scopes repository to actor tenant", testOpts, async () => {
 Deno.test("list: patient role is forbidden", testOpts, async () => {
   const repo = {
     listInventoryForPharmacy: () => Promise.resolve([]),
+    countInventoryForPharmacy: () => Promise.resolve(0),
   } as unknown as PharmacyStockRepository;
   const service = new PharmacyStockService(repo);
 
@@ -65,6 +67,7 @@ Deno.test("list: patient role is forbidden", testOpts, async () => {
 Deno.test("list: doctor lacks pharmacy.stock.read capability", testOpts, async () => {
   const repo = {
     listInventoryForPharmacy: () => Promise.resolve([]),
+    countInventoryForPharmacy: () => Promise.resolve(0),
   } as unknown as PharmacyStockRepository;
   const service = new PharmacyStockService(repo);
 
@@ -86,6 +89,7 @@ Deno.test("list: pharmacy_owner has stock.read capability", testOpts, async () =
       called = true;
       return Promise.resolve([]);
     },
+    countInventoryForPharmacy: () => Promise.resolve(0),
   } as unknown as PharmacyStockRepository;
   const service = new PharmacyStockService(repo);
 
@@ -96,6 +100,7 @@ Deno.test("list: pharmacy_owner has stock.read capability", testOpts, async () =
 Deno.test("list: invalid status filter is 400", testOpts, async () => {
   const repo = {
     listInventoryForPharmacy: () => Promise.resolve([]),
+    countInventoryForPharmacy: () => Promise.resolve(0),
   } as unknown as PharmacyStockRepository;
   const service = new PharmacyStockService(repo);
 

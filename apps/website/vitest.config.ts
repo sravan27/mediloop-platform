@@ -12,6 +12,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src/app"),
       "@ecommerce": path.resolve(__dirname, "./src/modules/ecommerce"),
+      "@mediloop/catalog-ui": path.resolve(__dirname, "../../packages/catalog-ui/src/index.ts"),
     },
   },
 });

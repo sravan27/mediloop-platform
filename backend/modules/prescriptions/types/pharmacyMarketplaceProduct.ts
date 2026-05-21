@@ -24,6 +24,7 @@ export interface PharmacyMarketplaceProductListItem {
   categoryLabel: string | null;
   isPubliclyVisible: boolean;
   hasListing: boolean;
+  isParapharmacy: boolean;
 }
 
 export interface PharmacyMarketplaceListing {

@@ -2,6 +2,8 @@
  * Pharmacy marketplace products — sellable listings from stock (Phase C).
  *
  *   GET /api/pharmacy/marketplace-products
+ *   GET /api/pharmacy/marketplace-products/facets
+ *   POST /api/pharmacy/marketplace-products/:stockItemId/publish
  *   GET /api/pharmacy/marketplace-products/:stockItemId
  *   PUT /api/pharmacy/marketplace-products/:stockItemId
  */
@@ -63,6 +65,55 @@ function queryFromUrl(ctx: Context): Record<string, string> {
     out[k] = v;
   }
   return out;
+}
+
+export function listMarketplaceFacetsHandler(
+  service: PharmacyMarketplaceProductService = pharmacyMarketplaceProductService,
+) {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildPrescriptionActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const facets = await service.getFacets(actor, queryFromUrl(ctx));
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = facets;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function publishMarketplaceProductHandler(
+  service: PharmacyMarketplaceProductService = pharmacyMarketplaceProductService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/marketplace-products/:stockItemId/publish">,
+  ): Promise<void> => {
+    const actor = buildPrescriptionActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const item = await service.publishFromStock(
+        actor,
+        ctx.params.stockItemId ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = item;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
 }
 
 export function listMarketplaceProductsHandler(
@@ -141,9 +192,21 @@ export function upsertMarketplaceProductHandler(
 }
 
 router.get(
+  "/api/pharmacy/marketplace-products/facets",
+  pharmacyGuard,
+  listMarketplaceFacetsHandler(),
+);
+
+router.get(
   "/api/pharmacy/marketplace-products",
   pharmacyGuard,
   listMarketplaceProductsHandler(),
+);
+
+router.post(
+  "/api/pharmacy/marketplace-products/:stockItemId/publish",
+  pharmacyGuard,
+  publishMarketplaceProductHandler(),
 );
 
 router.get(

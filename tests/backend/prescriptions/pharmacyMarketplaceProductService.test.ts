@@ -40,6 +40,7 @@ const eligibleItem: PharmacyMarketplaceProductListItem = {
   categoryLabel: null,
   isPubliclyVisible: false,
   hasListing: false,
+  isParapharmacy: true,
 };
 
 function mockRepo(
@@ -60,8 +61,20 @@ function mockRepo(
       prescriptionRequired: false,
       securedPrescriptionRequired: false,
       controlledSubstanceFlag: false,
+      isParapharmacy: true,
     }),
     findListingByStockItemId: async () => null,
+    countFacets: async () => ({
+      total: 1,
+      pharmacy: 0,
+      parapharmacy: 1,
+      published: 0,
+      unpublished: 1,
+      segments: {
+        pharmacy: { total: 0, subcategories: {} },
+        parapharmacy: { total: 1, subcategories: {} },
+      },
+    }),
     upsertListing: async () => ({
       id: "22222222-2222-4222-8222-222222222222",
       pharmacyTenantId: actor.tenantId,
@@ -141,4 +154,45 @@ Deno.test("getByStockItemId 404 when not eligible", testOpts, async () => {
     () => service.getByStockItemId(actor, eligibleItem.stockItemId),
     PrescriptionServiceError,
   );
+});
+
+Deno.test("getFacets returns segment counts", testOpts, async () => {
+  const service = new PharmacyMarketplaceProductService(mockRepo());
+  const facets = await service.getFacets(actor, {});
+  assertEquals(facets.total, 1);
+  assertEquals(facets.parapharmacy, 1);
+  assertEquals(facets.segments.parapharmacy.total, 1);
+});
+
+Deno.test("publishFromStock creates draft parapharmacy listing", testOpts, async () => {
+  let savedRegulatory: string | null = null;
+  const repo = mockRepo({
+    upsertListing: async (input) => {
+      savedRegulatory = input.regulatoryType;
+      return {
+        id: "22222222-2222-4222-8222-222222222222",
+        pharmacyTenantId: actor.tenantId,
+        stockItemId: eligibleItem.stockItemId,
+        regulatoryType: input.regulatoryType,
+        publicTitle: input.publicTitle,
+        publicSubtitle: null,
+        publicDescription: null,
+        publicPrice: null,
+        imageUrl: null,
+        categoryLabel: null,
+        isPubliclyVisible: input.isPubliclyVisible,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    },
+    findProductByStockItemId: async () => ({
+      ...eligibleItem,
+      hasListing: true,
+      regulatoryType: "parapharmacy",
+    }),
+  });
+  const service = new PharmacyMarketplaceProductService(repo);
+  const item = await service.publishFromStock(actor, eligibleItem.stockItemId);
+  assertEquals(savedRegulatory, "parapharmacy");
+  assertEquals(item.hasListing, true);
 });

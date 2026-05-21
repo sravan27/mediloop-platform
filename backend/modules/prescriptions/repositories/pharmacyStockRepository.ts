@@ -191,6 +191,24 @@ export class PharmacyStockRepository {
          COALESCE(mc.prescription_required, false) AS prescription_required,
          COALESCE(mc.requires_secure_flow, false) AS secured_prescription_required,
          COALESCE(mc.is_controlled, false) AS controlled_substance_flag,
+         (
+           si.availability_status NOT IN (
+             'not_stocked_anymore', 'controlled_stock_requires_validation'
+           )
+           AND (
+             mc.id IS NULL
+             OR (
+               COALESCE(mc.is_marketplace_eligible, false) = true
+               AND mc.marketplace_block_reason IS NULL
+             )
+           )
+         ) AS is_marketplace_eligible,
+         COALESCE(mc.is_parapharmacy, false) AS is_parapharmacy,
+         EXISTS (
+           SELECT 1 FROM pharmacy_marketplace_listings ml
+           WHERE ml.stock_item_id = si.id
+             AND ml.pharmacy_tenant_id = si.pharmacy_tenant_id
+         ) AS has_marketplace_listing,
          lm.last_movement_at,
          pending.has_pending_supplier_order,
          pending.expected_restock_date
@@ -1223,6 +1241,9 @@ function rowToStockListItem(row: Record<string, unknown>): PharmacyStockListItem
     securedPrescriptionRequired: row.secured_prescription_required === true,
     controlledSubstanceFlag: row.controlled_substance_flag === true ||
       controlledFromStatus,
+    isMarketplaceEligible: Boolean(row.is_marketplace_eligible),
+    hasMarketplaceListing: Boolean(row.has_marketplace_listing),
+    isParapharmacy: Boolean(row.is_parapharmacy),
   };
 }
 

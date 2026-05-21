@@ -1,10 +1,13 @@
-import { Boxes } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Boxes, Store } from "lucide-react";
 import {
   CatalogProductCard as SharedCatalogProductCard,
   type CatalogViewMode,
 } from "@mediloop/catalog-ui";
 import { Button } from "@/components/ui/button";
 import type { ApiPharmacyStockListItem } from "@/services/pharmacyInventoryApi";
+import { publishPharmacyMarketplaceProduct } from "@/services/pharmacyMarketplaceProductsApi";
 import { mapInventoryItemToPresentation } from "@/lib/pharmacy/inventoryPresentationAdapter";
 
 type InventoryBrowseCardProps = {
@@ -40,8 +43,22 @@ export function InventoryBrowseCard({
   onOpenDetail,
   onLinkCatalog,
 }: InventoryBrowseCardProps) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const presentation = mapInventoryItemToPresentation(item);
   const supplierNotice = supplierHint(item);
+
+  const publishMutation = useMutation({
+    mutationFn: () => publishPharmacyMarketplaceProduct(item.id),
+    onSuccess: (product) => {
+      queryClient.invalidateQueries({ queryKey: ["pharmacy-marketplace-products"] });
+      queryClient.invalidateQueries({ queryKey: ["pharmacy-stock"] });
+      navigate(`/pharmacy/marketplace-products/${product.stockItemId}`);
+    },
+  });
+
+  const showPublish =
+    item.isMarketplaceEligible && !item.prescriptionRequired && !item.controlledSubstanceFlag;
 
   return (
     <SharedCatalogProductCard
@@ -66,17 +83,37 @@ export function InventoryBrowseCard({
         ) : undefined
       }
       primaryAction={
-        <Button
-          size={viewMode === "grid" ? "sm" : "default"}
-          variant="outline"
-          className="border-teal-300 text-teal-800 hover:bg-teal-50"
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenDetail();
-          }}
-        >
-          View stock
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {showPublish ? (
+            <Button
+              size={viewMode === "grid" ? "sm" : "default"}
+              className="bg-violet-600 text-white hover:bg-violet-700"
+              disabled={publishMutation.isPending}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (item.hasMarketplaceListing) {
+                  navigate(`/pharmacy/marketplace-products/${item.id}`);
+                } else {
+                  publishMutation.mutate();
+                }
+              }}
+            >
+              <Store className="mr-1 h-4 w-4" />
+              {item.hasMarketplaceListing ? "Marketplace" : "Publish"}
+            </Button>
+          ) : null}
+          <Button
+            size={viewMode === "grid" ? "sm" : "default"}
+            variant="outline"
+            className="border-teal-300 text-teal-800 hover:bg-teal-50"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenDetail();
+            }}
+          >
+            View stock
+          </Button>
+        </div>
       }
     />
   );

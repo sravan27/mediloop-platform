@@ -1,6 +1,5 @@
 /**
  * Pharmacy marketplace products API — sellable listings from stock only.
- * Never calls medication_catalog or public catalog_products endpoints.
  */
 
 import { buildAuthHeaders, MEDILOOP_API_BASE } from "@/lib/activeContext";
@@ -18,6 +17,18 @@ export type MarketplaceRegulationType =
   | "other";
 
 export type MarketplaceSortKey = "name" | "updated" | "visibility";
+export type MarketplaceCatalogSegment = "pharmacy" | "parapharmacy";
+export type MarketplaceListingSubcategory =
+  | "otc_medicines"
+  | "allergy_relief"
+  | "chronic_care"
+  | "medical_devices"
+  | "skincare"
+  | "vitamins_supplements"
+  | "baby_care"
+  | "first_aid"
+  | "published"
+  | "unpublished";
 
 export interface ApiPharmacyMarketplaceProduct {
   stockItemId: string;
@@ -41,10 +52,25 @@ export interface ApiPharmacyMarketplaceProduct {
   categoryLabel: string | null;
   isPubliclyVisible: boolean;
   hasListing: boolean;
+  isParapharmacy: boolean;
+}
+
+export interface PharmacyMarketplaceFacets {
+  total: number;
+  pharmacy: number;
+  parapharmacy: number;
+  published: number;
+  unpublished: number;
+  segments: Record<
+    MarketplaceCatalogSegment,
+    { total: number; subcategories: Partial<Record<MarketplaceListingSubcategory, number>> }
+  >;
 }
 
 export interface ListMarketplaceProductsParams {
   search?: string;
+  catalogSegment?: MarketplaceCatalogSegment;
+  listingSubcategory?: MarketplaceListingSubcategory;
   visible?: boolean;
   hidden?: boolean;
   regulatoryType?: MarketplaceRegulationType;
@@ -71,6 +97,22 @@ export interface UpsertMarketplaceListingParams {
   isPubliclyVisible?: boolean;
 }
 
+function appendParams(url: URLSearchParams, params: ListMarketplaceProductsParams) {
+  if (params.search) url.set("search", params.search);
+  if (params.catalogSegment) url.set("catalogSegment", params.catalogSegment);
+  if (params.listingSubcategory) {
+    url.set("listingSubcategory", params.listingSubcategory);
+  }
+  if (params.visible) url.set("visible", "true");
+  if (params.hidden) url.set("hidden", "true");
+  if (params.regulatoryType) url.set("regulatoryType", params.regulatoryType);
+  if (params.lowStock) url.set("lowStock", "true");
+  if (params.sortBy) url.set("sortBy", params.sortBy);
+  if (params.sortDir) url.set("sortDir", params.sortDir);
+  if (params.limit != null) url.set("limit", String(params.limit));
+  if (params.offset != null) url.set("offset", String(params.offset));
+}
+
 async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
   const res = await fetch(input, {
     ...init,
@@ -89,30 +131,36 @@ async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
   };
   if (!res.ok) {
     const body = data as { error?: string; code?: string };
-    const message =
-      body.error ?? res.statusText ?? "Request failed.";
-    const code = body.code ?? String(res.status);
-    throw new PrescriptionsApiError(res.status, code, message);
+    throw new PrescriptionsApiError(
+      res.status,
+      body.code ?? String(res.status),
+      body.error ?? res.statusText ?? "Request failed.",
+    );
   }
   return data;
+}
+
+export async function fetchPharmacyMarketplaceFacets(
+  params: Pick<
+    ListMarketplaceProductsParams,
+    "search" | "regulatoryType" | "lowStock"
+  > = {},
+): Promise<PharmacyMarketplaceFacets> {
+  const qs = new URLSearchParams();
+  appendParams(qs, params);
+  return await fetchJson<PharmacyMarketplaceFacets>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/marketplace-products/facets?${qs.toString()}`,
+  );
 }
 
 export async function listPharmacyMarketplaceProducts(
   params: ListMarketplaceProductsParams = {},
 ): Promise<ListMarketplaceProductsResponse> {
-  const url = new URL(`${MEDILOOP_API_BASE}/api/pharmacy/marketplace-products`);
-  if (params.search) url.searchParams.set("search", params.search);
-  if (params.visible) url.searchParams.set("visible", "true");
-  if (params.hidden) url.searchParams.set("hidden", "true");
-  if (params.regulatoryType) {
-    url.searchParams.set("regulatoryType", params.regulatoryType);
-  }
-  if (params.lowStock) url.searchParams.set("lowStock", "true");
-  if (params.sortBy) url.searchParams.set("sortBy", params.sortBy);
-  if (params.sortDir) url.searchParams.set("sortDir", params.sortDir);
-  if (params.limit != null) url.searchParams.set("limit", String(params.limit));
-  if (params.offset != null) url.searchParams.set("offset", String(params.offset));
-  return await fetchJson<ListMarketplaceProductsResponse>(url.toString());
+  const qs = new URLSearchParams();
+  appendParams(qs, params);
+  return await fetchJson<ListMarketplaceProductsResponse>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/marketplace-products?${qs.toString()}`,
+  );
 }
 
 export async function getPharmacyMarketplaceProduct(
@@ -120,6 +168,15 @@ export async function getPharmacyMarketplaceProduct(
 ): Promise<ApiPharmacyMarketplaceProduct> {
   return await fetchJson<ApiPharmacyMarketplaceProduct>(
     `${MEDILOOP_API_BASE}/api/pharmacy/marketplace-products/${encodeURIComponent(stockItemId)}`,
+  );
+}
+
+export async function publishPharmacyMarketplaceProduct(
+  stockItemId: string,
+): Promise<ApiPharmacyMarketplaceProduct> {
+  return await fetchJson<ApiPharmacyMarketplaceProduct>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/marketplace-products/${encodeURIComponent(stockItemId)}/publish`,
+    { method: "POST" },
   );
 }
 

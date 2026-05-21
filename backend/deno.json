@@ -17,6 +17,7 @@
     "test-backend": "deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/",
     "test-backend-no-email": "deno run -A scripts/run-backend-tests-no-email.ts",
     "test-backend-phase3": "deno run -A scripts/run-phase3-clinical-tests.ts",
+    "apply-pharmacy-marketplace-migration": "deno run -A scripts/apply-pharmacy-marketplace-migration.ts",
     "apply-clinical-option-c-migrations": "deno run -A scripts/apply-clinical-option-c-migrations.ts",
     "apply-ci-phase3-migrations": "CI_PHASE3_ONLY=1 deno run -A scripts/apply-clinical-option-c-migrations.ts",
     "wipe-auth-dev": "deno run --allow-net --allow-env --allow-read scripts/wipeAuthDev.ts",

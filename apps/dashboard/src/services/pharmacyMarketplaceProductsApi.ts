@@ -89,11 +89,10 @@ async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
   };
   if (!res.ok) {
     const body = data as { error?: string; code?: string };
-    throw new PrescriptionsApiError(
-      body.error ?? "Request failed",
-      res.status,
-      body.code,
-    );
+    const message =
+      body.error ?? res.statusText ?? "Request failed.";
+    const code = body.code ?? String(res.status);
+    throw new PrescriptionsApiError(res.status, code, message);
   }
   return data;
 }

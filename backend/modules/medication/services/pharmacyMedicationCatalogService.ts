@@ -8,9 +8,28 @@ import {
   MedicationCatalogSearchRepository,
   medicationCatalogSearchRepository,
   type MedicationCatalogSearchFilters,
+  type MedicationCatalogSortKey,
 } from "../repositories/medicationCatalogSearchRepository.ts";
-import type { PharmacyMedicationCatalogSearchResult } from "../types/pharmacyMedicationCatalog.ts";
+import type {
+  PharmacyMedicationCatalogItem,
+  PharmacyMedicationCatalogSearchResult,
+} from "../types/pharmacyMedicationCatalog.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
+
+export type PharmacyMedicationCatalogSearchParams = {
+  search?: string;
+  sourceSystem?: MedicationSourceSystem;
+  prescriptionRequired?: boolean;
+  securedPrescriptionRequired?: boolean;
+  controlledSubstanceFlag?: boolean;
+  country?: string;
+  dosageForm?: string;
+  atcCode?: string;
+  sortBy?: MedicationCatalogSortKey;
+  sortDir?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+};
 
 export class PharmacyMedicationCatalogService {
   constructor(
@@ -20,14 +39,7 @@ export class PharmacyMedicationCatalogService {
 
   async search(
     actor: PrescriptionActor,
-    filters: {
-      search?: string;
-      sourceSystem?: MedicationSourceSystem;
-      prescriptionRequired?: boolean;
-      country?: string;
-      limit?: number;
-      offset?: number;
-    },
+    filters: PharmacyMedicationCatalogSearchParams,
   ): Promise<PharmacyMedicationCatalogSearchResult> {
     requirePharmacyCapability(actor, "pharmacy.medication_catalog.read");
 
@@ -35,13 +47,27 @@ export class PharmacyMedicationCatalogService {
       search: filters.search,
       sourceSystem: filters.sourceSystem,
       prescriptionRequired: filters.prescriptionRequired,
+      securedPrescriptionRequired: filters.securedPrescriptionRequired,
+      controlledSubstanceFlag: filters.controlledSubstanceFlag,
       countryCode: filters.country,
+      dosageForm: filters.dosageForm,
+      atcCode: filters.atcCode,
+      sortBy: filters.sortBy,
+      sortDir: filters.sortDir,
       limit: filters.limit,
       offset: filters.offset,
       activeOnly: true,
     };
 
     return await this.repo.search(repoFilters);
+  }
+
+  async getById(
+    actor: PrescriptionActor,
+    medicationCatalogId: string,
+  ): Promise<PharmacyMedicationCatalogItem | null> {
+    requirePharmacyCapability(actor, "pharmacy.medication_catalog.read");
+    return await this.repo.getById(medicationCatalogId);
   }
 }
 

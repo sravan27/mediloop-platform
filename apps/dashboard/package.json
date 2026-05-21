@@ -15,6 +15,7 @@
     "capture:teleconsultation:headed": "playwright test e2e/teleconsultation-capture.spec.ts --project=chromium --headed"
   },
   "dependencies": {
+    "@mediloop/catalog-ui": "file:../../packages/catalog-ui",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^3.9.0",

@@ -2,6 +2,8 @@ import { buildAuthHeaders } from "@/lib/activeContext";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
+export type MedicationCatalogSortKey = "name" | "substance" | "code";
+
 export type PharmacyMedicationCatalogItem = {
   medicationCatalogId: string;
   code: string;
@@ -25,19 +27,43 @@ export type PharmacyMedicationCatalogItem = {
   language: string | null;
 };
 
-export async function searchPharmacyMedicationCatalog(params: {
+export type PharmacyMedicationCatalogSearchParams = {
   search?: string;
   sourceSystem?: string;
   prescriptionRequired?: boolean;
+  securedPrescriptionRequired?: boolean;
+  controlledSubstanceFlag?: boolean;
+  country?: string;
+  dosageForm?: string;
+  atcCode?: string;
+  sortBy?: MedicationCatalogSortKey;
+  sortDir?: "asc" | "desc";
   limit?: number;
-}): Promise<{ items: PharmacyMedicationCatalogItem[]; total: number }> {
+  offset?: number;
+};
+
+export async function searchPharmacyMedicationCatalog(
+  params: PharmacyMedicationCatalogSearchParams,
+): Promise<{ items: PharmacyMedicationCatalogItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.search) qs.set("search", params.search);
   if (params.sourceSystem) qs.set("sourceSystem", params.sourceSystem);
   if (params.prescriptionRequired !== undefined) {
     qs.set("prescriptionRequired", String(params.prescriptionRequired));
   }
+  if (params.securedPrescriptionRequired !== undefined) {
+    qs.set("securedPrescriptionRequired", String(params.securedPrescriptionRequired));
+  }
+  if (params.controlledSubstanceFlag !== undefined) {
+    qs.set("controlledSubstanceFlag", String(params.controlledSubstanceFlag));
+  }
+  if (params.country) qs.set("country", params.country);
+  if (params.dosageForm) qs.set("dosageForm", params.dosageForm);
+  if (params.atcCode) qs.set("atcCode", params.atcCode);
+  if (params.sortBy) qs.set("sortBy", params.sortBy);
+  if (params.sortDir) qs.set("sortDir", params.sortDir);
   if (params.limit) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
 
   const res = await fetch(
     `${API_BASE}/api/pharmacy/medication-catalog?${qs.toString()}`,
@@ -53,4 +79,21 @@ export async function searchPharmacyMedicationCatalog(params: {
     items: PharmacyMedicationCatalogItem[];
     total: number;
   };
+}
+
+export async function getPharmacyMedicationCatalogItem(
+  medicationCatalogId: string,
+): Promise<PharmacyMedicationCatalogItem> {
+  const res = await fetch(
+    `${API_BASE}/api/pharmacy/medication-catalog/${encodeURIComponent(medicationCatalogId)}`,
+    { headers: buildAuthHeaders() },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      (err as { error?: string }).error ??
+        `Catalog item lookup failed (${res.status})`,
+    );
+  }
+  return (await res.json()) as PharmacyMedicationCatalogItem;
 }

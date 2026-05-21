@@ -109,3 +109,26 @@ Deno.test({
   );
   assertEquals(err.code, "role_cannot_access_pharmacy");
 });
+
+Deno.test({
+  name: "pharmacy catalog getById allows pharmacist with capability",
+  ...testOpts,
+}, async () => {
+  let loaded = false;
+  const repo = {
+    search: async () => ({ items: [], total: 0 }),
+    getById: async () => {
+      loaded = true;
+      return rxRow;
+    },
+  } as unknown as MedicationCatalogSearchRepository;
+
+  const service = new PharmacyMedicationCatalogService(repo);
+  const item = await service.getById(
+    pharmacist,
+    rxRow.medicationCatalogId,
+  );
+
+  assertEquals(loaded, true);
+  assertEquals(item?.medicationCatalogId, rxRow.medicationCatalogId);
+});

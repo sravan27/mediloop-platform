@@ -32,20 +32,38 @@ export type PharmacyMedicationCatalogItem = {
   language: string | null;
 };
 
+export type MedicationCatalogSubcategory =
+  | "prescription_medications"
+  | "allergy_relief"
+  | "chronic_care"
+  | "specialty_medications"
+  | "skincare"
+  | "vitamins_supplements"
+  | "baby_care"
+  | "first_aid";
+
+export type MedicationCatalogSubcategoryCounts = Partial<
+  Record<MedicationCatalogSubcategory, number>
+>;
+
+export type MedicationCatalogSegmentFacets = {
+  total: number;
+  subcategories: MedicationCatalogSubcategoryCounts;
+};
+
 export type MedicationCatalogFacets = {
   total: number;
   pharmacy: number;
   parapharmacy: number;
   marketplaceEligible: number;
+  segments: Record<MedicationCatalogSegment, MedicationCatalogSegmentFacets>;
 };
 
 export type PharmacyMedicationCatalogFilterParams = {
   search?: string;
   catalogSegment?: MedicationCatalogSegment;
+  catalogSubcategory?: MedicationCatalogSubcategory;
   sourceSystem?: string;
-  prescriptionRequired?: boolean;
-  securedPrescriptionRequired?: boolean;
-  controlledSubstanceFlag?: boolean;
   country?: string;
   dosageForm?: string;
   atcCode?: string;
@@ -65,16 +83,10 @@ function appendCatalogFilterParams(
 ) {
   if (params.search) qs.set("search", params.search);
   if (params.catalogSegment) qs.set("catalogSegment", params.catalogSegment);
+  if (params.catalogSubcategory) {
+    qs.set("catalogSubcategory", params.catalogSubcategory);
+  }
   if (params.sourceSystem) qs.set("sourceSystem", params.sourceSystem);
-  if (params.prescriptionRequired !== undefined) {
-    qs.set("prescriptionRequired", String(params.prescriptionRequired));
-  }
-  if (params.securedPrescriptionRequired !== undefined) {
-    qs.set("securedPrescriptionRequired", String(params.securedPrescriptionRequired));
-  }
-  if (params.controlledSubstanceFlag !== undefined) {
-    qs.set("controlledSubstanceFlag", String(params.controlledSubstanceFlag));
-  }
   if (params.country) qs.set("country", params.country);
   if (params.dosageForm) qs.set("dosageForm", params.dosageForm);
   if (params.atcCode) qs.set("atcCode", params.atcCode);

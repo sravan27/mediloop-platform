@@ -6,30 +6,37 @@ import {
 } from "./medicationCatalogBrowseLogic";
 
 describe("medicationCatalogBrowseLogic", () => {
-  it("maps catalogSegment to search params", () => {
+  it("maps catalogSubcategory to search params without segment", () => {
     const params = buildMedicationCatalogSearchParams(
-      { catalogSegment: "parapharmacy", search: "vitamin" },
+      {
+        catalogSegment: "pharmacy",
+        catalogSubcategory: "prescription_medications",
+      },
       "name",
       "asc",
       1,
       20,
     );
-    expect(params.catalogSegment).toBe("parapharmacy");
-    expect(params.search).toBe("vitamin");
+    expect(params.catalogSubcategory).toBe("prescription_medications");
+    expect(params.catalogSegment).toBeUndefined();
   });
 
-  it("facet params exclude catalogSegment", () => {
+  it("facet params exclude category selection", () => {
     const params = buildMedicationCatalogFacetParams({
-      catalogSegment: "pharmacy",
+      catalogSegment: "parapharmacy",
+      catalogSubcategory: "skincare",
       country: "FR",
     });
     expect(params.catalogSegment).toBeUndefined();
+    expect(params.catalogSubcategory).toBeUndefined();
     expect(params.country).toBe("FR");
   });
 
-  it("detects active catalog segment filter", () => {
+  it("detects active subcategory filter", () => {
     expect(
-      medicationCatalogHasActiveFilters({ catalogSegment: "pharmacy" }),
+      medicationCatalogHasActiveFilters({
+        catalogSubcategory: "chronic_care",
+      }),
     ).toBe(true);
   });
 });

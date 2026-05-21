@@ -172,6 +172,10 @@ Deno.test({
         pharmacy: 8,
         parapharmacy: 2,
         marketplaceEligible: 2,
+        segments: {
+          pharmacy: { total: 8, subcategories: {} },
+          parapharmacy: { total: 2, subcategories: {} },
+        },
       };
     },
   } as unknown as MedicationCatalogSearchRepository;
@@ -181,6 +185,7 @@ Deno.test({
 
   assertEquals(facetCalled, true);
   assertEquals(facets.parapharmacy, 2);
+  assertEquals(facets.segments.pharmacy.total, 8);
 });
 
 Deno.test({

@@ -97,6 +97,16 @@ const fakeFacets = {
   pharmacy: 80,
   parapharmacy: 20,
   marketplaceEligible: 15,
+  segments: {
+    pharmacy: {
+      total: 80,
+      subcategories: { prescription_medications: 50, allergy_relief: 10 },
+    },
+    parapharmacy: {
+      total: 20,
+      subcategories: { skincare: 5, vitamins_supplements: 8 },
+    },
+  },
 };
 
 const fakeService: PharmacyMedicationCatalogService = {

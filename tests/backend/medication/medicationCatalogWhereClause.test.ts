@@ -20,3 +20,13 @@ Deno.test("parapharmacy segment filters parapharmacy rows", testOpts, () => {
   });
   assertEquals(where.includes("is_parapharmacy = true"), true);
 });
+
+Deno.test("subcategory applies dedicated SQL predicate", testOpts, () => {
+  const { where } = buildMedicationCatalogWhereClause({
+    catalogSubcategory: "prescription_medications",
+  });
+  assertEquals(
+    where.some((clause) => clause.includes("prescription_required = true")),
+    true,
+  );
+});

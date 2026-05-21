@@ -1,14 +1,17 @@
-import type { MedicationCatalogSortKey } from "@/services/pharmacyMedicationCatalogApi";
+import type {
+  MedicationCatalogSegment,
+  MedicationCatalogSortKey,
+} from "@/services/pharmacyMedicationCatalogApi";
+import type { MedicationCatalogSubcategory } from "./medicationCatalogCategoryTree";
 
-export type MedicationCatalogSegment = "pharmacy" | "parapharmacy";
+export type { MedicationCatalogSegment } from "@/services/pharmacyMedicationCatalogApi";
+export { MEDICATION_CATALOG_CATEGORY_TREE } from "./medicationCatalogCategoryTree";
 
 export type MedicationCatalogBrowseFilters = {
   search?: string;
   catalogSegment?: MedicationCatalogSegment;
+  catalogSubcategory?: MedicationCatalogSubcategory;
   sourceSystem?: string;
-  prescriptionRequired?: boolean;
-  securedPrescriptionRequired?: boolean;
-  controlledSubstanceFlag?: boolean;
   country?: string;
   dosageForm?: string;
   atcCode?: string;
@@ -23,11 +26,11 @@ export function buildMedicationCatalogSearchParams(
 ) {
   return {
     search: filters.search?.trim() || undefined,
-    catalogSegment: filters.catalogSegment,
+    catalogSegment: filters.catalogSubcategory
+      ? undefined
+      : filters.catalogSegment,
+    catalogSubcategory: filters.catalogSubcategory,
     sourceSystem: filters.sourceSystem || undefined,
-    prescriptionRequired: filters.prescriptionRequired,
-    securedPrescriptionRequired: filters.securedPrescriptionRequired,
-    controlledSubstanceFlag: filters.controlledSubstanceFlag,
     country: filters.country?.trim() || undefined,
     dosageForm: filters.dosageForm?.trim() || undefined,
     atcCode: filters.atcCode?.trim() || undefined,
@@ -38,15 +41,13 @@ export function buildMedicationCatalogSearchParams(
   };
 }
 
+/** Facet counts ignore category selection (same scope as website /products). */
 export function buildMedicationCatalogFacetParams(
   filters: MedicationCatalogBrowseFilters,
 ) {
   return {
     search: filters.search?.trim() || undefined,
     sourceSystem: filters.sourceSystem || undefined,
-    prescriptionRequired: filters.prescriptionRequired,
-    securedPrescriptionRequired: filters.securedPrescriptionRequired,
-    controlledSubstanceFlag: filters.controlledSubstanceFlag,
     country: filters.country?.trim() || undefined,
     dosageForm: filters.dosageForm?.trim() || undefined,
     atcCode: filters.atcCode?.trim() || undefined,
@@ -59,21 +60,10 @@ export function medicationCatalogHasActiveFilters(
   return Boolean(
     filters.search?.trim() ||
       filters.catalogSegment ||
+      filters.catalogSubcategory ||
       filters.sourceSystem ||
       filters.country?.trim() ||
       filters.dosageForm?.trim() ||
-      filters.atcCode?.trim() ||
-      filters.prescriptionRequired !== undefined ||
-      filters.securedPrescriptionRequired !== undefined ||
-      filters.controlledSubstanceFlag !== undefined,
+      filters.atcCode?.trim(),
   );
 }
-
-export const MEDICATION_CATALOG_CATEGORIES: Array<{
-  segment: MedicationCatalogSegment;
-  label: string;
-  icon: string;
-}> = [
-  { segment: "pharmacy", label: "Pharmacy", icon: "💊" },
-  { segment: "parapharmacy", label: "Parapharmacy", icon: "🧴" },
-];

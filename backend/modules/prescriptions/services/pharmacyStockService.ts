@@ -40,7 +40,10 @@ import type {
 } from "./prescriptionService.ts";
 
 export interface PharmacyStockInventorySummary {
+  totalStockItems: number;
   lowStockCount: number;
+  expiringSoonCount: number;
+  linkedToDatabankCount: number;
   pendingReorderProposalCount: number;
 }
 
@@ -136,12 +139,18 @@ export class PharmacyStockService {
   ): Promise<PharmacyStockInventorySummary> {
     requirePharmacyCapability(actor, "pharmacy.stock.read");
 
-    const [lowStockCount, pendingReorderProposalCount] = await Promise.all([
-      this.stockRepo.countLowStockForPharmacy(actor.tenantId),
+    const [overview, pendingReorderProposalCount] = await Promise.all([
+      this.stockRepo.getInventoryOverviewForPharmacy(actor.tenantId),
       this.proposalRepo.countPendingForPharmacy(actor.tenantId),
     ]);
 
-    return { lowStockCount, pendingReorderProposalCount };
+    return {
+      totalStockItems: overview.totalStockItems,
+      lowStockCount: overview.lowStockCount,
+      expiringSoonCount: overview.expiringSoonCount,
+      linkedToDatabankCount: overview.linkedToDatabankCount,
+      pendingReorderProposalCount,
+    };
   }
 
   async listMovements(

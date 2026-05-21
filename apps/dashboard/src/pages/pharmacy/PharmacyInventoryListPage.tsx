@@ -38,6 +38,7 @@ import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { InventoryBrowseCard } from "@/components/pharmacy/InventoryBrowseCard";
 import { InventoryFilterPanel } from "@/components/pharmacy/InventoryFilterPanel";
+import { InventoryStatsBar } from "@/components/pharmacy/InventoryStatsBar";
 import { PharmacyInventoryStockDrawer } from "@/components/pharmacy/PharmacyInventoryStockDrawer";
 import { LinkStockToMedicationCatalogDialog } from "@/components/pharmacy/LinkStockToMedicationCatalogDialog";
 import {
@@ -183,6 +184,8 @@ function PharmacyInventoryListInner() {
         </Card>
       ) : null}
 
+      {pharmacyApiEnabled ? <InventoryStatsBar summary={summary} /> : null}
+
       <div className="rounded-2xl border border-gray-200 bg-gradient-to-br from-teal-50 via-white to-cyan-50 p-4 shadow-sm lg:p-6">
         <CatalogBrowseLayout
           className="px-0 py-0"
@@ -293,11 +296,25 @@ function PharmacyInventoryListInner() {
 
               {data.items.length === 0 ? (
                 <EmptyState
-                  title="No stock items"
+                  title={
+                    hasActiveFilters ? "No matches" : "No stock items yet"
+                  }
                   description={
                     hasActiveFilters
                       ? "No rows match the current filters for this pharmacy."
-                      : "Stock rows for this pharmacy will appear here once recorded."
+                      : undefined
+                  }
+                  action={
+                    hasActiveFilters ? undefined : (
+                      <Button
+                        asChild
+                        className="bg-gradient-to-r from-teal-600 to-cyan-600 text-white hover:from-teal-700 hover:to-cyan-700"
+                      >
+                        <Link to="/pharmacy/medication-catalog">
+                          Add from medication databank
+                        </Link>
+                      </Button>
+                    )
                   }
                 />
               ) : (

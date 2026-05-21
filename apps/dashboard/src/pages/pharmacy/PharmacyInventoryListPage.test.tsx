@@ -31,7 +31,10 @@ vi.mock("@/hooks/auth/useAutoPharmacyOperationalWorkspace", () => ({
 vi.mock("@/services/pharmacyInventoryApi", () => ({
   listPharmacyStock: vi.fn(),
   getPharmacyStockSummary: vi.fn().mockResolvedValue({
+    totalStockItems: 0,
     lowStockCount: 0,
+    expiringSoonCount: 0,
+    linkedToDatabankCount: 0,
     pendingReorderProposalCount: 0,
   }),
   linkPharmacyStockToMedicationCatalog: vi.fn(),
@@ -145,7 +148,8 @@ describe("PharmacyInventoryListPage", () => {
 
   it("shows controlled and low stock indicators", async () => {
     renderPage();
-    expect(await screen.findByText("Low stock")).toBeTruthy();
+    expect(await screen.findByText("Doliprane")).toBeTruthy();
+    expect(screen.getAllByText("Low stock").length).toBeGreaterThanOrEqual(1);
     expect(await screen.findByText("Controlled")).toBeTruthy();
     expect(await screen.findByText("Secured prescription")).toBeTruthy();
   });
@@ -179,10 +183,23 @@ describe("PharmacyInventoryListPage", () => {
     });
   });
 
-  it("shows empty state only when inventory has no rows", async () => {
+  it("shows empty workspace stats and databank CTA when inventory is empty", async () => {
     vi.mocked(listPharmacyStock).mockResolvedValue({ items: [], total: 0 });
     renderPage();
-    expect(await screen.findByText("No stock items")).toBeTruthy();
+    expect(await screen.findByText("No stock items yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /add from medication databank/i })).toBeTruthy();
+    expect(screen.getByText("Total stock items")).toBeTruthy();
+    expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("shows filter empty state without databank CTA when filters match nothing", async () => {
+    vi.mocked(listPharmacyStock).mockResolvedValue({ items: [], total: 0 });
+    renderPage();
+    fireEvent.change(screen.getByPlaceholderText(/search name, code, batch/i), {
+      target: { value: "missing-product" },
+    });
+    expect(await screen.findByText("No matches")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /add from medication databank/i })).toBeNull();
   });
 
   it("shows read-only inventory copy without marketplace purchase CTAs", async () => {

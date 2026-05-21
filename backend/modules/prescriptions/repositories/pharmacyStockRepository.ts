@@ -26,6 +26,15 @@ export interface PharmacyStockInventoryFilters {
 
 export type PharmacyStockInventorySortKey = "low_stock" | "name" | "updated";
 
+const EXPIRY_WARNING_DAYS = 30;
+
+export interface PharmacyStockInventoryOverview {
+  totalStockItems: number;
+  lowStockCount: number;
+  expiringSoonCount: number;
+  linkedToDatabankCount: number;
+}
+
 type Querier = Pick<QueryRunner, "query">;
 
 /**
@@ -772,6 +781,38 @@ export class PharmacyStockRepository {
     );
     if (rows.length === 0) return null;
     return rowToStockItem(rows[0] as Record<string, unknown>);
+  }
+
+  async getInventoryOverviewForPharmacy(
+    pharmacyTenantId: string,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyStockInventoryOverview> {
+    const { rows } = await runner.query(
+      `SELECT
+         COUNT(*)::int AS total_stock_items,
+         COUNT(*) FILTER (
+           WHERE si.reorder_threshold > 0
+             AND si.quantity_available <= si.reorder_threshold
+             AND si.availability_status <> 'not_stocked_anymore'
+         )::int AS low_stock_count,
+         COUNT(*) FILTER (
+           WHERE si.expiry_date IS NOT NULL
+             AND si.expiry_date <= CURRENT_DATE + ($2::int * INTERVAL '1 day')
+         )::int AS expiring_soon_count,
+         COUNT(*) FILTER (
+           WHERE si.medication_catalog_id IS NOT NULL
+         )::int AS linked_to_databank_count
+       FROM pharmacy_stock_items si
+       WHERE si.pharmacy_tenant_id = $1`,
+      [pharmacyTenantId, EXPIRY_WARNING_DAYS],
+    );
+    const row = rows[0] as Record<string, unknown>;
+    return {
+      totalStockItems: Number(row.total_stock_items ?? 0),
+      lowStockCount: Number(row.low_stock_count ?? 0),
+      expiringSoonCount: Number(row.expiring_soon_count ?? 0),
+      linkedToDatabankCount: Number(row.linked_to_databank_count ?? 0),
+    };
   }
 
   /**

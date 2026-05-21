@@ -61,7 +61,10 @@ export interface ListPharmacyStockResponse {
 }
 
 export interface PharmacyStockInventorySummary {
+  totalStockItems: number;
   lowStockCount: number;
+  expiringSoonCount: number;
+  linkedToDatabankCount: number;
   pendingReorderProposalCount: number;
 }
 

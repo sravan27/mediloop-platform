@@ -31,7 +31,7 @@ master professional catalog
   → optional marketplace publication (listing overlay + visibility)
 ```
 
-Phase C (`pharmacy_marketplace_listings`) stores **public listing metadata** (title, price, visibility) keyed by `stock_item_id`. Eligibility is derived from catalog compliance flags and stock status today; it should converge on explicit catalog fields over time.
+Phase C (`pharmacy_marketplace_listings`) stores **public listing metadata** (title, price, visibility) keyed by `stock_item_id`. Eligibility uses explicit catalog profile columns when stock is linked to `medication_catalog`.
 
 ## Public visibility (compliance-driven)
 
@@ -40,16 +40,16 @@ Phase C (`pharmacy_marketplace_listings`) stores **public listing metadata** (ti
 | Rx / secured / controlled | Yes (operations) | **Never** (clinical workflow only) |
 | OTC / parapharmacy / wellness / eligible devices | Yes | **Potentially** (when published) |
 
-## Suggested future catalog fields (not required for Phase C)
+## Catalog marketplace profile (`migration_102`)
 
-On `medication_catalog` (or a thin profile extension):
+On `medication_catalog`:
 
-- `is_otc`
-- `is_parapharmacy`
-- `is_marketplace_eligible`
-- `marketplace_block_reason`
+- `is_otc` — non-prescription pharmacy medicine
+- `is_parapharmacy` — parapharmacy / wellness-style product
+- `is_marketplace_eligible` — may be managed in pharmacy marketplace when linked to stock
+- `marketplace_block_reason` — `prescription_required` | `secured_prescription` | `controlled_substance`
 
-These would centralize eligibility instead of inferring only from `prescription_required`, `requires_secure_flow`, and `is_controlled`.
+Derived on import/backfill via `medicationCatalogMarketplaceProfile.ts`. Marketplace SQL and compliance prefer these columns when `medication_catalog_id` is set on stock.
 
 ## Boundaries to preserve
 

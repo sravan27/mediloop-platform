@@ -45,6 +45,29 @@ export function mapMedicationCatalogItemToPresentation(
       tone: "warning",
     });
   }
+  if (item.isOtc) {
+    regulatoryBadges.push({ id: "otc", label: "OTC", tone: "success" });
+  }
+  if (item.isParapharmacy) {
+    regulatoryBadges.push({
+      id: "parapharmacy",
+      label: "Parapharmacy",
+      tone: "muted",
+    });
+  }
+  if (item.isMarketplaceEligible) {
+    regulatoryBadges.push({
+      id: "marketplace-eligible",
+      label: "Marketplace eligible",
+      tone: "success",
+    });
+  } else if (item.marketplaceBlockReason) {
+    regulatoryBadges.push({
+      id: "marketplace-blocked",
+      label: `Marketplace blocked (${item.marketplaceBlockReason})`,
+      tone: "destructive",
+    });
+  }
 
   return {
     id: item.medicationCatalogId,

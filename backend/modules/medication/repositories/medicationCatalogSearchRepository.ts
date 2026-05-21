@@ -6,25 +6,21 @@ import { postgresService } from "../../../shared/services/postgresService.ts";
 import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type { MedicationCodeSystem } from "../../prescriptions/types/statuses.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
+import type { MedicationCatalogFacets } from "../types/medicationCatalogSegment.ts";
+import type { MedicationCatalogSegment } from "../types/medicationCatalogSegment.ts";
 import type { PharmacyMedicationCatalogItem } from "../types/pharmacyMedicationCatalog.ts";
-import { foldAccentsForSearch } from "../services/medicationNormalization.ts";
+import {
+  buildMedicationCatalogWhereClause,
+  type MedicationCatalogFilterInput,
+} from "./medicationCatalogWhereClause.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
 export type MedicationCatalogSortKey = "name" | "substance" | "code";
 
-export interface MedicationCatalogSearchFilters {
-  search?: string;
-  sourceSystem?: MedicationSourceSystem;
-  prescriptionRequired?: boolean;
-  securedPrescriptionRequired?: boolean;
-  controlledSubstanceFlag?: boolean;
-  countryCode?: string;
-  dosageForm?: string;
-  atcCode?: string;
+export interface MedicationCatalogSearchFilters extends MedicationCatalogFilterInput {
   sortBy?: MedicationCatalogSortKey;
   sortDir?: "asc" | "desc";
-  activeOnly?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -36,69 +32,7 @@ export class MedicationCatalogSearchRepository {
   ): Promise<{ items: PharmacyMedicationCatalogItem[]; total: number }> {
     const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200);
     const offset = Math.max(filters.offset ?? 0, 0);
-    const params: unknown[] = [];
-    const where: string[] = [];
-
-    if (filters.activeOnly !== false) {
-      where.push("is_active = true");
-    }
-
-    if (filters.sourceSystem) {
-      params.push(filters.sourceSystem);
-      where.push(`source_system = $${params.length}`);
-    }
-
-    if (filters.prescriptionRequired !== undefined) {
-      params.push(filters.prescriptionRequired);
-      where.push(`prescription_required = $${params.length}`);
-    }
-
-    if (filters.securedPrescriptionRequired === true) {
-      where.push("(requires_secure_flow = true OR is_controlled = true)");
-    } else if (filters.securedPrescriptionRequired === false) {
-      where.push("(requires_secure_flow = false AND is_controlled = false)");
-    }
-
-    if (filters.controlledSubstanceFlag === true) {
-      where.push("is_controlled = true");
-    } else if (filters.controlledSubstanceFlag === false) {
-      where.push("is_controlled = false");
-    }
-
-    if (filters.dosageForm?.trim()) {
-      params.push(`%${filters.dosageForm.trim()}%`);
-      where.push(`dosage_form ILIKE $${params.length}`);
-    }
-
-    if (filters.atcCode?.trim()) {
-      params.push(`${filters.atcCode.trim().toUpperCase()}%`);
-      where.push(`atc_code ILIKE $${params.length}`);
-    }
-
-    if (filters.countryCode) {
-      params.push(filters.countryCode.toUpperCase());
-      where.push(`country_code = $${params.length}`);
-    }
-
-    const search = filters.search?.trim();
-    if (search) {
-      params.push(`%${search}%`);
-      const p = `$${params.length}`;
-      const folded = foldAccentsForSearch(search) || search.toLowerCase();
-      params.push(`%${folded}%`);
-      const pf = `$${params.length}`;
-      where.push(
-        `(
-          name ILIKE ${p} OR normalized_display_name ILIKE ${p} OR code ILIKE ${p}
-          OR active_substance ILIKE ${p} OR brand_name ILIKE ${p}
-          OR unaccent(lower(COALESCE(name::text, ''))) ILIKE ${pf}
-          OR unaccent(lower(COALESCE(normalized_display_name::text, ''))) ILIKE ${pf}
-          OR unaccent(lower(COALESCE(active_substance, ''))) ILIKE ${pf}
-          OR unaccent(lower(COALESCE(brand_name, ''))) ILIKE ${pf}
-        )`,
-      );
-    }
-
+    const { where, params } = buildMedicationCatalogWhereClause(filters);
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const sortColumn = filters.sortBy === "substance"
       ? "active_substance"
@@ -126,6 +60,10 @@ export class MedicationCatalogSearchRepository {
                             prescription_required,
                             requires_secure_flow,
                             is_controlled,
+                            is_otc,
+                            is_parapharmacy,
+                            is_marketplace_eligible,
+                            marketplace_block_reason,
                             marketing_authorization_status,
                             country_code,
                             language
@@ -144,6 +82,45 @@ export class MedicationCatalogSearchRepository {
     return {
       total: Number((countRows[0] as { total: string }).total),
       items: rows.map((r) => rowToPharmacyItem(r as Record<string, unknown>)),
+    };
+  }
+
+  /** Segment counts for sidebar (same filters as search, excluding catalogSegment). */
+  async countFacets(
+    filters: MedicationCatalogFilterInput,
+    runner: Querier = postgresService,
+  ): Promise<MedicationCatalogFacets> {
+    const { where, params } = buildMedicationCatalogWhereClause({
+      ...filters,
+      catalogSegment: undefined,
+    });
+    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+    const { rows } = await runner.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE is_parapharmacy = false)::int AS pharmacy,
+         COUNT(*) FILTER (WHERE is_parapharmacy = true)::int AS parapharmacy,
+         COUNT(*) FILTER (
+           WHERE is_marketplace_eligible = true AND marketplace_block_reason IS NULL
+         )::int AS marketplace_eligible
+       FROM medication_catalog
+       ${whereSql}`,
+      params,
+    );
+
+    const row = rows[0] as {
+      total: number;
+      pharmacy: number;
+      parapharmacy: number;
+      marketplace_eligible: number;
+    };
+
+    return {
+      total: Number(row.total ?? 0),
+      pharmacy: Number(row.pharmacy ?? 0),
+      parapharmacy: Number(row.parapharmacy ?? 0),
+      marketplaceEligible: Number(row.marketplace_eligible ?? 0),
     };
   }
 
@@ -169,6 +146,10 @@ export class MedicationCatalogSearchRepository {
               prescription_required,
               requires_secure_flow,
               is_controlled,
+              is_otc,
+              is_parapharmacy,
+              is_marketplace_eligible,
+              marketplace_block_reason,
               marketing_authorization_status,
               country_code,
               language
@@ -213,6 +194,13 @@ function rowToPharmacyItem(
     prescriptionRequired: Boolean(row.prescription_required),
     securedPrescriptionRequired: requiresSecureFlow || isControlled,
     controlledSubstanceFlag: isControlled,
+    isOtc: Boolean(row.is_otc),
+    isParapharmacy: Boolean(row.is_parapharmacy),
+    isMarketplaceEligible: Boolean(row.is_marketplace_eligible) &&
+      row.marketplace_block_reason == null,
+    marketplaceBlockReason: row.marketplace_block_reason == null
+      ? null
+      : String(row.marketplace_block_reason),
     marketingAuthorizationStatus: row.marketing_authorization_status == null
       ? null
       : String(row.marketing_authorization_status),

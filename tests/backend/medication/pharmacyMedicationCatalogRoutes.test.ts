@@ -4,7 +4,11 @@
 
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { Context } from "https://deno.land/x/oak@v12.6.1/mod.ts";
-import { listPharmacyMedicationCatalogHandler, getPharmacyMedicationCatalogItemHandler } from "../../../backend/modules/medication/routes/pharmacyMedicationCatalog.ts";
+import {
+  getPharmacyMedicationCatalogItemHandler,
+  listPharmacyMedicationCatalogFacetsHandler,
+  listPharmacyMedicationCatalogHandler,
+} from "../../../backend/modules/medication/routes/pharmacyMedicationCatalog.ts";
 import {
   pharmacyMedicationCatalogService,
   type PharmacyMedicationCatalogService,
@@ -79,9 +83,20 @@ const fakeItem = {
   prescriptionRequired: true,
   securedPrescriptionRequired: false,
   controlledSubstanceFlag: false,
+  isOtc: false,
+  isParapharmacy: false,
+  isMarketplaceEligible: false,
+  marketplaceBlockReason: "prescription_required",
   marketingAuthorizationStatus: "authorized",
   country: "FR",
   language: "fr",
+};
+
+const fakeFacets = {
+  total: 100,
+  pharmacy: 80,
+  parapharmacy: 20,
+  marketplaceEligible: 15,
 };
 
 const fakeService: PharmacyMedicationCatalogService = {
@@ -89,8 +104,50 @@ const fakeService: PharmacyMedicationCatalogService = {
     items: [fakeItem],
     total: 1,
   }),
+  getFacets: async () => fakeFacets,
   getById: async () => fakeItem,
 } as unknown as PharmacyMedicationCatalogService;
+
+Deno.test({
+  name: "pharmacy medication catalog facets — pharmacist 200",
+  ...testOpts,
+}, async () => {
+  const captured: { status: number; body: unknown } = { status: 0, body: null };
+  const ctx = {
+    state: {
+      user: { id: "pharm-1", role: "pharmacist" },
+      activeContext: {
+        tenantId: PHARMACY_TENANT,
+        membershipId: "mem-1",
+        tenantRole: "pharmacist",
+      },
+    },
+    request: {
+      url: "http://test.local/api/pharmacy/medication-catalog/facets",
+    },
+    response: {
+      get status() {
+        return captured.status;
+      },
+      set status(v: number) {
+        captured.status = v;
+      },
+      get body() {
+        return captured.body;
+      },
+      set body(v: unknown) {
+        captured.body = v;
+      },
+    },
+  };
+  await listPharmacyMedicationCatalogFacetsHandler(fakeService)(
+    ctx as unknown as Context,
+  );
+  assertEquals(captured.status, 200);
+  const body = captured.body as typeof fakeFacets;
+  assertEquals(body.pharmacy, 80);
+  assertEquals(body.parapharmacy, 20);
+});
 
 Deno.test({
   name: "pharmacy medication catalog — pharmacist 200",

@@ -36,6 +36,10 @@ const rxRow = {
   prescriptionRequired: true,
   securedPrescriptionRequired: false,
   controlledSubstanceFlag: false,
+  isOtc: false,
+  isParapharmacy: false,
+  isMarketplaceEligible: false,
+  marketplaceBlockReason: "prescription_required",
   marketingAuthorizationStatus: "authorized",
   country: "FR" as const,
   language: "fr",
@@ -133,6 +137,50 @@ Deno.test({
   assertEquals(filters.sortDir, "asc");
   assertEquals(filters.limit, 20);
   assertEquals(filters.activeOnly, true);
+});
+
+Deno.test({
+  name: "pharmacy catalog search passes catalogSegment to repository",
+  ...testOpts,
+}, async () => {
+  let capturedFilters: MedicationCatalogSearchFilters | null = null;
+  const repo = {
+    search: async (filters: MedicationCatalogSearchFilters) => {
+      capturedFilters = filters;
+      return { items: [], total: 0 };
+    },
+  } as unknown as MedicationCatalogSearchRepository;
+
+  const service = new PharmacyMedicationCatalogService(repo);
+  await service.search(pharmacist, { catalogSegment: "parapharmacy" });
+
+  const filters = capturedFilters as unknown as MedicationCatalogSearchFilters;
+  assertEquals(filters.catalogSegment, "parapharmacy");
+});
+
+Deno.test({
+  name: "pharmacy catalog facets delegates to repository countFacets",
+  ...testOpts,
+}, async () => {
+  let facetCalled = false;
+  const repo = {
+    search: async () => ({ items: [], total: 0 }),
+    countFacets: async () => {
+      facetCalled = true;
+      return {
+        total: 10,
+        pharmacy: 8,
+        parapharmacy: 2,
+        marketplaceEligible: 2,
+      };
+    },
+  } as unknown as MedicationCatalogSearchRepository;
+
+  const service = new PharmacyMedicationCatalogService(repo);
+  const facets = await service.getFacets(pharmacist, { search: "dolip" });
+
+  assertEquals(facetCalled, true);
+  assertEquals(facets.parapharmacy, 2);
 });
 
 Deno.test({

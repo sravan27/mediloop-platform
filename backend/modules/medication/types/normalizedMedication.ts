@@ -48,6 +48,9 @@ export interface NormalizedMedicationRecord {
   isControlled?: boolean;
   requiresSecureFlow?: boolean;
   prescriptionRequired?: boolean;
+  /** Explicit catalog classification (import adapter / metadata productClass). */
+  isOtc?: boolean;
+  isParapharmacy?: boolean;
 
   countryCode?: CountryCode | null;
   language?: string | null;

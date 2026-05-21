@@ -6,6 +6,10 @@ import type {
   MedicationSourceSystem,
   NormalizedMedicationRecord,
 } from "../types/normalizedMedication.ts";
+import {
+  deriveCatalogMarketplaceProfile,
+  regulatoryInputFromNormalizedRecord,
+} from "../services/medicationCatalogMarketplaceProfile.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -156,6 +160,9 @@ export class MedicationImportRepository {
     runner: Querier = postgresService,
   ): Promise<{ id: string; action: "inserted" | "updated" }> {
     const displayName = record.normalizedDisplayName ?? record.name;
+    const profile = deriveCatalogMarketplaceProfile(
+      regulatoryInputFromNormalizedRecord(record),
+    );
     const { rows } = await runner.query(
       `INSERT INTO medication_catalog (
          code, code_system, name,
@@ -167,7 +174,8 @@ export class MedicationImportRepository {
          normalized_display_name, brand_name, generic_name,
          prescription_required, marketing_authorization_status,
          package_unit_count, package_unit_type, ema_product_number,
-         language, import_batch_id, is_active
+         language, import_batch_id, is_active,
+         is_otc, is_parapharmacy, is_marketplace_eligible, marketplace_block_reason
        ) VALUES (
          $1, $2, $3,
          $4, $5, $6, $7,
@@ -178,7 +186,8 @@ export class MedicationImportRepository {
          $21, $22, $23,
          $24, $25,
          $26, $27, $28,
-         $29, $30, COALESCE($31, true)
+         $29, $30, COALESCE($31, true),
+         $32, $33, $34, $35
        )
        ON CONFLICT (code, code_system) DO UPDATE SET
          name = EXCLUDED.name,
@@ -225,6 +234,10 @@ export class MedicationImportRepository {
          language = COALESCE(EXCLUDED.language, medication_catalog.language),
          import_batch_id = EXCLUDED.import_batch_id,
          is_active = COALESCE(EXCLUDED.is_active, medication_catalog.is_active),
+         is_otc = EXCLUDED.is_otc,
+         is_parapharmacy = EXCLUDED.is_parapharmacy,
+         is_marketplace_eligible = EXCLUDED.is_marketplace_eligible,
+         marketplace_block_reason = EXCLUDED.marketplace_block_reason,
          updated_at = now()
        RETURNING id::text AS id, (xmax = 0) AS inserted`,
       [
@@ -259,6 +272,10 @@ export class MedicationImportRepository {
         record.language ?? null,
         batchId,
         record.isActive ?? true,
+        profile.isOtc,
+        profile.isParapharmacy,
+        profile.isMarketplaceEligible,
+        profile.marketplaceBlockReason,
       ],
     );
     const row = rows[0] as { id: string; inserted: boolean };

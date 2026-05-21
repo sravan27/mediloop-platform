@@ -51,6 +51,17 @@ On `medication_catalog`:
 
 Derived on import/backfill via `medicationCatalogMarketplaceProfile.ts`. Marketplace SQL and compliance prefer these columns when `medication_catalog_id` is set on stock.
 
+### Dev database (after pull)
+
+Apply both marketplace migrations on your dev DB (idempotent):
+
+```bash
+cd backend
+deno run -A scripts/apply-pharmacy-catalog-marketplace-migrations.ts
+```
+
+Without migration 102, medication-catalog and facet APIs fail with `column "is_otc" does not exist`.
+
 ## Boundaries to preserve
 
 - Do **not** merge `medication_catalog` browse with marketplace management UI (different jobs).

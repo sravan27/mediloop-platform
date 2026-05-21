@@ -150,14 +150,18 @@ const PharmacyMedicationCatalogPage = () => {
               {data.items.length === 0 ? (
                 <EmptyState title="No matches" description="Try another term." />
               ) : (
-                <Table>
+                <Table className="[&_td]:align-top">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Code</TableHead>
-                      <TableHead>Substance / strength</TableHead>
+                      <TableHead className="min-w-[12rem]">Name</TableHead>
+                      <TableHead className="font-mono text-xs">Code</TableHead>
+                      <TableHead className="min-w-[10rem]">
+                        Substance / strength
+                      </TableHead>
                       <TableHead>Regulatory</TableHead>
-                      <TableHead className="w-[140px]">Actions</TableHead>
+                      <TableHead className="w-[11rem] text-right">
+                        Actions
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -165,7 +169,7 @@ const PharmacyMedicationCatalogPage = () => {
                       <TableRow
                         key={`${row.medicationCatalogId}:${row.codeSystem}:${row.code}`}
                       >
-                        <TableCell className="font-medium">
+                        <TableCell className="font-medium text-left">
                           {row.normalizedDisplayName}
                           {row.sourceSystem && (
                             <span className="block text-xs text-muted-foreground">
@@ -173,17 +177,17 @@ const PharmacyMedicationCatalogPage = () => {
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="font-mono text-xs">
+                        <TableCell className="font-mono text-xs tabular-nums text-left">
                           {row.codeSystem}:{row.code}
                         </TableCell>
-                        <TableCell className="text-sm">
+                        <TableCell className="text-sm text-left">
                           {row.activeSubstance ?? "—"}
                           {row.strength ? ` · ${row.strength}` : ""}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="text-left">
                           <RegulatoryBadges row={row} />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="text-right">
                           <Button
                             type="button"
                             size="sm"

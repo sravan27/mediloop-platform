@@ -1,44 +1,39 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import {
+  ALL_MARKETPLACE_SUBCATEGORIES,
+  MARKETPLACE_PRODUCT_CATEGORY_TREE,
+} from "../catalog/marketplaceProductCategoryTree.ts";
+import type { MarketplaceListingSubcategory } from "../catalog/marketplaceProductCategoryTree.ts";
 import type { ProductRegulationType } from "../../supplier/types/b2bSupplierProduct.ts";
 import { isStockEligibleForPharmacyMarketplace } from "../compliance/pharmacyMarketplaceCompliance.ts";
+import type { PharmacyMarketplaceFacets } from "../types/pharmacyMarketplaceFacets.ts";
 import type {
   PharmacyMarketplaceListing,
   PharmacyMarketplaceProductListItem,
 } from "../types/pharmacyMarketplaceProduct.ts";
 import type { MedicationAvailabilityStatus } from "../types/statuses.ts";
+import {
+  buildMarketplaceProductWhere,
+  MARKETPLACE_ELIGIBILITY_SQL,
+  type MarketplaceProductFilterInput,
+} from "./marketplaceProductWhereClause.ts";
 
 export type MarketplaceProductSortKey = "name" | "updated" | "visibility";
 
-export interface PharmacyMarketplaceProductFilters {
-  search?: string | null;
-  visibleOnly?: boolean;
-  hiddenOnly?: boolean;
-  regulatoryType?: ProductRegulationType | null;
-  lowStockOnly?: boolean;
+export interface PharmacyMarketplaceProductFilters
+  extends MarketplaceProductFilterInput {
   sortBy?: MarketplaceProductSortKey;
   sortDir?: "asc" | "desc";
   limit?: number;
   offset?: number;
 }
 
-const MARKETPLACE_ELIGIBILITY_SQL = `
-  si.availability_status <> 'not_stocked_anymore'
-  AND si.availability_status <> 'controlled_stock_requires_validation'
-  AND (
-    mc.id IS NULL
-    OR (
-      mc.is_marketplace_eligible = true
-      AND mc.marketplace_block_reason IS NULL
-    )
-  )
-`;
-
 export class PharmacyMarketplaceListingRepository {
   async listEligibleProducts(
     pharmacyTenantId: string,
     filters: PharmacyMarketplaceProductFilters = {},
   ): Promise<PharmacyMarketplaceProductListItem[]> {
-    const { where, params } = buildWhere(pharmacyTenantId, filters);
+    const { where, params } = buildMarketplaceProductWhere(pharmacyTenantId, filters);
     const limit = Math.min(Math.max(filters.limit ?? 100, 1), 200);
     const offset = Math.max(filters.offset ?? 0, 0);
     params.push(limit, offset);
@@ -65,7 +60,8 @@ export class PharmacyMarketplaceListingRepository {
          l.image_url,
          l.category_label,
          COALESCE(l.is_publicly_visible, false) AS is_publicly_visible,
-         (l.id IS NOT NULL) AS has_listing
+         (l.id IS NOT NULL) AS has_listing,
+         COALESCE(mc.is_parapharmacy, false) AS is_parapharmacy
        FROM pharmacy_stock_items si
        LEFT JOIN medication_catalog mc ON mc.id = si.medication_catalog_id
        LEFT JOIN pharmacy_marketplace_listings l
@@ -84,7 +80,7 @@ export class PharmacyMarketplaceListingRepository {
     pharmacyTenantId: string,
     filters: PharmacyMarketplaceProductFilters = {},
   ): Promise<number> {
-    const { where, params } = buildWhere(pharmacyTenantId, filters);
+    const { where, params } = buildMarketplaceProductWhere(pharmacyTenantId, filters);
     const { rows } = await postgresService.query(
       `SELECT COUNT(*)::int AS total
        FROM pharmacy_stock_items si
@@ -112,6 +108,7 @@ export class PharmacyMarketplaceListingRepository {
     prescriptionRequired: boolean;
     securedPrescriptionRequired: boolean;
     controlledSubstanceFlag: boolean;
+    isParapharmacy: boolean;
   } | null> {
     const { rows } = await postgresService.query(
       `SELECT
@@ -126,7 +123,8 @@ export class PharmacyMarketplaceListingRepository {
          COALESCE(mc.requires_secure_flow, false) AS secured_prescription_required,
          COALESCE(mc.is_controlled, false) AS controlled_substance_flag,
          mc.is_marketplace_eligible AS catalog_marketplace_eligible,
-         mc.marketplace_block_reason AS catalog_marketplace_block_reason
+         mc.marketplace_block_reason AS catalog_marketplace_block_reason,
+         COALESCE(mc.is_parapharmacy, false) AS is_parapharmacy
        FROM pharmacy_stock_items si
        LEFT JOIN medication_catalog mc ON mc.id = si.medication_catalog_id
        WHERE si.id = $1
@@ -162,6 +160,7 @@ export class PharmacyMarketplaceListingRepository {
       securedPrescriptionRequired: flags.securedPrescriptionRequired,
       controlledSubstanceFlag: flags.controlledSubstanceFlag,
       availabilityStatus: flags.availabilityStatus as MedicationAvailabilityStatus,
+      isParapharmacy: Boolean(row.is_parapharmacy),
     };
   }
 
@@ -196,7 +195,8 @@ export class PharmacyMarketplaceListingRepository {
          l.image_url,
          l.category_label,
          COALESCE(l.is_publicly_visible, false) AS is_publicly_visible,
-         (l.id IS NOT NULL) AS has_listing
+         (l.id IS NOT NULL) AS has_listing,
+         COALESCE(mc.is_parapharmacy, false) AS is_parapharmacy
        FROM pharmacy_stock_items si
        LEFT JOIN medication_catalog mc ON mc.id = si.medication_catalog_id
        LEFT JOIN pharmacy_marketplace_listings l
@@ -304,46 +304,70 @@ export class PharmacyMarketplaceListingRepository {
     );
     return rowToListing(rows[0] as Record<string, unknown>);
   }
-}
 
-function buildWhere(
-  pharmacyTenantId: string,
-  filters: PharmacyMarketplaceProductFilters,
-): { where: string[]; params: unknown[] } {
-  const where = [
-    "si.pharmacy_tenant_id = $1",
-    MARKETPLACE_ELIGIBILITY_SQL,
-  ];
-  const params: unknown[] = [pharmacyTenantId];
-  let idx = 2;
+  async countFacets(
+    pharmacyTenantId: string,
+    filters: MarketplaceProductFilterInput = {},
+  ): Promise<PharmacyMarketplaceFacets> {
+    const { where, params } = buildMarketplaceProductWhere(pharmacyTenantId, {
+      ...filters,
+      catalogSegment: undefined,
+      listingSubcategory: undefined,
+      visibleOnly: undefined,
+      hiddenOnly: undefined,
+    });
+    const whereSql = where.join(" AND ");
 
-  if (filters.search?.trim()) {
-    const term = `%${filters.search.trim()}%`;
-    where.push(
-      `(si.medication_name ILIKE $${idx} OR si.medication_code ILIKE $${idx} OR COALESCE(l.public_title, '') ILIKE $${idx})`,
+    const subSelects = ALL_MARKETPLACE_SUBCATEGORIES.map(
+      (sub) =>
+        `COUNT(*) FILTER (WHERE ${sub.conditionSql})::int AS sub_${sub.key}`,
+    ).join(",\n         ");
+
+    const { rows } = await postgresService.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (
+           WHERE COALESCE(mc.is_parapharmacy, false) = false OR mc.id IS NULL
+         )::int AS pharmacy,
+         COUNT(*) FILTER (
+           WHERE COALESCE(mc.is_parapharmacy, false) = true
+              OR l.regulatory_type IN ('parapharmacy', 'wellness', 'cosmetic', 'supplement', 'fitness', 'wearable')
+         )::int AS parapharmacy,
+         COUNT(*) FILTER (WHERE COALESCE(l.is_publicly_visible, false) = true)::int AS published,
+         COUNT(*) FILTER (WHERE COALESCE(l.is_publicly_visible, false) = false)::int AS unpublished,
+         ${subSelects}
+       FROM pharmacy_stock_items si
+       LEFT JOIN medication_catalog mc ON mc.id = si.medication_catalog_id
+       LEFT JOIN pharmacy_marketplace_listings l
+         ON l.stock_item_id = si.id
+        AND l.pharmacy_tenant_id = si.pharmacy_tenant_id
+       WHERE ${whereSql}`,
+      params,
     );
-    params.push(term);
-    idx++;
-  }
 
-  if (filters.visibleOnly) {
-    where.push(`COALESCE(l.is_publicly_visible, false) = true`);
-  }
-  if (filters.hiddenOnly) {
-    where.push(`COALESCE(l.is_publicly_visible, false) = false`);
-  }
-  if (filters.regulatoryType) {
-    where.push(`l.regulatory_type = $${idx}`);
-    params.push(filters.regulatoryType);
-    idx++;
-  }
-  if (filters.lowStockOnly) {
-    where.push(
-      `si.quantity_available <= si.reorder_threshold AND si.availability_status <> 'not_stocked_anymore'`,
-    );
-  }
+    const row = rows[0] as Record<string, number>;
+    const segments = {
+      pharmacy: { total: Number(row.pharmacy ?? 0), subcategories: {} },
+      parapharmacy: { total: Number(row.parapharmacy ?? 0), subcategories: {} },
+    } as PharmacyMarketplaceFacets["segments"];
 
-  return { where, params };
+    for (const cat of MARKETPLACE_PRODUCT_CATEGORY_TREE) {
+      for (const sub of cat.subcategories) {
+        segments[cat.segment].subcategories[
+          sub.key as MarketplaceListingSubcategory
+        ] = Number(row[`sub_${sub.key}`] ?? 0);
+      }
+    }
+
+    return {
+      total: Number(row.total ?? 0),
+      pharmacy: Number(row.pharmacy ?? 0),
+      parapharmacy: Number(row.parapharmacy ?? 0),
+      published: Number(row.published ?? 0),
+      unpublished: Number(row.unpublished ?? 0),
+      segments,
+    };
+  }
 }
 
 function buildOrderBy(
@@ -397,6 +421,7 @@ function rowToListItem(row: Record<string, unknown>): PharmacyMarketplaceProduct
     categoryLabel: row.category_label ? String(row.category_label) : null,
     isPubliclyVisible: Boolean(row.is_publicly_visible),
     hasListing: Boolean(row.has_listing),
+    isParapharmacy: Boolean(row.is_parapharmacy),
   };
 }
 

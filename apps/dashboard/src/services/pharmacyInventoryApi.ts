@@ -41,6 +41,9 @@ export interface ApiPharmacyStockListItem {
   prescriptionRequired: boolean;
   securedPrescriptionRequired: boolean;
   controlledSubstanceFlag: boolean;
+  isMarketplaceEligible: boolean;
+  hasMarketplaceListing: boolean;
+  isParapharmacy: boolean;
 }
 
 export interface ListPharmacyStockParams {

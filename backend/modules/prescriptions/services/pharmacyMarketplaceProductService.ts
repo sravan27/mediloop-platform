@@ -17,6 +17,12 @@ import {
   type MarketplaceProductSortKey,
   type PharmacyMarketplaceProductFilters,
 } from "../repositories/pharmacyMarketplaceListingRepository.ts";
+import {
+  findMarketplaceSubcategoryDef,
+  type MarketplaceCatalogSegment,
+  type MarketplaceListingSubcategory,
+} from "../catalog/marketplaceProductCategoryTree.ts";
+import type { PharmacyMarketplaceFacets } from "../types/pharmacyMarketplaceFacets.ts";
 import type {
   PharmacyMarketplaceProductListItem,
   UpsertPharmacyMarketplaceListingBody,
@@ -33,6 +39,8 @@ const MAX_LIST_LIMIT = 200;
 
 export interface ListPharmacyMarketplaceProductsQuery {
   search?: string | null;
+  catalogSegment?: string | null;
+  listingSubcategory?: string | null;
   visible?: string | null;
   hidden?: string | null;
   regulatoryType?: string | null;
@@ -60,6 +68,35 @@ export class PharmacyMarketplaceProductService {
       this.repo.countEligibleProducts(actor.tenantId, filters),
     ]);
     return { items, total };
+  }
+
+  async getFacets(
+    actor: PrescriptionActor,
+    query: ListPharmacyMarketplaceProductsQuery = {},
+  ): Promise<PharmacyMarketplaceFacets> {
+    requirePharmacyCapability(actor, "pharmacy.marketplace.read");
+    const filters = parseFacetQuery(query);
+    return await this.repo.countFacets(actor.tenantId, filters);
+  }
+
+  /** Create or refresh a draft listing from inventory (publish flow entry). */
+  async publishFromStock(
+    actor: PrescriptionActor,
+    stockItemId: string,
+  ): Promise<PharmacyMarketplaceProductListItem> {
+    const id = parseStockItemId(stockItemId);
+    const stock = await this.repo.findEligibleStockRow(id, actor.tenantId);
+    if (!stock) {
+      throw PrescriptionServiceError.notFound(
+        "marketplace_product_not_eligible",
+        "Stock item not found or not eligible for marketplace listing.",
+      );
+    }
+    return await this.upsert(actor, id, {
+      publicTitle: stock.medicationName,
+      regulatoryType: stock.isParapharmacy ? "parapharmacy" : "otc",
+      isPubliclyVisible: false,
+    });
   }
 
   async getByStockItemId(
@@ -145,13 +182,25 @@ export class PharmacyMarketplaceProductService {
   }
 }
 
+const SEGMENTS = new Set(["pharmacy", "parapharmacy"]);
+
 function parseListQuery(
   query: ListPharmacyMarketplaceProductsQuery,
 ): PharmacyMarketplaceProductFilters {
   const visible = parseTruthyFlag(query.visible);
   const hidden = parseTruthyFlag(query.hidden);
+  const segmentRaw = query.catalogSegment?.trim().toLowerCase();
+  const subRaw = query.listingSubcategory?.trim();
   return {
     search: query.search?.trim() || null,
+    catalogSegment: segmentRaw && SEGMENTS.has(segmentRaw)
+      ? segmentRaw as MarketplaceCatalogSegment
+      : undefined,
+    listingSubcategory: subRaw && findMarketplaceSubcategoryDef(
+        subRaw as MarketplaceListingSubcategory,
+      )
+      ? subRaw as MarketplaceListingSubcategory
+      : undefined,
     visibleOnly: visible && !hidden ? true : undefined,
     hiddenOnly: hidden && !visible ? true : undefined,
     regulatoryType: query.regulatoryType
@@ -162,6 +211,17 @@ function parseListQuery(
     sortDir: parseSortDir(query.sortDir),
     limit: parseLimit(query.limit),
     offset: parseOffset(query.offset),
+  };
+}
+
+function parseFacetQuery(
+  query: ListPharmacyMarketplaceProductsQuery,
+): PharmacyMarketplaceProductFilters {
+  const parsed = parseListQuery(query);
+  return {
+    search: parsed.search,
+    regulatoryType: parsed.regulatoryType,
+    lowStockOnly: parsed.lowStockOnly,
   };
 }
 

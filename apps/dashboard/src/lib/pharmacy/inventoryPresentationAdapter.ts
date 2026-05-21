@@ -52,6 +52,12 @@ export function mapInventoryItemToPresentation(
     badges.push({ id: "under-order", label: "Under order", tone: "muted" });
   }
 
+  if (item.hasMarketplaceListing) {
+    badges.push({ id: "marketplace", label: "On marketplace", tone: "success" });
+  } else if (item.isMarketplaceEligible && !item.prescriptionRequired && !item.controlledSubstanceFlag) {
+    badges.push({ id: "marketplace-eligible", label: "Marketplace eligible", tone: "muted" });
+  }
+
   const regulatoryBadges: CatalogPresentationModel["regulatoryBadges"] = [];
   if (item.prescriptionRequired) {
     regulatoryBadges.push({

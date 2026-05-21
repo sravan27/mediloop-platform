@@ -40,12 +40,15 @@ import { MarketplaceProductFilterPanel } from "@/components/pharmacy/Marketplace
 import { MarketplaceProductEditDialog } from "@/components/pharmacy/MarketplaceProductEditDialog";
 import { MarketplaceProductPreviewDialog } from "@/components/pharmacy/MarketplaceProductPreviewDialog";
 import {
+  buildMarketplaceFacetParams,
   buildMarketplaceListParams,
   marketplaceHasActiveFilters,
+  marketplaceSubcategoryLabel,
   type MarketplaceBrowseFilters,
 } from "@/lib/pharmacy/marketplaceProductBrowseLogic";
 import { marketplaceProductItemKey } from "@/lib/pharmacy/marketplaceProductPresentationAdapter";
 import {
+  fetchPharmacyMarketplaceFacets,
   listPharmacyMarketplaceProducts,
   upsertPharmacyMarketplaceListing,
   type ApiPharmacyMarketplaceProduct,
@@ -101,6 +104,7 @@ function PharmacyMarketplaceProductsInner() {
   const { sortBy, sortDir } = parseSortValue(sortValue);
   const activeFilters = { ...filters, search: debouncedSearch };
   const hasActiveFilters = marketplaceHasActiveFilters(activeFilters);
+  const facetParams = buildMarketplaceFacetParams(activeFilters);
   const queryParams = buildMarketplaceListParams(
     activeFilters,
     sortBy,
@@ -108,6 +112,12 @@ function PharmacyMarketplaceProductsInner() {
     currentPage,
     itemsPerPage,
   );
+
+  const { data: facets, isLoading: facetsLoading } = useQuery({
+    queryKey: ["pharmacy-marketplace-facets", workspaceScope?.tenantId, facetParams],
+    queryFn: () => fetchPharmacyMarketplaceFacets(facetParams),
+    enabled: pharmacyApiEnabled,
+  });
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ["pharmacy-marketplace-products", workspaceScope?.tenantId, queryParams],
@@ -142,6 +152,8 @@ function PharmacyMarketplaceProductsInner() {
       onChange={setFilters}
       onClear={clearFilters}
       hasActiveFilters={marketplaceHasActiveFilters(filters)}
+      facets={facets}
+      facetsLoading={facetsLoading}
     />
   );
 
@@ -204,6 +216,38 @@ function PharmacyMarketplaceProductsInner() {
                   <Badge variant="secondary" className="bg-violet-100 text-violet-700">
                     Search: {debouncedSearch}
                     <button type="button" className="ml-2" onClick={() => setSearch("")}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ) : null}
+                {filters.catalogSegment ? (
+                  <Badge variant="secondary" className="bg-violet-100 text-violet-700">
+                    {filters.catalogSegment}
+                    <button
+                      type="button"
+                      className="ml-2"
+                      onClick={() =>
+                        setFilters({
+                          ...filters,
+                          catalogSegment: undefined,
+                          listingSubcategory: undefined,
+                        })
+                      }
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ) : null}
+                {filters.listingSubcategory ? (
+                  <Badge variant="secondary" className="bg-violet-100 text-violet-700">
+                    {marketplaceSubcategoryLabel(filters.listingSubcategory)}
+                    <button
+                      type="button"
+                      className="ml-2"
+                      onClick={() =>
+                        setFilters({ ...filters, listingSubcategory: undefined })
+                      }
+                    >
                       <X className="h-3 w-3" />
                     </button>
                   </Badge>

@@ -1,7 +1,7 @@
 -- Migration 101: Pharmacy marketplace listings (sellable public products)
 --
--- Per-pharmacy rows linking operational stock to optional public listing metadata.
--- Distinct from medication_catalog (reference) and catalog_products (platform storefront).
+-- Publication overlay on pharmacy_stock_items (and linked medication_catalog rows).
+-- Not a separate product universe — see docs/architecture/pharmacy-catalog-marketplace-architecture.md.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 

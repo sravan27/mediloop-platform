@@ -1,9 +1,12 @@
 /**
  * Pharmacy marketplace compliance — sellable OTC/parapharmacy only.
  *
- * Separate from medication_catalog (reference databank) and catalog_products
- * (platform public storefront). Stock-sourced listings must never expose Rx,
- * secured, or controlled medicines.
+ * Marketplace listings are a publication layer on stock linked to
+ * medication_catalog (master professional catalog), not a separate product
+ * universe. See docs/architecture/pharmacy-catalog-marketplace-architecture.md.
+ *
+ * Rx / secured / controlled catalog rows remain pharmacist-only; they must
+ * never appear in marketplace management or public listing APIs.
  */
 
 import { PrescriptionServiceError } from "../services/errors.ts";

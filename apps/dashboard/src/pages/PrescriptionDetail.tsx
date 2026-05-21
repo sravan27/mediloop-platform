@@ -70,6 +70,7 @@ import {
   type ApiPrescriptionItem,
   type ApiRecurringPlan,
 } from "@/services/prescriptionsApi";
+import { formatDosageSummaryDisplay } from "@/lib/prescriptions/structuredDosage";
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -96,19 +97,7 @@ function formatDateTime(iso: string | null | undefined): string {
  * `dose_amount`, `frequency_per_day`, `duration_days`.
  */
 function describeDose(item: ApiPrescriptionItem): string {
-  const parts: string[] = [];
-  if (item.doseAmount != null) {
-    parts.push(`${item.doseAmount}${item.doseUnit ? ` ${item.doseUnit}` : ""}`);
-  } else if (item.strength) {
-    parts.push(item.strength);
-  }
-  if (item.frequencyPerDay != null && item.frequencyPerDay > 0) {
-    parts.push(`${item.frequencyPerDay}× / day`);
-  }
-  if (item.durationDays != null && item.durationDays > 0) {
-    parts.push(`${item.durationDays} day${item.durationDays === 1 ? "" : "s"}`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : "—";
+  return formatDosageSummaryDisplay(item);
 }
 
 interface RecurringStripProps {

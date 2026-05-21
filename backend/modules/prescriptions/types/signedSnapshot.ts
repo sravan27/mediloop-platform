@@ -26,6 +26,7 @@
  *    same transaction.
  */
 
+import type { StructuredDosage } from "../dosage/structuredDosage.ts";
 import type {
   CountryCode,
   PrescriberType,
@@ -71,6 +72,7 @@ export interface SignedSnapshotItem {
   prescribedQuantity: number;
   route: string | null;
   strength: string | null;
+  structuredDosage: StructuredDosage | null;
   substitutionAllowed: boolean;
   unit: string;
 }

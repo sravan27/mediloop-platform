@@ -59,6 +59,7 @@ Deno.test("secured canonical hash stable across runs", testOpts, async () => {
     genericGroupCode: null,
     isControlledOrSecured: false,
     instructions: null,
+    structuredDosage: null,
     createdAt: "2026-05-13T00:00:00.000Z",
   }];
   const payload = buildSecuredCanonicalPayload(rx, items, null);

@@ -1,3 +1,4 @@
+import type { StructuredDosage } from "../dosage/structuredDosage.ts";
 import type {
   CountryCode,
   Jurisdiction,
@@ -89,6 +90,7 @@ export interface PrescriptionItem {
   genericGroupCode: string | null;
   isControlledOrSecured: boolean;
   instructions: string | null;
+  structuredDosage: StructuredDosage | null;
   createdAt: string;
 }
 
@@ -149,6 +151,7 @@ export interface AddPrescriptionItemInput {
   genericGroupCode?: string | null;
   isControlledOrSecured?: boolean;
   instructions?: string | null;
+  structuredDosage?: StructuredDosage | null;
 }
 
 /**

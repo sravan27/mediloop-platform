@@ -138,6 +138,7 @@ function fakeRxItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem
     genericGroupCode: "GG-PARA",
     isControlledOrSecured: false,
     instructions: null,
+    structuredDosage: null,
     createdAt: "2026-05-13T03:00:00.000Z",
     ...overrides,
   };

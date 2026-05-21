@@ -1,3 +1,4 @@
+import { formatDosageSummary } from "../dosage/structuredDosage.ts";
 import type {
   PharmacyStockItem,
   PreparationAvailabilityTag,
@@ -150,6 +151,7 @@ export function computeItemAvailability(
     medicationCodeSystem: item.medicationCodeSystem,
     medicationName: item.medicationName,
     prescribedQuantity: prescribed,
+    dosageSummary: formatDosageSummary(item),
     primaryTag,
     tags,
     hasGenericAlternative,

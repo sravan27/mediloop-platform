@@ -37,6 +37,7 @@
  */
 
 import { buildAuthHeaders, MEDILOOP_API_BASE } from "@/lib/activeContext";
+import type { StructuredDosage } from "@/lib/prescriptions/structuredDosage";
 
 // ---------------------------------------------------------------------------
 // Wire types (backend shape, camelCase)
@@ -125,6 +126,7 @@ export interface ApiPrescriptionItem {
   genericGroupCode: string | null;
   isControlledOrSecured: boolean;
   instructions: string | null;
+  structuredDosage: StructuredDosage | null;
   createdAt: string;
 }
 
@@ -384,6 +386,7 @@ export interface AddPrescriptionItemBody {
   genericGroupCode?: string | null;
   isControlledOrSecured?: boolean;
   instructions?: string | null;
+  structuredDosage?: StructuredDosage | null;
 }
 
 /** POST /api/prescriptions/:id/items — adds one medication line. */

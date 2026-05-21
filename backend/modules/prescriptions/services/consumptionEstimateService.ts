@@ -56,6 +56,7 @@ import {
 } from "../repositories/index.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import { extractConsumptionInputs } from "../dosage/structuredDosage.ts";
 import type {
   ComputedConsumption,
   ConsumptionEstimateSource,
@@ -171,6 +172,7 @@ export class ConsumptionEstimateService {
       | "prescribedQuantity"
       | "doseAmount"
       | "frequencyPerDay"
+      | "structuredDosage"
       | "boxSize"
       | "medicationCode"
       | "genericGroupCode"
@@ -190,11 +192,21 @@ export class ConsumptionEstimateService {
       bufferDays = resolveRefillBuffer(policy).bufferDays;
     }
 
+    const consumption = extractConsumptionInputs(input.item);
+    if (!consumption.canEstimate) {
+      throw PrescriptionServiceError.badRequest(
+        "missing_consumption_inputs",
+        consumption.requiresManualReview
+          ? "Dosage schedule requires manual review; cannot auto-compute refill estimate."
+          : "Prescription item is missing computable frequency; cannot compute depletion.",
+      );
+    }
+
     const computed = computeConsumption(
       {
         prescribedQuantity: input.item.prescribedQuantity,
-        doseAmount: input.item.doseAmount,
-        frequencyPerDay: input.item.frequencyPerDay,
+        doseAmount: consumption.doseAmount,
+        frequencyPerDay: consumption.frequencyPerDay,
       },
       input.dispensedAt,
       bufferDays,

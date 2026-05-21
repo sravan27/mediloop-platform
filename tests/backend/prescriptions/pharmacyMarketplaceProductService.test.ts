@@ -1,0 +1,144 @@
+/**
+ * Pharmacy marketplace product service — unit tests (mocked repository).
+ */
+
+import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { PharmacyMarketplaceProductService } from "../../../backend/modules/prescriptions/services/pharmacyMarketplaceProductService.ts";
+import type { PharmacyMarketplaceListingRepository } from "../../../backend/modules/prescriptions/repositories/pharmacyMarketplaceListingRepository.ts";
+import type { PharmacyMarketplaceProductListItem } from "../../../backend/modules/prescriptions/types/pharmacyMarketplaceProduct.ts";
+import type { PrescriptionActor } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
+import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
+
+const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
+
+const actor: PrescriptionActor = {
+  userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  role: "pharmacist",
+  tenantId: "66666666-6666-4666-8666-666666666666",
+  membershipId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+};
+
+const eligibleItem: PharmacyMarketplaceProductListItem = {
+  stockItemId: "11111111-1111-4111-8111-111111111111",
+  listingId: null,
+  medicationCode: "123",
+  medicationCodeSystem: "CIP",
+  medicationName: "Vitamin C",
+  medicationCatalogId: null,
+  catalogDisplayName: null,
+  quantityAvailable: 10,
+  reorderThreshold: 5,
+  availabilityStatus: "in_stock",
+  isLowStock: false,
+  salePrice: 9.99,
+  regulatoryType: null,
+  publicTitle: "Vitamin C",
+  publicSubtitle: null,
+  publicDescription: null,
+  publicPrice: null,
+  imageUrl: null,
+  categoryLabel: null,
+  isPubliclyVisible: false,
+  hasListing: false,
+};
+
+function mockRepo(
+  overrides: Partial<PharmacyMarketplaceListingRepository> = {},
+): PharmacyMarketplaceListingRepository {
+  return {
+    listEligibleProducts: async () => [eligibleItem],
+    countEligibleProducts: async () => 1,
+    findProductByStockItemId: async () => eligibleItem,
+    findEligibleStockRow: async () => ({
+      stockItemId: eligibleItem.stockItemId,
+      medicationName: eligibleItem.medicationName,
+      medicationCatalogId: null,
+      quantityAvailable: 10,
+      reorderThreshold: 5,
+      availabilityStatus: "in_stock",
+      salePrice: 9.99,
+      prescriptionRequired: false,
+      securedPrescriptionRequired: false,
+      controlledSubstanceFlag: false,
+    }),
+    findListingByStockItemId: async () => null,
+    upsertListing: async () => ({
+      id: "22222222-2222-4222-8222-222222222222",
+      pharmacyTenantId: actor.tenantId,
+      stockItemId: eligibleItem.stockItemId,
+      regulatoryType: "parapharmacy",
+      publicTitle: "Vitamin C",
+      publicSubtitle: null,
+      publicDescription: null,
+      publicPrice: null,
+      imageUrl: null,
+      categoryLabel: null,
+      isPubliclyVisible: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }),
+    ...overrides,
+  } as PharmacyMarketplaceListingRepository;
+}
+
+Deno.test("list returns eligible marketplace products", testOpts, async () => {
+  const service = new PharmacyMarketplaceProductService(mockRepo());
+  const result = await service.list(actor, {});
+  assertEquals(result.total, 1);
+  assertEquals(result.items[0].medicationName, "Vitamin C");
+});
+
+Deno.test("upsert rejects Rx regulation type", testOpts, async () => {
+  const service = new PharmacyMarketplaceProductService(mockRepo());
+  await assertRejects(
+    () =>
+      service.upsert(actor, eligibleItem.stockItemId, {
+        regulatoryType: "prescription_required",
+      }),
+    PrescriptionServiceError,
+  );
+});
+
+Deno.test("upsert toggles visibility for eligible stock", testOpts, async () => {
+  let visible = false;
+  const repo = mockRepo({
+    upsertListing: async (input) => {
+      visible = input.isPubliclyVisible;
+      return {
+        id: "22222222-2222-4222-8222-222222222222",
+        pharmacyTenantId: actor.tenantId,
+        stockItemId: eligibleItem.stockItemId,
+        regulatoryType: "parapharmacy",
+        publicTitle: input.publicTitle,
+        publicSubtitle: null,
+        publicDescription: null,
+        publicPrice: null,
+        imageUrl: null,
+        categoryLabel: null,
+        isPubliclyVisible: input.isPubliclyVisible,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    },
+    findProductByStockItemId: async () => ({
+      ...eligibleItem,
+      isPubliclyVisible: visible,
+      hasListing: true,
+    }),
+  });
+  const service = new PharmacyMarketplaceProductService(repo);
+  const updated = await service.upsert(actor, eligibleItem.stockItemId, {
+    isPubliclyVisible: true,
+  });
+  assertEquals(updated.isPubliclyVisible, true);
+});
+
+Deno.test("getByStockItemId 404 when not eligible", testOpts, async () => {
+  const service = new PharmacyMarketplaceProductService(
+    mockRepo({ findProductByStockItemId: async () => null }),
+  );
+  await assertRejects(
+    () => service.getByStockItemId(actor, eligibleItem.stockItemId),
+    PrescriptionServiceError,
+  );
+});

@@ -11,6 +11,10 @@ export const PHARMACY_OPERATIONAL_NAV = {
     path: "/pharmacy/inventory",
     label: "Inventory",
   },
+  marketplaceProducts: {
+    path: "/pharmacy/marketplace-products",
+    label: "Marketplace products",
+  },
   reorderProposals: {
     path: "/pharmacy/reorder-proposals",
     label: "Reorder Proposals",
@@ -25,6 +29,7 @@ export function isPharmacyOperationalPath(pathname: string): boolean {
   return (
     pathname === PHARMACY_OPERATIONAL_NAV.medicationCatalog.path ||
     pathname === PHARMACY_OPERATIONAL_NAV.inventory.path ||
+    pathname.startsWith(PHARMACY_OPERATIONAL_NAV.marketplaceProducts.path) ||
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.reorderProposals.path) ||
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.supplierOrders.path)
   );
@@ -38,6 +43,9 @@ export function pharmacyOperationalNavItemForPath(
   }
   if (pathname === PHARMACY_OPERATIONAL_NAV.inventory.path) {
     return "inventory";
+  }
+  if (pathname.startsWith(PHARMACY_OPERATIONAL_NAV.marketplaceProducts.path)) {
+    return "marketplaceProducts";
   }
   if (pathname.startsWith(PHARMACY_OPERATIONAL_NAV.reorderProposals.path)) {
     return "reorderProposals";

@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/auth/useAuth";
 import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 import {
   Home,
-  ShoppingCart,
+  Store,
   FileText,
   Users,
   Settings,
@@ -107,15 +107,6 @@ const PharmacistNavigation = ({
           active={isPharmacyDashboardHome}
         />
 
-        {canViewProducts && (
-          <SidebarLink
-            icon={<ShoppingCart className="h-4 w-4" />}
-            label="Products"
-            onClick={() => navigateToLink("/products")}
-            active={isLinkActive("/products")}
-          />
-        )}
-
         {canViewPrescriptions && (
           <SidebarLink
             icon={<FileText className="h-4 w-4" />}
@@ -176,6 +167,17 @@ const PharmacistNavigation = ({
               navigate(PHARMACY_OPERATIONAL_NAV.inventory.path);
             }}
           />
+          {canViewProducts ? (
+            <SidebarSubItem
+              icon={<Store className="h-4 w-4" />}
+              label={PHARMACY_OPERATIONAL_NAV.marketplaceProducts.label}
+              isActive={activeOperationsItem === "marketplaceProducts"}
+              onClick={() => {
+                setIsOperationsOpen(true);
+                navigate(PHARMACY_OPERATIONAL_NAV.marketplaceProducts.path);
+              }}
+            />
+          ) : null}
           <SidebarSubItem
             icon={<ClipboardList className="h-4 w-4" />}
             label={PHARMACY_OPERATIONAL_NAV.reorderProposals.label}

@@ -11,6 +11,9 @@ describe("pharmacyOperationalNav", () => {
       true,
     );
     expect(isPharmacyOperationalPath("/pharmacy/inventory")).toBe(true);
+    expect(
+      isPharmacyOperationalPath("/pharmacy/marketplace-products"),
+    ).toBe(true);
     expect(isPharmacyOperationalPath("/pharmacy/reorder-proposals")).toBe(
       true,
     );
@@ -28,6 +31,9 @@ describe("pharmacyOperationalNav", () => {
     expect(pharmacyOperationalNavItemForPath("/pharmacy/inventory")).toBe(
       "inventory",
     );
+    expect(
+      pharmacyOperationalNavItemForPath("/pharmacy/marketplace-products"),
+    ).toBe("marketplaceProducts");
     expect(
       pharmacyOperationalNavItemForPath("/pharmacy/reorder-proposals"),
     ).toBe("reorderProposals");

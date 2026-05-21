@@ -202,7 +202,7 @@ export function PharmacyMedicationCatalogDetailBrowsePage() {
                 className="w-full bg-gradient-to-r from-teal-600 to-cyan-600 py-6 text-white hover:from-teal-700 hover:to-cyan-700"
                 onClick={() => setStockModalOpen(true)}
               >
-                Add to pharmacy stock
+                Add to Stock
               </Button>
             ) : null}
           </div>

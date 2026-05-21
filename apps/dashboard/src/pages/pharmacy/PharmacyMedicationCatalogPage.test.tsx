@@ -79,6 +79,15 @@ function renderPage() {
   );
 }
 
+function getAddToStockActionButton() {
+  const buttons = screen.getAllByRole("button", { name: /add to stock/i });
+  const actionButton = buttons.find((element) => element.tagName === "BUTTON");
+  if (!actionButton) {
+    throw new Error("Expected an Add to stock action button");
+  }
+  return actionButton;
+}
+
 describe("PharmacyMedicationCatalogBrowsePage", () => {
   beforeEach(() => {
     mockNavigate.mockReset();
@@ -96,32 +105,82 @@ describe("PharmacyMedicationCatalogBrowsePage", () => {
     expect(screen.getByLabelText("Sort by")).toBeTruthy();
   });
 
-  it("shows Add to pharmacy stock and no marketplace cart action after search", async () => {
+  it("loads and renders the first page without a search term", async () => {
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText(/search name, code, active substance/i), {
-      target: { value: "doli" },
+    await waitFor(() => {
+      expect(searchPharmacyMedicationCatalog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sortBy: "name",
+          sortDir: "asc",
+          limit: 20,
+          offset: 0,
+        }),
+      );
     });
-    expect(
-      await screen.findByRole("button", { name: /add to stock/i }),
-    ).toBeTruthy();
+    expect(searchPharmacyMedicationCatalog).toHaveBeenCalledWith(
+      expect.not.objectContaining({ search: expect.any(String) }),
+    );
+    expect(await screen.findByText("Doliprane 500 mg")).toBeTruthy();
+    expect(screen.queryByText(/enter at least 2 characters/i)).toBeNull();
+  });
+
+  it("shows Add to Stock and no marketplace cart action on initial load", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(getAddToStockActionButton()).toBeTruthy();
+    });
     expect(screen.queryByRole("button", { name: /add to cart/i })).toBeNull();
+  });
+
+  it("filters results when search input changes", async () => {
+    renderPage();
+    await waitFor(() => expect(searchPharmacyMedicationCatalog).toHaveBeenCalled());
+    vi.mocked(searchPharmacyMedicationCatalog).mockClear();
+    fireEvent.change(screen.getByPlaceholderText(/search name, code, active substance/i), {
+      target: { value: "morphine" },
+    });
+    await waitFor(() => {
+      expect(searchPharmacyMedicationCatalog).toHaveBeenCalledWith(
+        expect.objectContaining({ search: "morphine" }),
+      );
+    });
   });
 
   it("renders regulated badges on medication cards", async () => {
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText(/search name, code, active substance/i), {
-      target: { value: "doli" },
-    });
     expect(await screen.findByText("Prescription required")).toBeTruthy();
     expect(await screen.findByText("BDPM")).toBeTruthy();
   });
 
+  it("shows empty state only when the catalog returns no rows", async () => {
+    vi.mocked(searchPharmacyMedicationCatalog).mockResolvedValue({
+      items: [],
+      total: 0,
+    });
+    renderPage();
+    expect(await screen.findByText("No matches")).toBeTruthy();
+    expect(screen.queryByText("Doliprane 500 mg")).toBeNull();
+  });
+
+  it("paginates without a search term", async () => {
+    vi.mocked(searchPharmacyMedicationCatalog).mockResolvedValue({
+      items: [catalogRow],
+      total: 25,
+    });
+    renderPage();
+    await waitFor(() => expect(searchPharmacyMedicationCatalog).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "2" }));
+    await waitFor(() => {
+      expect(searchPharmacyMedicationCatalog).toHaveBeenCalledWith(
+        expect.objectContaining({ offset: 20, limit: 20 }),
+      );
+    });
+  });
+
   it("opens add-to-stock modal from card action", async () => {
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText(/search name, code, active substance/i), {
-      target: { value: "doli" },
-    });
-    fireEvent.click(await screen.findByRole("button", { name: /add to stock/i }));
+    await waitFor(() => expect(getAddToStockActionButton()).toBeTruthy());
+    fireEvent.click(getAddToStockActionButton());
     expect(
       await screen.findByText(
         /private pharmacy stock.*will not appear in the public marketplace/i,
@@ -131,9 +190,6 @@ describe("PharmacyMedicationCatalogBrowsePage", () => {
 
   it("navigates to detail route when a card is clicked", async () => {
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText(/search name, code, active substance/i), {
-      target: { value: "doli" },
-    });
     fireEvent.click(await screen.findByText("Doliprane 500 mg"));
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith(

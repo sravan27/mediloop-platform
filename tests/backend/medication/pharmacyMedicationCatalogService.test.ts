@@ -3,6 +3,7 @@
  */
 
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import type { MedicationCatalogSearchFilters } from "../../../backend/modules/medication/repositories/medicationCatalogSearchRepository.ts";
 import { PharmacyMedicationCatalogService } from "../../../backend/modules/medication/services/pharmacyMedicationCatalogService.ts";
 import type { MedicationCatalogSearchRepository } from "../../../backend/modules/medication/repositories/medicationCatalogSearchRepository.ts";
 import type { PrescriptionActor } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
@@ -108,6 +109,30 @@ Deno.test({
     PrescriptionServiceError,
   );
   assertEquals(err.code, "role_cannot_access_pharmacy");
+});
+
+Deno.test({
+  name: "pharmacy catalog search allows empty query with default name sort",
+  ...testOpts,
+}, async () => {
+  let capturedFilters: MedicationCatalogSearchFilters | null = null;
+  const repo = {
+    search: async (filters: MedicationCatalogSearchFilters) => {
+      capturedFilters = filters;
+      return { items: [rxRow], total: 1 };
+    },
+  } as unknown as MedicationCatalogSearchRepository;
+
+  const service = new PharmacyMedicationCatalogService(repo);
+  await service.search(pharmacist, { limit: 20, offset: 0 });
+
+  assertEquals(capturedFilters !== null, true);
+  const filters = capturedFilters as unknown as MedicationCatalogSearchFilters;
+  assertEquals(filters.search, undefined);
+  assertEquals(filters.sortBy, "name");
+  assertEquals(filters.sortDir, "asc");
+  assertEquals(filters.limit, 20);
+  assertEquals(filters.activeOnly, true);
 });
 
 Deno.test({

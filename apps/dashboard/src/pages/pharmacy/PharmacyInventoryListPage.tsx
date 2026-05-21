@@ -318,12 +318,12 @@ function PharmacyInventoryListInner() {
                 }
               />
             ) : (
-              <Table>
+              <Table className="[&_td]:align-top">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Databank</TableHead>
-                    <TableHead>Code / batch</TableHead>
+                    <TableHead className="min-w-[10rem]">Product</TableHead>
+                    <TableHead className="min-w-[8rem]">Databank</TableHead>
+                    <TableHead className="font-mono text-xs">Code / batch</TableHead>
                     <TableHead className="text-right">Available</TableHead>
                     <TableHead className="text-right">Reserved</TableHead>
                     <TableHead className="text-right">Reorder at</TableHead>
@@ -343,11 +343,11 @@ function PharmacyInventoryListInner() {
                         setDrawerOpen(true);
                       }}
                     >
-                      <TableCell className="font-medium">
+                      <TableCell className="font-medium text-left">
                         {row.medicationName}
                       </TableCell>
                       <TableCell
-                        className="text-sm"
+                        className="text-sm text-left"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {row.medicationCatalogId ? (
@@ -369,7 +369,7 @@ function PharmacyInventoryListInner() {
                           </Button>
                         )}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="font-mono text-xs tabular-nums text-left">
                         <div>{row.medicationCode}</div>
                         {row.batchNumber ? (
                           <div className="text-muted-foreground">
@@ -386,16 +386,16 @@ function PharmacyInventoryListInner() {
                       <TableCell className="text-right tabular-nums">
                         {row.reorderThreshold}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="text-left">
                         <PharmacyStockStatusBadge
                           status={row.availabilityStatus}
                           isLowStock={row.isLowStock}
                         />
                       </TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="text-sm text-left">
                         {supplierHint(row)}
                       </TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="text-sm text-left tabular-nums">
                         {formatDate(row.lastMovementAt)}
                       </TableCell>
                     </TableRow>

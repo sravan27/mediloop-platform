@@ -11,11 +11,19 @@ import { foldAccentsForSearch } from "../services/medicationNormalization.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
+export type MedicationCatalogSortKey = "name" | "substance" | "code";
+
 export interface MedicationCatalogSearchFilters {
   search?: string;
   sourceSystem?: MedicationSourceSystem;
   prescriptionRequired?: boolean;
+  securedPrescriptionRequired?: boolean;
+  controlledSubstanceFlag?: boolean;
   countryCode?: string;
+  dosageForm?: string;
+  atcCode?: string;
+  sortBy?: MedicationCatalogSortKey;
+  sortDir?: "asc" | "desc";
   activeOnly?: boolean;
   limit?: number;
   offset?: number;
@@ -45,6 +53,28 @@ export class MedicationCatalogSearchRepository {
       where.push(`prescription_required = $${params.length}`);
     }
 
+    if (filters.securedPrescriptionRequired === true) {
+      where.push("(requires_secure_flow = true OR is_controlled = true)");
+    } else if (filters.securedPrescriptionRequired === false) {
+      where.push("(requires_secure_flow = false AND is_controlled = false)");
+    }
+
+    if (filters.controlledSubstanceFlag === true) {
+      where.push("is_controlled = true");
+    } else if (filters.controlledSubstanceFlag === false) {
+      where.push("is_controlled = false");
+    }
+
+    if (filters.dosageForm?.trim()) {
+      params.push(`%${filters.dosageForm.trim()}%`);
+      where.push(`dosage_form ILIKE $${params.length}`);
+    }
+
+    if (filters.atcCode?.trim()) {
+      params.push(`${filters.atcCode.trim().toUpperCase()}%`);
+      where.push(`atc_code ILIKE $${params.length}`);
+    }
+
     if (filters.countryCode) {
       params.push(filters.countryCode.toUpperCase());
       where.push(`country_code = $${params.length}`);
@@ -70,6 +100,12 @@ export class MedicationCatalogSearchRepository {
     }
 
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const sortColumn = filters.sortBy === "substance"
+      ? "active_substance"
+      : filters.sortBy === "code"
+      ? "code"
+      : "normalized_display_name";
+    const sortDir = filters.sortDir === "desc" ? "DESC" : "ASC";
 
     const countSql =
       `SELECT COUNT(*)::text AS total FROM medication_catalog ${whereSql}`;
@@ -95,7 +131,7 @@ export class MedicationCatalogSearchRepository {
                             language
                        FROM medication_catalog
                        ${whereSql}
-                      ORDER BY normalized_display_name, code
+                      ORDER BY ${sortColumn} ${sortDir} NULLS LAST, code ASC
                       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
 
     const listParams = [...params, limit, offset];
@@ -109,6 +145,40 @@ export class MedicationCatalogSearchRepository {
       total: Number((countRows[0] as { total: string }).total),
       items: rows.map((r) => rowToPharmacyItem(r as Record<string, unknown>)),
     };
+  }
+
+  async getById(
+    medicationCatalogId: string,
+    runner: Querier = postgresService,
+  ): Promise<PharmacyMedicationCatalogItem | null> {
+    const { rows } = await runner.query(
+      `SELECT id::text AS medication_catalog_id,
+              code,
+              code_system,
+              source_system,
+              COALESCE(normalized_display_name, name) AS normalized_display_name,
+              brand_name,
+              generic_name,
+              active_substance,
+              strength,
+              dosage_form,
+              route,
+              package_unit_count,
+              package_unit_type,
+              atc_code,
+              prescription_required,
+              requires_secure_flow,
+              is_controlled,
+              marketing_authorization_status,
+              country_code,
+              language
+         FROM medication_catalog
+        WHERE id = $1::uuid AND is_active = true
+        LIMIT 1`,
+      [medicationCatalogId],
+    );
+    if (rows.length === 0) return null;
+    return rowToPharmacyItem(rows[0] as Record<string, unknown>);
   }
 }
 

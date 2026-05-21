@@ -64,6 +64,7 @@ import AdherenceDetailPage from "@/pages/adherence/AdherenceDetailPage";
 import PharmacyInboxListPage from "@/pages/pharmacy/PharmacyInboxListPage";
 import PharmacyInventoryListPage from "@/pages/pharmacy/PharmacyInventoryListPage";
 import PharmacyMedicationCatalogPage from "@/pages/pharmacy/PharmacyMedicationCatalogPage";
+import PharmacyMedicationCatalogDetailPage from "@/pages/pharmacy/PharmacyMedicationCatalogDetailPage";
 import PharmacyReorderProposalsPage from "@/pages/pharmacy/PharmacyReorderProposalsPage";
 import PharmacySupplierOrdersPage from "@/pages/pharmacy/PharmacySupplierOrdersPage";
 import SupplierLayout from "@/layouts/SupplierLayout";
@@ -197,6 +198,10 @@ const AppRoutes = () => {
         <Route
           path="/pharmacy/medication-catalog"
           element={<PharmacyMedicationCatalogPage />}
+        />
+        <Route
+          path="/pharmacy/medication-catalog/:medicationCatalogId"
+          element={<PharmacyMedicationCatalogDetailPage />}
         />
         <Route
           path="/pharmacy/inventory"

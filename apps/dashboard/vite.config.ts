@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "@mediloop/catalog-ui": path.resolve(__dirname, "../../packages/catalog-ui/src/index.ts"),
     },
   },
   /** Easier on Windows: less parallel resolve work during dep pre-bundle (reduces esbuild "service was stopped"). */

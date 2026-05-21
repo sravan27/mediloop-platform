@@ -4,7 +4,7 @@
 
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { Context } from "https://deno.land/x/oak@v12.6.1/mod.ts";
-import { listPharmacyMedicationCatalogHandler } from "../../../backend/modules/medication/routes/pharmacyMedicationCatalog.ts";
+import { listPharmacyMedicationCatalogHandler, getPharmacyMedicationCatalogItemHandler } from "../../../backend/modules/medication/routes/pharmacyMedicationCatalog.ts";
 import {
   pharmacyMedicationCatalogService,
   type PharmacyMedicationCatalogService,
@@ -62,6 +62,7 @@ function fabricate(opts: {
 }
 
 const fakeItem = {
+  medicationCatalogId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   code: "3400930000000",
   codeSystem: "CIP13",
   sourceSystem: "BDPM",
@@ -88,6 +89,7 @@ const fakeService: PharmacyMedicationCatalogService = {
     items: [fakeItem],
     total: 1,
   }),
+  getById: async () => fakeItem,
 } as unknown as PharmacyMedicationCatalogService;
 
 Deno.test({
@@ -131,4 +133,44 @@ Deno.test({
   const { ctx, captured } = fabricate({ user: null, activeContext: null });
   await listPharmacyMedicationCatalogHandler(fakeService)(ctx);
   assertEquals(captured.status, 401);
+});
+
+Deno.test({
+  name: "pharmacy medication catalog detail — pharmacist 200",
+  ...testOpts,
+}, async () => {
+  const captured: { status: number; body: unknown } = { status: 0, body: null };
+  const ctx = {
+    state: {
+      user: { id: "pharm-1", role: "pharmacist" },
+      activeContext: {
+        tenantId: PHARMACY_TENANT,
+        membershipId: "mem-1",
+        tenantRole: "pharmacist",
+      },
+    },
+    params: { medicationCatalogId: fakeItem.medicationCatalogId },
+    response: {
+      get status() {
+        return captured.status;
+      },
+      set status(v: number) {
+        captured.status = v;
+      },
+      get body() {
+        return captured.body;
+      },
+      set body(v: unknown) {
+        captured.body = v;
+      },
+    },
+  };
+  await getPharmacyMedicationCatalogItemHandler(fakeService)(
+    ctx as unknown as import("https://deno.land/x/oak@v12.6.1/mod.ts").RouterContext<
+      "/api/pharmacy/medication-catalog/:medicationCatalogId"
+    >,
+  );
+  assertEquals(captured.status, 200);
+  const body = captured.body as { medicationCatalogId: string };
+  assertEquals(body.medicationCatalogId, fakeItem.medicationCatalogId);
 });

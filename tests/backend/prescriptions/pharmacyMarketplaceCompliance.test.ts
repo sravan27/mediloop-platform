@@ -60,6 +60,34 @@ Deno.test("controlled substance blocks marketplace eligibility", testOpts, () =>
   );
 });
 
+Deno.test("catalog marketplace profile blocks when not eligible", testOpts, () => {
+  assertEquals(
+    isStockEligibleForPharmacyMarketplace({
+      prescriptionRequired: false,
+      securedPrescriptionRequired: false,
+      controlledSubstanceFlag: false,
+      availabilityStatus: "in_stock",
+      catalogMarketplaceEligible: false,
+      catalogMarketplaceBlockReason: "prescription_required",
+    }),
+    false,
+  );
+});
+
+Deno.test("catalog marketplace profile allows when eligible", testOpts, () => {
+  assertEquals(
+    isStockEligibleForPharmacyMarketplace({
+      prescriptionRequired: true,
+      securedPrescriptionRequired: false,
+      controlledSubstanceFlag: false,
+      availabilityStatus: "in_stock",
+      catalogMarketplaceEligible: true,
+      catalogMarketplaceBlockReason: null,
+    }),
+    true,
+  );
+});
+
 Deno.test("controlled stock status blocks marketplace eligibility", testOpts, () => {
   assertEquals(
     isStockEligibleForPharmacyMarketplace({

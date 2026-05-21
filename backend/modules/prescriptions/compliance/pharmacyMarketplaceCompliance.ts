@@ -39,6 +39,9 @@ export interface StockCatalogComplianceFlags {
   securedPrescriptionRequired: boolean;
   controlledSubstanceFlag: boolean;
   availabilityStatus: string;
+  /** When stock is linked to medication_catalog, prefer stored profile. */
+  catalogMarketplaceEligible?: boolean | null;
+  catalogMarketplaceBlockReason?: string | null;
 }
 
 /**
@@ -53,6 +56,15 @@ export function isStockEligibleForPharmacyMarketplace(
   }
   if (flags.availabilityStatus === "not_stocked_anymore") {
     return false;
+  }
+  if (flags.catalogMarketplaceBlockReason) {
+    return false;
+  }
+  if (flags.catalogMarketplaceEligible === false) {
+    return false;
+  }
+  if (flags.catalogMarketplaceEligible === true) {
+    return true;
   }
   if (
     flags.prescriptionRequired ||

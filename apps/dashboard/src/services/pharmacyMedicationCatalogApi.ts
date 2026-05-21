@@ -3,6 +3,7 @@ import { buildAuthHeaders } from "@/lib/activeContext";
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
 export type MedicationCatalogSortKey = "name" | "substance" | "code";
+export type MedicationCatalogSegment = "pharmacy" | "parapharmacy";
 
 export type PharmacyMedicationCatalogItem = {
   medicationCatalogId: string;
@@ -22,13 +23,25 @@ export type PharmacyMedicationCatalogItem = {
   prescriptionRequired: boolean;
   securedPrescriptionRequired: boolean;
   controlledSubstanceFlag: boolean;
+  isOtc: boolean;
+  isParapharmacy: boolean;
+  isMarketplaceEligible: boolean;
+  marketplaceBlockReason: string | null;
   marketingAuthorizationStatus: string | null;
   country: string | null;
   language: string | null;
 };
 
-export type PharmacyMedicationCatalogSearchParams = {
+export type MedicationCatalogFacets = {
+  total: number;
+  pharmacy: number;
+  parapharmacy: number;
+  marketplaceEligible: number;
+};
+
+export type PharmacyMedicationCatalogFilterParams = {
   search?: string;
+  catalogSegment?: MedicationCatalogSegment;
   sourceSystem?: string;
   prescriptionRequired?: boolean;
   securedPrescriptionRequired?: boolean;
@@ -36,17 +49,22 @@ export type PharmacyMedicationCatalogSearchParams = {
   country?: string;
   dosageForm?: string;
   atcCode?: string;
-  sortBy?: MedicationCatalogSortKey;
-  sortDir?: "asc" | "desc";
-  limit?: number;
-  offset?: number;
 };
 
-export async function searchPharmacyMedicationCatalog(
-  params: PharmacyMedicationCatalogSearchParams,
-): Promise<{ items: PharmacyMedicationCatalogItem[]; total: number }> {
-  const qs = new URLSearchParams();
+export type PharmacyMedicationCatalogSearchParams =
+  PharmacyMedicationCatalogFilterParams & {
+    sortBy?: MedicationCatalogSortKey;
+    sortDir?: "asc" | "desc";
+    limit?: number;
+    offset?: number;
+  };
+
+function appendCatalogFilterParams(
+  qs: URLSearchParams,
+  params: PharmacyMedicationCatalogFilterParams,
+) {
   if (params.search) qs.set("search", params.search);
+  if (params.catalogSegment) qs.set("catalogSegment", params.catalogSegment);
   if (params.sourceSystem) qs.set("sourceSystem", params.sourceSystem);
   if (params.prescriptionRequired !== undefined) {
     qs.set("prescriptionRequired", String(params.prescriptionRequired));
@@ -60,6 +78,33 @@ export async function searchPharmacyMedicationCatalog(
   if (params.country) qs.set("country", params.country);
   if (params.dosageForm) qs.set("dosageForm", params.dosageForm);
   if (params.atcCode) qs.set("atcCode", params.atcCode);
+}
+
+export async function fetchPharmacyMedicationCatalogFacets(
+  params: PharmacyMedicationCatalogFilterParams,
+): Promise<MedicationCatalogFacets> {
+  const qs = new URLSearchParams();
+  appendCatalogFilterParams(qs, params);
+
+  const res = await fetch(
+    `${API_BASE}/api/pharmacy/medication-catalog/facets?${qs.toString()}`,
+    { headers: buildAuthHeaders() },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      (err as { error?: string }).error ??
+        `Catalog facets failed (${res.status})`,
+    );
+  }
+  return (await res.json()) as MedicationCatalogFacets;
+}
+
+export async function searchPharmacyMedicationCatalog(
+  params: PharmacyMedicationCatalogSearchParams,
+): Promise<{ items: PharmacyMedicationCatalogItem[]; total: number }> {
+  const qs = new URLSearchParams();
+  appendCatalogFilterParams(qs, params);
   if (params.sortBy) qs.set("sortBy", params.sortBy);
   if (params.sortDir) qs.set("sortDir", params.sortDir);
   if (params.limit) qs.set("limit", String(params.limit));

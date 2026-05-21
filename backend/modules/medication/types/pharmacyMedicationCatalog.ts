@@ -25,6 +25,10 @@ export interface PharmacyMedicationCatalogItem {
   /** True when secured signing workflow applies (`requires_secure_flow` or controlled). */
   securedPrescriptionRequired: boolean;
   controlledSubstanceFlag: boolean;
+  isOtc: boolean;
+  isParapharmacy: boolean;
+  isMarketplaceEligible: boolean;
+  marketplaceBlockReason: string | null;
   marketingAuthorizationStatus: string | null;
   country: CountryCode | null;
   language: string | null;

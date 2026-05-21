@@ -27,9 +27,8 @@ const MARKETPLACE_ELIGIBILITY_SQL = `
   AND (
     mc.id IS NULL
     OR (
-      COALESCE(mc.prescription_required, false) = false
-      AND COALESCE(mc.requires_secure_flow, false) = false
-      AND COALESCE(mc.is_controlled, false) = false
+      mc.is_marketplace_eligible = true
+      AND mc.marketplace_block_reason IS NULL
     )
   )
 `;
@@ -125,7 +124,9 @@ export class PharmacyMarketplaceListingRepository {
          si.sale_price,
          COALESCE(mc.prescription_required, false) AS prescription_required,
          COALESCE(mc.requires_secure_flow, false) AS secured_prescription_required,
-         COALESCE(mc.is_controlled, false) AS controlled_substance_flag
+         COALESCE(mc.is_controlled, false) AS controlled_substance_flag,
+         mc.is_marketplace_eligible AS catalog_marketplace_eligible,
+         mc.marketplace_block_reason AS catalog_marketplace_block_reason
        FROM pharmacy_stock_items si
        LEFT JOIN medication_catalog mc ON mc.id = si.medication_catalog_id
        WHERE si.id = $1
@@ -139,6 +140,12 @@ export class PharmacyMarketplaceListingRepository {
       securedPrescriptionRequired: Boolean(row.secured_prescription_required),
       controlledSubstanceFlag: Boolean(row.controlled_substance_flag),
       availabilityStatus: String(row.availability_status),
+      catalogMarketplaceEligible: row.catalog_marketplace_eligible == null
+        ? null
+        : Boolean(row.catalog_marketplace_eligible),
+      catalogMarketplaceBlockReason: row.catalog_marketplace_block_reason == null
+        ? null
+        : String(row.catalog_marketplace_block_reason),
     };
     if (!isStockEligibleForPharmacyMarketplace(flags)) return null;
 

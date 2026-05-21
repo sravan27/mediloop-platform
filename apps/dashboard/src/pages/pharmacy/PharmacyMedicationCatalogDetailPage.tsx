@@ -37,6 +37,17 @@ function RegulatorySummary({ item }: { item: PharmacyMedicationCatalogItem }) {
       {item.controlledSubstanceFlag ? (
         <Badge className="bg-amber-800 hover:bg-amber-800">Controlled</Badge>
       ) : null}
+      {item.isOtc ? <Badge className="bg-emerald-700 hover:bg-emerald-700">OTC</Badge> : null}
+      {item.isParapharmacy ? (
+        <Badge variant="secondary">Parapharmacy</Badge>
+      ) : null}
+      {item.isMarketplaceEligible ? (
+        <Badge className="bg-teal-700 hover:bg-teal-700">Marketplace eligible</Badge>
+      ) : item.marketplaceBlockReason ? (
+        <Badge variant="destructive">
+          Marketplace blocked ({item.marketplaceBlockReason})
+        </Badge>
+      ) : null}
       {item.sourceSystem ? <Badge variant="outline">{item.sourceSystem}</Badge> : null}
     </div>
   );

@@ -40,12 +40,15 @@ import { AddToPharmacyStockModal } from "@/components/pharmacy/AddToPharmacyStoc
 import { MedicationCatalogBrowseCard } from "@/components/pharmacy/MedicationCatalogBrowseCard";
 import { MedicationCatalogFilterPanel } from "@/components/pharmacy/MedicationCatalogFilterPanel";
 import {
+  buildMedicationCatalogFacetParams,
   buildMedicationCatalogSearchParams,
+  MEDICATION_CATALOG_CATEGORIES,
   medicationCatalogHasActiveFilters,
   type MedicationCatalogBrowseFilters,
 } from "@/lib/pharmacy/medicationCatalogBrowseLogic";
 import { medicationCatalogItemKey } from "@/lib/pharmacy/medicationCatalogPresentationAdapter";
 import {
+  fetchPharmacyMedicationCatalogFacets,
   searchPharmacyMedicationCatalog,
   type MedicationCatalogSortKey,
   type PharmacyMedicationCatalogItem,
@@ -99,13 +102,25 @@ export function PharmacyMedicationCatalogBrowsePage() {
     search: debouncedSearch,
   });
 
+  const browseFilters = { ...filters, search: debouncedSearch };
+  const facetParams = buildMedicationCatalogFacetParams(browseFilters);
   const queryParams = buildMedicationCatalogSearchParams(
-    { ...filters, search: debouncedSearch },
+    browseFilters,
     sortBy,
     sortDir,
     currentPage,
     itemsPerPage,
   );
+
+  const { data: facets, isLoading: facetsLoading } = useQuery({
+    queryKey: [
+      "pharmacy-medication-catalog-facets",
+      workspaceScope?.tenantId,
+      facetParams,
+    ],
+    queryFn: () => fetchPharmacyMedicationCatalogFacets(facetParams),
+    enabled: apiEnabled,
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: [
@@ -130,8 +145,15 @@ export function PharmacyMedicationCatalogBrowsePage() {
       onChange={setFilters}
       onClear={clearFilters}
       hasActiveFilters={medicationCatalogHasActiveFilters(filters)}
+      facets={facets}
+      facetsLoading={facetsLoading}
     />
   );
+
+  const segmentLabel = filters.catalogSegment
+    ? MEDICATION_CATALOG_CATEGORIES.find((c) => c.segment === filters.catalogSegment)
+        ?.label
+    : null;
 
   const openDetail = (item: PharmacyMedicationCatalogItem) => {
     navigate(`/pharmacy/medication-catalog/${item.medicationCatalogId}`, {
@@ -176,6 +198,7 @@ export function PharmacyMedicationCatalogBrowsePage() {
                       {hasActiveFilters ? (
                         <Badge className="ml-2 bg-teal-600">
                           {[
+                            filters.catalogSegment,
                             filters.sourceSystem,
                             filters.country,
                             filters.dosageForm,
@@ -215,6 +238,18 @@ export function PharmacyMedicationCatalogBrowsePage() {
                   <Badge variant="secondary" className="bg-teal-100 text-teal-700">
                     Search: {debouncedSearch}
                     <button type="button" className="ml-2" onClick={() => setSearch("")}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ) : null}
+                {segmentLabel ? (
+                  <Badge variant="secondary" className="bg-teal-100 text-teal-700">
+                    {segmentLabel}
+                    <button
+                      type="button"
+                      className="ml-2"
+                      onClick={() => setFilters({ ...filters, catalogSegment: undefined })}
+                    >
                       <X className="h-3 w-3" />
                     </button>
                   </Badge>

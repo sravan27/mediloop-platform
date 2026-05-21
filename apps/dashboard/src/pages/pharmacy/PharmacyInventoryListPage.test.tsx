@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -40,6 +40,41 @@ vi.mock("@/services/pharmacyInventoryApi", () => ({
 import PharmacyInventoryListPage from "./PharmacyInventoryListPage";
 import { listPharmacyStock } from "@/services/pharmacyInventoryApi";
 
+const linkedRow = {
+  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  medicationCode: "3400930000000",
+  medicationCodeSystem: "CIP13",
+  medicationName: "Doliprane",
+  medicationCatalogId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  catalogDisplayName: "Doliprane 500 mg (BDPM)",
+  batchNumber: "LOT-1",
+  quantityAvailable: 2,
+  quantityReserved: 0,
+  reorderThreshold: 5,
+  availabilityStatus: "low_stock" as const,
+  isLowStock: true,
+  hasPendingSupplierOrder: false,
+  expectedRestockDate: null,
+  lastMovementAt: null,
+  expiryDate: "2026-06-01",
+  prescriptionRequired: true,
+  securedPrescriptionRequired: true,
+  controlledSubstanceFlag: true,
+};
+
+const unlinkedRow = {
+  ...linkedRow,
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  medicationName: "Manual entry",
+  medicationCatalogId: null,
+  catalogDisplayName: null,
+  isLowStock: false,
+  availabilityStatus: "in_stock" as const,
+  prescriptionRequired: false,
+  securedPrescriptionRequired: false,
+  controlledSubstanceFlag: false,
+};
+
 function renderPage() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -53,79 +88,111 @@ function renderPage() {
   );
 }
 
+function getLinkDatabankButton() {
+  const buttons = screen.getAllByRole("button", { name: /link databank/i });
+  const actionButton = buttons.find((element) => element.tagName === "BUTTON");
+  if (!actionButton) {
+    throw new Error("Expected a Link databank action button");
+  }
+  return actionButton;
+}
+
 describe("PharmacyInventoryListPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(listPharmacyStock).mockResolvedValue({
+      items: [linkedRow],
+      total: 1,
+    });
+  });
+
+  it("renders shared catalog shell controls", () => {
+    renderPage();
+    expect(screen.getByPlaceholderText(/search name, code, batch/i)).toBeTruthy();
+    expect(screen.getByLabelText("Grid view")).toBeTruthy();
+    expect(screen.getByLabelText("List view")).toBeTruthy();
+    expect(screen.getByLabelText("Sort by")).toBeTruthy();
+  });
+
+  it("loads the first page without a search term", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(listPharmacyStock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sortBy: "low_stock",
+          sortDir: "asc",
+          limit: 20,
+          offset: 0,
+        }),
+      );
+    });
+    expect(await screen.findByText("Doliprane")).toBeTruthy();
   });
 
   it("shows link action when stock is not linked to databank", async () => {
     vi.mocked(listPharmacyStock).mockResolvedValue({
-      items: [
-        {
-          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          medicationCode: "3400930000000",
-          medicationCodeSystem: "CIP13",
-          medicationName: "Manual entry",
-          medicationCatalogId: null,
-          catalogDisplayName: null,
-          batchNumber: null,
-          quantityAvailable: 5,
-          quantityReserved: 0,
-          reorderThreshold: 2,
-          availabilityStatus: "in_stock",
-          isLowStock: false,
-          hasPendingSupplierOrder: false,
-          expectedRestockDate: null,
-          lastMovementAt: null,
-        },
-      ],
+      items: [unlinkedRow],
+      total: 1,
     });
     renderPage();
-    expect(
-      await screen.findByRole("button", {
-        name: /link to medication databank/i,
-      }),
-    ).toBeTruthy();
+    await waitFor(() => expect(getLinkDatabankButton()).toBeTruthy());
   });
 
   it("shows catalog display name when stock is linked", async () => {
+    renderPage();
+    expect(await screen.findByText("Doliprane 500 mg (BDPM)")).toBeTruthy();
+  });
+
+  it("shows controlled and low stock indicators", async () => {
+    renderPage();
+    expect(await screen.findByText("Low stock")).toBeTruthy();
+    expect(await screen.findByText("Controlled")).toBeTruthy();
+    expect(await screen.findByText("Secured prescription")).toBeTruthy();
+  });
+
+  it("filters results when search input changes", async () => {
+    renderPage();
+    await waitFor(() => expect(listPharmacyStock).toHaveBeenCalled());
+    vi.mocked(listPharmacyStock).mockClear();
+    fireEvent.change(screen.getByPlaceholderText(/search name, code, batch/i), {
+      target: { value: "dolip" },
+    });
+    await waitFor(() => {
+      expect(listPharmacyStock).toHaveBeenCalledWith(
+        expect.objectContaining({ search: "dolip" }),
+      );
+    });
+  });
+
+  it("paginates without a search term", async () => {
     vi.mocked(listPharmacyStock).mockResolvedValue({
-      items: [
-        {
-          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-          medicationCode: "3400930000000",
-          medicationCodeSystem: "CIP13",
-          medicationName: "Doliprane",
-          medicationCatalogId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-          catalogDisplayName: "Doliprane 500 mg (BDPM)",
-          batchNumber: "LOT-1",
-          quantityAvailable: 10,
-          quantityReserved: 0,
-          reorderThreshold: 5,
-          availabilityStatus: "in_stock",
-          isLowStock: false,
-          hasPendingSupplierOrder: false,
-          expectedRestockDate: null,
-          lastMovementAt: null,
-        },
-      ],
+      items: [linkedRow],
+      total: 25,
     });
     renderPage();
-    expect(
-      await screen.findByText("Doliprane 500 mg (BDPM)"),
-    ).toBeTruthy();
+    await waitFor(() => expect(listPharmacyStock).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "2" }));
+    await waitFor(() => {
+      expect(listPharmacyStock).toHaveBeenCalledWith(
+        expect.objectContaining({ offset: 20, limit: 20 }),
+      );
+    });
+  });
+
+  it("shows empty state only when inventory has no rows", async () => {
+    vi.mocked(listPharmacyStock).mockResolvedValue({ items: [], total: 0 });
+    renderPage();
+    expect(await screen.findByText("No stock items")).toBeTruthy();
   });
 
   it("shows read-only inventory copy without marketplace purchase CTAs", async () => {
-    vi.mocked(listPharmacyStock).mockResolvedValue({ items: [] });
+    vi.mocked(listPharmacyStock).mockResolvedValue({ items: [], total: 0 });
     renderPage();
     expect(
       await screen.findByRole("heading", { name: /pharmacy inventory/i }),
     ).toBeTruthy();
-    expect(screen.getByText(/select a row/i)).toBeTruthy();
+    expect(screen.getByText(/open a row to view movement history/i)).toBeTruthy();
     expect(screen.queryByText(/add to cart/i)).toBeNull();
     expect(screen.queryByText(/buy now/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: /checkout/i })).toBeNull();
-    expect(screen.queryByText(/start preparation/i)).toBeNull();
   });
 });

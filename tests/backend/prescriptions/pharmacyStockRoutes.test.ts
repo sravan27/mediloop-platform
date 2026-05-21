@@ -117,6 +117,10 @@ function fakeStockRow(
     hasPendingSupplierOrder: false,
     expectedRestockDate: null,
     lastMovementAt: "2026-05-10T12:00:00.000Z",
+    expiryDate: null,
+    prescriptionRequired: false,
+    securedPrescriptionRequired: false,
+    controlledSubstanceFlag: false,
     ...overrides,
   };
 }
@@ -129,7 +133,7 @@ Deno.test("listStock: pharmacist with active context returns items", testOpts, a
     list(actor: PrescriptionActor, query: ListPharmacyStockQuery) {
       capturedActor = actor;
       capturedQuery = query;
-      return Promise.resolve({ items: [fakeStockRow()] });
+      return Promise.resolve({ items: [fakeStockRow()], total: 1 });
     },
   } as unknown as PharmacyStockService;
 
@@ -139,8 +143,9 @@ Deno.test("listStock: pharmacist with active context returns items", testOpts, a
   await listStockHandler(service)(ctx as never);
 
   assertEquals(captured.status, 200);
-  const body = captured.body as { items: PharmacyStockListItem[] };
+  const body = captured.body as { items: PharmacyStockListItem[]; total: number };
   assertEquals(body.items.length, 1);
+  assertEquals(body.total, 1);
   assertEquals(body.items[0].medicationName, "Paracetamol 500mg");
   assertEquals(capturedActor?.tenantId, "66666666-6666-4666-8666-666666666666");
   assertEquals(capturedQuery?.search, "para");
@@ -149,7 +154,7 @@ Deno.test("listStock: pharmacist with active context returns items", testOpts, a
 });
 
 Deno.test("listStock: 401 without user or active context", testOpts, async () => {
-  const service = { list: () => Promise.resolve({ items: [] }) } as unknown as PharmacyStockService;
+  const service = { list: () => Promise.resolve({ items: [], total: 0 }) } as unknown as PharmacyStockService;
   const { ctx, captured } = fabricate({ user: null });
   await listStockHandler(service)(ctx as never);
   assertEquals(captured.status, 401);

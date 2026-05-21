@@ -1,87 +1,73 @@
 /**
- * Inventory PR A — read-only pharmacy stock list.
- *
- * Backed by GET /api/pharmacy/stock (tenant-scoped). No stock mutations,
- * supplier orders, marketplace catalog, or prescription preparation actions.
+ * Pharmacy inventory — tenant-scoped stock browse.
+ * Uses shared @mediloop/catalog-ui browse shell; movements/adjustments stay in the drawer.
  */
 
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { format } from "date-fns";
-
+import { Filter, X } from "lucide-react";
+import {
+  CatalogBrowseLayout,
+  CatalogFilterSidebar,
+  CatalogPagination,
+  CatalogProductGrid,
+  CatalogSearchBar,
+  CatalogSortSelect,
+  CatalogViewToggle,
+  type CatalogSortOption,
+  type CatalogViewMode,
+} from "@mediloop/catalog-ui";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
 import { usePharmacyWorkspaceQueryScope } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
-import { PharmacyStockStatusBadge } from "@/components/pharmacy/PharmacyStockStatusBadge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
+import { InventoryBrowseCard } from "@/components/pharmacy/InventoryBrowseCard";
+import { InventoryFilterPanel } from "@/components/pharmacy/InventoryFilterPanel";
 import { PharmacyInventoryStockDrawer } from "@/components/pharmacy/PharmacyInventoryStockDrawer";
 import { LinkStockToMedicationCatalogDialog } from "@/components/pharmacy/LinkStockToMedicationCatalogDialog";
-import { Button } from "@/components/ui/button";
+import {
+  buildInventoryListParams,
+  inventoryHasActiveFilters,
+  type InventoryBrowseFilters,
+  type InventorySortKey,
+} from "@/lib/pharmacy/inventoryBrowseLogic";
+import { inventoryItemKey } from "@/lib/pharmacy/inventoryPresentationAdapter";
 import {
   getPharmacyStockSummary,
   listPharmacyStock,
   type ApiPharmacyStockListItem,
-  type PharmacyStockAvailabilityStatus,
 } from "@/services/pharmacyInventoryApi";
 
-const PAGE_LIMIT = 100;
-
-const STATUS_OPTIONS: {
-  value: PharmacyStockAvailabilityStatus | "all";
-  label: string;
-}[] = [
-  { value: "all", label: "All statuses" },
-  { value: "in_stock", label: "In stock" },
-  { value: "low_stock", label: "Low stock" },
-  { value: "out_of_stock", label: "Out of stock" },
-  { value: "under_order", label: "Under order" },
-  { value: "not_stocked_anymore", label: "Discontinued" },
-  { value: "generic_available", label: "Generic available" },
-  { value: "requires_special_order", label: "Special order" },
-  { value: "controlled_stock_requires_validation", label: "Controlled" },
-  { value: "unknown", label: "Unknown" },
+const SORT_OPTIONS: CatalogSortOption[] = [
+  { value: "low_stock-asc", label: "Low stock first" },
+  { value: "name-asc", label: "Name (A-Z)" },
+  { value: "name-desc", label: "Name (Z-A)" },
+  { value: "updated-desc", label: "Recently updated" },
 ];
 
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  try {
-    return format(new Date(iso), "PP p");
-  } catch {
-    return iso;
-  }
-}
+const DEFAULT_FILTERS: InventoryBrowseFilters = { status: "all" };
 
-function supplierHint(row: ApiPharmacyStockListItem): string {
-  if (row.hasPendingSupplierOrder) {
-    return row.expectedRestockDate
-      ? `Supplier order in progress · ETA ${row.expectedRestockDate}`
-      : "Supplier order in progress";
-  }
-  if (row.availabilityStatus === "under_order") return "Marked under order";
-  return "—";
+function parseSortValue(value: string): {
+  sortBy: InventorySortKey;
+  sortDir: "asc" | "desc";
+} {
+  const [sortBy, sortDir] = value.split("-") as [InventorySortKey, "asc" | "desc"];
+  return { sortBy: sortBy ?? "low_stock", sortDir: sortDir ?? "asc" };
 }
 
 function PharmacyInventoryListInner() {
@@ -91,28 +77,40 @@ function PharmacyInventoryListInner() {
     needsPharmacyWorkspace,
   } = usePharmacyOperationalApi();
   const workspaceScope = usePharmacyWorkspaceQueryScope();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const [filters, setFilters] = React.useState<InventoryBrowseFilters>(DEFAULT_FILTERS);
+  const [sortValue, setSortValue] = React.useState("low_stock-asc");
+  const [viewMode, setViewMode] = React.useState<CatalogViewMode>("grid");
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [itemsPerPage, setItemsPerPage] = React.useState(20);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
   const [selectedItem, setSelectedItem] =
     React.useState<ApiPharmacyStockListItem | null>(null);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [linkItem, setLinkItem] = React.useState<ApiPharmacyStockListItem | null>(
-    null,
-  );
+  const [linkItem, setLinkItem] = React.useState<ApiPharmacyStockListItem | null>(null);
   const [linkDialogOpen, setLinkDialogOpen] = React.useState(false);
-  const [searchDraft, setSearchDraft] = React.useState(
-    () => searchParams.get("search") ?? "",
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch, filters, sortValue, itemsPerPage]);
+
+  const { sortBy, sortDir } = parseSortValue(sortValue);
+  const activeFilters = { ...filters, search: debouncedSearch };
+  const hasActiveFilters = inventoryHasActiveFilters(activeFilters);
+
+  const queryParams = buildInventoryListParams(
+    activeFilters,
+    sortBy,
+    sortDir,
+    currentPage,
+    itemsPerPage,
   );
-
-  const statusParam = searchParams.get("status") ?? "all";
-  const status: PharmacyStockAvailabilityStatus | "all" =
-    STATUS_OPTIONS.some((o) => o.value === statusParam)
-      ? (statusParam as PharmacyStockAvailabilityStatus | "all")
-      : "all";
-
-  const lowStock = searchParams.get("lowStock") === "1";
-  const underOrder = searchParams.get("underOrder") === "1";
-  const discontinued = searchParams.get("discontinued") === "1";
-  const search = searchParams.get("search")?.trim() ?? "";
 
   const { data: summary } = useQuery({
     queryKey: ["pharmacy", "stock", "summary", workspaceScope?.tenantId],
@@ -121,315 +119,239 @@ function PharmacyInventoryListInner() {
   });
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: [
-      "pharmacy",
-      "stock",
-      workspaceScope?.tenantId,
-      search,
-      status,
-      lowStock,
-      underOrder,
-      discontinued,
-    ],
-    queryFn: () =>
-      listPharmacyStock({
-        limit: PAGE_LIMIT,
-        search: search || undefined,
-        status: status === "all" ? undefined : status,
-        lowStock: lowStock || undefined,
-        underOrder: underOrder || undefined,
-        discontinued: discontinued || undefined,
-      }),
+    queryKey: ["pharmacy", "stock", workspaceScope?.tenantId, queryParams],
+    queryFn: () => listPharmacyStock(queryParams),
     placeholderData: keepPreviousData,
     enabled: pharmacyApiEnabled,
   });
 
-  const items = data?.items ?? [];
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / itemsPerPage));
 
-  const setFlag = (key: string, on: boolean) => {
-    const params = new URLSearchParams(searchParams);
-    if (on) params.set(key, "1");
-    else params.delete(key);
-    setSearchParams(params, { replace: true });
+  const clearFilters = () => {
+    setFilters(DEFAULT_FILTERS);
+    setSearch("");
   };
 
-  const applySearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const params = new URLSearchParams(searchParams);
-    const q = searchDraft.trim();
-    if (q) params.set("search", q);
-    else params.delete("search");
-    setSearchParams(params, { replace: true });
+  const openDrawer = (item: ApiPharmacyStockListItem) => {
+    setSelectedItem(item);
+    setDrawerOpen(true);
   };
+
+  const filterPanel = (
+    <InventoryFilterPanel
+      filters={filters}
+      onChange={setFilters}
+      onClear={clearFilters}
+      hasActiveFilters={inventoryHasActiveFilters(filters)}
+    />
+  );
 
   return (
-    <div className="min-h-screen bg-muted/30 px-4 py-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Pharmacy inventory</h1>
-          <p className="text-sm text-muted-foreground">
-            Stock on hand for this pharmacy workspace. Select a row to view
-            movement history or record a manual adjustment. No supplier
-            reorder or marketplace checkout here.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Pharmacy inventory</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Stock on hand for this pharmacy workspace. Open a row to view movement
+          history or record a manual adjustment. No supplier reorder or marketplace
+          checkout here.
+        </p>
+      </div>
 
-        {(summary?.lowStockCount ?? 0) > 0 && (
-          <Card className="border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/40">
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <div>
-                <p className="font-medium text-amber-950 dark:text-amber-100">
-                  {summary!.lowStockCount} item
-                  {summary!.lowStockCount === 1 ? "" : "s"} at or below reorder
-                  threshold
-                </p>
-                <p className="text-sm text-amber-900/80 dark:text-amber-200/80">
-                  {summary!.pendingReorderProposalCount > 0
-                    ? `${summary!.pendingReorderProposalCount} pending reorder proposal${
-                        summary!.pendingReorderProposalCount === 1 ? "" : "s"
-                      }`
-                    : "Review reorder proposals when ready."}
-                </p>
-              </div>
-              <Link
-                to="/pharmacy/reorder-proposals"
-                className="inline-flex h-9 items-center rounded-md bg-amber-900 px-4 text-sm font-medium text-amber-50 hover:bg-amber-800 dark:bg-amber-100 dark:text-amber-950 dark:hover:bg-amber-200"
-              >
-                View reorder proposals
-              </Link>
-            </CardContent>
-          </Card>
-        )}
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Filters</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <form
-              className="flex flex-wrap items-end gap-3"
-              onSubmit={applySearch}
+      {(summary?.lowStockCount ?? 0) > 0 ? (
+        <Card className="border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/40">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <div>
+              <p className="font-medium text-amber-950 dark:text-amber-100">
+                {summary!.lowStockCount} item
+                {summary!.lowStockCount === 1 ? "" : "s"} at or below reorder threshold
+              </p>
+              <p className="text-sm text-amber-900/80 dark:text-amber-200/80">
+                {summary!.pendingReorderProposalCount > 0
+                  ? `${summary!.pendingReorderProposalCount} pending reorder proposal${
+                      summary!.pendingReorderProposalCount === 1 ? "" : "s"
+                    }`
+                  : "Review reorder proposals when ready."}
+              </p>
+            </div>
+            <Link
+              to="/pharmacy/reorder-proposals"
+              className="inline-flex h-9 items-center rounded-md bg-amber-900 px-4 text-sm font-medium text-amber-50 hover:bg-amber-800 dark:bg-amber-100 dark:text-amber-950 dark:hover:bg-amber-200"
             >
-              <div className="min-w-[220px] flex-1 space-y-1">
-                <Label htmlFor="stock-search">Product or code</Label>
-                <Input
-                  id="stock-search"
-                  placeholder="Name, SKU / code, batch…"
-                  value={searchDraft}
-                  onChange={(e) => setSearchDraft(e.target.value)}
+              View reorder proposals
+            </Link>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className="rounded-2xl border border-gray-200 bg-gradient-to-br from-teal-50 via-white to-cyan-50 p-4 shadow-sm lg:p-6">
+        <CatalogBrowseLayout
+          className="px-0 py-0"
+          sidebar={<CatalogFilterSidebar>{filterPanel}</CatalogFilterSidebar>}
+        >
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-col gap-4 lg:flex-row">
+              <CatalogSearchBar
+                value={search}
+                onChange={setSearch}
+                placeholder="Search name, code, batch…"
+              />
+              <div className="flex gap-3">
+                <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+                  <SheetTrigger asChild>
+                    <Button variant="outline" className="border-gray-300 px-4 lg:hidden">
+                      <Filter className="mr-2 h-4 w-4" />
+                      Filters
+                      {hasActiveFilters ? (
+                        <Badge className="ml-2 bg-teal-600">
+                          {[
+                            filters.status !== "all" ? filters.status : null,
+                            filters.lowStock,
+                            filters.underOrder,
+                            filters.discontinued,
+                            debouncedSearch,
+                          ].filter(Boolean).length}
+                        </Badge>
+                      ) : null}
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent side="left" className="w-80 overflow-y-auto">
+                    <SheetHeader>
+                      <SheetTitle>Filters</SheetTitle>
+                      <SheetDescription>
+                        Narrow pharmacy stock rows for this workspace.
+                      </SheetDescription>
+                    </SheetHeader>
+                    <div className="mt-6">{filterPanel}</div>
+                  </SheetContent>
+                </Sheet>
+
+                <CatalogSortSelect
+                  value={sortValue}
+                  onChange={setSortValue}
+                  options={SORT_OPTIONS}
                 />
-              </div>
-              <button
-                type="submit"
-                className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-              >
-                Search
-              </button>
-            </form>
-
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="space-y-1">
-                <Label>Stock status</Label>
-                <Select
-                  value={status}
-                  onValueChange={(v) => {
-                    const params = new URLSearchParams(searchParams);
-                    if (v === "all") params.delete("status");
-                    else params.set("status", v);
-                    setSearchParams(params, { replace: true });
-                  }}
-                >
-                  <SelectTrigger className="w-48">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUS_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-wrap gap-4 pt-6">
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={lowStock}
-                    onCheckedChange={(c) => setFlag("lowStock", c === true)}
-                  />
-                  Low stock
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={underOrder}
-                    onCheckedChange={(c) => setFlag("underOrder", c === true)}
-                  />
-                  Under order
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={discontinued}
-                    onCheckedChange={(c) =>
-                      setFlag("discontinued", c === true)}
-                  />
-                  Discontinued
-                </label>
+                <CatalogViewToggle value={viewMode} onChange={setViewMode} />
               </div>
             </div>
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">
-              Stock items
-              {isFetching ? (
-                <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  refreshing…
-                </span>
-              ) : null}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {bootstrapping ? (
-              <LoadingPanel label="Loading inventory…" />
-            ) : needsPharmacyWorkspace ? (
-              <ErrorPanel
-                title="Pharmacy workspace required"
-                message="Select your pharmacy in the workspace switcher at the top of the page, then try again."
-              />
-            ) : pharmacyApiEnabled && isLoading ? (
-              <LoadingPanel label="Loading inventory…" />
-            ) : isError ? (
-              <ErrorPanel
-                title="Couldn't load inventory."
-                error={error}
-                onRetry={() => refetch()}
-              />
-            ) : items.length === 0 ? (
-              <EmptyState
-                title="No stock items"
-                description={
-                  search || status !== "all" || lowStock || underOrder ||
-                    discontinued
-                    ? "No rows match the current filters for this pharmacy."
-                    : "Stock rows for this pharmacy will appear here once recorded."
-                }
-              />
-            ) : (
-              <Table className="[&_td]:align-top">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="min-w-[10rem]">Product</TableHead>
-                    <TableHead className="min-w-[8rem]">Databank</TableHead>
-                    <TableHead className="font-mono text-xs">Code / batch</TableHead>
-                    <TableHead className="text-right">Available</TableHead>
-                    <TableHead className="text-right">Reserved</TableHead>
-                    <TableHead className="text-right">Reorder at</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Supplier / order</TableHead>
-                    <TableHead>Last movement</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((row) => (
-                    <TableRow
-                      key={row.id}
-                      data-stock-id={row.id}
-                      className="cursor-pointer hover:bg-muted/50"
-                      onClick={() => {
-                        setSelectedItem(row);
-                        setDrawerOpen(true);
-                      }}
+            {hasActiveFilters ? (
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-200 pt-4">
+                {debouncedSearch ? (
+                  <Badge variant="secondary" className="bg-teal-100 text-teal-700">
+                    Search: {debouncedSearch}
+                    <button type="button" className="ml-2" onClick={() => setSearch("")}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ) : null}
+                {filters.status && filters.status !== "all" ? (
+                  <Badge variant="secondary" className="bg-teal-100 text-teal-700">
+                    Status: {filters.status.replaceAll("_", " ")}
+                    <button
+                      type="button"
+                      className="ml-2"
+                      onClick={() => setFilters({ ...filters, status: "all" })}
                     >
-                      <TableCell className="font-medium text-left">
-                        {row.medicationName}
-                      </TableCell>
-                      <TableCell
-                        className="text-sm text-left"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {row.medicationCatalogId ? (
-                          <span className="text-muted-foreground">
-                            {row.catalogDisplayName ?? "Linked"}
-                          </span>
-                        ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="link"
-                            className="h-auto p-0"
-                            onClick={() => {
-                              setLinkItem(row);
-                              setLinkDialogOpen(true);
-                            }}
-                          >
-                            Link to medication databank
-                          </Button>
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs tabular-nums text-left">
-                        <div>{row.medicationCode}</div>
-                        {row.batchNumber ? (
-                          <div className="text-muted-foreground">
-                            Batch {row.batchNumber}
-                          </div>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {row.quantityAvailable}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {row.quantityReserved}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {row.reorderThreshold}
-                      </TableCell>
-                      <TableCell className="text-left">
-                        <PharmacyStockStatusBadge
-                          status={row.availabilityStatus}
-                          isLowStock={row.isLowStock}
-                        />
-                      </TableCell>
-                      <TableCell className="text-sm text-left">
-                        {supplierHint(row)}
-                      </TableCell>
-                      <TableCell className="text-sm text-left tabular-nums">
-                        {formatDate(row.lastMovementAt)}
-                      </TableCell>
-                    </TableRow>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ) : null}
+              </div>
+            ) : null}
+
+            {isFetching && !isLoading ? (
+              <p className="mt-3 text-xs text-muted-foreground">Refreshing…</p>
+            ) : null}
+          </div>
+
+          {bootstrapping ? <LoadingPanel label="Loading inventory…" /> : null}
+          {needsPharmacyWorkspace ? (
+            <ErrorPanel
+              title="Pharmacy workspace required"
+              message="Select your pharmacy in the workspace switcher at the top of the page, then try again."
+            />
+          ) : null}
+
+          {pharmacyApiEnabled && isLoading ? (
+            <LoadingPanel label="Loading inventory…" />
+          ) : null}
+          {isError ? (
+            <ErrorPanel
+              title="Couldn't load inventory."
+              error={error}
+              onRetry={() => refetch()}
+            />
+          ) : null}
+
+          {pharmacyApiEnabled && data && !isLoading ? (
+            <>
+              <div className="flex items-center justify-between">
+                <p className="text-gray-600">
+                  {data.total} item{data.total === 1 ? "" : "s"}
+                </p>
+              </div>
+
+              {data.items.length === 0 ? (
+                <EmptyState
+                  title="No stock items"
+                  description={
+                    hasActiveFilters
+                      ? "No rows match the current filters for this pharmacy."
+                      : "Stock rows for this pharmacy will appear here once recorded."
+                  }
+                />
+              ) : (
+                <CatalogProductGrid viewMode={viewMode}>
+                  {data.items.map((item) => (
+                    <InventoryBrowseCard
+                      key={inventoryItemKey(item)}
+                      item={item}
+                      viewMode={viewMode}
+                      onOpenDetail={() => openDrawer(item)}
+                      onLinkCatalog={(event) => {
+                        event.stopPropagation();
+                        setLinkItem(item);
+                        setLinkDialogOpen(true);
+                      }}
+                    />
                   ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                </CatalogProductGrid>
+              )}
 
-        <PharmacyInventoryStockDrawer
-          item={selectedItem}
-          open={drawerOpen}
-          onOpenChange={(next) => {
-            setDrawerOpen(next);
-            if (!next) setSelectedItem(null);
-          }}
-        />
-
-        <LinkStockToMedicationCatalogDialog
-          stockItem={linkItem}
-          open={linkDialogOpen}
-          onOpenChange={setLinkDialogOpen}
-          onSuccess={() => refetch()}
-        />
+              <CatalogPagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                itemsPerPage={itemsPerPage}
+                totalItems={data.total}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={setItemsPerPage}
+              />
+            </>
+          ) : null}
+        </CatalogBrowseLayout>
       </div>
+
+      <PharmacyInventoryStockDrawer
+        item={selectedItem}
+        open={drawerOpen}
+        onOpenChange={(next) => {
+          setDrawerOpen(next);
+          if (!next) setSelectedItem(null);
+        }}
+      />
+
+      <LinkStockToMedicationCatalogDialog
+        stockItem={linkItem}
+        open={linkDialogOpen}
+        onOpenChange={setLinkDialogOpen}
+        onSuccess={() => refetch()}
+      />
     </div>
   );
 }
 
 const PharmacyInventoryListPage = () => (
-  <ProtectedRoute
-    allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
-  >
+  <ProtectedRoute allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}>
     <PharmacistLayout>
       <PharmacyInventoryListInner />
     </PharmacistLayout>

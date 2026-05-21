@@ -15,6 +15,7 @@ import {
 import {
   PharmacyStockRepository,
   type PharmacyStockInventoryFilters,
+  type PharmacyStockInventorySortKey,
 } from "../repositories/pharmacyStockRepository.ts";
 import { StockMovementRepository } from "../repositories/stockMovementRepository.ts";
 import type {
@@ -79,6 +80,8 @@ export interface ListPharmacyStockQuery {
   lowStock?: string | null;
   underOrder?: string | null;
   discontinued?: string | null;
+  sortBy?: string | null;
+  sortDir?: string | null;
   limit?: number | string | null;
   offset?: number | string | null;
 }
@@ -104,7 +107,7 @@ export class PharmacyStockService {
   async list(
     actor: PrescriptionActor,
     query: ListPharmacyStockQuery = {},
-  ): Promise<{ items: PharmacyStockListItem[] }> {
+  ): Promise<{ items: PharmacyStockListItem[]; total: number }> {
     requirePharmacyCapability(actor, "pharmacy.stock.read");
 
     const filters: PharmacyStockInventoryFilters = {
@@ -115,15 +118,17 @@ export class PharmacyStockService {
       lowStockOnly: parseTruthyFlag(query.lowStock),
       underOrderOnly: parseTruthyFlag(query.underOrder),
       discontinuedOnly: parseTruthyFlag(query.discontinued),
+      sortBy: parseInventorySortBy(query.sortBy),
+      sortDir: parseInventorySortDir(query.sortDir),
       limit: parseLimit(query.limit),
       offset: parseOffset(query.offset),
     };
 
-    const items = await this.stockRepo.listInventoryForPharmacy(
-      actor.tenantId,
-      filters,
-    );
-    return { items };
+    const [items, total] = await Promise.all([
+      this.stockRepo.listInventoryForPharmacy(actor.tenantId, filters),
+      this.stockRepo.countInventoryForPharmacy(actor.tenantId, filters),
+    ]);
+    return { items, total };
   }
 
   async inventorySummary(
@@ -453,6 +458,28 @@ function parseOffset(v: number | string | null | undefined): number {
   const n = typeof v === "number" ? v : Number.parseInt(String(v), 10);
   if (!Number.isFinite(n) || n < 0) return 0;
   return n;
+}
+
+const INVENTORY_SORT_KEYS = new Set<PharmacyStockInventorySortKey>([
+  "low_stock",
+  "name",
+  "updated",
+]);
+
+function parseInventorySortBy(
+  v: string | null | undefined,
+): PharmacyStockInventorySortKey {
+  const raw = v?.trim();
+  if (raw && INVENTORY_SORT_KEYS.has(raw as PharmacyStockInventorySortKey)) {
+    return raw as PharmacyStockInventorySortKey;
+  }
+  return "low_stock";
+}
+
+function parseInventorySortDir(
+  v: string | null | undefined,
+): "asc" | "desc" {
+  return v?.trim().toLowerCase() === "desc" ? "desc" : "asc";
 }
 
 function parseMovementsLimit(v: number | string | null | undefined): number {

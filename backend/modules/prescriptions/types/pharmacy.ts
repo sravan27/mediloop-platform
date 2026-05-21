@@ -743,6 +743,8 @@ export interface PreparationItemAvailability {
   medicationCodeSystem: MedicationCodeSystem;
   medicationName: string;
   prescribedQuantity: number;
+  /** Human-readable posology for pharmacist preparation (structured + legacy). */
+  dosageSummary: string;
 
   primaryTag: PreparationPrimaryTag;
   tags: PreparationAvailabilityTag[];

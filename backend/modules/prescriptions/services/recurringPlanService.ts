@@ -33,6 +33,7 @@
  * Audit + outbox land per transition.
  */
 
+import { extractConsumptionInputs } from "../dosage/structuredDosage.ts";
 import {
   ConsumptionEstimateService,
 } from "./consumptionEstimateService.ts";
@@ -180,19 +181,21 @@ export class RecurringPlanService {
       );
     }
 
-    // Choice 2.A — strict consumption inputs.
+    const consumption = extractConsumptionInputs(item);
     if (
       !Number.isFinite(item.prescribedQuantity) ||
       item.prescribedQuantity <= 0 ||
-      !Number.isFinite(item.frequencyPerDay ?? NaN) ||
-      (item.frequencyPerDay ?? 0) <= 0
+      !consumption.canEstimate
     ) {
       throw PrescriptionServiceError.badRequest(
         "missing_consumption_inputs",
-        "Prescription item is missing `prescribed_quantity` and/or `frequency_per_day`; cannot start a recurring plan.",
+        consumption.requiresManualReview
+          ? "Dosage schedule requires manual review before starting a recurring plan."
+          : "Prescription item is missing computable frequency; cannot start a recurring plan.",
         {
           prescribedQuantity: item.prescribedQuantity,
-          frequencyPerDay: item.frequencyPerDay,
+          frequencyPerDay: consumption.frequencyPerDay,
+          requiresManualReview: consumption.requiresManualReview,
         },
       );
     }
@@ -326,6 +329,7 @@ export class RecurringPlanService {
             prescribedQuantity: item.prescribedQuantity,
             doseAmount: item.doseAmount,
             frequencyPerDay: item.frequencyPerDay,
+            structuredDosage: item.structuredDosage,
             boxSize: item.boxSize,
             medicationCode: item.medicationCode,
             genericGroupCode: item.genericGroupCode,

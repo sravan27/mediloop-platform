@@ -80,6 +80,10 @@ import {
   buildSignedSnapshot,
   hashSnapshot,
 } from "./signedSnapshotBuilder.ts";
+import {
+  mergeItemDosageFields,
+  parseStructuredDosage,
+} from "../dosage/structuredDosage.ts";
 
 /**
  * Same signature as `withTransaction` but injectable so unit tests can
@@ -362,6 +366,19 @@ export class PrescriptionService {
 
     this.assertItemBodyShape(body);
 
+    const parsedStructured = body.structuredDosage != null
+      ? parseStructuredDosage(body.structuredDosage)
+      : { value: null, warnings: [], requiresManualReview: false };
+    const merged = mergeItemDosageFields({
+      structuredDosage: parsedStructured.value,
+      doseAmount: body.doseAmount ?? null,
+      doseUnit: body.doseUnit ?? null,
+      frequencyPerDay: body.frequencyPerDay ?? null,
+      durationDays: body.durationDays ?? null,
+      route: body.route ?? null,
+      instructions: body.instructions ?? null,
+    });
+
     const item = await this.repo.addItem({
       prescriptionId,
       medicationCode: body.medicationCode,
@@ -373,15 +390,16 @@ export class PrescriptionService {
       prescribedQuantity: body.prescribedQuantity,
       unit: body.unit,
       boxSize: body.boxSize ?? null,
-      doseAmount: body.doseAmount ?? null,
-      doseUnit: body.doseUnit ?? null,
-      frequencyPerDay: body.frequencyPerDay ?? null,
-      durationDays: body.durationDays ?? null,
-      route: body.route ?? null,
+      doseAmount: merged.legacy.doseAmount,
+      doseUnit: merged.legacy.doseUnit,
+      frequencyPerDay: merged.legacy.frequencyPerDay,
+      durationDays: merged.legacy.durationDays,
+      route: merged.legacy.route,
       substitutionAllowed: body.substitutionAllowed,
       genericGroupCode: body.genericGroupCode ?? null,
       isControlledOrSecured: body.isControlledOrSecured,
-      instructions: body.instructions ?? null,
+      instructions: merged.legacy.instructions,
+      structuredDosage: merged.structuredDosage,
     });
 
     await this.auditFn({

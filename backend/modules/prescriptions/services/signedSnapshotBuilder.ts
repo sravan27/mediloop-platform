@@ -82,6 +82,7 @@ function toSnapshotItem(item: PrescriptionItem): SignedSnapshotItem {
     prescribedQuantity: item.prescribedQuantity,
     route: item.route,
     strength: item.strength,
+    structuredDosage: item.structuredDosage,
     substitutionAllowed: item.substitutionAllowed,
     unit: item.unit,
   };

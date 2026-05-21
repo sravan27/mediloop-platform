@@ -203,6 +203,7 @@ export function addItemHandler(service: PrescriptionService = prescriptionServic
           ? undefined
           : Boolean(body.isControlledOrSecured),
         instructions: (body.instructions as string | null | undefined) ?? null,
+        structuredDosage: body.structuredDosage ?? null,
       });
 
       ctx.response.status = 201;

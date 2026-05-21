@@ -122,6 +122,7 @@ function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
     genericGroupCode: "ENALAPRIL_10",
     isControlledOrSecured: false,
     instructions: null,
+    structuredDosage: null,
     createdAt: "2026-05-13T07:30:00.000Z",
     ...overrides,
   };

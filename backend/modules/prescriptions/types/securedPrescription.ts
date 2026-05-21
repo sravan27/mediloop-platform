@@ -6,6 +6,7 @@ import type {
   SecuredArtifactType,
 } from "./statuses.ts";
 import type { MedicationCodeSystem } from "./statuses.ts";
+import type { StructuredDosage } from "../dosage/structuredDosage.ts";
 
 /** Canonical secured payload (schema v1). */
 export interface SecuredCanonicalItem {
@@ -21,6 +22,7 @@ export interface SecuredCanonicalItem {
   durationDays: number | null;
   route: string | null;
   instructions: string | null;
+  structuredDosage: StructuredDosage | null;
 }
 
 export interface SecuredCanonicalPayload {

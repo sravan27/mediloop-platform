@@ -17,6 +17,7 @@ import type {
   SecurePrescriptionControlStatus,
   UpdatePrescriptionDraftPatch,
 } from "../types/index.ts";
+import { deserializeStructuredDosage } from "../dosage/structuredDosage.ts";
 
 /**
  * Either an explicit transactional runner or the default service singleton
@@ -407,9 +408,10 @@ export class PrescriptionRepository {
          substitution_allowed,
          generic_group_code,
          is_controlled_or_secured,
-         instructions
+         instructions,
+         structured_dosage
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        RETURNING ${PRESCRIPTION_ITEM_COLUMNS}`,
       [
         input.prescriptionId,
@@ -431,6 +433,9 @@ export class PrescriptionRepository {
         input.genericGroupCode ?? null,
         input.isControlledOrSecured ?? false,
         input.instructions ?? null,
+        input.structuredDosage == null
+          ? null
+          : JSON.stringify(input.structuredDosage),
       ],
     );
     return rowToPrescriptionItem(rows[0] as Record<string, unknown>);
@@ -569,6 +574,7 @@ const PRESCRIPTION_ITEM_COLUMNS = `
   generic_group_code,
   is_controlled_or_secured,
   instructions,
+  structured_dosage,
   created_at
 `;
 
@@ -647,6 +653,7 @@ function rowToPrescriptionItem(row: Record<string, unknown>): PrescriptionItem {
     genericGroupCode: row.generic_group_code == null ? null : String(row.generic_group_code),
     isControlledOrSecured: Boolean(row.is_controlled_or_secured),
     instructions: row.instructions == null ? null : String(row.instructions),
+    structuredDosage: deserializeStructuredDosage(row.structured_dosage),
     createdAt: toIso(row.created_at) ?? "",
   };
 }

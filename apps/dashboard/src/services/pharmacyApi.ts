@@ -106,6 +106,7 @@ export interface ApiPreparationItemAvailability {
   medicationCodeSystem: string;
   medicationName: string;
   prescribedQuantity: number;
+  dosageSummary: string;
   primaryTag: PreparationPrimaryTag;
   tags: PreparationAvailabilityTag[];
   hasGenericAlternative: boolean;

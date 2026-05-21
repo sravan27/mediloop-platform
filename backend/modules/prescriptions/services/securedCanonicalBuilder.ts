@@ -47,5 +47,6 @@ function toCanonicalItem(item: PrescriptionItem): SecuredCanonicalItem {
     durationDays: item.durationDays,
     route: item.route,
     instructions: item.instructions,
+    structuredDosage: item.structuredDosage,
   };
 }

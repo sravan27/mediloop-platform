@@ -454,6 +454,7 @@ function PreparationBody(props: {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Medication</TableHead>
+                    <TableHead>Posology</TableHead>
                     <TableHead>Prescribed</TableHead>
                     <TableHead>Availability</TableHead>
                     <TableHead>Restock</TableHead>
@@ -473,6 +474,9 @@ function PreparationBody(props: {
                           <div className="text-xs font-mono text-muted-foreground">
                             {item.medicationCodeSystem}: {item.medicationCode}
                           </div>
+                        </TableCell>
+                        <TableCell className="max-w-xs align-top text-sm text-muted-foreground">
+                          {item.dosageSummary ?? "—"}
                         </TableCell>
                         <TableCell className="align-top text-sm">
                           {item.prescribedQuantity}

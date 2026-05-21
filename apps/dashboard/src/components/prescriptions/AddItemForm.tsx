@@ -33,6 +33,12 @@ import type { AddPrescriptionItemBody } from "@/services/prescriptionsApi";
 import type {
   PrescriptionErrorField,
 } from "@/lib/prescriptions/prescriptionErrorMessages";
+import { buildStructuredDosageDraft } from "@/lib/prescriptions/structuredDosage";
+import {
+  EMPTY_STRUCTURED_DOSAGE,
+  StructuredDosageFields,
+  type StructuredDosageFormValues,
+} from "@/components/prescriptions/StructuredDosageFields";
 
 export interface AddItemFormProps {
   submitting?: boolean;
@@ -91,6 +97,9 @@ export function AddItemForm({
   onSubmit,
 }: AddItemFormProps) {
   const [values, setValues] = React.useState<FormValues>(EMPTY);
+  const [structured, setStructured] = React.useState<StructuredDosageFormValues>(
+    EMPTY_STRUCTURED_DOSAGE,
+  );
   const [clientErrors, setClientErrors] = React.useState<
     Partial<Record<PrescriptionErrorField, string>>
   >({});
@@ -111,6 +120,7 @@ export function AddItemForm({
       return;
     }
     setClientErrors({});
+    const structuredDosage = buildStructuredDosageDraft(structured);
     const body: AddPrescriptionItemBody = {
       medicationCode: values.medicationCode.trim(),
       medicationCodeSystem: values.medicationCodeSystem.trim(),
@@ -118,9 +128,11 @@ export function AddItemForm({
       prescribedQuantity: Number(values.prescribedQuantity),
       unit: values.unit.trim(),
       instructions: values.instructions.trim() || null,
+      structuredDosage,
     };
     await onSubmit(body);
     setValues(EMPTY);
+    setStructured(EMPTY_STRUCTURED_DOSAGE);
   }
 
   return (
@@ -253,13 +265,19 @@ export function AddItemForm({
         </div>
       </div>
 
+      <StructuredDosageFields
+        values={structured}
+        onChange={setStructured}
+        disabled={submitting}
+      />
+
       <div className="space-y-1.5">
-        <Label htmlFor="item-instructions">Instructions (optional)</Label>
+        <Label htmlFor="item-instructions">Legacy instructions (optional)</Label>
         <Input
           id="item-instructions"
           value={values.instructions}
           onChange={(e) => set("instructions", e.target.value)}
-          placeholder="e.g. 1 tablet morning + evening for 5 days"
+          placeholder="Free text if not using structured fields above"
         />
       </div>
 

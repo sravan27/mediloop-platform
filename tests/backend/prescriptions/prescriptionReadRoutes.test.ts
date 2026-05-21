@@ -161,6 +161,7 @@ function fakeItem(): PrescriptionItem {
     genericGroupCode: null,
     isControlledOrSecured: false,
     instructions: null,
+    structuredDosage: null,
     createdAt: "2026-05-13T00:00:00.000Z",
   };
 }

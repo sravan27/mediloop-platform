@@ -9,6 +9,8 @@
 export type PharmacyCapability =
   | "pharmacy.stock.read"
   | "pharmacy.medication_catalog.read"
+  | "pharmacy.marketplace.read"
+  | "pharmacy.marketplace.manage"
   | "pharmacy.stock.adjust"
   | "pharmacy.reorder_proposal.read"
   | "pharmacy.reorder_proposal.approve"
@@ -20,6 +22,8 @@ export type PharmacyCapability =
 const PHARMACIST_CAPABILITIES: ReadonlySet<PharmacyCapability> = new Set([
   "pharmacy.stock.read",
   "pharmacy.medication_catalog.read",
+  "pharmacy.marketplace.read",
+  "pharmacy.marketplace.manage",
   "pharmacy.stock.adjust",
   "pharmacy.reorder_proposal.read",
   "pharmacy.supplier_order.read",

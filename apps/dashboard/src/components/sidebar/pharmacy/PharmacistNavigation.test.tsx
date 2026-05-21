@@ -38,9 +38,11 @@ describe("PharmacistNavigation", () => {
     renderNav();
     expect(screen.getByText("Operations")).toBeTruthy();
     expect(screen.getByText("Inventory")).toBeTruthy();
+    expect(screen.getByText("Marketplace products")).toBeTruthy();
     expect(screen.getByText("Reorder Proposals")).toBeTruthy();
     expect(screen.getByText("Supplier Orders")).toBeTruthy();
     expect(screen.queryByText("Your profile")).toBeNull();
+    expect(screen.queryByText(/^Products$/)).toBeNull();
   });
 
   it("renders Profile collapsible with doctor-aligned sub-items", () => {
@@ -66,6 +68,14 @@ describe("PharmacistNavigation", () => {
     await user.click(screen.getByRole("button", { name: /^operations$/i }));
     await user.click(screen.getByText("Inventory"));
     expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/inventory");
+  });
+
+  it("navigates to marketplace products instead of legacy /products", async () => {
+    const user = userEvent.setup();
+    renderNav("/dashboard?view=pharmacy&section=dashboard");
+    await user.click(screen.getByRole("button", { name: /^operations$/i }));
+    await user.click(screen.getByText("Marketplace products"));
+    expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/marketplace-products");
   });
 
   it("highlights inventory when on /pharmacy/inventory", () => {

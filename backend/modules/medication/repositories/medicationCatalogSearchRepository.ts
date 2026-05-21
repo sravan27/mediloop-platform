@@ -6,8 +6,15 @@ import { postgresService } from "../../../shared/services/postgresService.ts";
 import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type { MedicationCodeSystem } from "../../prescriptions/types/statuses.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
-import type { MedicationCatalogFacets } from "../types/medicationCatalogSegment.ts";
-import type { MedicationCatalogSegment } from "../types/medicationCatalogSegment.ts";
+import {
+  ALL_MEDICATION_CATALOG_SUBCATEGORIES,
+  MEDICATION_CATALOG_CATEGORY_TREE,
+} from "../catalog/medicationCatalogCategoryTree.ts";
+import type { MedicationCatalogSubcategory } from "../catalog/medicationCatalogCategoryTree.ts";
+import type {
+  MedicationCatalogFacets,
+  MedicationCatalogSegment,
+} from "../types/medicationCatalogSegment.ts";
 import type { PharmacyMedicationCatalogItem } from "../types/pharmacyMedicationCatalog.ts";
 import {
   buildMedicationCatalogWhereClause,
@@ -85,7 +92,7 @@ export class MedicationCatalogSearchRepository {
     };
   }
 
-  /** Segment counts for sidebar (same filters as search, excluding catalogSegment). */
+  /** Segment + subcategory counts for sidebar (excludes segment/subcategory filters). */
   async countFacets(
     filters: MedicationCatalogFilterInput,
     runner: Querier = postgresService,
@@ -93,8 +100,17 @@ export class MedicationCatalogSearchRepository {
     const { where, params } = buildMedicationCatalogWhereClause({
       ...filters,
       catalogSegment: undefined,
+      catalogSubcategory: undefined,
+      prescriptionRequired: undefined,
+      securedPrescriptionRequired: undefined,
+      controlledSubstanceFlag: undefined,
     });
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+    const subSelects = ALL_MEDICATION_CATALOG_SUBCATEGORIES.map(
+      (sub) =>
+        `COUNT(*) FILTER (WHERE ${sub.conditionSql})::int AS sub_${sub.key}`,
+    ).join(",\n         ");
 
     const { rows } = await runner.query(
       `SELECT
@@ -103,24 +119,34 @@ export class MedicationCatalogSearchRepository {
          COUNT(*) FILTER (WHERE is_parapharmacy = true)::int AS parapharmacy,
          COUNT(*) FILTER (
            WHERE is_marketplace_eligible = true AND marketplace_block_reason IS NULL
-         )::int AS marketplace_eligible
+         )::int AS marketplace_eligible,
+         ${subSelects}
        FROM medication_catalog
        ${whereSql}`,
       params,
     );
 
-    const row = rows[0] as {
-      total: number;
-      pharmacy: number;
-      parapharmacy: number;
-      marketplace_eligible: number;
-    };
+    const row = rows[0] as Record<string, number>;
+
+    const segments = {
+      pharmacy: { total: Number(row.pharmacy ?? 0), subcategories: {} },
+      parapharmacy: { total: Number(row.parapharmacy ?? 0), subcategories: {} },
+    } as MedicationCatalogFacets["segments"];
+
+    for (const cat of MEDICATION_CATALOG_CATEGORY_TREE) {
+      for (const sub of cat.subcategories) {
+        const count = Number(row[`sub_${sub.key}`] ?? 0);
+        segments[cat.segment].subcategories[sub.key as MedicationCatalogSubcategory] =
+          count;
+      }
+    }
 
     return {
       total: Number(row.total ?? 0),
       pharmacy: Number(row.pharmacy ?? 0),
       parapharmacy: Number(row.parapharmacy ?? 0),
       marketplaceEligible: Number(row.marketplace_eligible ?? 0),
+      segments,
     };
   }
 

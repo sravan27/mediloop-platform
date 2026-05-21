@@ -14,6 +14,7 @@ import type {
   PharmacyMedicationCatalogItem,
   PharmacyMedicationCatalogSearchResult,
 } from "../types/pharmacyMedicationCatalog.ts";
+import type { MedicationCatalogSubcategory } from "../catalog/medicationCatalogCategoryTree.ts";
 import type { MedicationCatalogFacets } from "../types/medicationCatalogSegment.ts";
 import type { MedicationCatalogSegment } from "../types/medicationCatalogSegment.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
@@ -22,6 +23,7 @@ export type PharmacyMedicationCatalogFilterParams = {
   search?: string;
   sourceSystem?: MedicationSourceSystem;
   catalogSegment?: MedicationCatalogSegment;
+  catalogSubcategory?: MedicationCatalogSubcategory;
   prescriptionRequired?: boolean;
   securedPrescriptionRequired?: boolean;
   controlledSubstanceFlag?: boolean;
@@ -55,6 +57,7 @@ export class PharmacyMedicationCatalogService {
       search: filters.search,
       sourceSystem: filters.sourceSystem,
       catalogSegment: filters.catalogSegment,
+      catalogSubcategory: filters.catalogSubcategory,
       prescriptionRequired: filters.prescriptionRequired,
       securedPrescriptionRequired: filters.securedPrescriptionRequired,
       controlledSubstanceFlag: filters.controlledSubstanceFlag,

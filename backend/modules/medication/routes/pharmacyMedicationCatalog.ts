@@ -17,6 +17,8 @@ import {
   type PharmacyMedicationCatalogSearchParams,
 } from "../services/pharmacyMedicationCatalogService.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
+import type { MedicationCatalogSubcategory } from "../catalog/medicationCatalogCategoryTree.ts";
+import { findSubcategoryDef } from "../catalog/medicationCatalogCategoryTree.ts";
 import type { MedicationCatalogSegment } from "../types/medicationCatalogSegment.ts";
 import { MEDICATION_CATALOG_SEGMENTS } from "../types/medicationCatalogSegment.ts";
 import type { MedicationCatalogSortKey } from "../repositories/medicationCatalogSearchRepository.ts";
@@ -78,12 +80,18 @@ export function parseCatalogFilterParams(
     ? sourceRaw.toUpperCase() as MedicationSourceSystem
     : undefined;
 
+  const subRaw = url.searchParams.get("catalogSubcategory")?.trim();
+  const catalogSubcategory = subRaw && findSubcategoryDef(subRaw as MedicationCatalogSubcategory)
+    ? subRaw as MedicationCatalogSubcategory
+    : undefined;
+
   return {
     search: url.searchParams.get("search") ?? undefined,
     sourceSystem,
     catalogSegment: parseCatalogSegment(
       url.searchParams.get("catalogSegment"),
     ),
+    catalogSubcategory,
     prescriptionRequired: parseOptionalBoolean(
       url.searchParams.get("prescriptionRequired"),
     ),

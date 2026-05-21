@@ -42,10 +42,13 @@ import { MedicationCatalogFilterPanel } from "@/components/pharmacy/MedicationCa
 import {
   buildMedicationCatalogFacetParams,
   buildMedicationCatalogSearchParams,
-  MEDICATION_CATALOG_CATEGORIES,
   medicationCatalogHasActiveFilters,
   type MedicationCatalogBrowseFilters,
 } from "@/lib/pharmacy/medicationCatalogBrowseLogic";
+import {
+  MEDICATION_CATALOG_CATEGORY_TREE,
+  subcategoryLabel,
+} from "@/lib/pharmacy/medicationCatalogCategoryTree";
 import { medicationCatalogItemKey } from "@/lib/pharmacy/medicationCatalogPresentationAdapter";
 import {
   fetchPharmacyMedicationCatalogFacets,
@@ -150,10 +153,14 @@ export function PharmacyMedicationCatalogBrowsePage() {
     />
   );
 
-  const segmentLabel = filters.catalogSegment
-    ? MEDICATION_CATALOG_CATEGORIES.find((c) => c.segment === filters.catalogSegment)
+  const categoryLabel = filters.catalogSegment
+    ? MEDICATION_CATALOG_CATEGORY_TREE.find((c) => c.segment === filters.catalogSegment)
         ?.label
     : null;
+  const subcategoryDisplayLabel =
+    filters.catalogSegment && filters.catalogSubcategory
+      ? subcategoryLabel(filters.catalogSegment, filters.catalogSubcategory)
+      : null;
 
   const openDetail = (item: PharmacyMedicationCatalogItem) => {
     navigate(`/pharmacy/medication-catalog/${item.medicationCatalogId}`, {
@@ -199,14 +206,12 @@ export function PharmacyMedicationCatalogBrowsePage() {
                         <Badge className="ml-2 bg-teal-600">
                           {[
                             filters.catalogSegment,
+                            filters.catalogSubcategory,
                             filters.sourceSystem,
                             filters.country,
                             filters.dosageForm,
                             filters.atcCode,
                             debouncedSearch,
-                            filters.prescriptionRequired,
-                            filters.securedPrescriptionRequired,
-                            filters.controlledSubstanceFlag,
                           ].filter((value) => value !== undefined && value !== "").length}
                         </Badge>
                       ) : null}
@@ -242,13 +247,35 @@ export function PharmacyMedicationCatalogBrowsePage() {
                     </button>
                   </Badge>
                 ) : null}
-                {segmentLabel ? (
+                {subcategoryDisplayLabel ? (
                   <Badge variant="secondary" className="bg-teal-100 text-teal-700">
-                    {segmentLabel}
+                    {categoryLabel}: {subcategoryDisplayLabel}
                     <button
                       type="button"
                       className="ml-2"
-                      onClick={() => setFilters({ ...filters, catalogSegment: undefined })}
+                      onClick={() =>
+                        setFilters({
+                          ...filters,
+                          catalogSubcategory: undefined,
+                        })
+                      }
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ) : categoryLabel ? (
+                  <Badge variant="secondary" className="bg-teal-100 text-teal-700">
+                    {categoryLabel}
+                    <button
+                      type="button"
+                      className="ml-2"
+                      onClick={() =>
+                        setFilters({
+                          ...filters,
+                          catalogSegment: undefined,
+                          catalogSubcategory: undefined,
+                        })
+                      }
                     >
                       <X className="h-3 w-3" />
                     </button>

@@ -3,6 +3,11 @@
  */
 
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
+import type { MedicationCatalogSubcategory } from "../catalog/medicationCatalogCategoryTree.ts";
+import {
+  findSubcategoryDef,
+  segmentForSubcategory,
+} from "../catalog/medicationCatalogCategoryTree.ts";
 import type { MedicationCatalogSegment } from "../types/medicationCatalogSegment.ts";
 import { foldAccentsForSearch } from "../services/medicationNormalization.ts";
 
@@ -10,6 +15,7 @@ export interface MedicationCatalogFilterInput {
   search?: string;
   sourceSystem?: MedicationSourceSystem;
   catalogSegment?: MedicationCatalogSegment;
+  catalogSubcategory?: MedicationCatalogSubcategory;
   prescriptionRequired?: boolean;
   securedPrescriptionRequired?: boolean;
   controlledSubstanceFlag?: boolean;
@@ -29,9 +35,19 @@ export function buildMedicationCatalogWhereClause(
     where.push("is_active = true");
   }
 
-  if (filters.catalogSegment === "pharmacy") {
+  const subDef = filters.catalogSubcategory
+    ? findSubcategoryDef(filters.catalogSubcategory)
+    : undefined;
+  const segment = filters.catalogSegment ??
+    (filters.catalogSubcategory
+      ? segmentForSubcategory(filters.catalogSubcategory)
+      : undefined);
+
+  if (subDef) {
+    where.push(`(${subDef.conditionSql})`);
+  } else if (segment === "pharmacy") {
     where.push("is_parapharmacy = false");
-  } else if (filters.catalogSegment === "parapharmacy") {
+  } else if (segment === "parapharmacy") {
     where.push("is_parapharmacy = true");
   }
 

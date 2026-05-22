@@ -29,23 +29,14 @@ import { RefillApprovalService } from "../services/refillApprovalService.ts";
 import {
   refillRequestRepository,
 } from "../repositories/refillRequestRepository.ts";
-import {
-  recurringPlanRepository,
-} from "../repositories/recurringPlanRepository.ts";
-import {
-  prescriptionRepository,
-} from "../repositories/prescriptionRepository.ts";
-import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
-import { withTransaction } from "../../../shared/services/transaction.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
+import { patientRefillRequestService } from "../services/patientRefillRequestService.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 import type {
   ApproveRefillBody,
   CreateRefillRequestBody,
   RejectRefillBody,
 } from "../types/index.ts";
-
-const outboxRepository = new OutboxRepository();
 
 const router = new Router();
 const prescriberGuard = requireRole(["doctor", "veterinarian"]);
@@ -125,99 +116,9 @@ export function createPatientRequestHandler() {
           "recurringPlanId is required.",
         );
       }
-      const plan = await recurringPlanRepository.findById(body.recurringPlanId);
-      if (!plan || plan.patientId !== actor.userId) {
-        // Same 404 whether the plan doesn't exist OR belongs to
-        // another patient — don't leak existence.
-        throw PrescriptionServiceError.notFound(
-          "plan_not_found",
-          "Recurring plan does not exist.",
-        );
-      }
-      if (plan.status !== "active") {
-        throw PrescriptionServiceError.conflict(
-          "plan_not_active",
-          `Cannot request a refill: plan is in status "${plan.status}".`,
-          { currentStatus: plan.status },
-        );
-      }
-      if (plan.refillsUsed >= plan.totalAllowedRefills) {
-        throw PrescriptionServiceError.conflict(
-          "plan_refills_exhausted",
-          "All refills on this plan have already been used.",
-        );
-      }
-      // Choice 3.B idempotency check — same cursor as the system
-      // sweep. The patient cannot double-submit while a previous
-      // request is still open.
-      const existingOpen = await refillRequestRepository.findOpenForPlan(
-        plan.id,
-      );
-      if (existingOpen) {
-        throw PrescriptionServiceError.conflict(
-          "open_request_exists",
-          "An open refill request already exists for this plan.",
-          { existingRequestId: existingOpen.id, status: existingOpen.status },
-        );
-      }
-
-      // Look up the prescription so the outbox payload can carry the
-      // prescriber identity. The notification handler (PR 10) reads
-      // `prescriberUserId` to route the doctor-side push without an
-      // additional DB hop. Lookup is read-only and we can do it
-      // outside the tx; if the prescription is missing we fail loudly
-      // since a refill against a non-existent prescription is a bug.
-      const prescription = await prescriptionRepository.findById(
-        plan.prescriptionId,
-      );
-      if (!prescription) {
-        throw PrescriptionServiceError.notFound(
-          "prescription_not_found",
-          "Underlying prescription could not be located.",
-        );
-      }
-
-      // PR 10 wraps insert + outbox emit in one transaction so the
-      // notification event is never persisted without the
-      // refill_request row (or vice versa).
-      const pharmacyTenantId = body.pharmacyTenantId ?? null;
-      const created = await withTransaction(async (runner) => {
-        const row = await refillRequestRepository.create(
-          {
-            recurringPlanId: plan.id,
-            prescriptionItemId: plan.prescriptionItemId,
-            patientId: plan.patientId,
-            triggeredBy: "patient",
-            pharmacyTenantId,
-          },
-          runner,
-        );
-        await outboxRepository.appendEvent(
-          {
-            eventType: "refill.request_created",
-            aggregateType: "refill_request",
-            aggregateId: row.id,
-            tenantId: prescription.professionalTenantId,
-            payload: {
-              refillRequestId: row.id,
-              recurringPlanId: plan.id,
-              prescriptionId: prescription.id,
-              prescriptionItemId: plan.prescriptionItemId,
-              patientId: plan.patientId,
-              animalId: prescription.animalId,
-              prescriberUserId: prescription.prescriberUserId,
-              prescriberType: prescription.prescriberType,
-              professionalTenantId: prescription.professionalTenantId,
-              cycleType: plan.cycleType,
-              triggeredBy: "patient",
-              pharmacyTenantId,
-              planRefillsRemaining:
-                plan.totalAllowedRefills - plan.refillsUsed,
-            },
-          },
-          runner,
-        );
-        return row;
+      const created = await patientRefillRequestService.create(actor, {
+        recurringPlanId: body.recurringPlanId,
+        pharmacyTenantId: body.pharmacyTenantId,
       });
       ctx.response.status = 201;
       ctx.response.type = "json";

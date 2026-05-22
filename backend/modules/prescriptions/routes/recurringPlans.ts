@@ -48,9 +48,12 @@ import {
   buildPlanReminderVisibility,
   buildReminderVisibilityMap,
 } from "../services/recurringPlanReminderVisibility.ts";
+import { assertActorCanReadRecurringPlan } from "../services/recurringPlanAccess.ts";
+import { patientRefillRequestService } from "../services/patientRefillRequestService.ts";
 
 const PRESCRIBER_ROLES = ["doctor", "veterinarian"];
 const PLAN_READER_ROLES = ["patient", "doctor", "veterinarian", "superadmin"];
+const patientGuard = requireRole(["patient"]);
 
 const router = new Router();
 const prescriberGuard = requireRole(PRESCRIBER_ROLES);
@@ -208,18 +211,27 @@ export function getPlanHandler() {
       const prescription = await prescriptionRepository.findById(
         plan.prescriptionId,
       );
-      if (!prescription || prescription.professionalTenantId !== actor.tenantId) {
-        // 404 to avoid leaking existence.
-        ctx.response.status = 404;
-        ctx.response.type = "json";
-        ctx.response.body = {
-          error: "Recurring plan does not exist.",
-          code: "plan_not_found",
-        };
-        return;
-      }
+      assertActorCanReadRecurringPlan(actor, plan, prescription);
       const item = await prescriptionRepository.findItemById(
         plan.prescriptionItemId,
+      );
+      const anchorDate = prescription.signedAt?.slice(0, 10) ?? plan.startDate;
+      const schedulingHint = computeRefillSchedulingHint(
+        buildRefillSchedulingInput({
+          item: item ?? {
+            prescribedQuantity: 0,
+            structuredDosage: null,
+            doseAmount: null,
+            frequencyPerDay: null,
+            boxSize: null,
+          },
+          anchorDate,
+          plan: {
+            cycleType: plan.cycleType,
+            cycleDays: plan.cycleDays,
+            startDate: plan.startDate,
+          },
+        }),
       );
       const reminderVisibility = buildPlanReminderVisibility({
         plan,
@@ -228,7 +240,7 @@ export function getPlanHandler() {
       });
       ctx.response.status = 200;
       ctx.response.type = "json";
-      ctx.response.body = { plan, reminderVisibility };
+      ctx.response.body = { plan, reminderVisibility, schedulingHint };
     } catch (err) {
       writeError(ctx, err);
     }
@@ -521,6 +533,37 @@ export function listPlansForActorHandler() {
 }
 
 // ---------------------------------------------------------------------------
+// POST /api/recurring-plans/:planId/request-refill — patient convenience
+// ---------------------------------------------------------------------------
+
+export function requestRefillForPlanHandler() {
+  return async (
+    ctx: RouterContext<"/api/recurring-plans/:planId/request-refill">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const body = await readJsonBody<{ pharmacyTenantId?: string | null }>(ctx);
+      const planId = ctx.params.planId ?? "";
+      const request = await patientRefillRequestService.create(actor, {
+        recurringPlanId: planId,
+        pharmacyTenantId: body.pharmacyTenantId,
+      });
+      ctx.response.status = 201;
+      ctx.response.type = "json";
+      ctx.response.body = { request };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Lifecycle (pause / resume / end / cancel)
 // ---------------------------------------------------------------------------
 
@@ -581,8 +624,13 @@ router.get(
 );
 router.get(
   "/api/recurring-plans/:planId",
-  prescriberGuard,
+  planReaderGuard,
   getPlanHandler(),
+);
+router.post(
+  "/api/recurring-plans/:planId/request-refill",
+  patientGuard,
+  requestRefillForPlanHandler(),
 );
 // Frontend PR 1: doctor-side active-plan lookup per item.
 // Pure SELECT — no service logic, no writes, no outbox, no audit.

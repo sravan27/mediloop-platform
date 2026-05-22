@@ -29,12 +29,25 @@ import { RefillApprovalService } from "../services/refillApprovalService.ts";
 import {
   refillRequestRepository,
 } from "../repositories/refillRequestRepository.ts";
+import {
+  recurringPlanRepository,
+} from "../repositories/recurringPlanRepository.ts";
+import {
+  prescriptionRepository,
+} from "../repositories/prescriptionRepository.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 import { patientRefillRequestService } from "../services/patientRefillRequestService.ts";
+import { refillReviewService } from "../services/refillReviewService.ts";
+import type {
+  RefillClinicalHoldBody,
+  RefillReviewTriggeredByFilter,
+  RefillReviewUrgency,
+} from "../types/refillReview.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 import type {
   ApproveRefillBody,
   CreateRefillRequestBody,
+  RefillRequest,
   RejectRefillBody,
 } from "../types/index.ts";
 
@@ -254,6 +267,107 @@ export function listRefillRequestsForActorHandler() {
 }
 
 // ---------------------------------------------------------------------------
+// Doctor review workspace (enriched reads + clinical holds)
+// ---------------------------------------------------------------------------
+
+const REVIEW_URGENCY = new Set(["overdue", "due_soon", "routine"]);
+const REVIEW_TRIGGERED = new Set(["patient", "system", "pharmacist"]);
+
+export function listReviewQueueHandler() {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const sp = ctx.request.url.searchParams;
+      const statusParam = sp.get("status");
+      const status = statusParam && ALL_REFILL_STATUSES.includes(statusParam)
+        ? (statusParam as RefillRequest["status"])
+        : "pending_doctor_approval";
+      const urgencyRaw = sp.get("urgency");
+      const urgency = urgencyRaw && REVIEW_URGENCY.has(urgencyRaw)
+        ? (urgencyRaw as RefillReviewUrgency)
+        : undefined;
+      const triggeredRaw = sp.get("triggeredBy");
+      const triggeredBy = triggeredRaw &&
+          REVIEW_TRIGGERED.has(triggeredRaw)
+        ? (triggeredRaw as RefillReviewTriggeredByFilter)
+        : undefined;
+      const manualReviewOnly = sp.get("manualReviewOnly") === "true";
+      const limit = parseRefillLimit(sp.get("limit"), 50, 200);
+
+      const items = await refillReviewService.listReviewQueue(actor, {
+        status,
+        urgency,
+        triggeredBy,
+        manualReviewOnly,
+        limit,
+      });
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { items };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function getReviewContextHandler() {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const params = (ctx as unknown as { params?: { id?: string } }).params;
+      const review = await refillReviewService.getReviewContext(
+        actor,
+        params?.id ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { review };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+function clinicalHoldHandler(
+  action: "followUp" | "manualReview",
+) {
+  return async (ctx: Context): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const body = await readJsonBody<RefillClinicalHoldBody>(ctx);
+      const params = (ctx as unknown as { params?: { id?: string } }).params;
+      const requestId = params?.id ?? "";
+      const result = action === "followUp"
+        ? await refillReviewService.requestFollowUp(actor, requestId, body)
+        : await refillReviewService.flagManualReview(actor, requestId, body);
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // GET /api/refill-requests/:id — patient or prescriber
 // ---------------------------------------------------------------------------
 
@@ -391,6 +505,16 @@ router.get(
   requireRole(["patient", "doctor", "veterinarian", "superadmin"]),
   listRefillRequestsForActorHandler(),
 );
+router.get(
+  "/api/refill-requests/review-queue",
+  prescriberGuard,
+  listReviewQueueHandler(),
+);
+router.get(
+  "/api/refill-requests/:id/review",
+  prescriberGuard,
+  getReviewContextHandler(),
+);
 // GET allows patient OR prescriber roles — we authorise in-handler.
 router.get(
   "/api/refill-requests/:id",
@@ -406,6 +530,16 @@ router.post(
   "/api/refill-requests/:id/reject",
   prescriberGuard,
   rejectHandler(),
+);
+router.post(
+  "/api/refill-requests/:id/request-follow-up",
+  prescriberGuard,
+  clinicalHoldHandler("followUp"),
+);
+router.post(
+  "/api/refill-requests/:id/flag-manual-review",
+  prescriberGuard,
+  clinicalHoldHandler("manualReview"),
 );
 
 export const refillRequestRoutes = router;

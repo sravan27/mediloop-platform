@@ -61,6 +61,8 @@ import PrescriptionNewPage from "@/pages/prescriptions/PrescriptionNewPage";
 import PrescriptionDraftEditPage from "@/pages/prescriptions/PrescriptionDraftEditPage";
 import RecurringPlansListPage from "@/pages/recurring/RecurringPlansListPage";
 import AdherenceDetailPage from "@/pages/adherence/AdherenceDetailPage";
+import DoctorRefillRequestsPage from "@/pages/doctor/DoctorRefillRequestsPage";
+import DoctorRefillRequestReviewPage from "@/pages/doctor/DoctorRefillRequestReviewPage";
 import PharmacyInboxListPage from "@/pages/pharmacy/PharmacyInboxListPage";
 import PharmacyInventoryListPage from "@/pages/pharmacy/PharmacyInventoryListPage";
 import PharmacyMarketplaceProductsPage from "@/pages/pharmacy/PharmacyMarketplaceProductsPage";
@@ -192,6 +194,14 @@ const AppRoutes = () => {
           element={<RecurringPlansListPage />}
         />
         <Route path="/adherence/:planId" element={<AdherenceDetailPage />} />
+        <Route
+          path="/doctor/refill-requests"
+          element={<DoctorRefillRequestsPage />}
+        />
+        <Route
+          path="/doctor/refill-requests/:requestId"
+          element={<DoctorRefillRequestReviewPage />}
+        />
         {/* Frontend PR 2 — pharmacy read-only routes. The PR 1
             `PrescriptionDetail` route is no longer mounted under
             `/pharmacy/prescriptions/:id` — that path now belongs to the

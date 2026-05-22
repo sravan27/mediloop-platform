@@ -172,17 +172,39 @@ export function assignDeliveryOrderHandler(
         return;
       }
 
-      let body: AssignDeliveryBody = {};
-      try {
-        body = await readJsonBody<AssignDeliveryBody>(ctx);
-      } catch {
-        body = {};
-      }
+      const body = await readJsonBody<AssignDeliveryBody>(ctx);
 
       const detail = await service.assign(
         actor,
         ctx.params.deliveryId ?? "",
         body,
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = detail;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function confirmAssignmentHandler(
+  service: DeliveryOperationalService = deliveryOperationalService,
+) {
+  return async (
+    ctx: RouterContext<"/api/delivery/orders/:deliveryId/confirm-assignment">,
+  ): Promise<void> => {
+    try {
+      const actor = await buildDeliveryActor(ctx, service);
+      if (!actor) {
+        ctx.response.status = 403;
+        ctx.response.type = "json";
+        ctx.response.body = { error: "Forbidden", code: "role_cannot_access_delivery" };
+        return;
+      }
+      const detail = await service.confirmAssignment(
+        actor,
+        ctx.params.deliveryId ?? "",
       );
       ctx.response.status = 200;
       ctx.response.type = "json";
@@ -301,6 +323,10 @@ export function createDeliveryOperationalRoutes(
   r.post(
     "/api/delivery/orders/:deliveryId/assign",
     assignDeliveryOrderHandler(service),
+  );
+  r.post(
+    "/api/delivery/orders/:deliveryId/confirm-assignment",
+    confirmAssignmentHandler(service),
   );
   r.post(
     "/api/delivery/orders/:deliveryId/mark-in-transit",

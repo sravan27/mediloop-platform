@@ -42,6 +42,14 @@ export interface Delivery {
   orderId: string;
   packageId: string;
   deliveryProviderId: string | null;
+  assignedCourierUserId: string | null;
+  assignedByUserId: string | null;
+  assignedAt: string | null;
+  assignmentConfirmedAt: string | null;
+  serviceLevel: string | null;
+  promisedBy: string | null;
+  slaAcceptedAt: string | null;
+  slaStatus: string | null;
   status: DeliveryStatus;
   deliveryVerificationTokenHash: string;
   tokenExpiresAt: string;

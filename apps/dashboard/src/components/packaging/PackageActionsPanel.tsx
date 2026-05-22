@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { CourierHandoverWarning } from "@/components/packaging/CourierHandoverWarning";
 import { OneTimeQrPanel } from "@/components/packaging/OneTimeQrPanel";
 import { SealConfirmationModal } from "@/components/packaging/SealConfirmationModal";
 import {
@@ -64,7 +65,7 @@ function deliveryAllowsReseal(
 
 export function PackageActionsPanel(props: PackageActionsPanelProps) {
   const { packageId, data, onMutated } = props;
-  const { package: pkg, delivery } = data;
+  const { package: pkg, delivery, courierHandover } = data;
 
   const [modalOpen, setModalOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -119,6 +120,14 @@ export function PackageActionsPanel(props: PackageActionsPanelProps) {
 
   return (
     <>
+      {courierHandover && pkg.status === "sealed" ? (
+        <CourierHandoverWarning
+          warningMessage={courierHandover.warningMessage}
+          courierDisplayName={courierHandover.courierDisplayName}
+          assignmentConfirmed={courierHandover.assignmentConfirmed}
+          slaStatus={courierHandover.slaStatus}
+        />
+      ) : null}
       {sealResult
         ? (
           <OneTimeQrPanel

@@ -130,9 +130,19 @@ export interface ApiDelivery {
   updatedAt: string;
 }
 
+export interface ApiPharmacyCourierHandover {
+  canHandOverToCourier: boolean;
+  warningMessage: string | null;
+  courierDisplayName: string | null;
+  assignmentConfirmed: boolean;
+  courierAuthenticated: boolean;
+  slaStatus: string | null;
+}
+
 export interface ApiPharmacyPackageView {
   package: ApiPackage;
   delivery: ApiDelivery | null;
+  courierHandover?: ApiPharmacyCourierHandover | null;
 }
 
 // ---------------------------------------------------------------------------

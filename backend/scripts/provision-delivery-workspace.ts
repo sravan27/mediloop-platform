@@ -45,8 +45,10 @@ if (!userResult.rows.length) {
 const userId = (userResult.rows[0] as { id: string }).id;
 
 const providerResult = await postgresService.query(
-  `INSERT INTO delivery_providers (name, status)
-   VALUES ($1, 'active')
+  `INSERT INTO delivery_providers (
+     name, status, legal_name, trading_name, onboarding_status
+   )
+   VALUES ($1, 'active', $1, $1, 'pending')
    RETURNING id::text AS id`,
   [providerName],
 );

@@ -59,6 +59,7 @@ export {
   packageRepository,
 } from "./packageRepository.ts";
 export {
+  DeliveryOperationalQueryRepository,
   DeliveryRepository,
   deliveryRepository,
 } from "./deliveryRepository.ts";

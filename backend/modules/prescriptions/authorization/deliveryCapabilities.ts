@@ -37,3 +37,12 @@ export function canMarkFailed(role: string): boolean {
   const r = role.toLowerCase();
   return r === "delivery_admin" || r === "delivery_dispatcher";
 }
+
+export function canManageDeliveryCouriers(role: string): boolean {
+  const r = role.toLowerCase();
+  return r === "delivery_admin" || r === "delivery_dispatcher";
+}
+
+export function canAcknowledgeDeliveryPolicy(role: string): boolean {
+  return role.toLowerCase() === "delivery_admin";
+}

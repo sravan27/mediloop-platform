@@ -6,6 +6,11 @@
  */
 
 import type {
+  DeliveryAssignmentSnapshot,
+  DeliverySlaSnapshot,
+  DeliveryServiceLevel,
+} from "./deliveryGovernance.ts";
+import type {
   DeliveryFailureReason,
   DeliveryStatus,
   PackageStatus,
@@ -41,6 +46,8 @@ export interface DeliveryOperationalListItem {
   logistics: DeliveryLogisticsSnapshot;
   scan: DeliveryScanUiStatus;
   assignedToProvider: boolean;
+  assignment: DeliveryAssignmentSnapshot;
+  sla: DeliverySlaSnapshot;
   createdAt: string;
   updatedAt: string;
   pickedUpAt: string | null;
@@ -55,22 +62,11 @@ export interface DeliveryOperationalTimelineEvent {
   done: boolean;
 }
 
-export interface DeliveryOperationalDetail {
-  deliveryId: string;
-  packageReference: string;
-  packageStatus: PackageStatus;
-  deliveryStatus: DeliveryStatus;
-  logistics: DeliveryLogisticsSnapshot;
-  scan: DeliveryScanUiStatus;
+export interface DeliveryOperationalDetail extends DeliveryOperationalListItem {
   recipientType: "patient" | "trusted_person";
   recipientName: string | null;
   failureReason: DeliveryFailureReason | null;
   timeline: DeliveryOperationalTimelineEvent[];
-  createdAt: string;
-  updatedAt: string;
-  pickedUpAt: string | null;
-  deliveredAt: string | null;
-  failedAt: string | null;
   tokenExpiresAt: string;
 }
 
@@ -79,10 +75,22 @@ export interface DeliveryOperationalListResponse {
 }
 
 export interface AssignDeliveryBody {
-  /** Optional; defaults to the caller's delivery provider. */
-  deliveryProviderId?: string;
+  /** Required for UAT chain-of-custody: active courier user id. */
+  courierUserId: string;
+  /** Defaults to standard_24h when omitted. */
+  serviceLevel?: DeliveryServiceLevel;
 }
 
 export interface MarkDeliveryFailedBody {
   failureReason: DeliveryFailureReason;
+}
+
+export interface CourierDeliveryScanBody {
+  token: string;
+  intent: "pickup" | "deliver" | "fail";
+  recipientType?: "patient" | "trusted_person";
+  recipientName?: string | null;
+  failureReason?: string;
+  geoLat?: number | null;
+  geoLng?: number | null;
 }

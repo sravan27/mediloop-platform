@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ClipboardList, ScanLine, Truck } from "lucide-react";
+import { ClipboardList, ScanLine, Truck, Users } from "lucide-react";
 
 export type DeliveryOperationalNavItem = {
   id: string;
@@ -34,6 +34,8 @@ export const DELIVERY_OPERATIONAL_NAV: DeliveryOperationalNavItem[] = [
 export function isDeliveryOperationalPath(pathname: string): boolean {
   return pathname === "/delivery/orders" ||
     pathname.startsWith("/delivery/orders/") ||
+    pathname === "/delivery/drivers" ||
+    pathname.startsWith("/delivery/drivers/") ||
     pathname === "/delivery/scan";
 }
 
@@ -43,6 +45,9 @@ export function deliveryOperationalNavItemForPath(
 ): DeliveryOperationalNavItem | null {
   if (pathname.startsWith("/delivery/orders/")) {
     return DELIVERY_OPERATIONAL_NAV[0];
+  }
+  if (pathname === "/delivery/drivers" || pathname.startsWith("/delivery/drivers/")) {
+    return DELIVERY_OPERATIONAL_NAV.find((i) => i.id === "drivers") ?? null;
   }
   if (pathname === "/delivery/scan") {
     return DELIVERY_OPERATIONAL_NAV.find((i) => i.id === "scan") ?? null;

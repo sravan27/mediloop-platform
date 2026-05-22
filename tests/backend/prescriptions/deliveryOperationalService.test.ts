@@ -13,6 +13,7 @@ const PROVIDER_A = "11111111-1111-4111-8111-111111111111";
 const PROVIDER_B = "22222222-2222-4222-8222-222222222222";
 const TENANT_A = "33333333-3333-4333-8333-333333333333";
 const DELIVERY_ID = "44444444-4444-4444-8444-444444444444";
+const COURIER_USER = "99999999-9999-4999-8999-999999999999";
 
 function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
   const future = new Date(Date.now() + 7 * 86400000).toISOString();
@@ -21,6 +22,14 @@ function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
     orderId: "55555555-5555-4555-8555-555555555555",
     packageId: "66666666-6666-4666-8666-666666666666",
     deliveryProviderId: null,
+    assignedCourierUserId: null,
+    assignedByUserId: null,
+    assignedAt: null,
+    assignmentConfirmedAt: null,
+    serviceLevel: null,
+    promisedBy: null,
+    slaAcceptedAt: null,
+    slaStatus: null,
     status: "pending_assignment",
     deliveryVerificationTokenHash: "abc",
     tokenExpiresAt: future,
@@ -53,6 +62,7 @@ function fakeRow(overrides: Partial<DeliveryOperationalDbRow> = {}): DeliveryOpe
       deliveryAddressLine: "12 Rue Example",
       medicationCode: "LEAK_SHOULD_NOT_APPEAR",
     },
+    assignedCourierDisplayName: null,
     ...overrides,
   };
 }
@@ -62,7 +72,6 @@ function activeContext(role: string): ResolvedActiveContext {
     tenantId: TENANT_A,
     membershipId: "77777777-7777-4777-8777-777777777777",
     tenantRole: role,
-    userId: "88888888-8888-4888-8888-888888888888",
     source: "request_headers",
   };
 }
@@ -78,13 +87,34 @@ function makeService(state: {
   const row = state.rowById ?? fakeRow();
   let currentRow = row;
 
+  const governance = {
+    requirePolicyAccepted: () => Promise.resolve(),
+  };
+
+  const courierRepo = {
+    findByProviderAndUser: () =>
+      Promise.resolve({
+        id: "c1",
+        deliveryProviderId: PROVIDER_A,
+        userId: COURIER_USER,
+        membershipId: null,
+        displayName: "Test Courier",
+        phone: null,
+        status: "active" as const,
+        handlingAckAt: null,
+        createdAt: "",
+        updatedAt: "",
+      }),
+  };
+
   const deliveryRepo = {
-    assignToProvider: () => {
+    assignToCourier: () => {
       const assigned = state.assignResult !== undefined
         ? state.assignResult
         : fakeDelivery({
           status: "assigned",
           deliveryProviderId: PROVIDER_A,
+          assignedCourierUserId: COURIER_USER,
         });
       if (assigned) {
         currentRow = fakeRow({
@@ -139,6 +169,8 @@ function makeService(state: {
     deliveryRepo as never,
     operationalQuery as never,
     providerTenantRepo as never,
+    governance as never,
+    courierRepo as never,
   );
 }
 
@@ -189,8 +221,12 @@ Deno.test("assign transitions pending_assignment to assigned", async () => {
     "delivery_dispatcher",
     activeContext("delivery_dispatcher"),
   );
-  const detail = await service.assign(actor, DELIVERY_ID, {});
+  const detail = await service.assign(actor, DELIVERY_ID, {
+    courierUserId: COURIER_USER,
+    serviceLevel: "standard_24h",
+  });
   assertEquals(detail.deliveryStatus, "assigned");
+  assertEquals(detail.assignment.courierUserId, COURIER_USER);
 });
 
 Deno.test("mark in transit requires picked_up state", async () => {

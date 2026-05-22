@@ -31,6 +31,14 @@ const COLUMNS = `
   order_id::text                        AS order_id,
   package_id::text                      AS package_id,
   delivery_provider_id::text            AS delivery_provider_id,
+  assigned_courier_user_id::text        AS assigned_courier_user_id,
+  assigned_by_user_id::text             AS assigned_by_user_id,
+  assigned_at,
+  assignment_confirmed_at,
+  service_level,
+  promised_by,
+  sla_accepted_at,
+  sla_status,
   status,
   delivery_verification_token_hash,
   token_expires_at,
@@ -52,6 +60,14 @@ const JOINED_DELIVERY_COLUMNS = `
   d.order_id::text                        AS order_id,
   d.package_id::text                      AS package_id,
   d.delivery_provider_id::text            AS delivery_provider_id,
+  d.assigned_courier_user_id::text        AS assigned_courier_user_id,
+  d.assigned_by_user_id::text             AS assigned_by_user_id,
+  d.assigned_at,
+  d.assignment_confirmed_at,
+  d.service_level,
+  d.promised_by,
+  d.sla_accepted_at,
+  d.sla_status,
   d.status,
   d.delivery_verification_token_hash,
   d.token_expires_at,
@@ -296,6 +312,85 @@ export class DeliveryRepository {
   }
 
   /**
+   * Assign delivery to provider + courier with SLA fields.
+   */
+  async assignToCourier(
+    input: {
+      deliveryId: string;
+      deliveryProviderId: string;
+      courierUserId: string;
+      assignedByUserId: string;
+      serviceLevel: string;
+      promisedBy: string;
+      slaAcceptedAt: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<Delivery | null> {
+    const { rows } = await runner.query(
+      `UPDATE deliveries
+          SET status = 'assigned',
+              delivery_provider_id = $2,
+              assigned_courier_user_id = $3,
+              assigned_by_user_id = $4,
+              assigned_at = now(),
+              assignment_confirmed_at = NULL,
+              service_level = $5,
+              promised_by = $6::timestamptz,
+              sla_accepted_at = $7::timestamptz,
+              sla_status = 'on_track'
+        WHERE id = $1
+          AND status = 'pending_assignment'
+          AND (delivery_provider_id IS NULL OR delivery_provider_id = $2)
+        RETURNING ${COLUMNS}`,
+      [
+        input.deliveryId,
+        input.deliveryProviderId,
+        input.courierUserId,
+        input.assignedByUserId,
+        input.serviceLevel,
+        input.promisedBy,
+        input.slaAcceptedAt,
+      ],
+    );
+    if (rows.length === 0) return null;
+    return rowToDelivery(rows[0] as Record<string, unknown>);
+  }
+
+  async confirmCourierAssignment(
+    input: {
+      deliveryId: string;
+      courierUserId: string;
+      deliveryProviderId: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<Delivery | null> {
+    const { rows } = await runner.query(
+      `UPDATE deliveries
+          SET assignment_confirmed_at = now()
+        WHERE id = $1
+          AND delivery_provider_id = $3
+          AND assigned_courier_user_id = $2
+          AND status = 'assigned'
+          AND assignment_confirmed_at IS NULL
+        RETURNING ${COLUMNS}`,
+      [input.deliveryId, input.courierUserId, input.deliveryProviderId],
+    );
+    if (rows.length === 0) return null;
+    return rowToDelivery(rows[0] as Record<string, unknown>);
+  }
+
+  async refreshSlaStatus(
+    deliveryId: string,
+    slaStatus: string,
+    runner: Querier = postgresService,
+  ): Promise<void> {
+    await runner.query(
+      `UPDATE deliveries SET sla_status = $2 WHERE id = $1`,
+      [deliveryId, slaStatus],
+    );
+  }
+
+  /**
    * picked_up -> in_transit (dashboard manual step between scan pickup and deliver).
    */
   async markInTransit(
@@ -329,6 +424,7 @@ export interface DeliveryOperationalDbRow {
   packageStatus: string;
   pharmacyTenantName: string;
   packageMetadata: Record<string, unknown>;
+  assignedCourierDisplayName: string | null;
 }
 
 export class DeliveryOperationalQueryRepository {
@@ -341,10 +437,14 @@ export class DeliveryOperationalQueryRepository {
               p.package_reference,
               p.status AS package_status,
               p.metadata AS package_metadata,
-              COALESCE(t.name, 'Pharmacy') AS pharmacy_tenant_name
+              COALESCE(t.name, 'Pharmacy') AS pharmacy_tenant_name,
+              c.display_name AS assigned_courier_display_name
          FROM deliveries d
          JOIN packages p ON p.id = d.package_id
          JOIN public.tenants t ON t.id = p.pharmacy_tenant_id
+         LEFT JOIN delivery_couriers c
+           ON c.delivery_provider_id = d.delivery_provider_id
+          AND c.user_id = d.assigned_courier_user_id
         WHERE d.id = $1::uuid
         LIMIT 1`,
       [deliveryId],
@@ -368,10 +468,14 @@ export class DeliveryOperationalQueryRepository {
               p.package_reference,
               p.status AS package_status,
               p.metadata AS package_metadata,
-              COALESCE(t.name, 'Pharmacy') AS pharmacy_tenant_name
+              COALESCE(t.name, 'Pharmacy') AS pharmacy_tenant_name,
+              c.display_name AS assigned_courier_display_name
          FROM deliveries d
          JOIN packages p ON p.id = d.package_id
          JOIN public.tenants t ON t.id = p.pharmacy_tenant_id
+         LEFT JOIN delivery_couriers c
+           ON c.delivery_provider_id = d.delivery_provider_id
+          AND c.user_id = d.assigned_courier_user_id
         WHERE p.status IN ('sealed', 'picked_up', 'delivered', 'returned')
           AND (
             d.delivery_provider_id = $1::uuid
@@ -433,6 +537,9 @@ function mapOperationalRow(row: Record<string, unknown>): DeliveryOperationalDbR
     packageStatus: String(row.package_status),
     pharmacyTenantName: String(row.pharmacy_tenant_name),
     packageMetadata: parseJson(row.package_metadata),
+    assignedCourierDisplayName: row.assigned_courier_display_name == null
+      ? null
+      : String(row.assigned_courier_display_name),
   };
 }
 
@@ -472,6 +579,18 @@ function rowToDelivery(row: Record<string, unknown>): Delivery {
     deliveryProviderId: row.delivery_provider_id == null
       ? null
       : String(row.delivery_provider_id),
+    assignedCourierUserId: row.assigned_courier_user_id == null
+      ? null
+      : String(row.assigned_courier_user_id),
+    assignedByUserId: row.assigned_by_user_id == null
+      ? null
+      : String(row.assigned_by_user_id),
+    assignedAt: toIso(row.assigned_at),
+    assignmentConfirmedAt: toIso(row.assignment_confirmed_at),
+    serviceLevel: row.service_level == null ? null : String(row.service_level),
+    promisedBy: toIso(row.promised_by),
+    slaAcceptedAt: toIso(row.sla_accepted_at),
+    slaStatus: row.sla_status == null ? null : String(row.sla_status),
     status: String(row.status) as DeliveryStatus,
     deliveryVerificationTokenHash: String(row.delivery_verification_token_hash),
     tokenExpiresAt: toIso(row.token_expires_at) ?? "",

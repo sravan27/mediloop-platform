@@ -66,6 +66,7 @@ import { stripeOrderWebhookRoutes } from "./modules/prescriptions/routes/stripeO
 import { packagingRoutes } from "./modules/prescriptions/routes/packaging.ts";
 import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.ts";
 import { deliveryOperationalRoutes } from "./modules/prescriptions/routes/deliveryOperational.ts";
+import { deliveryGovernanceRoutes } from "./modules/prescriptions/routes/deliveryGovernance.ts";
 import { recurringPlanRoutes } from "./modules/prescriptions/routes/recurringPlans.ts";
 import { refillRequestRoutes } from "./modules/prescriptions/routes/refillRequests.ts";
 import { patientReminderPreferencesRoutes } from "./modules/prescriptions/routes/patientReminderPreferences.ts";
@@ -361,6 +362,8 @@ app.use(packagingRoutes.routes());
 app.use(packagingRoutes.allowedMethods());
 app.use(deliveryOperationalRoutes.routes());
 app.use(deliveryOperationalRoutes.allowedMethods());
+app.use(deliveryGovernanceRoutes.routes());
+app.use(deliveryGovernanceRoutes.allowedMethods());
 app.use(recurringPlanRoutes.routes());
 app.use(recurringPlanRoutes.allowedMethods());
 app.use(refillRequestRoutes.routes());

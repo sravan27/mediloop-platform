@@ -72,6 +72,9 @@ import {
   type QueryRunner,
   withTransaction,
 } from "../../../shared/services/transaction.ts";
+import { deliveryCourierRepository } from "../repositories/deliveryCourierRepository.ts";
+import { deliveryProviderProfileRepository } from "../repositories/deliveryProviderProfileRepository.ts";
+import type { Delivery } from "../types/delivery.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 
 type WithTransactionFn = typeof withTransaction;
@@ -86,6 +89,9 @@ export interface DeliveryScanCaller {
   /** Optional driver identifier the provider passes through their
    *  scanner app. Audit-only; we don't index on it. */
   driverExternalId?: string | null;
+  /** Set when scan is performed by a logged-in Mediloop courier. */
+  authenticatedCourierUserId?: string | null;
+  scanActorSource?: "provider_api_key" | "mediloop_courier_jwt";
   ipAddress?: string | null;
   userAgent?: string | null;
 }
@@ -167,6 +173,10 @@ export class DeliveryScanService {
         `Delivery is already in status "${delivery.status}".`,
         { currentStatus: delivery.status },
       );
+    }
+
+    if (body.intent === "pickup" || body.intent === "deliver") {
+      await this.assertChainOfCustody(delivery, caller, body.intent);
     }
 
     // Per-intent transition. Each branch is fully self-contained:
@@ -419,6 +429,82 @@ export class DeliveryScanService {
   // Internals
   // ===========================================================
 
+  private async assertChainOfCustody(
+    delivery: Delivery,
+    caller: DeliveryScanCaller,
+    intent: "pickup" | "deliver",
+  ): Promise<void> {
+    const profile = await deliveryProviderProfileRepository.findById(
+      caller.providerId,
+    );
+    if (!profile || profile.onboardingStatus === "suspended") {
+      throw PrescriptionServiceError.forbidden(
+        "delivery_provider_inactive",
+        "Delivery provider is not active.",
+      );
+    }
+    if (!profile.policyAcceptedAt) {
+      throw PrescriptionServiceError.forbidden(
+        "delivery_policy_not_accepted",
+        "Delivery provider has not acknowledged the partner policy.",
+      );
+    }
+
+    if (
+      delivery.deliveryProviderId &&
+      delivery.deliveryProviderId !== caller.providerId
+    ) {
+      throw PrescriptionServiceError.forbidden(
+        "delivery_provider_mismatch",
+        "This delivery is assigned to another provider.",
+      );
+    }
+
+    const assignedCourier = delivery.assignedCourierUserId;
+    if (!assignedCourier) {
+      return;
+    }
+
+    if (!delivery.assignmentConfirmedAt) {
+      throw PrescriptionServiceError.conflict(
+        "courier_not_confirmed",
+        "Assigned courier has not confirmed. Do not hand over the package.",
+      );
+    }
+
+    const source = caller.scanActorSource ?? "provider_api_key";
+    if (source === "mediloop_courier_jwt") {
+      if (caller.authenticatedCourierUserId !== assignedCourier) {
+        throw PrescriptionServiceError.forbidden(
+          "not_assigned_courier",
+          "Only the assigned courier may scan this delivery.",
+        );
+      }
+      const courier = await deliveryCourierRepository.findByProviderAndUser(
+        caller.providerId,
+        assignedCourier,
+      );
+      if (!courier || courier.status !== "active") {
+        throw PrescriptionServiceError.forbidden(
+          "courier_not_active",
+          "Assigned courier is not active.",
+        );
+      }
+      return;
+    }
+
+    if (intent === "pickup") {
+      return;
+    }
+
+    if (
+      caller.driverExternalId &&
+      caller.driverExternalId === assignedCourier
+    ) {
+      return;
+    }
+  }
+
   private validateBody(body: DeliveryScanBody): void {
     if (!body.token || typeof body.token !== "string") {
       throw PrescriptionServiceError.badRequest(
@@ -488,6 +574,8 @@ export class DeliveryScanService {
         outcome: input.outcome,
         deliveryProviderId: input.caller.providerId,
         driverExternalId: input.caller.driverExternalId ?? null,
+        courierUserId: input.caller.authenticatedCourierUserId ?? null,
+        scanActorSource: input.caller.scanActorSource ?? null,
         ipAddress: input.caller.ipAddress ?? null,
         userAgent: input.caller.userAgent ?? null,
         geoLat: input.geoLat,
@@ -502,3 +590,5 @@ export class DeliveryScanService {
     }
   }
 }
+
+export const deliveryScanService = new DeliveryScanService();

@@ -135,19 +135,27 @@ describe("prescriptionsApi", () => {
   // getActivePlanForItem
   // -------------------------------------------------------------------------
 
-  it("getActivePlanForItem returns null when backend says null", async () => {
-    mockFetchOnce({ plan: null });
-    const plan = await getActivePlanForItem("rx-1", "it-1");
-    expect(plan).toBeNull();
+  it("getActivePlanForItem returns null plan when backend says null", async () => {
+    mockFetchOnce({
+      plan: null,
+      schedulingHint: { confidence: "low", manualReviewRequired: true },
+    });
+    const out = await getActivePlanForItem("rx-1", "it-1");
+    expect(out.plan).toBeNull();
   });
 
   it("getActivePlanForItem returns the plan when present", async () => {
     mockFetchOnce({
       plan: { id: "plan-1", status: "active", refillsUsed: 2 },
+      schedulingHint: {
+        confidence: "high",
+        manualReviewRequired: false,
+        nextRefillDueDate: "2026-06-01",
+      },
     });
-    const plan = await getActivePlanForItem("rx-1", "it-1");
-    expect(plan?.id).toBe("plan-1");
-    expect(plan?.status).toBe("active");
+    const out = await getActivePlanForItem("rx-1", "it-1");
+    expect(out.plan?.id).toBe("plan-1");
+    expect(out.plan?.status).toBe("active");
   });
 
   it("getActivePlanForItem hits the nested URL with encoded segments", async () => {

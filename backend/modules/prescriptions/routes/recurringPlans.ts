@@ -39,6 +39,11 @@ import type {
   CreateRecurringPlanBody,
   LifecycleTransitionBody,
 } from "../types/index.ts";
+import {
+  buildRefillSchedulingInput,
+  computeRefillSchedulingHint,
+  type RefillSchedulingPreviewBody,
+} from "../scheduling/refillScheduling.ts";
 
 const PRESCRIBER_ROLES = ["doctor", "veterinarian"];
 const PLAN_READER_ROLES = ["patient", "doctor", "veterinarian", "superadmin"];
@@ -283,9 +288,103 @@ export function getActivePlanForItemHandler() {
       }
 
       const plan = await recurringPlanRepository.findActiveByItemId(item.id);
+      const anchorDate = prescription.signedAt?.slice(0, 10) ??
+        plan?.startDate ??
+        new Date().toISOString().slice(0, 10);
+      const schedulingHint = computeRefillSchedulingHint(
+        buildRefillSchedulingInput({
+          item,
+          anchorDate,
+          plan: plan
+            ? {
+              cycleType: plan.cycleType,
+              cycleDays: plan.cycleDays,
+              startDate: plan.startDate,
+            }
+            : null,
+        }),
+      );
       ctx.response.status = 200;
       ctx.response.type = "json";
-      ctx.response.body = { plan: plan ?? null };
+      ctx.response.body = {
+        plan: plan ?? null,
+        schedulingHint,
+      };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/prescriptions/:prescriptionId/items/:itemId/refill-scheduling-preview
+//
+// Read-only scheduling hint for create-plan UI (no plan row required).
+// ---------------------------------------------------------------------------
+
+export function refillSchedulingPreviewHandler() {
+  return async (
+    ctx: RouterContext<
+      "/api/prescriptions/:prescriptionId/items/:itemId/refill-scheduling-preview"
+    >,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const { prescriptionRepository } = await import(
+        "../repositories/prescriptionRepository.ts"
+      );
+      const prescription = await prescriptionRepository.findById(
+        ctx.params.prescriptionId ?? "",
+      );
+      if (
+        !prescription ||
+        prescription.professionalTenantId !== actor.tenantId
+      ) {
+        ctx.response.status = 404;
+        ctx.response.type = "json";
+        ctx.response.body = {
+          error: "Prescription not found.",
+          code: "prescription_not_found",
+        };
+        return;
+      }
+
+      const item = await prescriptionRepository.findItemById(
+        ctx.params.itemId ?? "",
+      );
+      if (!item || item.prescriptionId !== prescription.id) {
+        ctx.response.status = 404;
+        ctx.response.type = "json";
+        ctx.response.body = {
+          error: "Prescription item not found.",
+          code: "prescription_item_not_found",
+        };
+        return;
+      }
+
+      const body = await readJsonBody<RefillSchedulingPreviewBody>(ctx);
+      const anchorDate = body.anchorDate?.slice(0, 10) ??
+        body.startDate?.slice(0, 10) ??
+        prescription.signedAt?.slice(0, 10) ??
+        new Date().toISOString().slice(0, 10);
+
+      const schedulingHint = computeRefillSchedulingHint(
+        buildRefillSchedulingInput({
+          item,
+          anchorDate,
+          preview: body,
+        }),
+      );
+
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { schedulingHint };
     } catch (err) {
       writeError(ctx, err);
     }
@@ -467,6 +566,11 @@ router.get(
   "/api/prescriptions/:prescriptionId/items/:itemId/recurring-plan",
   prescriberGuard,
   getActivePlanForItemHandler(),
+);
+router.post(
+  "/api/prescriptions/:prescriptionId/items/:itemId/refill-scheduling-preview",
+  prescriberGuard,
+  refillSchedulingPreviewHandler(),
 );
 router.post(
   "/api/recurring-plans/:planId/pause",

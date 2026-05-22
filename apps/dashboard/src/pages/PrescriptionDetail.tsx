@@ -62,6 +62,7 @@ import { PrescriptionActionsPanel } from "@/components/prescriptions/Prescriptio
 import { SecuredPrescriptionSection } from "@/components/prescriptions/SecuredPrescriptionSection";
 import { PrescriptionStatusBadge } from "@/components/prescriptions/PrescriptionStatusBadge";
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
+import { RefillSchedulingHintPanel } from "@/components/prescriptions/RefillSchedulingHintPanel";
 import { CreateRecurringPlanDialog } from "@/components/prescriptions/CreateRecurringPlanDialog";
 import {
   createRecurringPlan,
@@ -153,10 +154,13 @@ function RecurringPlanStrip({
   }
   if (isError) return null;
 
-  if (!data) {
+  const plan = data?.plan ?? null;
+  const schedulingHint = data?.schedulingHint;
+
+  if (!plan) {
     if (!canCreatePlan) return null;
     return (
-      <div className="mt-2">
+      <div className="mt-2 space-y-2">
         <Button
           type="button"
           variant="outline"
@@ -170,16 +174,18 @@ function RecurringPlanStrip({
     );
   }
 
-  const plan: ApiRecurringPlan = data;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <RecurringPlanBadge status={plan.status} />
-      <span>
-        {plan.refillsUsed} of {plan.totalAllowedRefills} refills used
-      </span>
-      {plan.nextEligibleRefillDate ? (
-        <span>· Next eligible: {formatDate(plan.nextEligibleRefillDate)}</span>
-      ) : null}
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <RecurringPlanBadge status={plan.status} />
+        <span>
+          {plan.refillsUsed} of {plan.totalAllowedRefills} refills used
+        </span>
+        {plan.nextEligibleRefillDate ? (
+          <span>· Next eligible: {formatDate(plan.nextEligibleRefillDate)}</span>
+        ) : null}
+      </div>
+      <RefillSchedulingHintPanel hint={schedulingHint} compact />
     </div>
   );
 }

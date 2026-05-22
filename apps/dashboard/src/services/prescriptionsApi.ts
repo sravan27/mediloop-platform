@@ -307,17 +307,62 @@ export async function listPrescriptionItems(
  * Returns `null` when no active plan exists; throws `404` only when the
  * prescription or item itself cannot be seen by the actor.
  */
+export type SchedulingConfidence =
+  | "high"
+  | "medium"
+  | "low"
+  | "manual_review";
+
+export interface ApiRefillSchedulingHint {
+  nextRefillDueDate: string | null;
+  estimatedRunOutDate: string | null;
+  confidence: SchedulingConfidence;
+  reasonCodes: string[];
+  manualReviewRequired: boolean;
+  unitsPerDay: number | null;
+  daysSupply: number | null;
+  reminderBufferDays: number;
+  nextCycleEligibleDate: string | null;
+}
+
+export interface ActivePlanForItemResponse {
+  plan: ApiRecurringPlan | null;
+  schedulingHint: ApiRefillSchedulingHint;
+}
+
 export async function getActivePlanForItem(
   prescriptionId: string,
   itemId: string,
-): Promise<ApiRecurringPlan | null> {
-  const body = await fetchJson<{ plan: ApiRecurringPlan | null }>(
+): Promise<ActivePlanForItemResponse> {
+  return fetchJson<ActivePlanForItemResponse>(
     `${MEDILOOP_API_BASE}/api/prescriptions/${
       encodeURIComponent(prescriptionId)
     }/items/${encodeURIComponent(itemId)}/recurring-plan`,
     { method: "GET" },
   );
-  return body.plan;
+}
+
+export interface RefillSchedulingPreviewBody {
+  startDate?: string;
+  cycleType?: RecurringPlanCycleType;
+  cycleDays?: number | null;
+  previousRefillDate?: string | null;
+  anchorDate?: string | null;
+}
+
+/** POST …/refill-scheduling-preview — read-only hint before plan creation. */
+export async function previewRefillScheduling(
+  prescriptionId: string,
+  itemId: string,
+  body: RefillSchedulingPreviewBody,
+): Promise<ApiRefillSchedulingHint> {
+  const out = await fetchJson<{ schedulingHint: ApiRefillSchedulingHint }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/items/${encodeURIComponent(itemId)}/refill-scheduling-preview`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return out.schedulingHint;
 }
 
 /** GET /api/recurring-plans/:planId — prescriber-scoped. */

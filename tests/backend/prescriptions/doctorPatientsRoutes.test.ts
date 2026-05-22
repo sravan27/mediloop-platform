@@ -5,6 +5,7 @@
 import { assertEquals, assertMatch } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { postgresService } from "../../../backend/shared/services/postgresService.ts";
 import { listDoctorPatientsHandler } from "../../../backend/modules/professional/routes/doctorPatients.ts";
+import { DOCTOR_PATIENT_SEARCH_MAX_RESULTS } from "../../../backend/modules/prescriptions/services/prescriberPatientAccess.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -184,6 +185,43 @@ Deno.test({
       ]);
       assertEquals(queries.length, 1);
       assertEquals(queries[0]!.params[2], "%jane%");
+      assertEquals(queries[0]!.params[3], DOCTOR_PATIENT_SEARCH_MAX_RESULTS);
+    } finally {
+      restore();
+    }
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "listDoctorPatients — empty search returns default authorized panel page",
+  async fn() {
+    const { captured: queries, restore } = stubPostgresQuery((sql, params) => {
+      if (sql.includes("doctor_patient_connections")) {
+        assertEquals(params[0], DOCTOR_ID);
+        assertEquals(params[1], TENANT_ID);
+        assertMatch(sql, /last_interaction_at DESC/);
+        assertEquals(sql.includes("LIKE"), false);
+        return {
+          rows: [{
+            id: PATIENT_ID,
+            full_name: "Jane Doe",
+            date_of_birth: null,
+            cns_number: null,
+            email: null,
+          }],
+        };
+      }
+      return { rows: [] };
+    });
+    try {
+      const { ctx, captured } = fabricate({});
+      await listDoctorPatientsHandler(ctx as never);
+      assertEquals(captured.status, 200);
+      const body = captured.body as { patients?: unknown[] };
+      assertEquals(body.patients?.length, 1);
+      assertEquals(queries.length, 1);
+      assertEquals(queries[0]!.params[2], DOCTOR_PATIENT_SEARCH_MAX_RESULTS);
     } finally {
       restore();
     }

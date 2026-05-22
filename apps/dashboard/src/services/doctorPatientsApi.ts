@@ -1,5 +1,6 @@
 /**
  * GET /api/doctor/patients?search= — prescriber patient lookup (tenant-scoped).
+ * Empty search returns the default authorized panel page (max 25).
  */
 
 import { buildAuthHeaders } from "@/lib/activeContext";
@@ -37,13 +38,13 @@ export interface DoctorPatientLookupRow {
 }
 
 export async function searchDoctorPatientsApi(
-  search: string,
+  search = "",
 ): Promise<DoctorPatientLookupRow[]> {
-  const term = search.trim();
-  if (term.length < 2) return [];
-
   const url = new URL(`${API_BASE}/api/doctor/patients`);
-  url.searchParams.set("search", term);
+  const term = search.trim();
+  if (term.length > 0) {
+    url.searchParams.set("search", term);
+  }
 
   const res = await fetch(url.toString(), {
     method: "GET",

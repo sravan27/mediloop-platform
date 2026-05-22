@@ -14,6 +14,7 @@ export const PRESCRIBER_PATIENT_LOOKUP_ROLES = new Set([
   "doctor_owner",
 ]);
 
+/** Minimum length when `search` is non-empty (empty = default panel list). */
 export const DOCTOR_PATIENT_SEARCH_MIN_LENGTH = 2;
 export const DOCTOR_PATIENT_SEARCH_MAX_RESULTS = 25;
 
@@ -70,6 +71,48 @@ const ACCESS_EXISTS_SQL = `
     AND c.status = 'accepted'::connection_status
   LIMIT 1`;
 
+const LIST_PATIENTS_BASE_SQL = `
+  SELECT u.id::text AS id,
+         u.full_name,
+         u.date_of_birth,
+         u.cns_number,
+         u.email,
+         GREATEST(
+           c.updated_at,
+           COALESCE(rx.last_rx_at, TIMESTAMPTZ '1970-01-01'),
+           COALESCE(tc.last_tc_at, TIMESTAMPTZ '1970-01-01'),
+           COALESCE(dm.last_msg_at, TIMESTAMPTZ '1970-01-01')
+         ) AS last_interaction_at
+  FROM auth.users u
+  INNER JOIN public.doctor_patient_connections c
+    ON c.patient_id = u.id
+  LEFT JOIN LATERAL (
+    SELECT MAX(p.created_at) AS last_rx_at
+    FROM prescriptions p
+    WHERE p.patient_id = u.id
+      AND p.prescriber_user_id = $1::uuid
+      AND p.professional_tenant_id = $2::uuid
+  ) rx ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT MAX(t.updated_at) AS last_tc_at
+    FROM public.teleconsultations t
+    WHERE t.patient_id = u.id
+      AND t.doctor_id = $1::uuid
+      AND t.professional_tenant_id = $2::uuid
+  ) tc ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT MAX(conv.last_message_at) AS last_msg_at
+    FROM public.clinical_conversations conv
+    WHERE conv.patient_user_id = u.id
+      AND conv.professional_user_id = $1::uuid
+      AND conv.tenant_id = $2::uuid
+      AND conv.context = 'doctor_patient'::public.clinical_conversation_context
+  ) dm ON TRUE
+  WHERE c.doctor_id = $1::uuid
+    AND c.professional_tenant_id = $2::uuid
+    AND c.attribution_status = 'attributed'::public.clinical_attribution_status
+    AND c.status = 'accepted'::connection_status`;
+
 /**
  * Returns true when the prescriber may prescribe for the patient in the
  * active professional workspace.
@@ -88,49 +131,51 @@ export async function prescriberHasPatientAccess(
 }
 
 /**
- * Search patients the prescriber may prescribe for (tenant-scoped).
- * Returns [] when search is shorter than {@link DOCTOR_PATIENT_SEARCH_MIN_LENGTH}.
+ * Lists patients the prescriber may prescribe for (tenant-scoped).
+ * When `search` is empty, returns the default first page (recent interaction,
+ * then name). When `search` has 2+ characters, filters the same authorized set.
  */
-export async function searchPrescriberPatients(
+export async function listPrescriberPatients(
   prescriberUserId: string,
   tenantId: string,
   search: string,
 ): Promise<PrescriberPatientLookupRow[]> {
   const term = search.trim();
-  if (term.length < DOCTOR_PATIENT_SEARCH_MIN_LENGTH) {
-    return [];
+  const params: unknown[] = [prescriberUserId, tenantId];
+  let filterSql = "";
+
+  if (term.length >= DOCTOR_PATIENT_SEARCH_MIN_LENGTH) {
+    params.push(`%${term.toLowerCase()}%`);
+    const idx = params.length;
+    filterSql = `
+      AND (
+        LOWER(COALESCE(u.full_name, '')) LIKE $${idx}
+        OR LOWER(COALESCE(u.email, '')) LIKE $${idx}
+        OR LOWER(COALESCE(u.cns_number, '')) LIKE $${idx}
+      )`;
   }
 
-  const pattern = `%${term.toLowerCase()}%`;
+  params.push(DOCTOR_PATIENT_SEARCH_MAX_RESULTS);
+  const limitIdx = params.length;
+
   const result = await postgresService.query(
-    `SELECT u.id::text AS id,
-            u.full_name,
-            u.date_of_birth,
-            u.cns_number,
-            u.email
-     FROM auth.users u
-     INNER JOIN public.doctor_patient_connections c
-       ON c.patient_id = u.id
-     WHERE c.doctor_id = $1::uuid
-       AND c.professional_tenant_id = $2::uuid
-       AND c.attribution_status = 'attributed'::public.clinical_attribution_status
-       AND c.status = 'accepted'::connection_status
-       AND (
-         LOWER(COALESCE(u.full_name, '')) LIKE $3
-         OR LOWER(COALESCE(u.email, '')) LIKE $3
-         OR LOWER(COALESCE(u.cns_number, '')) LIKE $3
-       )
-     ORDER BY u.full_name ASC NULLS LAST, u.created_at DESC
-     LIMIT $4`,
-    [
-      prescriberUserId,
-      tenantId,
-      pattern,
-      DOCTOR_PATIENT_SEARCH_MAX_RESULTS,
-    ],
+    `${LIST_PATIENTS_BASE_SQL}
+     ${filterSql}
+     ORDER BY last_interaction_at DESC, u.full_name ASC NULLS LAST
+     LIMIT $${limitIdx}`,
+    params,
   );
 
   return result.rows.map((row) =>
     mapLookupRow(row as Record<string, unknown>)
   );
+}
+
+/** @deprecated Use {@link listPrescriberPatients} */
+export async function searchPrescriberPatients(
+  prescriberUserId: string,
+  tenantId: string,
+  search: string,
+): Promise<PrescriberPatientLookupRow[]> {
+  return await listPrescriberPatients(prescriberUserId, tenantId, search);
 }

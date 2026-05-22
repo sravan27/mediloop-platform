@@ -21,6 +21,15 @@ const PATIENT: DoctorPatientLookupRow = {
   email: "jane@example.com",
 };
 
+const ALICE: DoctorPatientLookupRow = {
+  id: "33333333-3333-4333-8333-333333333333",
+  fullName: "Alice Smith",
+  dateOfBirth: null,
+  ageYears: null,
+  patientReference: null,
+  email: null,
+};
+
 function StatefulSelect(
   initial?: Partial<React.ComponentProps<typeof PatientSearchSelect>>,
 ) {
@@ -41,13 +50,18 @@ function StatefulSelect(
 }
 
 function renderSelect(overrides?: Partial<React.ComponentProps<typeof PatientSearchSelect>>) {
-  const view = render(<StatefulSelect {...overrides} />);
-  return view;
+  return render(<StatefulSelect {...overrides} />);
 }
 
 beforeEach(() => {
   mockSearch.mockReset();
-  mockSearch.mockResolvedValue([PATIENT]);
+  mockSearch.mockImplementation(async (term: string) => {
+    const q = term.trim().toLowerCase();
+    if (!q) return [ALICE, PATIENT];
+    if (q.length >= 2 && "jane".includes(q)) return [PATIENT];
+    if (q.length >= 2) return [];
+    return [ALICE, PATIENT];
+  });
 });
 
 describe("PatientSearchSelect", () => {
@@ -58,8 +72,24 @@ describe("PatientSearchSelect", () => {
     expect(screen.queryByPlaceholderText(/UUID/i)).toBeNull();
   });
 
-  it("selecting a patient fills hidden patientId and shows summary card", async () => {
-    const { onPatientIdChange, onSelectedPatientChange } = renderSelect();
+  it("loads default patients on focus without typing", async () => {
+    renderSelect();
+    fireEvent.focus(screen.getByTestId("patient-search-input"));
+    await waitFor(() => {
+      expect(mockSearch).toHaveBeenCalledWith("");
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("patient-search-results")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId(`patient-search-option-${PATIENT.id}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`patient-search-option-${ALICE.id}`)).toBeInTheDocument();
+  });
+
+  it("typing filters via backend when query is 2+ characters", async () => {
+    renderSelect();
+    fireEvent.focus(screen.getByTestId("patient-search-input"));
+    await waitFor(() => expect(mockSearch).toHaveBeenCalledWith(""));
+
     fireEvent.change(screen.getByTestId("patient-search-input"), {
       target: { value: "Jane" },
     });
@@ -67,17 +97,34 @@ describe("PatientSearchSelect", () => {
       expect(mockSearch).toHaveBeenCalledWith("Jane");
     });
     await waitFor(() => {
-      expect(screen.getByTestId("patient-search-results")).toBeInTheDocument();
+      expect(screen.getByTestId(`patient-search-option-${PATIENT.id}`)).toBeInTheDocument();
     });
-    fireEvent.click(
-      screen.getByTestId(`patient-search-option-${PATIENT.id}`),
+    expect(screen.queryByTestId(`patient-search-option-${ALICE.id}`)).toBeNull();
+  });
+
+  it("renders patient initials avatar in results and summary", async () => {
+    renderSelect({
+      value: PATIENT.id,
+      selectedPatient: PATIENT,
+    });
+    expect(screen.getAllByTestId("patient-initials-avatar").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("selected-patient-name")).toHaveTextContent("Jane Doe");
+    expect(screen.getByTestId("selected-patient-name").textContent).not.toContain(
+      PATIENT.id,
     );
+  });
+
+  it("selecting a patient fills hidden patientId and shows summary card", async () => {
+    renderSelect();
+    fireEvent.focus(screen.getByTestId("patient-search-input"));
+    await waitFor(() => expect(screen.getByTestId("patient-search-results")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId(`patient-search-option-${PATIENT.id}`));
+
     await waitFor(() => {
       expect(screen.getByTestId("selected-patient-card")).toBeInTheDocument();
     });
-    expect(screen.getByTestId("selected-patient-name")).toHaveTextContent(
-      "Jane Doe",
-    );
+    expect(screen.getByTestId("selected-patient-name")).toHaveTextContent("Jane Doe");
     const hidden = screen.getByTestId("patient-id-hidden") as HTMLInputElement;
     expect(hidden.value).toBe(PATIENT.id);
     expect(screen.queryByTestId("patient-search-input")).toBeNull();
@@ -93,15 +140,5 @@ describe("PatientSearchSelect", () => {
       expect(screen.queryByTestId("selected-patient-card")).toBeNull();
       expect(screen.getByTestId("patient-search-input")).toBeInTheDocument();
     });
-  });
-
-  it("never shows UUID as the primary label", async () => {
-    renderSelect({
-      value: PATIENT.id,
-      selectedPatient: PATIENT,
-    });
-    expect(screen.getByTestId("selected-patient-name").textContent).not.toMatch(
-      PATIENT.id,
-    );
   });
 });

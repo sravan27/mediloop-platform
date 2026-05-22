@@ -3,6 +3,7 @@
  */
 
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -29,8 +30,10 @@ import type {
   RecurringPlanCycleType,
   SecuredRefillMode,
 } from "@/services/prescriptionsApi";
+import { RefillSchedulingHintPanel } from "@/components/prescriptions/RefillSchedulingHintPanel";
 import { formatDosageSummaryDisplay } from "@/lib/prescriptions/structuredDosage";
 import { extractConsumptionHint } from "@/lib/prescriptions/recurringPlanDosageHint";
+import { previewRefillScheduling } from "@/services/prescriptionsApi";
 
 type Props = {
   open: boolean;
@@ -61,7 +64,6 @@ export function CreateRecurringPlanDialog({
   onClose,
   onSubmit,
 }: Props) {
-  void prescriptionId;
   const [cycleType, setCycleType] = React.useState<RecurringPlanCycleType>("days_supply");
   const [cycleDays, setCycleDays] = React.useState("30");
   const [totalRefills, setTotalRefills] = React.useState("3");
@@ -74,6 +76,31 @@ export function CreateRecurringPlanDialog({
   const [notes, setNotes] = React.useState("");
 
   const dosageHint = item ? extractConsumptionHint(item) : null;
+
+  const previewQuery = useQuery({
+    queryKey: [
+      "prescriptions",
+      "scheduling-preview",
+      prescriptionId,
+      item?.id,
+      startDate,
+      cycleType,
+      cycleDays,
+    ],
+    queryFn: () =>
+      previewRefillScheduling(prescriptionId, item!.id, {
+        startDate,
+        cycleType,
+        cycleDays:
+          cycleType === "monthly"
+            ? 30
+            : Number(cycleDays) > 0
+            ? Math.floor(Number(cycleDays))
+            : null,
+      }),
+    enabled: open && Boolean(item?.id),
+    staleTime: 30_000,
+  });
 
   React.useEffect(() => {
     if (!open) return;
@@ -132,6 +159,12 @@ export function CreateRecurringPlanDialog({
                 </p>
               ) : null}
             </div>
+
+            <RefillSchedulingHintPanel
+              hint={previewQuery.data}
+              loading={previewQuery.isLoading}
+              compact
+            />
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">

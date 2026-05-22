@@ -261,9 +261,13 @@ Deno.test({
       await getActivePlanForItemHandler()(ctx as never);
       assertEquals(captured.status, 200);
       assertEquals(captured.type, "json");
-      const body = captured.body as { plan: RecurringPrescriptionPlan | null };
+      const body = captured.body as {
+        plan: RecurringPrescriptionPlan | null;
+        schedulingHint?: { confidence: string };
+      };
       assertEquals(body.plan?.id, PLAN_ID);
       assertEquals(body.plan?.status, "active");
+      assertEquals(typeof body.schedulingHint?.confidence, "string");
     });
   },
 });

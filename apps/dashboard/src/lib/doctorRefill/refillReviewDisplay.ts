@@ -1,5 +1,8 @@
 import type { RefillReviewUrgency } from "@/services/refillReviewApi";
-import type { RefillTriggeredBy } from "@/services/recurringApi";
+import type {
+  RefillRequestReviewStatus,
+  RefillTriggeredBy,
+} from "@/services/recurringApi";
 
 export function urgencyLabel(urgency: RefillReviewUrgency): string {
   switch (urgency) {
@@ -20,6 +23,25 @@ export function urgencyBadgeClass(urgency: RefillReviewUrgency): string {
       return "bg-amber-100 text-amber-800";
     default:
       return "bg-slate-100 text-slate-700";
+  }
+}
+
+export function reviewStatusLabel(
+  status: RefillRequestReviewStatus,
+): string {
+  switch (status) {
+    case "follow_up_requested":
+      return "Follow-up requested";
+    case "manual_review_required":
+      return "Manual review required";
+    case "pending_review":
+      return "Pending review";
+    case "approved":
+      return "Approved";
+    case "rejected":
+      return "Rejected";
+    default:
+      return status;
   }
 }
 

@@ -1,5 +1,5 @@
 /**
- * Doctor refill review workspace — enriched read models + clinical holds.
+ * Doctor refill review workspace — enriched read models + persisted clinical holds.
  *
  * Does not approve, reject, route to pharmacy, or modify prescriptions.
  */
@@ -10,6 +10,7 @@ import {
 } from "../../adherence/repositories/adherenceSnapshotRepository.ts";
 import { todayIsoUtc } from "../../adherence/services/depletionCalculator.ts";
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
+import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import {
   prescriptionRepository,
   PrescriptionRepository,
@@ -27,6 +28,7 @@ import { PrescriptionServiceError } from "./errors.ts";
 import type { PrescriptionActor } from "./prescriptionService.ts";
 import type {
   RefillClinicalHoldBody,
+  RefillReviewClinicalHolds,
   RefillReviewContext,
   RefillReviewQueueFilters,
   RefillReviewQueueItem,
@@ -37,11 +39,6 @@ import type { RefillRequest } from "../types/index.ts";
 const PRESCRIBER_ROLES = new Set(["doctor", "veterinarian", "superadmin"]);
 
 export class RefillReviewService {
-  private readonly clinicalHoldByRequest = new Map<string, {
-    followUpRequested: boolean;
-    manualReviewFlagged: boolean;
-  }>();
-
   constructor(
     private readonly requestRepo: RefillRequestRepository = refillRequestRepository,
     private readonly planRepo: RecurringPlanRepository = recurringPlanRepository,
@@ -51,6 +48,7 @@ export class RefillReviewService {
       "latestForPlan"
     > = adherenceSnapshotRepository,
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
+    private readonly outbox: OutboxRepository = new OutboxRepository(),
   ) {}
 
   async listReviewQueue(
@@ -77,15 +75,7 @@ export class RefillReviewService {
     for (const request of requests) {
       const entry = await this.buildQueueItem(request, actor);
       if (!entry) continue;
-      if (filters.manualReviewOnly && !entry.flags.manualReviewRequired) {
-        continue;
-      }
-      if (filters.triggeredBy && request.triggeredBy !== filters.triggeredBy) {
-        continue;
-      }
-      if (filters.urgency && entry.urgency !== filters.urgency) {
-        continue;
-      }
+      if (!this.matchesQueueFilters(entry, request, filters)) continue;
       items.push(entry);
     }
 
@@ -154,10 +144,7 @@ export class RefillReviewService {
       flags: entry.flags,
       adherence,
       planRefillHistory: history,
-      clinicalHolds: this.clinicalHoldByRequest.get(request.id) ?? {
-        followUpRequested: false,
-        manualReviewFlagged: false,
-      },
+      clinicalHolds: buildClinicalHolds(request),
     };
   }
 
@@ -165,19 +152,24 @@ export class RefillReviewService {
     actor: PrescriptionActor,
     requestId: string,
     body: RefillClinicalHoldBody = {},
-  ): Promise<{ followUpRequested: true }> {
+  ): Promise<{ followUpRequested: true; request: RefillRequest }> {
     const ctx = await this.getReviewContext(actor, requestId);
-    if (ctx.request.status !== "pending_doctor_approval") {
+    this.assertPendingForClinicalHold(ctx.request);
+
+    const updated = await this.requestRepo.markFollowUpRequested({
+      requestId,
+      doctorUserId: actor.userId,
+      membershipId: actor.membershipId,
+      note: body.note ?? null,
+    });
+    if (!updated) {
       throw PrescriptionServiceError.conflict(
-        "invalid_request_status",
-        "Follow-up can only be recorded while the refill is pending review.",
-        { currentStatus: ctx.request.status },
+        "invalid_review_transition",
+        "Follow-up cannot be recorded for this refill in its current review state.",
+        { reviewStatus: ctx.request.reviewStatus },
       );
     }
-    this.clinicalHoldByRequest.set(requestId, {
-      followUpRequested: true,
-      manualReviewFlagged: ctx.clinicalHolds.manualReviewFlagged,
-    });
+
     await this.auditFn({
       actorUserId: actor.userId,
       tenantId: actor.tenantId,
@@ -196,28 +188,55 @@ export class RefillReviewService {
         note: body.note?.trim() ?? null,
         recurringPlanId: ctx.plan.id,
         actorMembershipId: actor.membershipId,
+        reviewStatus: updated.reviewStatus,
       },
     });
-    return { followUpRequested: true };
+
+    try {
+      await this.outbox.appendEvent({
+        eventType: "refill.follow_up_requested",
+        aggregateType: "refill_request",
+        aggregateId: requestId,
+        tenantId: actor.tenantId,
+        payload: {
+          refillRequestId: requestId,
+          recurringPlanId: ctx.plan.id,
+          patientId: ctx.plan.patientId,
+          doctorUserId: actor.userId,
+        },
+      });
+    } catch (err) {
+      console.warn(
+        "[refillReview] refill.follow_up_requested outbox append failed:",
+        err,
+      );
+    }
+
+    return { followUpRequested: true, request: updated };
   }
 
   async flagManualReview(
     actor: PrescriptionActor,
     requestId: string,
     body: RefillClinicalHoldBody = {},
-  ): Promise<{ manualReviewFlagged: true }> {
+  ): Promise<{ manualReviewFlagged: true; request: RefillRequest }> {
     const ctx = await this.getReviewContext(actor, requestId);
-    if (ctx.request.status !== "pending_doctor_approval") {
+    this.assertPendingForClinicalHold(ctx.request);
+
+    const updated = await this.requestRepo.markManualReviewRequired({
+      requestId,
+      doctorUserId: actor.userId,
+      membershipId: actor.membershipId,
+      note: body.note ?? null,
+    });
+    if (!updated) {
       throw PrescriptionServiceError.conflict(
-        "invalid_request_status",
-        "Manual review flag can only be set while the refill is pending review.",
-        { currentStatus: ctx.request.status },
+        "invalid_review_transition",
+        "Manual review cannot be flagged for this refill in its current review state.",
+        { reviewStatus: ctx.request.reviewStatus },
       );
     }
-    this.clinicalHoldByRequest.set(requestId, {
-      followUpRequested: ctx.clinicalHolds.followUpRequested,
-      manualReviewFlagged: true,
-    });
+
     await this.auditFn({
       actorUserId: actor.userId,
       tenantId: actor.tenantId,
@@ -237,9 +256,71 @@ export class RefillReviewService {
         schedulingConfidence: ctx.schedulingHint.confidence,
         recurringPlanId: ctx.plan.id,
         actorMembershipId: actor.membershipId,
+        reviewStatus: updated.reviewStatus,
       },
     });
-    return { manualReviewFlagged: true };
+
+    return { manualReviewFlagged: true, request: updated };
+  }
+
+  async updateReviewNote(
+    actor: PrescriptionActor,
+    requestId: string,
+    body: RefillClinicalHoldBody,
+  ): Promise<{ request: RefillRequest }> {
+    const request = await this.loadAuthorizedRequest(actor, requestId);
+    if (request.status !== "pending_doctor_approval") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_request_status",
+        "Review notes can only be updated while the refill is pending review.",
+      );
+    }
+    const note = body.note?.trim() ? body.note.trim() : null;
+    const updated = await this.requestRepo.updateReviewNote({
+      requestId,
+      doctorUserId: actor.userId,
+      membershipId: actor.membershipId,
+      note,
+    });
+    if (!updated) {
+      throw PrescriptionServiceError.notFound(
+        "refill_request_not_found",
+        "Refill request does not exist.",
+      );
+    }
+    return { request: updated };
+  }
+
+  private matchesQueueFilters(
+    entry: RefillReviewQueueItem,
+    request: RefillRequest,
+    filters: RefillReviewQueueFilters,
+  ): boolean {
+    if (filters.reviewStatus && request.reviewStatus !== filters.reviewStatus) {
+      return false;
+    }
+    if (filters.followUpOnly && request.reviewStatus !== "follow_up_requested") {
+      return false;
+    }
+    if (
+      filters.pendingReviewOnly &&
+      request.reviewStatus !== "pending_review"
+    ) {
+      return false;
+    }
+    if (filters.manualReviewOnly) {
+      const persisted = request.reviewStatus === "manual_review_required" ||
+        request.manualReviewRequiredAt != null;
+      const scheduling = entry.flags.manualReviewRequired;
+      if (!persisted && !scheduling) return false;
+    }
+    if (filters.triggeredBy && request.triggeredBy !== filters.triggeredBy) {
+      return false;
+    }
+    if (filters.urgency && entry.urgency !== filters.urgency) {
+      return false;
+    }
+    return true;
   }
 
   private async buildQueueItem(
@@ -291,6 +372,11 @@ export class RefillReviewService {
     const duplicateProtectionActive = openDuplicate != null &&
       openDuplicate.id === request.id;
 
+    const persistedManual = request.reviewStatus === "manual_review_required" ||
+      request.manualReviewRequiredAt != null;
+    const followUpRequested = request.reviewStatus === "follow_up_requested" ||
+      request.followUpRequestedAt != null;
+
     return {
       request,
       plan,
@@ -300,12 +386,15 @@ export class RefillReviewService {
       urgency,
       flags: {
         manualReviewRequired: schedulingHint.manualReviewRequired ||
-          reminderVisibility.manualReviewRequired,
+          reminderVisibility.manualReviewRequired ||
+          persistedManual,
         lowConfidence: schedulingHint.confidence === "low" ||
           schedulingHint.confidence === "manual_review",
         overdue,
         dueSoon,
         duplicateProtectionActive,
+        followUpRequested,
+        persistedManualReview: persistedManual,
       },
     };
   }
@@ -365,6 +454,31 @@ export class RefillReviewService {
       );
     }
   }
+
+  private assertPendingForClinicalHold(request: RefillRequest): void {
+    if (request.status !== "pending_doctor_approval") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_request_status",
+        "Clinical holds can only be recorded while the refill is pending review.",
+        { currentStatus: request.status },
+      );
+    }
+  }
+}
+
+function buildClinicalHolds(request: RefillRequest): RefillReviewClinicalHolds {
+  return {
+    followUpRequested: request.reviewStatus === "follow_up_requested" ||
+      request.followUpRequestedAt != null,
+    manualReviewFlagged: request.reviewStatus === "manual_review_required" ||
+      request.manualReviewRequiredAt != null,
+    reviewStatus: request.reviewStatus,
+    reviewNote: request.reviewNote,
+    reviewedAt: request.reviewedAt,
+    reviewedByUserId: request.reviewedByUserId,
+    followUpRequestedAt: request.followUpRequestedAt,
+    manualReviewRequiredAt: request.manualReviewRequiredAt,
+  };
 }
 
 function urgencyRank(u: RefillReviewUrgency): number {

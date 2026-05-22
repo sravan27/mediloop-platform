@@ -28,6 +28,9 @@ describe("DoctorRefillRequestsPage", () => {
           patientId: "pat-1",
           triggeredBy: "patient",
           status: "pending_doctor_approval",
+          reviewStatus: "follow_up_requested",
+          reviewNote: "Call before approving",
+          reviewedAt: "2026-05-15T10:00:00.000Z",
           pharmacyTenantId: null,
           resultingOrderId: null,
           doctorDecisionUserId: null,
@@ -77,6 +80,8 @@ describe("DoctorRefillRequestsPage", () => {
         urgency: "due_soon",
         flags: {
           manualReviewRequired: false,
+          followUpRequested: true,
+          persistedManualReview: false,
           lowConfidence: false,
           overdue: false,
           dueSoon: true,
@@ -100,6 +105,10 @@ describe("DoctorRefillRequestsPage", () => {
       expect(screen.getByTestId("refill-review-queue")).toBeTruthy();
       expect(screen.getByText("Metformin 500mg")).toBeTruthy();
       expect(screen.getByText(/Medium confidence/i)).toBeTruthy();
+      expect(screen.getByTestId("queue-review-status")).toBeTruthy();
+      expect(screen.getByTestId("queue-review-note")).toHaveTextContent(
+        "Call before approving",
+      );
     });
   });
 });

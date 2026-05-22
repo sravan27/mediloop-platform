@@ -36,6 +36,13 @@ export type RefillRequestStatus =
 
 export type RefillTriggeredBy = "patient" | "system" | "pharmacist";
 
+export type RefillRequestReviewStatus =
+  | "pending_review"
+  | "follow_up_requested"
+  | "manual_review_required"
+  | "approved"
+  | "rejected";
+
 export interface ApiRefillRequest {
   id: string;
   recurringPlanId: string;
@@ -43,6 +50,10 @@ export interface ApiRefillRequest {
   patientId: string;
   triggeredBy: RefillTriggeredBy;
   status: RefillRequestStatus;
+  reviewStatus: RefillRequestReviewStatus;
+  /** Present on prescriber reads only; omitted for patient-visible responses. */
+  reviewNote?: string | null;
+  reviewedAt?: string | null;
   pharmacyTenantId: string | null;
   resultingOrderId: string | null;
   doctorDecisionUserId: string | null;

@@ -258,6 +258,7 @@ export class RefillApprovalService {
           requestId: request.id,
           doctorUserId: actor.userId,
           pharmacyTenantId,
+          membershipId: actor.membershipId,
         },
         runner,
       );
@@ -530,6 +531,7 @@ export class RefillApprovalService {
           requestId: request.id,
           doctorUserId: actor.userId,
           reason: body.reason,
+          membershipId: actor.membershipId,
         },
         runner,
       );

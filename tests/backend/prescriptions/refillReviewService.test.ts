@@ -49,6 +49,13 @@ function fakeRequest(
     doctorDecisionAt: null,
     doctorRejectionReason: null,
     securedArtifactId: null,
+    reviewStatus: "pending_review",
+    reviewNote: null,
+    reviewedByUserId: null,
+    reviewedByMembershipId: null,
+    reviewedAt: null,
+    followUpRequestedAt: null,
+    manualReviewRequiredAt: null,
     createdAt: "2026-05-14T00:00:00.000Z",
     updatedAt: "2026-05-14T00:00:00.000Z",
     ...overrides,
@@ -84,16 +91,49 @@ function makeService(opts: {
   tenantId?: string;
   prescriberType?: "doctor" | "veterinarian";
   audits?: Array<{ purpose: string }>;
+  followUpCalls?: number;
+  manualCalls?: number;
 }) {
   const audits: Array<{ purpose: string }> = opts.audits ?? [];
-  const request = opts.request === undefined ? fakeRequest() : opts.request;
+  let stored = opts.request === undefined ? fakeRequest() : opts.request;
+  const followUpCalls = { n: opts.followUpCalls ?? 0 };
+  const manualCalls = { n: opts.manualCalls ?? 0 };
 
   const requestRepo = {
-    findById: () => Promise.resolve(request),
+    findById: () => Promise.resolve(stored),
     listForPrescribingTenant: () =>
-      Promise.resolve(request ? [request] : []),
-    findOpenForPlan: () => Promise.resolve(request),
+      Promise.resolve(stored ? [stored] : []),
+    findOpenForPlan: () => Promise.resolve(stored),
     listByPlan: () => Promise.resolve([]),
+    markFollowUpRequested: (input: {
+      requestId: string;
+      note?: string | null;
+    }) => {
+      followUpCalls.n++;
+      stored = fakeRequest({
+        reviewStatus: "follow_up_requested",
+        followUpRequestedAt: "2026-05-15T10:00:00.000Z",
+        reviewNote: input.note ?? null,
+        reviewedByUserId: DOCTOR.userId,
+        reviewedAt: "2026-05-15T10:00:00.000Z",
+      });
+      return Promise.resolve(stored);
+    },
+    markManualReviewRequired: (input: {
+      requestId: string;
+      note?: string | null;
+    }) => {
+      manualCalls.n++;
+      stored = fakeRequest({
+        reviewStatus: "manual_review_required",
+        manualReviewRequiredAt: "2026-05-15T11:00:00.000Z",
+        reviewNote: input.note ?? null,
+        reviewedByUserId: DOCTOR.userId,
+        reviewedAt: "2026-05-15T11:00:00.000Z",
+      });
+      return Promise.resolve(stored);
+    },
+    updateReviewNote: () => Promise.resolve(stored),
   };
 
   const planRepo = {
@@ -139,14 +179,25 @@ function makeService(opts: {
     latestForPlan: () => Promise.resolve(null),
   };
 
+  const outbox = { appendEvent: () => Promise.resolve({ id: "evt-1" }) };
+
   const service = new RefillReviewService(
     requestRepo as never,
     planRepo as never,
     prescriptionRepo as never,
     adherenceRepo as never,
     auditFn as never,
+    outbox as never,
   );
-  return { service, audits };
+  return {
+    service,
+    audits,
+    followUpCalls,
+    manualCalls,
+    get stored(): RefillRequest {
+      return stored!;
+    },
+  };
 }
 
 Deno.test(
@@ -163,14 +214,18 @@ Deno.test(
 );
 
 Deno.test(
-  "requestFollowUp — audits clinical hold without changing status",
+  "requestFollowUp — persists review state and audits",
   testOpts,
   async () => {
-    const { service, audits } = makeService({});
+    const { service, audits, followUpCalls } = makeService({});
     const result = await service.requestFollowUp(DOCTOR, REQUEST_ID, {
       note: "Call patient",
     });
     assertEquals(result.followUpRequested, true);
+    assertEquals(followUpCalls.n, 1);
+    assertEquals(result.request.reviewStatus, "follow_up_requested");
+    assertEquals(result.request.reviewNote, "Call patient");
+    assertEquals(result.request.status, "pending_doctor_approval");
     assertEquals(audits.length, 1);
     assertEquals(audits[0].purpose, "refill.follow_up_requested");
   },
@@ -192,15 +247,51 @@ Deno.test(
 );
 
 Deno.test(
-  "flagManualReview — audits without auto-approval",
+  "flagManualReview — persists without auto-approval",
   testOpts,
   async () => {
-    const { service, audits } = makeService({});
-    const result = await service.flagManualReview(DOCTOR, REQUEST_ID);
+    const { service, audits, manualCalls } = makeService({});
+    const result = await service.flagManualReview(DOCTOR, REQUEST_ID, {
+      note: "Check labs",
+    });
     assertEquals(result.manualReviewFlagged, true);
+    assertEquals(manualCalls.n, 1);
+    assertEquals(result.request.reviewStatus, "manual_review_required");
+    assertEquals(result.request.status, "pending_doctor_approval");
     assertEquals(audits[0].purpose, "refill.manual_review_flagged");
     const ctx = await service.getReviewContext(DOCTOR, REQUEST_ID);
-    assertEquals(ctx.request.status, "pending_doctor_approval");
+    assertEquals(ctx.clinicalHolds.manualReviewFlagged, true);
+    assertEquals(ctx.clinicalHolds.reviewNote, "Check labs");
+  },
+);
+
+Deno.test(
+  "requestFollowUp — idempotent when already follow_up_requested",
+  testOpts,
+  async () => {
+    const { service, followUpCalls } = makeService({
+      request: fakeRequest({
+        reviewStatus: "follow_up_requested",
+        followUpRequestedAt: "2026-05-14T12:00:00.000Z",
+      }),
+    });
+    await service.requestFollowUp(DOCTOR, REQUEST_ID);
+    assertEquals(followUpCalls.n, 1);
+  },
+);
+
+Deno.test(
+  "listReviewQueue — followUpOnly filter uses persisted review_status",
+  testOpts,
+  async () => {
+    const { service } = makeService({
+      request: fakeRequest({ reviewStatus: "follow_up_requested" }),
+    });
+    const items = await service.listReviewQueue(DOCTOR, {
+      followUpOnly: true,
+    });
+    assertEquals(items.length, 1);
+    assertEquals(items[0].flags.followUpRequested, true);
   },
 );
 
@@ -215,5 +306,44 @@ Deno.test(
     assertEquals(items.length, 1);
     assertEquals(items[0].medicationName, "Amoxicillin 500mg");
     assertEquals(items[0].flags.duplicateProtectionActive, true);
+  },
+);
+
+const PHARMACIST: PrescriptionActor = {
+  userId: "ph-1",
+  role: "pharmacist",
+  tenantId: TENANT,
+  membershipId: "mem-ph",
+};
+
+Deno.test(
+  "requestFollowUp — pharmacist role rejected",
+  testOpts,
+  async () => {
+    const { service } = makeService({});
+    await assertRejects(
+      () => service.requestFollowUp(PHARMACIST, REQUEST_ID),
+      PrescriptionServiceError,
+      "prescribing doctor",
+    );
+  },
+);
+
+Deno.test(
+  "flagManualReview — patient role rejected",
+  testOpts,
+  async () => {
+    const { service } = makeService({});
+    const patient: PrescriptionActor = {
+      userId: "pat-1",
+      role: "patient",
+      tenantId: "",
+      membershipId: "",
+    };
+    await assertRejects(
+      () => service.flagManualReview(patient, REQUEST_ID),
+      PrescriptionServiceError,
+      "prescribing doctor",
+    );
   },
 );

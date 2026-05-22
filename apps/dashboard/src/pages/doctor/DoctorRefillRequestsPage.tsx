@@ -31,6 +31,8 @@ function DoctorRefillRequestsInner() {
     RefillTriggeredBy | "all"
   >("all");
   const [manualOnly, setManualOnly] = React.useState(false);
+  const [followUpOnly, setFollowUpOnly] = React.useState(false);
+  const [pendingOnly, setPendingOnly] = React.useState(false);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: [
@@ -38,6 +40,8 @@ function DoctorRefillRequestsInner() {
       urgency,
       triggeredBy,
       manualOnly,
+      followUpOnly,
+      pendingOnly,
     ],
     queryFn: () =>
       listRefillReviewQueue({
@@ -45,6 +49,8 @@ function DoctorRefillRequestsInner() {
         urgency: urgency === "all" ? undefined : urgency,
         triggeredBy: triggeredBy === "all" ? undefined : triggeredBy,
         manualReviewOnly: manualOnly,
+        followUpOnly,
+        pendingReviewOnly: pendingOnly,
         limit: 100,
       }),
     placeholderData: keepPreviousData,
@@ -98,9 +104,37 @@ function DoctorRefillRequestsInner() {
           </Select>
           <Button
             type="button"
+            variant={pendingOnly ? "default" : "outline"}
+            size="sm"
+            onClick={() => {
+              setPendingOnly((v) => !v);
+              setFollowUpOnly(false);
+              setManualOnly(false);
+            }}
+            data-testid="filter-pending-review"
+          >
+            Pending review
+          </Button>
+          <Button
+            type="button"
+            variant={followUpOnly ? "default" : "outline"}
+            size="sm"
+            onClick={() => {
+              setFollowUpOnly((v) => !v);
+              setPendingOnly(false);
+            }}
+            data-testid="filter-follow-up"
+          >
+            Follow-up requested
+          </Button>
+          <Button
+            type="button"
             variant={manualOnly ? "default" : "outline"}
             size="sm"
-            onClick={() => setManualOnly((v) => !v)}
+            onClick={() => {
+              setManualOnly((v) => !v);
+              setPendingOnly(false);
+            }}
             data-testid="filter-manual-review"
           >
             Manual review only

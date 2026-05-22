@@ -2,6 +2,7 @@ import { postgresService } from "../../../shared/services/postgresService.ts";
 import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type {
   RefillRequest,
+  RefillRequestReviewStatus,
   RefillRequestStatus,
   RefillTriggeredBy,
 } from "../types/index.ts";
@@ -37,6 +38,13 @@ const COLUMNS = `
   patient_id::text                        AS patient_id,
   triggered_by,
   status,
+  review_status,
+  review_note,
+  reviewed_by_user_id::text               AS reviewed_by_user_id,
+  reviewed_by_membership_id::text         AS reviewed_by_membership_id,
+  reviewed_at,
+  follow_up_requested_at,
+  manual_review_required_at,
   pharmacy_tenant_id::text                AS pharmacy_tenant_id,
   resulting_order_id::text                AS resulting_order_id,
   doctor_decision_user_id::text           AS doctor_decision_user_id,
@@ -75,7 +83,7 @@ export class RefillRequestRepository {
          pharmacy_tenant_id,
          status
        )
-       VALUES ($1, $2, $3, $4, $5, 'pending_doctor_approval')
+       VALUES ($1, $2, $3, $4, $5, 'pending_doctor_approval', 'pending_review')
        RETURNING ${COLUMNS}`,
       [
         input.recurringPlanId,
@@ -171,6 +179,13 @@ export class RefillRequestRepository {
         rr.patient_id::text                      AS patient_id,
         rr.triggered_by,
         rr.status,
+        rr.review_status,
+        rr.review_note,
+        rr.reviewed_by_user_id::text              AS reviewed_by_user_id,
+        rr.reviewed_by_membership_id::text         AS reviewed_by_membership_id,
+        rr.reviewed_at,
+        rr.follow_up_requested_at,
+        rr.manual_review_required_at,
         rr.pharmacy_tenant_id::text              AS pharmacy_tenant_id,
         rr.resulting_order_id::text              AS resulting_order_id,
         rr.doctor_decision_user_id::text         AS doctor_decision_user_id,
@@ -217,19 +232,29 @@ export class RefillRequestRepository {
       requestId: string;
       doctorUserId: string;
       pharmacyTenantId: string;
+      membershipId?: string | null;
     },
     runner: Querier = postgresService,
   ): Promise<RefillRequest | null> {
     const { rows } = await runner.query(
       `UPDATE refill_requests
           SET status                  = 'approved',
+              review_status           = 'approved',
               doctor_decision_user_id = $2,
               doctor_decision_at      = now(),
+              reviewed_by_user_id     = $2,
+              reviewed_by_membership_id = $4,
+              reviewed_at             = now(),
               pharmacy_tenant_id      = $3
         WHERE id = $1
           AND status = 'pending_doctor_approval'
         RETURNING ${COLUMNS}`,
-      [input.requestId, input.doctorUserId, input.pharmacyTenantId],
+      [
+        input.requestId,
+        input.doctorUserId,
+        input.pharmacyTenantId,
+        input.membershipId ?? null,
+      ],
     );
     if (rows.length === 0) return null;
     return rowToRequest(rows[0] as Record<string, unknown>);
@@ -243,19 +268,29 @@ export class RefillRequestRepository {
       requestId: string;
       doctorUserId: string;
       reason: string;
+      membershipId?: string | null;
     },
     runner: Querier = postgresService,
   ): Promise<RefillRequest | null> {
     const { rows } = await runner.query(
       `UPDATE refill_requests
           SET status                  = 'rejected',
+              review_status           = 'rejected',
               doctor_decision_user_id = $2,
               doctor_decision_at      = now(),
+              reviewed_by_user_id     = $2,
+              reviewed_by_membership_id = $4,
+              reviewed_at             = now(),
               doctor_rejection_reason = $3
         WHERE id = $1
           AND status = 'pending_doctor_approval'
         RETURNING ${COLUMNS}`,
-      [input.requestId, input.doctorUserId, input.reason],
+      [
+        input.requestId,
+        input.doctorUserId,
+        input.reason,
+        input.membershipId ?? null,
+      ],
     );
     if (rows.length === 0) return null;
     return rowToRequest(rows[0] as Record<string, unknown>);
@@ -345,6 +380,117 @@ export class RefillRequestRepository {
    * Patient or system cancels an open request before approval. Any
    * non-terminal status may transition to `cancelled`.
    */
+  /**
+   * Persist follow-up requested (pending_doctor_approval only).
+   * Idempotent when already follow_up_requested.
+   */
+  async markFollowUpRequested(
+    input: {
+      requestId: string;
+      doctorUserId: string;
+      membershipId: string;
+      note?: string | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET review_status = 'follow_up_requested',
+              follow_up_requested_at = COALESCE(follow_up_requested_at, now()),
+              reviewed_by_user_id = $2,
+              reviewed_by_membership_id = $3,
+              reviewed_at = now(),
+              review_note = CASE
+                WHEN $4::text IS NOT NULL AND btrim($4::text) <> '' THEN btrim($4::text)
+                ELSE review_note
+              END
+        WHERE id = $1
+          AND status = 'pending_doctor_approval'
+          AND review_status IN ('pending_review', 'follow_up_requested')
+        RETURNING ${COLUMNS}`,
+      [
+        input.requestId,
+        input.doctorUserId,
+        input.membershipId,
+        input.note ?? null,
+      ],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Persist manual review required (pending_doctor_approval only).
+   * Idempotent when already manual_review_required.
+   */
+  async markManualReviewRequired(
+    input: {
+      requestId: string;
+      doctorUserId: string;
+      membershipId: string;
+      note?: string | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET review_status = 'manual_review_required',
+              manual_review_required_at = COALESCE(manual_review_required_at, now()),
+              reviewed_by_user_id = $2,
+              reviewed_by_membership_id = $3,
+              reviewed_at = now(),
+              review_note = CASE
+                WHEN $4::text IS NOT NULL AND btrim($4::text) <> '' THEN btrim($4::text)
+                ELSE review_note
+              END
+        WHERE id = $1
+          AND status = 'pending_doctor_approval'
+          AND review_status IN (
+            'pending_review',
+            'follow_up_requested',
+            'manual_review_required'
+          )
+        RETURNING ${COLUMNS}`,
+      [
+        input.requestId,
+        input.doctorUserId,
+        input.membershipId,
+        input.note ?? null,
+      ],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
+  async updateReviewNote(
+    input: {
+      requestId: string;
+      doctorUserId: string;
+      membershipId: string;
+      note: string | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<RefillRequest | null> {
+    const { rows } = await runner.query(
+      `UPDATE refill_requests
+          SET review_note = $4,
+              reviewed_by_user_id = $2,
+              reviewed_by_membership_id = $3,
+              reviewed_at = now()
+        WHERE id = $1
+          AND status = 'pending_doctor_approval'
+        RETURNING ${COLUMNS}`,
+      [
+        input.requestId,
+        input.doctorUserId,
+        input.membershipId,
+        input.note,
+      ],
+    );
+    if (rows.length === 0) return null;
+    return rowToRequest(rows[0] as Record<string, unknown>);
+  }
+
   async markCancelled(
     requestId: string,
     runner: Querier = postgresService,
@@ -384,6 +530,18 @@ function rowToRequest(row: Record<string, unknown>): RefillRequest {
     patientId: String(row.patient_id),
     triggeredBy: String(row.triggered_by) as RefillTriggeredBy,
     status: String(row.status) as RefillRequestStatus,
+    reviewStatus: String(row.review_status ?? "pending_review") as
+      RefillRequestReviewStatus,
+    reviewNote: row.review_note == null ? null : String(row.review_note),
+    reviewedByUserId: row.reviewed_by_user_id == null
+      ? null
+      : String(row.reviewed_by_user_id),
+    reviewedByMembershipId: row.reviewed_by_membership_id == null
+      ? null
+      : String(row.reviewed_by_membership_id),
+    reviewedAt: toIso(row.reviewed_at),
+    followUpRequestedAt: toIso(row.follow_up_requested_at),
+    manualReviewRequiredAt: toIso(row.manual_review_required_at),
     pharmacyTenantId: row.pharmacy_tenant_id == null
       ? null
       : String(row.pharmacy_tenant_id),

@@ -20,6 +20,15 @@
 import type {
   RecurringPlanCycleType,
   RecurringPlanStatus,
+  RefillRequestReviewStatus,
+  RefillRequestStatus,
+  SecuredRefillMode,
+} from "./statuses.ts";
+
+export type {
+  RecurringPlanCycleType,
+  RecurringPlanStatus,
+  RefillRequestReviewStatus,
   RefillRequestStatus,
   SecuredRefillMode,
 } from "./statuses.ts";
@@ -103,6 +112,14 @@ export interface RefillRequest {
 
   triggeredBy: RefillTriggeredBy;
   status: RefillRequestStatus;
+
+  reviewStatus: RefillRequestReviewStatus;
+  reviewNote: string | null;
+  reviewedByUserId: string | null;
+  reviewedByMembershipId: string | null;
+  reviewedAt: string | null;
+  followUpRequestedAt: string | null;
+  manualReviewRequiredAt: string | null;
 
   pharmacyTenantId: string | null;
   resultingOrderId: string | null;

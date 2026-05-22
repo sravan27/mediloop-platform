@@ -37,12 +37,15 @@ import {
 } from "../repositories/prescriptionRepository.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 import { patientRefillRequestService } from "../services/patientRefillRequestService.ts";
+import { toPatientVisibleRefillRequest } from "../adapters/refillRequestPatientWire.ts";
 import { refillReviewService } from "../services/refillReviewService.ts";
 import type {
   RefillClinicalHoldBody,
   RefillReviewTriggeredByFilter,
   RefillReviewUrgency,
 } from "../types/refillReview.ts";
+import { ALL_REFILL_REQUEST_REVIEW_STATUSES } from "../types/statuses.ts";
+import type { RefillRequestReviewStatus } from "../types/statuses.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 import type {
   ApproveRefillBody,
@@ -135,7 +138,9 @@ export function createPatientRequestHandler() {
       });
       ctx.response.status = 201;
       ctx.response.type = "json";
-      ctx.response.body = { request: created };
+      ctx.response.body = {
+        request: toPatientVisibleRefillRequest(created),
+      };
     } catch (err) {
       writeError(ctx, err);
     }
@@ -259,7 +264,11 @@ export function listRefillRequestsForActorHandler() {
 
       ctx.response.status = 200;
       ctx.response.type = "json";
-      ctx.response.body = { requests };
+      ctx.response.body = {
+        requests: role === "patient" || role === "superadmin"
+          ? requests.map(toPatientVisibleRefillRequest)
+          : requests,
+      };
     } catch (err) {
       writeError(ctx, err);
     }
@@ -298,6 +307,15 @@ export function listReviewQueueHandler() {
         ? (triggeredRaw as RefillReviewTriggeredByFilter)
         : undefined;
       const manualReviewOnly = sp.get("manualReviewOnly") === "true";
+      const followUpOnly = sp.get("followUpOnly") === "true";
+      const pendingReviewOnly = sp.get("pendingReviewOnly") === "true";
+      const reviewStatusRaw = sp.get("reviewStatus");
+      const reviewStatus = reviewStatusRaw &&
+          ALL_REFILL_REQUEST_REVIEW_STATUSES.includes(
+            reviewStatusRaw as RefillRequestReviewStatus,
+          )
+        ? (reviewStatusRaw as RefillRequestReviewStatus)
+        : undefined;
       const limit = parseRefillLimit(sp.get("limit"), 50, 200);
 
       const items = await refillReviewService.listReviewQueue(actor, {
@@ -305,6 +323,9 @@ export function listReviewQueueHandler() {
         urgency,
         triggeredBy,
         manualReviewOnly,
+        followUpOnly,
+        pendingReviewOnly,
+        reviewStatus,
         limit,
       });
       ctx.response.status = 200;
@@ -426,7 +447,11 @@ export function getRequestHandler() {
       }
       ctx.response.status = 200;
       ctx.response.type = "json";
-      ctx.response.body = { request };
+      ctx.response.body = {
+        request: role === "patient"
+          ? toPatientVisibleRefillRequest(request)
+          : request,
+      };
     } catch (err) {
       writeError(ctx, err);
     }

@@ -90,6 +90,8 @@ export class RefillSchedulingReminderSweepService {
     cutoffDate?: string;
     limit?: number;
     force?: boolean;
+    /** When true, evaluate plans but do not write outbox rows or plan dedupe markers. */
+    dryRun?: boolean;
     /** Injectable clock for tests (quiet hours). */
     at?: Date;
   } = {}): Promise<SchedulingReminderSweepResult> {
@@ -122,7 +124,12 @@ export class RefillSchedulingReminderSweepService {
 
     for (const plan of plans) {
       try {
-        const outcome = await this.processPlan(plan, cutoffDate, options.at);
+        const outcome = await this.processPlan(
+          plan,
+          cutoffDate,
+          options.at,
+          options.dryRun === true,
+        );
         if (outcome.outcome === "emitted") {
           result.emitted++;
         } else if (outcome.skipReason) {
@@ -148,6 +155,7 @@ export class RefillSchedulingReminderSweepService {
     plan: RecurringPrescriptionPlan,
     cutoffDate: string = todayIsoUtc(),
     at: Date = new Date(),
+    dryRun = false,
   ): Promise<PlanSweepOutcome> {
     if (plan.status !== "active") {
       return { outcome: "skipped", skipReason: "exhausted" };
@@ -216,6 +224,10 @@ export class RefillSchedulingReminderSweepService {
       plan.lastReminderDueDate === dueDate.slice(0, 10)
     ) {
       return { outcome: "skipped", skipReason: "duplicate_window" };
+    }
+
+    if (dryRun) {
+      return { outcome: "emitted" };
     }
 
     await this.txRunner(async (runner: QueryRunner) => {

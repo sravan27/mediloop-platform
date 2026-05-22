@@ -19,6 +19,13 @@ import {
   refillReminderSweepCooldownDays,
 } from "../config/refillReminderSweepConfig.ts";
 import {
+  DEFAULT_REMINDER_LEAD_DAYS,
+  type PatientRefillReminderPreferencesService,
+  patientRefillReminderPreferencesService,
+  shouldSkipReminderSweepForPatient,
+} from "./patientRefillReminderPreferencesService.ts";
+import { isRefillDueWithinLeadWindow } from "../utils/refillReminderDates.ts";
+import {
   PrescriptionRepository,
   prescriptionRepository,
   RecurringPlanRepository,
@@ -51,7 +58,9 @@ export type SweepSkipReason =
   | "open_refill_request"
   | "exhausted"
   | "missing_item"
-  | "no_scheduling_date";
+  | "no_scheduling_date"
+  | "reminders_disabled"
+  | "quiet_hours";
 
 export interface SchedulingReminderSweepResult {
   enabled: boolean;
@@ -73,12 +82,16 @@ export class RefillSchedulingReminderSweepService {
     private readonly prescriptionRepo: PrescriptionRepository = prescriptionRepository,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly reminderPrefs: PatientRefillReminderPreferencesService =
+      patientRefillReminderPreferencesService,
   ) {}
 
   async runSweep(options: {
     cutoffDate?: string;
     limit?: number;
     force?: boolean;
+    /** Injectable clock for tests (quiet hours). */
+    at?: Date;
   } = {}): Promise<SchedulingReminderSweepResult> {
     if (!options.force && !isRefillReminderSweepEnabled()) {
       return {
@@ -109,7 +122,7 @@ export class RefillSchedulingReminderSweepService {
 
     for (const plan of plans) {
       try {
-        const outcome = await this.processPlan(plan, cutoffDate);
+        const outcome = await this.processPlan(plan, cutoffDate, options.at);
         if (outcome.outcome === "emitted") {
           result.emitted++;
         } else if (outcome.skipReason) {
@@ -134,6 +147,7 @@ export class RefillSchedulingReminderSweepService {
   async processPlan(
     plan: RecurringPrescriptionPlan,
     cutoffDate: string = todayIsoUtc(),
+    at: Date = new Date(),
   ): Promise<PlanSweepOutcome> {
     if (plan.status !== "active") {
       return { outcome: "skipped", skipReason: "exhausted" };
@@ -171,13 +185,29 @@ export class RefillSchedulingReminderSweepService {
       }),
     );
 
-    if (hint.manualReviewRequired && !includeManualReviewPlansInSweep()) {
-      return { outcome: "skipped", skipReason: "manual_review" };
+    const { preferences: patientPrefs, rows: prefRows } = await this.reminderPrefs
+      .getWithRows(plan.patientId);
+    const patientSkip = shouldSkipReminderSweepForPatient(prefRows, at);
+    if (patientSkip.skip && patientSkip.reason) {
+      return { outcome: "skipped", skipReason: patientSkip.reason };
+    }
+
+    if (hint.manualReviewRequired) {
+      const allowManual = patientPrefs.allowManualReviewReminders ||
+        includeManualReviewPlansInSweep();
+      if (!allowManual) {
+        return { outcome: "skipped", skipReason: "manual_review" };
+      }
     }
 
     const dueDate = hint.nextRefillDueDate ??
       plan.nextEligibleRefillDate;
-    if (!dueDate || dueDate > cutoffDate) {
+    if (!dueDate) {
+      return { outcome: "skipped", skipReason: "no_scheduling_date" };
+    }
+
+    const leadDays = patientPrefs.reminderLeadDays ?? DEFAULT_REMINDER_LEAD_DAYS;
+    if (!isRefillDueWithinLeadWindow(dueDate, cutoffDate, leadDays)) {
       return { outcome: "skipped", skipReason: "not_due" };
     }
 

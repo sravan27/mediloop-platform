@@ -67,6 +67,7 @@ import { packagingRoutes } from "./modules/prescriptions/routes/packaging.ts";
 import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.ts";
 import { recurringPlanRoutes } from "./modules/prescriptions/routes/recurringPlans.ts";
 import { refillRequestRoutes } from "./modules/prescriptions/routes/refillRequests.ts";
+import { patientReminderPreferencesRoutes } from "./modules/prescriptions/routes/patientReminderPreferences.ts";
 import { adherenceReadsRoutes } from "./modules/adherence/routes/adherenceReads.ts";
 import { doseConfirmationRoutes } from "./modules/adherence/routes/doseConfirmations.ts";
 import { pharmacyDirectoryRoutes } from "./modules/prescriptions/routes/pharmacyDirectory.ts";
@@ -361,6 +362,8 @@ app.use(recurringPlanRoutes.routes());
 app.use(recurringPlanRoutes.allowedMethods());
 app.use(refillRequestRoutes.routes());
 app.use(refillRequestRoutes.allowedMethods());
+app.use(patientReminderPreferencesRoutes.routes());
+app.use(patientReminderPreferencesRoutes.allowedMethods());
 // Frontend PR 3 — adherence read-only routes (latest + history per plan).
 app.use(adherenceReadsRoutes.routes());
 app.use(adherenceReadsRoutes.allowedMethods());

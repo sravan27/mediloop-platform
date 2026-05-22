@@ -89,6 +89,7 @@ interface RefillPayload {
   cycleType: string | null;
   planRefillsRemaining: number | null;
   rejectionReason: string | null;
+  manualReviewRequired?: boolean;
 }
 
 function parsePayload(record: OutboxRecord): RefillPayload {
@@ -111,6 +112,7 @@ function parsePayload(record: OutboxRecord): RefillPayload {
     cycleType: stringField(p.cycleType) ?? null,
     planRefillsRemaining: numberField(p.planRefillsRemaining) ?? null,
     rejectionReason: stringField(p.reason) ?? null,
+    manualReviewRequired: p.manualReviewRequired === true,
   };
 }
 
@@ -129,6 +131,9 @@ interface NotificationData {
   rejectionReason: string | null;
   outboxEventId: string;
   correlationId: string | null;
+  /** Dashboard deep link when present (scheduling sweep). */
+  screenPath?: string | null;
+  manualReviewRequired?: boolean;
 }
 
 function baseData(
@@ -136,6 +141,7 @@ function baseData(
   parsed: RefillPayload,
   recipient: NotificationData["recipient"],
   kind: string,
+  extras: Partial<Pick<NotificationData, "screenPath" | "manualReviewRequired">> = {},
 ): NotificationData {
   return {
     kind,
@@ -152,6 +158,7 @@ function baseData(
     rejectionReason: parsed.rejectionReason,
     outboxEventId: record.id,
     correlationId: record.correlationId,
+    ...extras,
   };
 }
 
@@ -215,16 +222,28 @@ async function notifyReminderDue(
 
   const sweepOnly = parsed.reminderSweep === true;
   const patientCopy = sweepOnly
-    ? {
-      title: "Refill reminder",
-      body:
-        "Your medication supply may run low soon. Contact your prescriber or pharmacy if you need a refill.",
-    }
+    ? parsed.manualReviewRequired
+      ? {
+        title: "Refill reminder",
+        body:
+          "Your medication may need a refill soon. This refill may require review by your doctor. Review your refill plan and request a refill if needed.",
+      }
+      : {
+        title: "Refill reminder",
+        body:
+          "Your medication may need a refill soon. Review your refill plan and request a refill if needed.",
+      }
     : {
       title: "Refill reminder",
       body:
         "Your medication is running low. We've drafted a refill request for your prescriber to approve.",
     };
+  const patientDataExtras = sweepOnly && parsed.recurringPlanId
+    ? {
+      screenPath: `/adherence/${parsed.recurringPlanId}`,
+      manualReviewRequired: parsed.manualReviewRequired === true,
+    }
+    : {};
   const prescriberCopy = sweepOnly
     ? {
       title: "Refill may be needed soon",
@@ -242,7 +261,13 @@ async function notifyReminderDue(
     title: patientCopy.title,
     body: patientCopy.body,
     priority: "default",
-    data: baseData(record, parsed, "patient", "refill.reminder_due"),
+    data: baseData(
+      record,
+      parsed,
+      "patient",
+      "refill.reminder_due",
+      patientDataExtras,
+    ),
   });
   await send(parsed.prescriberUserId, {
     category: "refill",

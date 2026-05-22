@@ -313,6 +313,10 @@ Deno.test({
     const patient = userCalls.find((c) => c.userId === PATIENT_ID)!;
     const prescriber = userCalls.find((c) => c.userId === PRESCRIBER_ID)!;
     assert(!patient.payload.body.includes("drafted a refill request"));
+    assert(patient.payload.body.includes("may need a refill soon"));
+    assert(patient.payload.body.includes("Review your refill plan"));
+    const data = patient.payload.data as Record<string, unknown>;
+    assertEquals(data.screenPath, `/adherence/${PLAN_ID}`);
     assert(!prescriber.payload.body.includes("awaiting your decision"));
     assertEquals(patient.payload.data?.refillRequestId, null);
   },

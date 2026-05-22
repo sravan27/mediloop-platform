@@ -66,6 +66,7 @@ export interface CreateRecurringPlanBody {
   startDate?: string;
   endDate?: string | null;
   notes?: string | null;
+  securedRefillMode?: SecuredRefillMode;
 }
 
 /** `PATCH /api/recurring-plans/:id/(pause|resume|end|cancel)`. */

@@ -16,6 +16,7 @@ import type {
   PrescriptionType,
   SecurePrescriptionControlStatus,
   UpdatePrescriptionDraftPatch,
+  UpdatePrescriptionItemPatch,
 } from "../types/index.ts";
 import { deserializeStructuredDosage } from "../dosage/structuredDosage.ts";
 
@@ -438,6 +439,68 @@ export class PrescriptionRepository {
           : JSON.stringify(input.structuredDosage),
       ],
     );
+    return rowToPrescriptionItem(rows[0] as Record<string, unknown>);
+  }
+
+  async updateItem(
+    itemId: string,
+    prescriptionId: string,
+    patch: UpdatePrescriptionItemPatch,
+  ): Promise<PrescriptionItem | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [itemId, prescriptionId];
+
+    const pushSet = (column: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
+
+    if (patch.prescribedQuantity !== undefined) {
+      pushSet("prescribed_quantity", patch.prescribedQuantity);
+    }
+    if (patch.unit !== undefined) {
+      pushSet("unit", patch.unit);
+    }
+    if (patch.doseAmount !== undefined) {
+      pushSet("dose_amount", patch.doseAmount);
+    }
+    if (patch.doseUnit !== undefined) {
+      pushSet("dose_unit", patch.doseUnit);
+    }
+    if (patch.frequencyPerDay !== undefined) {
+      pushSet("frequency_per_day", patch.frequencyPerDay);
+    }
+    if (patch.durationDays !== undefined) {
+      pushSet("duration_days", patch.durationDays);
+    }
+    if (patch.route !== undefined) {
+      pushSet("route", patch.route);
+    }
+    if (patch.instructions !== undefined) {
+      pushSet("instructions", patch.instructions);
+    }
+    if (patch.structuredDosage !== undefined) {
+      pushSet(
+        "structured_dosage",
+        patch.structuredDosage == null
+          ? null
+          : JSON.stringify(patch.structuredDosage),
+      );
+    }
+
+    if (sets.length === 0) {
+      return this.findItemById(itemId);
+    }
+
+    const { rows } = await postgresService.query(
+      `UPDATE prescription_items
+          SET ${sets.join(", ")}
+        WHERE id = $1
+          AND prescription_id = $2
+        RETURNING ${PRESCRIPTION_ITEM_COLUMNS}`,
+      params,
+    );
+    if (rows.length === 0) return null;
     return rowToPrescriptionItem(rows[0] as Record<string, unknown>);
   }
 

@@ -21,31 +21,9 @@ import {
   type StructuredDosage,
 } from "@/lib/prescriptions/structuredDosage";
 
-export type StructuredDosageFormValues = {
-  doseQuantity: string;
-  doseUnit: string;
-  frequencyType: string;
-  dailyCount: string;
-  intervalEvery: string;
-  intervalUnit: string;
-  durationQuantity: string;
-  durationUnit: string;
-  route: string;
-  freeTextInstructions: string;
-};
-
-export const EMPTY_STRUCTURED_DOSAGE: StructuredDosageFormValues = {
-  doseQuantity: "",
-  doseUnit: "tablet",
-  frequencyType: "",
-  dailyCount: "1",
-  intervalEvery: "8",
-  intervalUnit: "hour",
-  durationQuantity: "",
-  durationUnit: "",
-  route: "",
-  freeTextInstructions: "",
-};
+export type { StructuredDosageFormValues } from "@/lib/prescriptions/structuredDosage";
+export { EMPTY_STRUCTURED_DOSAGE } from "@/lib/prescriptions/structuredDosage";
+import type { StructuredDosageFormValues } from "@/lib/prescriptions/structuredDosage";
 
 type Props = {
   values: StructuredDosageFormValues;
@@ -246,4 +224,4 @@ export function StructuredDosageFields({ values, onChange, disabled }: Props) {
   );
 }
 
-export type { StructuredDosage };
+export type { StructuredDosage, StructuredDosageFormValues };

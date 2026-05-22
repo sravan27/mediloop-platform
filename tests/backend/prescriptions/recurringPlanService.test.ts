@@ -435,6 +435,28 @@ Deno.test("createPlan — missing frequency_per_day -> 400 missing_consumption_i
   );
 });
 
+Deno.test("createPlan — manual-review structured dosage without frequency is allowed", testOpts, async () => {
+  const { service, calls } = makeService({
+    item: fakeItem({
+      frequencyPerDay: null,
+      structuredDosage: {
+        schemaVersion: 1,
+        frequency: { type: "specific_times", times: ["08:00", "20:00"] },
+        requiresManualReview: true,
+        reviewReasons: ["complex_schedule"],
+      },
+    }),
+  });
+  const plan = await service.createPlan(DOCTOR_ACTOR, RX_ID, ITEM_ID, {
+    cycleType: "days_supply",
+    cycleDays: 30,
+    totalAllowedRefills: 3,
+    securedRefillMode: "inherit",
+  });
+  assert(plan);
+  assertEquals(calls.planCreate, 1);
+});
+
 Deno.test("createPlan — missing pack size (boxSize=null) IS allowed: formula unaffected", testOpts, async () => {
   const { service, calls } = makeService({
     item: fakeItem({ boxSize: null, prescribedQuantity: 30, frequencyPerDay: 1 }),

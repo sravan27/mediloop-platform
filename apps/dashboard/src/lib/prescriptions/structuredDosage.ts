@@ -192,6 +192,89 @@ export function formatDosageSummaryDisplay(item: {
   return parts.length > 0 ? parts.join(" · ") : "—";
 }
 
+export type StructuredDosageFormValues = {
+  doseQuantity: string;
+  doseUnit: string;
+  frequencyType: string;
+  dailyCount: string;
+  intervalEvery: string;
+  intervalUnit: string;
+  durationQuantity: string;
+  durationUnit: string;
+  route: string;
+  freeTextInstructions: string;
+};
+
+export const EMPTY_STRUCTURED_DOSAGE: StructuredDosageFormValues = {
+  doseQuantity: "",
+  doseUnit: "tablet",
+  frequencyType: "",
+  dailyCount: "1",
+  intervalEvery: "8",
+  intervalUnit: "hour",
+  durationQuantity: "",
+  durationUnit: "",
+  route: "",
+  freeTextInstructions: "",
+};
+
+/** Populate structured dosage form from API item (structured + legacy fallback). */
+export function structuredDosageToFormValues(item: {
+  structuredDosage?: StructuredDosage | null;
+  doseAmount?: number | null;
+  doseUnit?: string | null;
+  frequencyPerDay?: number | null;
+  durationDays?: number | null;
+  route?: string | null;
+  instructions?: string | null;
+}): StructuredDosageFormValues {
+  const base: StructuredDosageFormValues = {
+    doseQuantity: "",
+    doseUnit: "tablet",
+    frequencyType: "",
+    dailyCount: "1",
+    intervalEvery: "8",
+    intervalUnit: "hour",
+    durationQuantity: "",
+    durationUnit: "",
+    route: "",
+    freeTextInstructions: "",
+  };
+  const s = item.structuredDosage;
+  if (s) {
+    const freq = s.frequency;
+    return {
+      doseQuantity: s.dose?.quantity != null ? String(s.dose.quantity) : "",
+      doseUnit: s.dose?.unit ?? "tablet",
+      frequencyType: freq?.type ?? "",
+      dailyCount: freq?.type === "daily_count" ? String(freq.count) : "1",
+      intervalEvery: freq?.type === "interval" ? String(freq.every) : "8",
+      intervalUnit: freq?.type === "interval" ? String(freq.unit) : "hour",
+      durationQuantity: s.duration?.quantity != null
+        ? String(s.duration.quantity)
+        : (item.durationDays != null ? String(item.durationDays) : ""),
+      durationUnit: s.duration?.unit ??
+        (item.durationDays != null ? "day" : ""),
+      route: s.route ?? item.route ?? "",
+      freeTextInstructions: s.freeTextInstructions ?? item.instructions ?? "",
+    };
+  }
+  return {
+    ...base,
+    doseQuantity: item.doseAmount != null ? String(item.doseAmount) : "",
+    doseUnit: item.doseUnit ?? "tablet",
+    frequencyType:
+      item.frequencyPerDay != null && item.frequencyPerDay > 0
+        ? "daily_count"
+        : "",
+    dailyCount: item.frequencyPerDay != null ? String(item.frequencyPerDay) : "1",
+    durationQuantity: item.durationDays != null ? String(item.durationDays) : "",
+    durationUnit: item.durationDays != null ? "day" : "",
+    route: item.route ?? "",
+    freeTextInstructions: item.instructions ?? "",
+  };
+}
+
 export function buildStructuredDosageDraft(input: {
   doseQuantity: string;
   doseUnit: string;

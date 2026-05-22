@@ -30,6 +30,7 @@ vi.mock("@/hooks/auth/useAuth", () => ({
 const mockGetPrescription = vi.fn();
 const mockListPrescriptionItems = vi.fn();
 const mockAddPrescriptionItem = vi.fn();
+const mockUpdatePrescriptionItem = vi.fn();
 const mockUpdatePrescriptionDraft = vi.fn();
 const mockCancelPrescriptionDraft = vi.fn();
 
@@ -42,6 +43,7 @@ vi.mock("@/services/prescriptionsApi", async () => {
     getPrescription: (...a: unknown[]) => mockGetPrescription(...a),
     listPrescriptionItems: (...a: unknown[]) => mockListPrescriptionItems(...a),
     addPrescriptionItem: (...a: unknown[]) => mockAddPrescriptionItem(...a),
+    updatePrescriptionItem: (...a: unknown[]) => mockUpdatePrescriptionItem(...a),
     updatePrescriptionDraft: (...a: unknown[]) =>
       mockUpdatePrescriptionDraft(...a),
     cancelPrescriptionDraft: (...a: unknown[]) =>
@@ -101,6 +103,7 @@ beforeEach(() => {
   mockGetPrescription.mockReset();
   mockListPrescriptionItems.mockReset();
   mockAddPrescriptionItem.mockReset();
+  mockUpdatePrescriptionItem.mockReset();
   mockUpdatePrescriptionDraft.mockReset();
   mockCancelPrescriptionDraft.mockReset();
 });
@@ -219,6 +222,49 @@ describe("PrescriptionDraftEditPage — add item", () => {
         "[data-error-field=prescribedQuantity]",
       );
       expect(e?.textContent).toMatch(/greater than zero/i);
+    });
+  });
+});
+
+describe("PrescriptionDraftEditPage — edit item", () => {
+  it("opens edit dialog and calls updatePrescriptionItem", async () => {
+    mockUseAuth.mockReturnValue({ userRole: "doctor", profile: {} });
+    mockGetPrescription.mockResolvedValue(rxFixture({ status: "draft" }));
+    mockListPrescriptionItems.mockResolvedValue([
+      {
+        id: "it-1",
+        prescriptionId: "rx-1",
+        medicationCode: "3400930000000",
+        medicationCodeSystem: "CIP",
+        medicationName: "Amoxicillin",
+        prescribedQuantity: 30,
+        unit: "capsule",
+        instructions: null,
+        structuredDosage: null,
+      },
+    ]);
+    mockUpdatePrescriptionItem.mockResolvedValue({
+      id: "it-1",
+      prescribedQuantity: 60,
+      unit: "capsule",
+    });
+    renderPage();
+
+    await waitFor(() => screen.getByTestId("edit-item-it-1"));
+    fireEvent.click(screen.getByTestId("edit-item-it-1"));
+    await waitFor(() => screen.getByTestId("edit-item-dialog"));
+
+    fireEvent.change(screen.getByLabelText(/Quantity/i), {
+      target: { value: "60" },
+    });
+    fireEvent.click(screen.getByTestId("edit-item-save"));
+
+    await waitFor(() => {
+      expect(mockUpdatePrescriptionItem).toHaveBeenCalledWith(
+        "rx-1",
+        "it-1",
+        expect.objectContaining({ prescribedQuantity: 60 }),
+      );
     });
   });
 });

@@ -96,7 +96,9 @@ function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
 interface RepoCalls {
   createDraft: unknown[];
   findById: string[];
+  findItemById: string[];
   addItem: unknown[];
+  updateItem: { itemId: string; prescriptionId: string; patch: unknown }[];
   updateDraft: { id: string; patch: unknown }[];
 }
 interface OutboxCalls {
@@ -108,7 +110,8 @@ interface AuditCalls {
 
 function makeService(opts: {
   rxRow?: Prescription | null;
-  itemRow?: PrescriptionItem;
+  itemRow?: PrescriptionItem | null;
+  updatedItemRow?: PrescriptionItem | null;
   updatedRow?: Prescription | null;
   outboxThrows?: boolean;
   auditThrows?: boolean;
@@ -125,7 +128,9 @@ function makeService(opts: {
     repo: {
       createDraft: [] as unknown[],
       findById: [] as string[],
+      findItemById: [] as string[],
       addItem: [] as unknown[],
+      updateItem: [] as { itemId: string; prescriptionId: string; patch: unknown }[],
       updateDraft: [] as { id: string; patch: unknown }[],
     },
     outbox: { appendEvent: [] as unknown[] },
@@ -142,9 +147,27 @@ function makeService(opts: {
       calls.repo.findById.push(id);
       return Promise.resolve(opts.rxRow ?? null);
     },
+    findItemById: (id: string) => {
+      calls.repo.findItemById.push(id);
+      return Promise.resolve(opts.itemRow ?? fakeItem());
+    },
     addItem: (input: unknown) => {
       calls.repo.addItem.push(input);
       return Promise.resolve(opts.itemRow ?? fakeItem());
+    },
+    updateItem: (
+      itemId: string,
+      prescriptionId: string,
+      patch: unknown,
+    ) => {
+      calls.repo.updateItem.push({ itemId, prescriptionId, patch });
+      if (opts.updatedItemRow === null) return Promise.resolve(null);
+      return Promise.resolve(
+        opts.updatedItemRow ?? {
+          ...(opts.itemRow ?? fakeItem()),
+          ...(patch as Partial<PrescriptionItem>),
+        },
+      );
     },
     updateDraft: (id: string, patch: unknown) => {
       calls.repo.updateDraft.push({ id, patch });
@@ -733,5 +756,95 @@ Deno.test({
     );
     assertEquals(err.status, 400);
     assertEquals(err.code, "invalid_recurrence_type");
+  },
+});
+
+// ---------------------------------------------------------------------------
+// updateItem
+// ---------------------------------------------------------------------------
+
+Deno.test({
+  ...testOpts,
+  name: "updateItem — happy path patches item and writes draft_item_updated audit",
+  async fn() {
+    const item = fakeItem();
+    const updated = fakeItem({
+      prescribedQuantity: 90,
+      structuredDosage: {
+        schemaVersion: 1,
+        dose: { quantity: 1, unit: "tablet" },
+        frequency: { type: "daily_count", count: 2 },
+      },
+    });
+    const { service, calls } = makeService({
+      rxRow: fakeRx(),
+      itemRow: item,
+      updatedItemRow: updated,
+    });
+    const result = await service.updateItem(
+      DOCTOR_ACTOR,
+      "11111111-1111-1111-8111-111111111111",
+      item.id,
+      {
+        prescribedQuantity: 90,
+        structuredDosage: {
+          schemaVersion: 1,
+          dose: { quantity: 1, unit: "tablet" },
+          frequency: { type: "daily_count", count: 2 },
+        },
+      },
+    );
+    assertEquals(result.prescribedQuantity, 90);
+    assertEquals(calls.repo.updateItem.length, 1);
+    const audit = calls.audit.log[0] as { purpose: string };
+    assertEquals(audit.purpose, "prescription.draft_item_updated");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "updateItem — 409 when prescription is signed",
+  async fn() {
+    const { service } = makeService({
+      rxRow: fakeRx({ status: "signed" }),
+      itemRow: fakeItem(),
+    });
+    const err = await assertRejects(
+      () =>
+        service.updateItem(
+          DOCTOR_ACTOR,
+          "11111111-1111-1111-8111-111111111111",
+          "66666666-6666-4666-8666-666666666666",
+          { prescribedQuantity: 10 },
+        ),
+      PrescriptionServiceError,
+    );
+    assertEquals(err.status, 409);
+    assertEquals(err.code, "prescription_not_editable");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "updateItem — 403 when prescription belongs to another tenant",
+  async fn() {
+    const { service } = makeService({
+      rxRow: fakeRx({
+        professionalTenantId: "99999999-9999-4999-8999-999999999999",
+      }),
+      itemRow: fakeItem(),
+    });
+    const err = await assertRejects(
+      () =>
+        service.updateItem(
+          DOCTOR_ACTOR,
+          "11111111-1111-1111-8111-111111111111",
+          "66666666-6666-4666-8666-666666666666",
+          { prescribedQuantity: 10 },
+        ),
+      PrescriptionServiceError,
+    );
+    assertEquals(err.status, 403);
+    assertEquals(err.code, "tenant_mismatch");
   },
 });

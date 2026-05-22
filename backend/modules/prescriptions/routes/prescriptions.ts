@@ -216,6 +216,60 @@ export function addItemHandler(service: PrescriptionService = prescriptionServic
 }
 
 // ---------------------------------------------------------------------------
+// PATCH /api/prescriptions/:id/items/:itemId
+// ---------------------------------------------------------------------------
+
+export function updateItemHandler(service: PrescriptionService = prescriptionService) {
+  return async (
+    ctx: RouterContext<"/api/prescriptions/:id/items/:itemId">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    const prescriptionId = ctx.params.id ?? "";
+    const itemId = ctx.params.itemId ?? "";
+
+    try {
+      const body = (await readJsonBody(ctx)) as Record<string, unknown>;
+      const item = await service.updateItem(actor, prescriptionId, itemId, {
+        prescribedQuantity: body.prescribedQuantity == null
+          ? undefined
+          : Number(body.prescribedQuantity),
+        unit: body.unit == null ? undefined : String(body.unit),
+        instructions: body.instructions === undefined
+          ? undefined
+          : (body.instructions as string | null),
+        structuredDosage: body.structuredDosage === undefined
+          ? undefined
+          : (body.structuredDosage as never),
+        doseAmount: body.doseAmount == null ? undefined : Number(body.doseAmount),
+        doseUnit: (body.doseUnit as string | null | undefined) ?? undefined,
+        frequencyPerDay: body.frequencyPerDay == null
+          ? undefined
+          : Number(body.frequencyPerDay),
+        durationDays: body.durationDays == null
+          ? undefined
+          : Number(body.durationDays),
+        route: body.route === undefined
+          ? undefined
+          : (body.route as string | null),
+      });
+
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { item };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
 // PATCH /api/prescriptions/:id
 // ---------------------------------------------------------------------------
 
@@ -472,6 +526,11 @@ router.post(
   "/api/prescriptions/:id/items",
   prescriberGuard,
   addItemHandler(),
+);
+router.patch(
+  "/api/prescriptions/:id/items/:itemId",
+  prescriberGuard,
+  updateItemHandler(),
 );
 router.patch(
   "/api/prescriptions/:id",

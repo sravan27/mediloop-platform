@@ -49,6 +49,8 @@ const COLUMNS = `
   requires_doctor_approval_each_time,
   secured_refill_mode,
   notes,
+  last_reminder_sent_at,
+  last_reminder_due_date,
   created_at,
   updated_at
 `;
@@ -330,6 +332,45 @@ export class RecurringPlanRepository {
     if (rows.length === 0) return null;
     return rowToPlan(rows[0] as Record<string, unknown>);
   }
+
+  /**
+   * Active plans eligible for the scheduling-hint reminder sweep.
+   * Does not filter by `next_eligible_refill_date` — due-ness is computed
+   * in the sweep service from structured dosage hints.
+   */
+  async listActiveForSchedulingSweep(
+    options: { limit?: number } = {},
+  ): Promise<RecurringPrescriptionPlan[]> {
+    const limit = options.limit ?? 500;
+    const { rows } = await postgresService.query(
+      `SELECT ${COLUMNS}
+         FROM recurring_prescription_plans
+        WHERE status = 'active'
+          AND refills_used < total_allowed_refills
+        ORDER BY COALESCE(next_eligible_refill_date, start_date) ASC NULLS LAST
+        LIMIT $1`,
+      [limit],
+    );
+    return (rows as Record<string, unknown>[]).map(rowToPlan);
+  }
+
+  /** Record dedupe metadata after a sweep reminder is emitted. */
+  async recordReminderSent(
+    planId: string,
+    reminderDueDate: string,
+    runner: Querier = postgresService,
+  ): Promise<RecurringPrescriptionPlan | null> {
+    const { rows } = await runner.query(
+      `UPDATE recurring_prescription_plans
+          SET last_reminder_sent_at = NOW(),
+              last_reminder_due_date = $2::date
+        WHERE id = $1
+        RETURNING ${COLUMNS}`,
+      [planId, reminderDueDate.slice(0, 10)],
+    );
+    if (rows.length === 0) return null;
+    return rowToPlan(rows[0] as Record<string, unknown>);
+  }
 }
 
 export const recurringPlanRepository = new RecurringPlanRepository();
@@ -383,6 +424,8 @@ function rowToPlan(row: Record<string, unknown>): RecurringPrescriptionPlan {
     ),
     securedRefillMode: String(row.secured_refill_mode ?? "inherit") as RecurringPrescriptionPlan["securedRefillMode"],
     notes: row.notes == null ? null : String(row.notes),
+    lastReminderSentAt: toIso(row.last_reminder_sent_at),
+    lastReminderDueDate: toIsoDate(row.last_reminder_due_date),
     createdAt: toIso(row.created_at) ?? "",
     updatedAt: toIso(row.updated_at) ?? "",
   };

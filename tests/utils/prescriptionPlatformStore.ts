@@ -290,7 +290,10 @@ function fakePlan(): RecurringPrescriptionPlan {
     nextEligibleRefillDate: "2026-06-01",
     status: "active",
     requiresDoctorApprovalEachTime: true,
+    securedRefillMode: "inherit",
     notes: null,
+    lastReminderSentAt: null,
+    lastReminderDueDate: null,
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
   };

@@ -280,6 +280,47 @@ Deno.test({
 Deno.test({
   ...testOpts,
   name:
+    "handle() refill.reminder_due — scheduling sweep (reminderSweep) notifies without refillRequestId",
+  async fn() {
+    const { send, sendToTopic, userCalls, topicCalls } = makeSenders();
+    const handler = createRefillNotificationHandler({
+      // deno-lint-ignore no-explicit-any
+      send: send as any,
+      // deno-lint-ignore no-explicit-any
+      sendToTopic: sendToTopic as any,
+    });
+    await handler.handle(makeRecord({
+      eventType: "refill.reminder_due",
+      aggregateType: "recurring_plan",
+      aggregateId: PLAN_ID,
+      payload: {
+        reminderSweep: true,
+        refillRequestId: null,
+        recurringPlanId: PLAN_ID,
+        prescriptionId: RX_ID,
+        patientId: PATIENT_ID,
+        prescriberUserId: PRESCRIBER_ID,
+        prescriberType: "doctor",
+        professionalTenantId: PROFESSIONAL_TENANT_ID,
+        pharmacyTenantId: null,
+        triggeredBy: "system",
+        planRefillsRemaining: 4,
+      },
+    }));
+
+    assertStrictEquals(userCalls.length, 2);
+    assertStrictEquals(topicCalls.length, 0);
+    const patient = userCalls.find((c) => c.userId === PATIENT_ID)!;
+    const prescriber = userCalls.find((c) => c.userId === PRESCRIBER_ID)!;
+    assert(!patient.payload.body.includes("drafted a refill request"));
+    assert(!prescriber.payload.body.includes("awaiting your decision"));
+    assertEquals(patient.payload.data?.refillRequestId, null);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
     "handle() refill.reminder_due — missing prescriberUserId throws (publisher will retry)",
   async fn() {
     const { send, sendToTopic } = makeSenders();
@@ -652,7 +693,8 @@ Deno.test({
 
 Deno.test({
   ...testOpts,
-  name: "handle() — missing refillRequestId throws on every event type",
+  name:
+    "handle() — missing refillRequestId throws on events that require it (not scheduling sweep)",
   async fn() {
     const { send, sendToTopic } = makeSenders();
     const handler = createRefillNotificationHandler({
@@ -663,7 +705,6 @@ Deno.test({
     });
     for (
       const t of [
-        "refill.reminder_due",
         "refill.request_created",
         "refill.approved",
         "refill.rejected",
@@ -686,6 +727,19 @@ Deno.test({
         `expected throw for ${t}`,
       );
     }
+    await assertRejects(
+      () =>
+        handler.handle(makeRecord({
+          eventType: "refill.reminder_due",
+          payload: {
+            patientId: PATIENT_ID,
+            prescriberUserId: PRESCRIBER_ID,
+            pharmacyTenantId: PHARMACY_TENANT_ID,
+          },
+        })),
+      Error,
+      "missing refillRequestId",
+    );
   },
 });
 

@@ -44,6 +44,7 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
+import { Badge } from "@/components/ui/badge";
 import { RecurringPlanActionsPanel } from "@/components/recurring/RecurringPlanActionsPanel";
 import { RefillRequestActions } from "@/components/recurring/RefillRequestActions";
 
@@ -448,6 +449,32 @@ function AdherenceDetailInner() {
                     Next eligible refill
                   </p>
                   <p>{fmtDate(plan.nextEligibleRefillDate)}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Reminder status
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {plan.reminderVisibility?.reminderDueSoon ? (
+                      <Badge variant="secondary">Due soon</Badge>
+                    ) : (
+                      <span>—</span>
+                    )}
+                    {plan.reminderVisibility?.manualReviewRequired ? (
+                      <Badge variant="outline">Manual review</Badge>
+                    ) : null}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Last reminder sent
+                  </p>
+                  <p>
+                    {fmtDate(
+                      plan.reminderVisibility?.lastReminderSentAt ??
+                        plan.lastReminderSentAt,
+                    )}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs uppercase text-muted-foreground">

@@ -8,6 +8,7 @@ import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import { useNavigate } from "react-router-dom";
 import SidebarBrand from "./SidebarBrand";
 import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
+import { SidebarNavScrollArea } from "./SidebarNavScrollArea";
 import { cn } from "@/lib/utils";
 import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
 
@@ -55,7 +56,7 @@ const UnifiedSidebar = () => {
       )}
     >
       <SidebarBrand />
-      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
+      <SidebarNavScrollArea>
         <div className="px-0 mb-2">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-left">
             Platform
@@ -66,7 +67,7 @@ const UnifiedSidebar = () => {
         <div className="mt-8" />
         
         <AdminSection />
-      </div>
+      </SidebarNavScrollArea>
       
       <SidebarUserMenu
         profile={profile}

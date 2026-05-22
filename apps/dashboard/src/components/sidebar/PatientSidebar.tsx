@@ -18,6 +18,7 @@ import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import { useSidebarLogout } from "./hooks/useSidebarLogout";
 import { useSidebarNavigation } from "./hooks/useSidebarNavigation";
 import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
+import { SidebarNavScrollArea } from "./SidebarNavScrollArea";
 import { cn } from "@/lib/utils";
 
 const PatientSidebar = () => {
@@ -96,7 +97,7 @@ const PatientSidebar = () => {
     >
       <SidebarBrand />
       
-      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
+      <SidebarNavScrollArea>
         <SidebarSection title="Platform">
           <SidebarItem
             icon={<Home className={`${iconSize}`} />}
@@ -214,8 +215,8 @@ const PatientSidebar = () => {
             onClick={() => navigateToPatientView("settings")}
           />
         </SidebarSection>
-      </div>
-      
+      </SidebarNavScrollArea>
+
       <SidebarUserMenu
         profile={profile}
         userRole="patient"

@@ -72,6 +72,8 @@ import PharmacyMedicationCatalogDetailPage from "@/pages/pharmacy/PharmacyMedica
 import PharmacyReorderProposalsPage from "@/pages/pharmacy/PharmacyReorderProposalsPage";
 import PharmacySupplierOrdersPage from "@/pages/pharmacy/PharmacySupplierOrdersPage";
 import SupplierLayout from "@/layouts/SupplierLayout";
+import PharmacyOperationalShellLayout from "@/layouts/PharmacyOperationalShellLayout";
+import ProfessionalWorkspaceShellLayout from "@/layouts/ProfessionalWorkspaceShellLayout";
 import SupplierOrdersPage from "@/pages/supplier/SupplierOrdersPage";
 import SupplierOrderDetailPage from "@/pages/supplier/SupplierOrderDetailPage";
 import SupplierProductsPage from "@/pages/supplier/SupplierProductsPage";
@@ -178,83 +180,86 @@ const AppRoutes = () => {
             </ProtectedRoute>
           }
         />
-        <Route path="/prescriptions" element={<PrescriptionsListPage />} />
-        {/* Doctor prescriber workflow — list, draft create/edit, detail. */}
-        <Route path="/prescriptions/new" element={<PrescriptionNewPage />} />
+        <Route element={<ProfessionalWorkspaceShellLayout />}>
+          <Route path="/prescriptions" element={<PrescriptionsListPage />} />
+          <Route path="/prescriptions/new" element={<PrescriptionNewPage />} />
+          <Route
+            path="/prescriptions/:id/edit"
+            element={<PrescriptionDraftEditPage />}
+          />
+          <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
+          <Route
+            path="/recurring-prescriptions"
+            element={<RecurringPlansListPage />}
+          />
+          <Route path="/adherence/:planId" element={<AdherenceDetailPage />} />
+          <Route
+            path="/doctor/refill-requests"
+            element={<DoctorRefillRequestsPage />}
+          />
+          <Route
+            path="/doctor/refill-requests/:requestId"
+            element={<DoctorRefillRequestReviewPage />}
+          />
+        </Route>
         <Route
-          path="/prescriptions/:id/edit"
-          element={<PrescriptionDraftEditPage />}
-        />
-        <Route path="/prescriptions/:id" element={<PrescriptionDetail />} />
-        {/* Frontend PR 3 — recurring plans + adherence detail. Both
-            pages are read-only and role-aware on the backend, so the
-            same component serves patient and prescriber. */}
-        <Route
-          path="/recurring-prescriptions"
-          element={<RecurringPlansListPage />}
-        />
-        <Route path="/adherence/:planId" element={<AdherenceDetailPage />} />
-        <Route
-          path="/doctor/refill-requests"
-          element={<DoctorRefillRequestsPage />}
-        />
-        <Route
-          path="/doctor/refill-requests/:requestId"
-          element={<DoctorRefillRequestReviewPage />}
-        />
-        {/* Frontend PR 2 — pharmacy read-only routes. The PR 1
-            `PrescriptionDetail` route is no longer mounted under
-            `/pharmacy/prescriptions/:id` — that path now belongs to the
-            pharmacy preparation flow. Pharmacists still reach individual
-            prescriptions via `/prescriptions/:id`, which is role-agnostic. */}
-        <Route
-          path="/pharmacy/medication-catalog"
-          element={<PharmacyMedicationCatalogPage />}
-        />
-        <Route
-          path="/pharmacy/medication-catalog/:medicationCatalogId"
-          element={<PharmacyMedicationCatalogDetailPage />}
-        />
-        <Route
-          path="/pharmacy/inventory"
-          element={<PharmacyInventoryListPage />}
-        />
-        <Route
-          path="/pharmacy/marketplace-products"
-          element={<PharmacyMarketplaceProductsPage />}
-        />
-        <Route
-          path="/pharmacy/marketplace-products/:stockItemId"
-          element={<PharmacyMarketplaceProductDetailPage />}
-        />
-        <Route
-          path="/pharmacy/reorder-proposals"
-          element={<PharmacyReorderProposalsPage />}
-        />
-        <Route
-          path="/pharmacy/supplier-orders"
-          element={<PharmacySupplierOrdersPage />}
-        />
-        <Route
-          path="/pharmacy/prescriptions"
-          element={<PharmacyInboxListPage />}
-        />
-        <Route
-          path="/pharmacy/prescriptions/:inboxId/preparation"
-          element={<PharmacyPreparationPage />}
-        />
-        <Route
-          path="/pharmacy/packages/:packageId"
-          element={<PackageTimelinePage />}
-        />
-        <Route
-          path="/pharmacy/orders/:orderId/package"
-          element={<CreatePackagePage />}
-        />
-        <Route
-          path="/orders/:orderId/status"
-          element={<OrderStatusPage />}
-        />
+          element={
+            <ProtectedRoute
+              allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
+            >
+              <PharmacyOperationalShellLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route
+            path="/pharmacy/medication-catalog"
+            element={<PharmacyMedicationCatalogPage />}
+          />
+          <Route
+            path="/pharmacy/medication-catalog/:medicationCatalogId"
+            element={<PharmacyMedicationCatalogDetailPage />}
+          />
+          <Route
+            path="/pharmacy/inventory"
+            element={<PharmacyInventoryListPage />}
+          />
+          <Route
+            path="/pharmacy/marketplace-products"
+            element={<PharmacyMarketplaceProductsPage />}
+          />
+          <Route
+            path="/pharmacy/marketplace-products/:stockItemId"
+            element={<PharmacyMarketplaceProductDetailPage />}
+          />
+          <Route
+            path="/pharmacy/reorder-proposals"
+            element={<PharmacyReorderProposalsPage />}
+          />
+          <Route
+            path="/pharmacy/supplier-orders"
+            element={<PharmacySupplierOrdersPage />}
+          />
+          <Route
+            path="/pharmacy/prescriptions"
+            element={<PharmacyInboxListPage />}
+          />
+          <Route
+            path="/pharmacy/prescriptions/:inboxId/preparation"
+            element={<PharmacyPreparationPage />}
+          />
+          <Route
+            path="/pharmacy/packages/:packageId"
+            element={<PackageTimelinePage />}
+          />
+          <Route
+            path="/pharmacy/orders/:orderId/package"
+            element={<CreatePackagePage />}
+          />
+          <Route
+            path="/orders/:orderId/status"
+            element={<OrderStatusPage />}
+          />
+        </Route>
       </Route>
       {/* Delivery-provider scan page — intentionally OUTSIDE the
           authenticated shell. The driver is not a Mediloop user;

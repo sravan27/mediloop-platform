@@ -142,6 +142,7 @@ function fakeInbox(
     rejectionReason: null,
     preparationStartedAt: null,
     preparationStartedByMembershipId: null,
+    refillRequestId: null,
     updatedAt: "2026-05-13T02:30:00.000Z",
     ...overrides,
   };
@@ -153,6 +154,7 @@ function fakeStock(
   return {
     id: "stock-1",
     pharmacyTenantId: PHARMACY_TENANT,
+    medicationCatalogId: "catalog-1",
     medicationCode: "3400930000000",
     medicationCodeSystem: "CIP",
     medicationName: "Amoxicillin 500mg",
@@ -215,6 +217,8 @@ interface PrepFixture {
   };
 }
 
+const REFILL_ID = "88888888-8888-4888-8888-888888888888";
+
 function makeService(opts: {
   inbox?: PharmacyInboxItem | null;
   /** Follow-up findById return inside the tx (for concurrent_status_change). */
@@ -226,6 +230,12 @@ function makeService(opts: {
   pendingSupplierInfo?: Map<string, { expectedRestockDate: string | null }>;
   markPreparingReturns?: PharmacyInboxItem | null;
   auditThrows?: boolean;
+  refill?: {
+    id: string;
+    status: string;
+    securedArtifactId?: string | null;
+  } | null;
+  securedArtifact?: { id: string; status: string; expiresAt?: string | null } | null;
 } = {}): PrepFixture {
   const calls: PrepFixture["calls"] = {
     inboxFindById: [],
@@ -304,12 +314,44 @@ function makeService(opts: {
     },
   } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[2];
 
+  const refillRepo = {
+    findById: (id: string) =>
+      Promise.resolve(
+        opts.refill === undefined
+          ? null
+          : opts.refill
+            ? {
+              id: opts.refill.id,
+              status: opts.refill.status,
+              securedArtifactId: opts.refill.securedArtifactId ?? null,
+            }
+            : null,
+      ),
+  } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[3];
+
+  const securedArtifactRepo = {
+    findById: (id: string) =>
+      Promise.resolve(
+        opts.securedArtifact == null
+          ? null
+          : {
+            id,
+            prescriptionId: RX_ID,
+            artifactType: "canonical_payload",
+            revokedAt: null,
+            expiresAt: opts.securedArtifact.expiresAt ?? null,
+            metadata: {},
+            createdAt: "2026-05-13T00:00:00.000Z",
+          },
+      ),
+  } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[4];
+
   const outbox = {
     appendEvent: (input: unknown, _runner?: QueryRunner) => {
       calls.outbox.push(input as PrepFixture["calls"]["outbox"][0]);
       return Promise.resolve({ id: "outbox" });
     },
-  } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[3];
+  } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[5];
 
   const auditFn = (input: unknown) => {
     calls.audit.push(
@@ -338,6 +380,8 @@ function makeService(opts: {
     inboxRepo,
     prescriptionRepo,
     stockRepo,
+    refillRepo,
+    securedArtifactRepo,
     outbox,
     auditFn as never,
     txRunner,
@@ -926,5 +970,113 @@ Deno.test({
       result.preparationStartedByMembershipId,
       PHARMACIST_MEMBERSHIP,
     );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Refill linkage + secured refill hardening
+// ---------------------------------------------------------------------------
+
+Deno.test({
+  ...testOpts,
+  name: "startPreparation — refill-linked inbox returns securedRefill in summary",
+  async fn() {
+    const artifactId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    const { service } = makeService({
+      inbox: fakeInbox({
+        status: "accepted",
+        refillRequestId: REFILL_ID,
+      }),
+      rx: fakeRx(),
+      items: [fakeItem()],
+      exactStock: [fakeStock()],
+      refill: {
+        id: REFILL_ID,
+        status: "approved",
+        securedArtifactId: artifactId,
+      },
+      securedArtifact: {
+        id: artifactId,
+        status: "active",
+        expiresAt: "2027-06-01",
+      },
+    });
+
+    const result = await service.startPreparation(PHARMACIST_ACTOR, INBOX_ID);
+    assertEquals(result.securedRefill?.refillRequestId, REFILL_ID);
+    assertEquals(result.securedRefill?.securedArtifactId, artifactId);
+    assertEquals(result.securedRefill?.artifactLifecycleStatus, "valid");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "startPreparation — rejected refill → 409 invalid_refill_status",
+  async fn() {
+    const { service } = makeService({
+      inbox: fakeInbox({
+        status: "accepted",
+        refillRequestId: REFILL_ID,
+      }),
+      rx: fakeRx(),
+      refill: { id: REFILL_ID, status: "rejected" },
+    });
+    const err = await assertRejects(
+      () => service.startPreparation(PHARMACIST_ACTOR, INBOX_ID),
+      PrescriptionServiceError,
+    );
+    assertEquals(err.status, 409);
+    assertEquals(err.code, "invalid_refill_status");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "startPreparation — expired secured refill artifact → 409 secured_refill_not_valid",
+  async fn() {
+    const artifactId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const { service } = makeService({
+      inbox: fakeInbox({
+        status: "accepted",
+        refillRequestId: REFILL_ID,
+      }),
+      rx: fakeRx(),
+      refill: {
+        id: REFILL_ID,
+        status: "approved",
+        securedArtifactId: artifactId,
+      },
+      securedArtifact: {
+        id: artifactId,
+        status: "active",
+        expiresAt: "2020-01-01",
+      },
+    });
+    const err = await assertRejects(
+      () => service.startPreparation(PHARMACIST_ACTOR, INBOX_ID),
+      PrescriptionServiceError,
+    );
+    assertEquals(err.status, 409);
+    assertEquals(err.code, "secured_refill_not_valid");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "getPreparation — cross-pharmacy refill inbox → 404",
+  async fn() {
+    const { service } = makeService({
+      inbox: fakeInbox({
+        status: "preparing",
+        pharmacyTenantId: OTHER_PHARMACY,
+        refillRequestId: REFILL_ID,
+      }),
+    });
+    const err = await assertRejects(
+      () => service.getPreparation(PHARMACIST_ACTOR, INBOX_ID),
+      PrescriptionServiceError,
+    );
+    assertEquals(err.status, 404);
+    assertEquals(err.code, "inbox_not_found");
   },
 });

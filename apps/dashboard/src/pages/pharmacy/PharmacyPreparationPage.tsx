@@ -71,6 +71,14 @@ import {
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
 import { pageErrorMessage } from "@/lib/prescriptions/prescriptionErrorMessages";
 import { SecuredPrescriptionPharmacyPanel } from "@/components/prescriptions/SecuredPrescriptionPharmacyPanel";
+import { PharmacyOrderKindBadge } from "@/components/prescriptions/PharmacyOrderKindBadge";
+import { PharmacyStockMatchLabel } from "@/components/prescriptions/PharmacyStockMatchLabel";
+import { PharmacyBatchExpiryWarning } from "@/components/prescriptions/PharmacyBatchExpiryWarning";
+import { PharmacyNextActionCard } from "@/components/prescriptions/PharmacyNextActionCard";
+import {
+  formatPharmacyPatientReference,
+  pharmacyPreparationNextAction,
+} from "@/lib/pharmacy/pharmacyQueueDisplay";
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -316,21 +324,38 @@ function PreparationBody(props: {
   // -- Accept → Start preparation
   if (isAccepted) {
     return (
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <CardTitle className="text-xl">
-                Ready to start preparation
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Move this prescription into preparation to load the
-                availability snapshot and begin basket assembly.
-              </p>
+      <>
+        <PharmacyNextActionCard
+          action={pharmacyPreparationNextAction({
+            inboxStatus: inbox.status,
+            overallStatus: "needs_attention",
+            hasOrder: false,
+            orderLocked: false,
+          })}
+        />
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <PharmacyOrderKindBadge
+                    refillRequestId={inbox.refillRequestId}
+                  />
+                  <PharmacyInboxStatusBadge status={inbox.status} />
+                </div>
+                <CardTitle className="text-xl">
+                  Ready to start preparation
+                </CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  {formatPharmacyPatientReference(inbox.patientId)}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Move this order into preparation to load stock
+                  availability and begin basket assembly.
+                </p>
+              </div>
             </div>
-            <PharmacyInboxStatusBadge status={inbox.status} />
-          </div>
-        </CardHeader>
+          </CardHeader>
         <CardContent>
           <Button
             onClick={onStartPreparation}
@@ -341,6 +366,7 @@ function PreparationBody(props: {
           </Button>
         </CardContent>
       </Card>
+      </>
     );
   }
 
@@ -375,8 +401,16 @@ function PreparationBody(props: {
     orderStatus === "paid" ||
     (order?.order.lockedForPaymentAt != null);
 
+  const nextAction = pharmacyPreparationNextAction({
+    inboxStatus: prepQuery.data.inbox.status,
+    overallStatus: prepQuery.data.overallStatus,
+    hasOrder: Boolean(order),
+    orderLocked: isOrderLocked,
+  });
+
   return (
     <>
+      <PharmacyNextActionCard action={nextAction} />
       <SecuredPrescriptionPharmacyPanel
         prescriptionId={prepQuery.data.prescription.id}
         prescriptionSecurityLevel={
@@ -387,13 +421,23 @@ function PreparationBody(props: {
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <PharmacyOrderKindBadge
+                  refillRequestId={prepQuery.data.inbox.refillRequestId}
+                />
+                <PharmacyInboxStatusBadge status={prepQuery.data.inbox.status} />
+              </div>
               <CardTitle className="text-xl">Preparation snapshot</CardTitle>
               <p className="text-sm text-muted-foreground">
                 Started {formatDate(prepQuery.data.preparationStartedAt)}
               </p>
+              <p className="text-sm text-muted-foreground">
+                {formatPharmacyPatientReference(
+                  prepQuery.data.prescription.patientId,
+                )}
+              </p>
             </div>
-            <PharmacyInboxStatusBadge status={prepQuery.data.inbox.status} />
           </div>
         </CardHeader>
         <CardContent>
@@ -427,10 +471,13 @@ function PreparationBody(props: {
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-muted-foreground">
-                Patient
+                Security level
               </dt>
-              <dd className="font-mono text-xs">
-                {prepQuery.data.prescription.patientId}
+              <dd className="text-sm font-medium capitalize">
+                {prepQuery.data.prescription.prescriptionSecurityLevel?.replace(
+                  /_/g,
+                  " ",
+                ) ?? "Standard"}
               </dd>
             </div>
           </dl>
@@ -456,6 +503,7 @@ function PreparationBody(props: {
                     <TableHead>Medication</TableHead>
                     <TableHead>Posology</TableHead>
                     <TableHead>Prescribed</TableHead>
+                    <TableHead>Stock match</TableHead>
                     <TableHead>Availability</TableHead>
                     <TableHead>Restock</TableHead>
                   </TableRow>
@@ -480,6 +528,18 @@ function PreparationBody(props: {
                         </TableCell>
                         <TableCell className="align-top text-sm">
                           {item.prescribedQuantity}
+                        </TableCell>
+                        <TableCell className="align-top">
+                          <PharmacyStockMatchLabel
+                            source={item.stockMatchSource}
+                          />
+                          {item.batchExpired && item.exactStock?.expiryDate
+                            ? (
+                              <PharmacyBatchExpiryWarning
+                                expiryDate={item.exactStock.expiryDate}
+                              />
+                            )
+                            : null}
                         </TableCell>
                         <TableCell className="align-top">
                           <div className="flex flex-wrap gap-1">

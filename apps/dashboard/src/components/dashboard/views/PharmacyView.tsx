@@ -1,12 +1,11 @@
 
 import React, { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { StatisticsCharts } from "@/components/dashboard/StatisticsCharts";
 import { usePharmacyDashboardStats } from "@/hooks/admin/useDashboardStats";
 import { fetchPharmacyPatientsApi } from "@/services/clinicalApi";
 import NotificationsView from "./NotificationsView";
-import PrescriptionsView from "./PrescriptionsView";
 import OrdersView from "./OrdersView";
 import ProfileView from "./ProfileView";
 import SettingsView from "./SettingsView";
@@ -93,13 +92,8 @@ const PharmacyView: React.FC<PharmacyViewProps> = ({ userRole, section = "dashbo
     );
   }
 
-  // Render prescriptions section
   if (section === "prescriptions") {
-    return (
-      <div className="space-y-6">
-        <PrescriptionsView userRole="pharmacist" />
-      </div>
-    );
+    return <Navigate to="/pharmacy/prescriptions" replace />;
   }
 
   // Render orders section

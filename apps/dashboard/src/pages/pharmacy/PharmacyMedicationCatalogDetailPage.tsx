@@ -11,7 +11,6 @@ import {
   CatalogDetailTabs,
 } from "@mediloop/catalog-ui";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
-import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -232,9 +231,7 @@ export function PharmacyMedicationCatalogDetailBrowsePage() {
 
 const PharmacyMedicationCatalogDetailPage = () => (
   <ProtectedRoute allowedRoles={["pharmacist", "pharmacy_owner"]}>
-    <PharmacistLayout>
-      <PharmacyMedicationCatalogDetailBrowsePage />
-    </PharmacistLayout>
+    <PharmacyMedicationCatalogDetailBrowsePage />
   </ProtectedRoute>
 );
 

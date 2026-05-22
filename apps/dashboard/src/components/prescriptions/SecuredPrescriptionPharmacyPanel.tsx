@@ -96,7 +96,7 @@ export function SecuredPrescriptionPharmacyPanel({
       <CardContent className="space-y-3 text-sm">
         <p className="text-muted-foreground">
           Level 2 verification only — not an official CPAM/CNS national code.
-          No delivery QR on this screen.
+          Handoff barcodes are not shown on this screen.
         </p>
 
         {securedRefill ? (

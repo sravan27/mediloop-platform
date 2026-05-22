@@ -18,7 +18,6 @@ import {
   type CatalogViewMode,
 } from "@mediloop/catalog-ui";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
-import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
 import { usePharmacyWorkspaceQueryScope } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
 import { Card, CardContent } from "@/components/ui/card";
@@ -385,9 +384,7 @@ function PharmacyInventoryListInner() {
 
 const PharmacyInventoryListPage = () => (
   <ProtectedRoute allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}>
-    <PharmacistLayout>
-      <PharmacyInventoryListInner />
-    </PharmacistLayout>
+    <PharmacyInventoryListInner />
   </ProtectedRoute>
 );
 

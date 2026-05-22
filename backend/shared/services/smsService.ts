@@ -37,6 +37,34 @@ export class SMSService {
   }
 
   /**
+   * Send a transactional SMS (refill reminders, etc.). Uses the same provider
+   * credentials as OTP (`SMS_PROVIDER`, `SMS_API_KEY`, `SMS_API_SECRET`, `SMS_SENDER_ID`).
+   */
+  async sendTransactional(phoneNumber: string, body: string): Promise<void> {
+    if (!this.isValidPhoneNumber(phoneNumber)) {
+      throw new Error(
+        "Invalid phone number format. Use international format: +1234567890",
+      );
+    }
+    const trimmed = body.trim();
+    if (!trimmed) {
+      throw new Error("SMS body must not be empty");
+    }
+    switch (this.config.provider) {
+      case "twilio":
+        return await this.sendRawViaTwilio(phoneNumber, trimmed);
+      case "test":
+        return await this.sendRawViaTestMode(phoneNumber, trimmed);
+      case "aws-sns":
+      case "vonage":
+        console.warn(`⚠️  SMS provider ${this.config.provider} not implemented for transactional SMS`);
+        return;
+      default:
+        throw new Error(`Unsupported SMS provider: ${this.config.provider}`);
+    }
+  }
+
+  /**
    * Send OTP code via SMS
    */
   async sendOTP(phoneNumber: string, otpCode: string): Promise<void> {
@@ -91,6 +119,14 @@ export class SMSService {
     phoneNumber: string,
     otpCode: string,
   ): Promise<void> {
+    const message = `Your Mediloop password reset code is: ${otpCode}\n\nThis code expires in 15 minutes.\n\nIf you didn't request this, please ignore this message.`;
+    return await this.sendRawViaTwilio(phoneNumber, message);
+  }
+
+  private async sendRawViaTwilio(
+    phoneNumber: string,
+    message: string,
+  ): Promise<void> {
     if (!this.config.apiKey || !this.config.apiSecret) {
       throw new Error(
         "Twilio credentials not configured. Set SMS_API_KEY and SMS_API_SECRET",
@@ -101,14 +137,9 @@ export class SMSService {
     const authToken = this.config.apiSecret;
     const fromNumber = this.config.senderId;
 
-    const message = `Your Mediloop password reset code is: ${otpCode}\n\nThis code expires in 15 minutes.\n\nIf you didn't request this, please ignore this message.`;
-
     try {
-      // Twilio REST API
       const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
-
       const auth = btoa(`${accountSid}:${authToken}`);
-
       const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -116,7 +147,7 @@ export class SMSService {
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: new URLSearchParams({
-          From: fromNumber,
+          From: fromNumber ?? "",
           To: phoneNumber,
           Body: message,
         }),
@@ -136,6 +167,18 @@ export class SMSService {
       console.error("❌ Failed to send SMS via Twilio:", error);
       throw error;
     }
+  }
+
+  private async sendRawViaTestMode(
+    phoneNumber: string,
+    body: string,
+  ): Promise<void> {
+    console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+    console.log("📱 SMS TEST MODE - Transactional message:");
+    console.log("To:", phoneNumber);
+    console.log("From:", this.config.senderId);
+    console.log("Body:", body);
+    console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   }
 
   /**

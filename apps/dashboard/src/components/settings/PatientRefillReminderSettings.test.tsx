@@ -20,7 +20,7 @@ import { PatientRefillReminderSettings } from "./PatientRefillReminderSettings";
 
 const defaults = {
   refillRemindersEnabled: true,
-  channels: { inApp: true, email: false, push: true, sms: false },
+  channels: { inApp: true, email: false, push: true, sms: true },
   quietHoursStart: "22:00:00",
   quietHoursEnd: "07:00:00",
   timezone: "Europe/Luxembourg",

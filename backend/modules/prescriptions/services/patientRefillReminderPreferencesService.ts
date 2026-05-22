@@ -104,7 +104,7 @@ export function buildPreferencesFromRows(
       email: channelEnabled(rows, "email"),
       push: channelEnabled(rows, "push") &&
         isAllowed(rows, REFILL_REMINDER_CATEGORY, "fcm"),
-      sms: false,
+      sms: channelEnabled(rows, "sms"),
     },
     ...quiet,
     reminderLeadDays: settings.reminderLeadDays,
@@ -112,14 +112,39 @@ export function buildPreferencesFromRows(
   };
 }
 
+/** True when at least one refill reminder delivery channel is enabled. */
+export function patientHasDeliverableReminderChannel(
+  rows: ReadonlyArray<NotificationPreferenceRow>,
+  settings: {
+    reminderLeadDays: number;
+    allowManualReviewReminders: boolean;
+  },
+): boolean {
+  const prefs = buildPreferencesFromRows(rows, settings);
+  if (!prefs.refillRemindersEnabled) return false;
+  return prefs.channels.inApp || prefs.channels.push || prefs.channels.email ||
+    prefs.channels.sms;
+}
+
 /** Whether scheduling sweep should skip this patient (no delivery surface now). */
 export function shouldSkipReminderSweepForPatient(
   rows: ReadonlyArray<NotificationPreferenceRow>,
   now: Date = new Date(),
+  settings: {
+    reminderLeadDays: number;
+    allowManualReviewReminders: boolean;
+  } = {
+    reminderLeadDays: DEFAULT_REMINDER_LEAD_DAYS,
+    allowManualReviewReminders: false,
+  },
 ): { skip: boolean; reason?: "reminders_disabled" | "quiet_hours" } {
-  const masterOff = rowFor(rows, "all")?.isEnabled === false;
-  if (masterOff) {
+  if (!patientHasDeliverableReminderChannel(rows, settings)) {
     return { skip: true, reason: "reminders_disabled" };
+  }
+
+  const prefs = buildPreferencesFromRows(rows, settings);
+  if (prefs.channels.sms && !prefs.channels.inApp && !prefs.channels.push) {
+    return { skip: false };
   }
 
   const effective = resolveEffectiveChannels(
@@ -202,17 +227,17 @@ export class PatientRefillReminderPreferencesService {
     const channelMap: Array<{
       key: keyof PatientRefillReminderChannelPrefs;
       channel: PreferenceChannel;
-      internal: "fcm" | "websocket" | "database";
     }> = [
-      { key: "inApp", channel: "in_app", internal: "websocket" },
-      { key: "email", channel: "email", internal: "database" },
-      { key: "push", channel: "push", internal: "fcm" },
+      { key: "inApp", channel: "in_app" },
+      { key: "email", channel: "email" },
+      { key: "push", channel: "push" },
+      { key: "sms", channel: "sms" },
     ];
 
     if (patch.channels) {
       for (const { key, channel } of channelMap) {
         const value = patch.channels[key];
-        if (value === undefined || key === "sms") continue;
+        if (value === undefined) continue;
         await this.prefRepo.upsert({
           userId,
           category: REFILL_REMINDER_CATEGORY,

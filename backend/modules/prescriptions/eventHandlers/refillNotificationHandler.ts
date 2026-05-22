@@ -55,6 +55,9 @@ import {
   sendNotification,
   sendToTopic,
 } from "../../notifications/services/notificationService.ts";
+import { patientRefillReminderPreferencesService } from "../services/patientRefillReminderPreferencesService.ts";
+import { postgresService } from "../../../shared/services/postgresService.ts";
+import { smsService } from "../../../shared/services/smsService.ts";
 import type {
   OutboxEventHandler,
   OutboxRecord,
@@ -197,6 +200,32 @@ export function createRefillNotificationHandler(
   };
 }
 
+/** Optional SMS when patient enabled refill SMS channel and has a phone on file. */
+async function maybeSendRefillReminderSms(
+  patientUserId: string,
+  body: string,
+): Promise<void> {
+  try {
+    const { preferences } = await patientRefillReminderPreferencesService
+      .getWithRows(patientUserId);
+    if (!preferences.refillRemindersEnabled || !preferences.channels.sms) {
+      return;
+    }
+    const { rows } = await postgresService.query(
+      "SELECT phone FROM auth.users WHERE id = $1::uuid",
+      [patientUserId],
+    );
+    const phone = rows[0]?.phone;
+    if (typeof phone !== "string" || !phone.trim()) return;
+    await smsService.sendTransactional(phone.trim(), body);
+  } catch (err) {
+    console.warn(
+      "[refillNotificationHandler] refill reminder SMS skipped:",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Per-event-type dispatchers
 // ---------------------------------------------------------------------------
@@ -269,6 +298,7 @@ async function notifyReminderDue(
       patientDataExtras,
     ),
   });
+  await maybeSendRefillReminderSms(parsed.patientId, patientCopy.body);
   await send(parsed.prescriberUserId, {
     category: "refill",
     title: prescriberCopy.title,

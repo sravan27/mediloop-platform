@@ -39,6 +39,7 @@ Deno.test("buildPreferencesFromRows — defaults when no rows", testOpts, () => 
   assertEquals(prefs.reminderLeadDays, 5);
   assertEquals(prefs.channels.inApp, true);
   assertEquals(prefs.channels.push, true);
+  assertEquals(prefs.channels.sms, true);
 });
 
 Deno.test("shouldSkipReminderSweepForPatient — master off", testOpts, () => {

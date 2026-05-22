@@ -187,7 +187,10 @@ export class RefillSchedulingReminderSweepService {
 
     const { preferences: patientPrefs, rows: prefRows } = await this.reminderPrefs
       .getWithRows(plan.patientId);
-    const patientSkip = shouldSkipReminderSweepForPatient(prefRows, at);
+    const patientSkip = shouldSkipReminderSweepForPatient(prefRows, at, {
+      reminderLeadDays: patientPrefs.reminderLeadDays,
+      allowManualReviewReminders: patientPrefs.allowManualReviewReminders,
+    });
     if (patientSkip.skip && patientSkip.reason) {
       return { outcome: "skipped", skipReason: patientSkip.reason };
     }

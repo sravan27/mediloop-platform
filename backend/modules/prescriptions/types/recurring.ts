@@ -24,6 +24,13 @@ import type {
   SecuredRefillMode,
 } from "./statuses.ts";
 
+export type {
+  RecurringPlanCycleType,
+  RecurringPlanStatus,
+  RefillRequestStatus,
+  SecuredRefillMode,
+} from "./statuses.ts";
+
 // ---------------------------------------------------------------------------
 // Recurring plan
 // ---------------------------------------------------------------------------

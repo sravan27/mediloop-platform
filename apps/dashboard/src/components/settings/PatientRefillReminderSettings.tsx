@@ -137,6 +137,7 @@ export function PatientRefillReminderSettings() {
             [
               ["inApp", "In-app"],
               ["push", "Push notifications"],
+              ["sms", "SMS"],
               ["email", "Email (when available)"],
             ] as const
           ).map(([key, label]) => (

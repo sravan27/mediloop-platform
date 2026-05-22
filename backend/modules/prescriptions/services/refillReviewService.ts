@@ -73,10 +73,17 @@ export class RefillReviewService {
 
     const items: RefillReviewQueueItem[] = [];
     for (const request of requests) {
-      const entry = await this.buildQueueItem(request, actor);
-      if (!entry) continue;
-      if (!this.matchesQueueFilters(entry, request, filters)) continue;
-      items.push(entry);
+      try {
+        const entry = await this.buildQueueItem(request, actor);
+        if (!entry) continue;
+        if (!this.matchesQueueFilters(entry, request, filters)) continue;
+        items.push(entry);
+      } catch (err) {
+        console.warn(
+          `[refillReview] skip queue row request=${request.id}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
     }
 
     items.sort((a, b) => urgencyRank(a.urgency) - urgencyRank(b.urgency));

@@ -148,6 +148,8 @@ const ALLOWED_DATA_KEYS = new Set([
   "rejectionReason",
   "outboxEventId",
   "correlationId",
+  "screenPath",
+  "manualReviewRequired",
 ]);
 
 function assertNoMedicalLeak(

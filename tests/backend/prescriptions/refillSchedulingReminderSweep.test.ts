@@ -424,6 +424,22 @@ Deno.test(
 );
 
 Deno.test(
+  "runSweep dryRun — emitted count without outbox or recordReminderSent",
+  testOpts,
+  async () => {
+    const { service, calls } = makeService({ plans: [fakePlan()] });
+    const result = await service.runSweep({
+      cutoffDate: DUE_CUTOFF,
+      force: true,
+      dryRun: true,
+    });
+    assertEquals(result.emitted, 1);
+    assertEquals(calls.outbox.length, 0);
+    assertEquals(calls.recordReminderSent.length, 0);
+  },
+);
+
+Deno.test(
   "processPlan — open refill request skips without outbox",
   testOpts,
   async () => {

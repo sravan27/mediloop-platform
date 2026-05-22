@@ -73,6 +73,11 @@ export interface RefillNotificationHandlerOptions {
   send?: typeof sendNotification;
   /** Override the topic broadcast (used by tests). */
   sendToTopic?: typeof sendToTopic;
+  /** Override patient SMS side-channel (used by tests). */
+  sendPatientRefillSms?: (
+    patientUserId: string,
+    body: string,
+  ) => Promise<void>;
 }
 
 interface RefillPayload {
@@ -167,6 +172,7 @@ export function createRefillNotificationHandler(
 ): OutboxEventHandler {
   const send = options.send ?? sendNotification;
   const sendTopic = options.sendToTopic ?? sendToTopic;
+  const sendPatientSms = options.sendPatientRefillSms ?? maybeSendRefillReminderSms;
 
   return {
     name: "refill-notification",
@@ -178,7 +184,7 @@ export function createRefillNotificationHandler(
 
       switch (record.eventType) {
         case "refill.reminder_due":
-          await notifyReminderDue(record, parsed, send);
+          await notifyReminderDue(record, parsed, send, sendPatientSms);
           return;
         case "refill.request_created":
           await notifyRequestCreated(record, parsed, send);
@@ -205,6 +211,10 @@ async function notifyReminderDue(
   record: OutboxRecord,
   parsed: RefillPayload,
   send: typeof sendNotification,
+  sendPatientSms: (
+    patientUserId: string,
+    body: string,
+  ) => Promise<void>,
 ): Promise<void> {
   // Choice B: both patient and prescriber notified from this single
   // event. The notification handler is the ONLY thing that fans out;
@@ -276,6 +286,20 @@ async function notifyReminderDue(
     priority: "high",
     data: baseData(record, parsed, "prescriber", "refill.reminder_due"),
   });
+
+  await sendPatientSms(parsed.patientId, patientCopy.body);
+}
+
+/**
+ * Refill-reminder SMS is reserved. `smsService` exists for other flows, but
+ * there is no `sms` internal channel in `notificationService` / the Node worker
+ * for category `refill`. Patient settings API exposes `channels.sms: false`.
+ */
+async function maybeSendRefillReminderSms(
+  _patientUserId: string,
+  _body: string,
+): Promise<void> {
+  // Intentional no-op until refill SMS is productized and preference-gated.
 }
 
 async function notifyRequestCreated(

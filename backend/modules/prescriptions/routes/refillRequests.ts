@@ -58,6 +58,20 @@ const router = new Router();
 const prescriberGuard = requireRole(["doctor", "veterinarian"]);
 const patientGuard = requireRole(["patient"]);
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function requireRefillRequestIdParam(id: string | undefined): string {
+  const trimmed = id?.trim() ?? "";
+  if (!UUID_RE.test(trimmed)) {
+    throw PrescriptionServiceError.notFound(
+      "refill_request_not_found",
+      "Refill request does not exist.",
+    );
+  }
+  return trimmed;
+}
+
 function buildActor(ctx: Context): PrescriptionActor | null {
   const user = (ctx.state as { user?: { id?: string; role?: string } }).user;
   const active = (ctx.state as { activeContext?: ResolvedActiveContext })
@@ -85,10 +99,21 @@ function writeError(ctx: Context, err: unknown): void {
     };
     return;
   }
+  const message = err instanceof Error ? err.message : String(err);
   console.error("[refillRequestsRoutes] unexpected error:", err);
+  const migrationHint = /review_status|follow_up_requested_at|manual_review_required_at|last_reminder_/
+      .test(message)
+    ? " Apply migrations 104–105 on the API database (see backend/scripts/apply-refill-request-review-state-migration.ts)."
+    : "";
   ctx.response.status = 500;
   ctx.response.type = "json";
-  ctx.response.body = { error: "Internal Server Error" };
+  ctx.response.body = {
+    error: "Internal Server Error",
+    code: "internal_error",
+    ...(Deno.env.get("NODE_ENV") === "development"
+      ? { detail: message + migrationHint }
+      : {}),
+  };
 }
 
 async function readJsonBody<T>(ctx: Context): Promise<T> {
@@ -348,9 +373,10 @@ export function getReviewContextHandler() {
     }
     try {
       const params = (ctx as unknown as { params?: { id?: string } }).params;
+      const requestId = requireRefillRequestIdParam(params?.id);
       const review = await refillReviewService.getReviewContext(
         actor,
-        params?.id ?? "",
+        requestId,
       );
       ctx.response.status = 200;
       ctx.response.type = "json";
@@ -375,7 +401,7 @@ function clinicalHoldHandler(
     try {
       const body = await readJsonBody<RefillClinicalHoldBody>(ctx);
       const params = (ctx as unknown as { params?: { id?: string } }).params;
-      const requestId = params?.id ?? "";
+      const requestId = requireRefillRequestIdParam(params?.id);
       const result = action === "followUp"
         ? await refillReviewService.requestFollowUp(actor, requestId, body)
         : await refillReviewService.flagManualReview(actor, requestId, body);
@@ -404,9 +430,8 @@ export function getRequestHandler() {
       return;
     }
     try {
-      const request = await refillRequestRepository.findById(
-        ctx.params.id ?? "",
-      );
+      const requestId = requireRefillRequestIdParam(ctx.params.id);
+      const request = await refillRequestRepository.findById(requestId);
       if (!request) {
         throw PrescriptionServiceError.notFound(
           "refill_request_not_found",
@@ -478,7 +503,7 @@ export function approveHandler(service?: RefillApprovalService) {
       const resolved = service ?? defaultApprovalService();
       const result = await resolved.approveRequest(
         actor,
-        ctx.params.id ?? "",
+        requireRefillRequestIdParam(ctx.params.id),
         body,
       );
       ctx.response.status = 200;
@@ -510,7 +535,7 @@ export function rejectHandler(service?: RefillApprovalService) {
       const resolved = service ?? defaultApprovalService();
       const result = await resolved.rejectRequest(
         actor,
-        ctx.params.id ?? "",
+        requireRefillRequestIdParam(ctx.params.id),
         body,
       );
       ctx.response.status = 200;

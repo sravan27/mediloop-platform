@@ -8,7 +8,7 @@ import type { ResolvedActiveContext } from "../../auth/types/activeContext.ts";
 import {
   DOCTOR_PATIENT_SEARCH_MIN_LENGTH,
   isPrescriberPatientLookupRole,
-  searchPrescriberPatients,
+  listPrescriberPatients,
 } from "../../prescriptions/services/prescriberPatientAccess.ts";
 
 const router = new Router();
@@ -47,7 +47,10 @@ export async function listDoctorPatientsHandler(ctx: Context): Promise<void> {
   }
 
   const search = ctx.request.url.searchParams.get("search")?.trim() ?? "";
-  if (search.length > 0 && search.length < DOCTOR_PATIENT_SEARCH_MIN_LENGTH) {
+  if (
+    search.length > 0 &&
+    search.length < DOCTOR_PATIENT_SEARCH_MIN_LENGTH
+  ) {
     ctx.response.status = 400;
     ctx.response.body = {
       error: `Search must be at least ${DOCTOR_PATIENT_SEARCH_MIN_LENGTH} characters`,
@@ -57,9 +60,11 @@ export async function listDoctorPatientsHandler(ctx: Context): Promise<void> {
   }
 
   try {
-    const patients = search.length === 0
-      ? []
-      : await searchPrescriberPatients(user.id, ac.tenantId, search);
+    const patients = await listPrescriberPatients(
+      user.id,
+      ac.tenantId,
+      search,
+    );
     ctx.response.status = 200;
     ctx.response.body = { patients };
   } catch (e) {

@@ -55,6 +55,7 @@ describe("derivePatientRefillUx", () => {
         patientId: "patient-1",
         triggeredBy: "patient",
         status: "pending_doctor_approval",
+        reviewStatus: "pending_review",
         pharmacyTenantId: null,
         resultingOrderId: null,
         doctorDecisionUserId: null,
@@ -66,6 +67,56 @@ describe("derivePatientRefillUx", () => {
     );
     expect(ux.state).toBe("pending");
     expect(ux.showRequestCta).toBe(false);
+    expect(ux.title).toMatch(/Doctor approval pending/i);
+  });
+
+  it("shows follow-up copy when doctor requested follow-up", () => {
+    const ux = derivePatientRefillUx(
+      basePlan(),
+      { reminderDueSoon: true, manualReviewRequired: false, lastReminderSentAt: null, nextRefillDueDate: null, estimatedRunOutDate: null, schedulingConfidence: "high" },
+      [{
+        id: "req-1",
+        recurringPlanId: "plan-1",
+        prescriptionItemId: "item-1",
+        patientId: "patient-1",
+        triggeredBy: "patient",
+        status: "pending_doctor_approval",
+        reviewStatus: "follow_up_requested",
+        pharmacyTenantId: null,
+        resultingOrderId: null,
+        doctorDecisionUserId: null,
+        doctorDecisionAt: null,
+        doctorRejectionReason: null,
+        createdAt: "2026-05-10T00:00:00.000Z",
+        updatedAt: "2026-05-10T00:00:00.000Z",
+      }],
+    );
+    expect(ux.title).toMatch(/follow-up/i);
+    expect(ux.description).not.toMatch(/Internal/i);
+  });
+
+  it("shows manual review required copy from persisted review status", () => {
+    const ux = derivePatientRefillUx(
+      basePlan(),
+      { reminderDueSoon: false, manualReviewRequired: false, lastReminderSentAt: null, nextRefillDueDate: null, estimatedRunOutDate: null, schedulingConfidence: "high" },
+      [{
+        id: "req-1",
+        recurringPlanId: "plan-1",
+        prescriptionItemId: "item-1",
+        patientId: "patient-1",
+        triggeredBy: "patient",
+        status: "pending_doctor_approval",
+        reviewStatus: "manual_review_required",
+        pharmacyTenantId: null,
+        resultingOrderId: null,
+        doctorDecisionUserId: null,
+        doctorDecisionAt: null,
+        doctorRejectionReason: null,
+        createdAt: "2026-05-10T00:00:00.000Z",
+        updatedAt: "2026-05-10T00:00:00.000Z",
+      }],
+    );
+    expect(ux.title).toMatch(/Manual review required/i);
   });
 
   it("shows manual review copy without CTA when not due", () => {

@@ -76,6 +76,13 @@ function fakeRequest(): RefillRequest {
     doctorDecisionAt: null,
     doctorRejectionReason: null,
     securedArtifactId: null,
+    reviewStatus: "pending_review",
+    reviewNote: null,
+    reviewedByUserId: null,
+    reviewedByMembershipId: null,
+    reviewedAt: null,
+    followUpRequestedAt: null,
+    manualReviewRequiredAt: null,
     createdAt: "2026-05-14T00:00:00.000Z",
     updatedAt: "2026-05-14T00:00:00.000Z",
   };

@@ -49,6 +49,8 @@ export interface RefillReviewQueueFlags {
   overdue: boolean;
   dueSoon: boolean;
   duplicateProtectionActive: boolean;
+  followUpRequested: boolean;
+  persistedManualReview: boolean;
 }
 
 export interface RefillReviewQueueItem {
@@ -104,6 +106,12 @@ export interface RefillReviewContext {
   clinicalHolds: {
     followUpRequested: boolean;
     manualReviewFlagged: boolean;
+    reviewStatus: import("@/services/recurringApi").RefillRequestReviewStatus;
+    reviewNote: string | null;
+    reviewedAt: string | null;
+    reviewedByUserId: string | null;
+    followUpRequestedAt: string | null;
+    manualReviewRequiredAt: string | null;
   };
 }
 
@@ -123,6 +131,12 @@ export async function listRefillReviewQueue(
   if (params.urgency) url.searchParams.set("urgency", params.urgency);
   if (params.manualReviewOnly) {
     url.searchParams.set("manualReviewOnly", "true");
+  }
+  if (params.followUpOnly) {
+    url.searchParams.set("followUpOnly", "true");
+  }
+  if (params.pendingReviewOnly) {
+    url.searchParams.set("pendingReviewOnly", "true");
   }
   if (params.triggeredBy) {
     url.searchParams.set("triggeredBy", params.triggeredBy);

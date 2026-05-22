@@ -4,7 +4,10 @@
 
 import type { ApiRecurringPlan } from "@/services/prescriptionsApi";
 import type { ApiRecurringPlanReminderVisibility } from "@/services/prescriptionsApi";
-import type { ApiRefillRequest } from "@/services/recurringApi";
+import type {
+  ApiRefillRequest,
+  RefillRequestReviewStatus,
+} from "@/services/recurringApi";
 
 export type PatientRefillUxState =
   | "plan_completed"
@@ -56,11 +59,11 @@ export function derivePatientRefillUx(
   }
 
   if (pending) {
+    const reviewCopy = patientReviewStatusCopy(pending.reviewStatus);
     return {
       state: "pending",
-      title: "Refill request already pending",
-      description:
-        "Your refill request was submitted and is waiting for your prescriber to review. You will be notified when there is an update.",
+      title: reviewCopy.title,
+      description: reviewCopy.description,
       showRequestCta: false,
     };
   }
@@ -105,6 +108,32 @@ export function derivePatientRefillUx(
       "Based on your current schedule, a refill is not due yet. You can return here when your supply runs lower.",
     showRequestCta: false,
   };
+}
+
+function patientReviewStatusCopy(reviewStatus: RefillRequestReviewStatus): {
+  title: string;
+  description: string;
+} {
+  switch (reviewStatus) {
+    case "follow_up_requested":
+      return {
+        title: "Doctor requested follow-up",
+        description:
+          "Your prescriber asked to follow up with you before deciding on this refill. They may contact you through your usual care channels.",
+      };
+    case "manual_review_required":
+      return {
+        title: "Manual review required",
+        description:
+          "Your refill needs extra prescriber review. You will be notified when there is an update.",
+      };
+    default:
+      return {
+        title: "Doctor approval pending",
+        description:
+          "Your refill request was submitted and is waiting for your prescriber to review. You will be notified when there is an update.",
+      };
+  }
 }
 
 export function reminderVisibilityToSchedulingHint(

@@ -21,6 +21,7 @@ import {
   schedulingConfidenceLabel,
 } from "@/lib/prescriptions/refillSchedulingDisplay";
 import {
+  reviewStatusLabel,
   triggeredByLabel,
   urgencyBadgeClass,
   urgencyLabel,
@@ -97,6 +98,7 @@ export function RefillReviewQueuePanel({ items }: Props) {
                   <TableHead>Medication</TableHead>
                   <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Review</TableHead>
                   <TableHead>Next due</TableHead>
                   <TableHead>Confidence</TableHead>
                   <TableHead className="text-right">Review</TableHead>
@@ -124,6 +126,35 @@ export function RefillReviewQueuePanel({ items }: Props) {
                     </TableCell>
                     <TableCell>
                       <RefillRequestBadge status={row.request.status} />
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      <div className="flex flex-wrap gap-1">
+                        {row.request.reviewStatus !== "pending_review" ? (
+                          <Badge variant="outline" data-testid="queue-review-status">
+                            {reviewStatusLabel(row.request.reviewStatus)}
+                          </Badge>
+                        ) : null}
+                        {row.flags.followUpRequested ? (
+                          <Badge variant="outline">Follow-up</Badge>
+                        ) : null}
+                        {row.flags.persistedManualReview ? (
+                          <Badge variant="outline">Manual</Badge>
+                        ) : null}
+                      </div>
+                      {row.request.reviewNote ? (
+                        <p
+                          className="mt-1 max-w-[14rem] truncate text-xs text-muted-foreground"
+                          data-testid="queue-review-note"
+                          title={row.request.reviewNote}
+                        >
+                          {row.request.reviewNote}
+                        </p>
+                      ) : null}
+                      {row.request.reviewedAt ? (
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Reviewed {fmtDate(row.request.reviewedAt)}
+                        </p>
+                      ) : null}
                     </TableCell>
                     <TableCell className="text-sm">
                       {fmtDate(

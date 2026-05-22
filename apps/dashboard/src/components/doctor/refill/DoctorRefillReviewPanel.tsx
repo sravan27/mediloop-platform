@@ -11,11 +11,13 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import { RefillSchedulingHintPanel } from "@/components/prescriptions/RefillSchedulingHintPanel";
 import { RefillRequestBadge } from "@/components/adherence/RefillRequestBadge";
 import { RefillRequestActions } from "@/components/recurring/RefillRequestActions";
 import { formatDosageSummaryDisplay } from "@/lib/prescriptions/structuredDosage";
 import {
+  reviewStatusLabel,
   triggeredByLabel,
   urgencyBadgeClass,
   urgencyLabel,
@@ -30,7 +32,7 @@ import {
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   try {
-    return format(new Date(iso), "PP");
+    return format(new Date(iso), "PPp");
   } catch {
     return iso;
   }
@@ -44,34 +46,47 @@ type Props = {
 
 export function DoctorRefillReviewPanel({ review, role, onMutated }: Props) {
   const queryClient = useQueryClient();
-  const { request, plan, item, flags } = review;
+  const { request, plan, item, flags, clinicalHolds } = review;
   const dosageSummary = formatDosageSummaryDisplay(item);
+  const [noteDraft, setNoteDraft] = React.useState(
+    clinicalHolds.reviewNote ?? "",
+  );
+
+  React.useEffect(() => {
+    setNoteDraft(clinicalHolds.reviewNote ?? "");
+  }, [clinicalHolds.reviewNote, request.id]);
 
   const followUpMutation = useMutation({
-    mutationFn: () => requestRefillFollowUp(request.id),
+    mutationFn: () =>
+      requestRefillFollowUp(request.id, noteDraft.trim() || undefined),
     onSuccess: () => {
-      toast.success("Follow-up noted — patient may be contacted separately.");
+      toast.success("Follow-up recorded for this refill request.");
       void queryClient.invalidateQueries({
         queryKey: ["refill-review", request.id],
       });
+      void queryClient.invalidateQueries({ queryKey: ["refill-review-queue"] });
       onMutated();
     },
     onError: (err) => toast.error(pageErrorMessage(err)),
   });
 
   const manualFlagMutation = useMutation({
-    mutationFn: () => flagRefillManualReview(request.id),
+    mutationFn: () =>
+      flagRefillManualReview(request.id, noteDraft.trim() || undefined),
     onSuccess: () => {
-      toast.success("Marked for manual review in this session.");
+      toast.success("Manual review flag saved.");
       void queryClient.invalidateQueries({
         queryKey: ["refill-review", request.id],
       });
+      void queryClient.invalidateQueries({ queryKey: ["refill-review-queue"] });
       onMutated();
     },
     onError: (err) => toast.error(pageErrorMessage(err)),
   });
 
   const pending = request.status === "pending_doctor_approval";
+  const followUpDone = clinicalHolds.followUpRequested;
+  const manualDone = clinicalHolds.manualReviewFlagged;
 
   return (
     <div className="space-y-6" data-testid="doctor-refill-review">
@@ -86,6 +101,11 @@ export function DoctorRefillReviewPanel({ review, role, onMutated }: Props) {
               {urgencyLabel(review.urgency)}
             </Badge>
             <RefillRequestBadge status={request.status} />
+            {request.reviewStatus !== "pending_review" ? (
+              <Badge variant="outline" data-testid="detail-review-status">
+                {reviewStatusLabel(request.reviewStatus)}
+              </Badge>
+            ) : null}
           </div>
         </CardHeader>
         <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
@@ -97,6 +117,14 @@ export function DoctorRefillReviewPanel({ review, role, onMutated }: Props) {
             <p className="text-xs uppercase text-muted-foreground">Submitted</p>
             <p>{fmtDate(request.createdAt)}</p>
           </div>
+          {clinicalHolds.reviewedAt ? (
+            <div>
+              <p className="text-xs uppercase text-muted-foreground">
+                Last review action
+              </p>
+              <p>{fmtDate(clinicalHolds.reviewedAt)}</p>
+            </div>
+          ) : null}
           <div>
             <p className="text-xs uppercase text-muted-foreground">
               Structured dosage
@@ -193,11 +221,10 @@ export function DoctorRefillReviewPanel({ review, role, onMutated }: Props) {
                 key={h.id}
                 className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed pb-2 last:border-0"
               >
-                <span className="font-mono text-xs">{h.id.slice(0, 8)}…</span>
-                <RefillRequestBadge status={h.status} />
                 <span className="text-muted-foreground">
                   {fmtDate(h.createdAt)}
                 </span>
+                <RefillRequestBadge status={h.status} />
               </div>
             ))}
           </CardContent>
@@ -214,37 +241,65 @@ export function DoctorRefillReviewPanel({ review, role, onMutated }: Props) {
               Approving sends the refill to your pharmacy inbox after your
               explicit decision. Nothing is auto-approved.
             </p>
-            {(review.clinicalHolds.followUpRequested ||
-              review.clinicalHolds.manualReviewFlagged) ? (
+
+            <div className="space-y-2">
+              <label
+                htmlFor="review-note"
+                className="text-sm font-medium text-foreground"
+              >
+                Internal review note
+              </label>
+              <Textarea
+                id="review-note"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder="Visible to your team only — not shown to the patient."
+                rows={3}
+                data-testid="refill-review-note"
+              />
+              <p className="text-xs text-muted-foreground">
+                Saved when you record follow-up or manual review. Not visible to
+                patients.
+              </p>
+            </div>
+
+            {(followUpDone || manualDone) ? (
               <div className="flex flex-wrap gap-2">
-                {review.clinicalHolds.followUpRequested ? (
-                  <Badge variant="outline">Follow-up requested</Badge>
+                {followUpDone ? (
+                  <Badge variant="secondary" data-testid="badge-follow-up">
+                    Follow-up requested
+                  </Badge>
                 ) : null}
-                {review.clinicalHolds.manualReviewFlagged ? (
-                  <Badge variant="outline">Manual review flagged</Badge>
+                {manualDone ? (
+                  <Badge variant="secondary" data-testid="badge-manual-review">
+                    Manual review required
+                  </Badge>
                 ) : null}
               </div>
             ) : null}
+
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={followUpMutation.isPending}
+                disabled={followUpMutation.isPending || followUpDone}
                 onClick={() => followUpMutation.mutate()}
                 data-testid="refill-request-follow-up"
               >
-                Request patient follow-up
+                {followUpDone ? "Follow-up recorded" : "Request patient follow-up"}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={manualFlagMutation.isPending}
+                disabled={manualFlagMutation.isPending || manualDone}
                 onClick={() => manualFlagMutation.mutate()}
                 data-testid="refill-flag-manual-review"
               >
-                Mark manual review required
+                {manualDone
+                  ? "Manual review flagged"
+                  : "Mark manual review required"}
               </Button>
             </div>
             <RefillRequestActions

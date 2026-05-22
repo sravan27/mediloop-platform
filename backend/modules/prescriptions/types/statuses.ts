@@ -156,6 +156,22 @@ export type RefillRequestStatus =
   | "cancelled"
   | "fulfilled";
 
+/** Doctor review overlay on refill_requests (migration_105). */
+export type RefillRequestReviewStatus =
+  | "pending_review"
+  | "follow_up_requested"
+  | "manual_review_required"
+  | "approved"
+  | "rejected";
+
+export const ALL_REFILL_REQUEST_REVIEW_STATUSES: readonly RefillRequestReviewStatus[] = [
+  "pending_review",
+  "follow_up_requested",
+  "manual_review_required",
+  "approved",
+  "rejected",
+] as const;
+
 // ---------------------------------------------------------------------------
 // Pharmacy stock & supplier
 // ---------------------------------------------------------------------------
@@ -361,6 +377,7 @@ export type DomainEventType =
   // any in-flight outbox rows that pre-date the rename. Safe to remove
   // once the outbox has fully drained the older rows in production.
   | "refill.doctor_notified"
+  | "refill.follow_up_requested"
   | "refill.approved"
   | "refill.rejected"
   | "refill.sent_to_pharmacy"

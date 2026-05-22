@@ -94,6 +94,13 @@ function fakeRequest(overrides: Partial<RefillRequest> = {}): RefillRequest {
     doctorDecisionAt: null,
     doctorRejectionReason: null,
     securedArtifactId: null,
+    reviewStatus: "pending_review",
+    reviewNote: null,
+    reviewedByUserId: null,
+    reviewedByMembershipId: null,
+    reviewedAt: null,
+    followUpRequestedAt: null,
+    manualReviewRequiredAt: null,
     createdAt: "2026-05-14T00:00:00.000Z",
     updatedAt: "2026-05-14T00:00:00.000Z",
     ...overrides,
@@ -117,6 +124,8 @@ function fakePlan(overrides: Partial<RecurringPrescriptionPlan> = {}): Recurring
     requiresDoctorApprovalEachTime: true,
     securedRefillMode: "inherit",
     notes: null,
+    lastReminderSentAt: null,
+    lastReminderDueDate: null,
     createdAt: "2026-05-13T08:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
     ...overrides,
@@ -649,6 +658,24 @@ Deno.test("approveRequest — patient role rejected -> 403 role_cannot_decide_re
     "role_cannot_decide_refill",
   );
 });
+
+Deno.test(
+  "approveRequest — still approves when review_status is manual_review_required",
+  testOpts,
+  async () => {
+    const { service, calls } = makeService({
+      request: fakeRequest({
+        reviewStatus: "manual_review_required",
+        manualReviewRequiredAt: "2026-05-15T11:00:00.000Z",
+        reviewNote: "Check labs",
+      }),
+    });
+    await service.approveRequest(DOCTOR, REQUEST_ID, {
+      pharmacyTenantId: PHARMACY_TENANT,
+    });
+    assertEquals(calls.requestMarkApproved.length, 1);
+  },
+);
 
 Deno.test("approveRequest — pharmacist role rejected -> 403", testOpts, async () => {
   const { service } = makeService({});

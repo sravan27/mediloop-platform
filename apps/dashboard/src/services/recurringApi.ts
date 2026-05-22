@@ -92,6 +92,20 @@ export interface ListPlansParams {
   patientId?: string;
 }
 
+/** POST /api/recurring-plans/:planId/request-refill — patient manual refill. */
+export async function createPatientRefillRequest(
+  planId: string,
+  body: { pharmacyTenantId?: string | null } = {},
+): Promise<ApiRefillRequest> {
+  const out = await fetchJson<{ request: ApiRefillRequest }>(
+    `${MEDILOOP_API_BASE}/api/recurring-plans/${
+      encodeURIComponent(planId)
+    }/request-refill`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return out.request;
+}
+
 export async function listRecurringPlans(
   params: ListPlansParams = {},
 ): Promise<ApiRecurringPlan[]> {

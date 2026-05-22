@@ -598,6 +598,11 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
       "All refills allowed by this plan have already been used.",
     field: "_form",
   },
+  open_request_exists: {
+    message:
+      "You already have a refill request in progress for this plan. We will notify you when your prescriber has reviewed it.",
+    field: "_form",
+  },
   missing_rejection_reason: {
     message: "Please write a short reason for rejecting this refill.",
     field: "rejectionReason",

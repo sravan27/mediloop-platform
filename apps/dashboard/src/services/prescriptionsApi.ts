@@ -167,6 +167,7 @@ export interface ApiRecurringPlan {
   createdAt: string;
   updatedAt: string;
   reminderVisibility?: ApiRecurringPlanReminderVisibility;
+  schedulingHint?: ApiRefillSchedulingHint;
 }
 
 export type RefillRequestStatus =
@@ -384,6 +385,7 @@ export async function getRecurringPlan(
   const body = await fetchJson<{
     plan: ApiRecurringPlan;
     reminderVisibility?: ApiRecurringPlanReminderVisibility;
+    schedulingHint?: ApiRefillSchedulingHint;
   }>(
     `${MEDILOOP_API_BASE}/api/recurring-plans/${encodeURIComponent(planId)}`,
     { method: "GET" },
@@ -391,6 +393,7 @@ export async function getRecurringPlan(
   return {
     ...body.plan,
     reminderVisibility: body.reminderVisibility ?? body.plan.reminderVisibility,
+    schedulingHint: body.schedulingHint,
   };
 }
 

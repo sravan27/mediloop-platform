@@ -27,6 +27,29 @@ vi.mock("@/hooks/auth/useAuth", () => ({
 }));
 
 const mockCreatePrescriptionDraft = vi.fn();
+vi.mock("@/components/prescriptions/PatientSearchSelect", () => ({
+  PatientSearchSelect: ({
+    onPatientIdChange,
+    onSelectedPatientChange,
+  }: {
+    onPatientIdChange: (id: string) => void;
+    onSelectedPatientChange: (p: { id: string; fullName: string } | null) => void;
+  }) => (
+    <div data-testid="patient-search-select-mock">
+      <button
+        type="button"
+        data-testid="pick-patient-mock"
+        onClick={() => {
+          onPatientIdChange("pat-1");
+          onSelectedPatientChange({ id: "pat-1", fullName: "Jane Doe" });
+        }}
+      >
+        Select Jane Doe
+      </button>
+    </div>
+  ),
+}));
+
 vi.mock("@/services/prescriptionsApi", async () => {
   const actual = await vi.importActual<
     typeof import("@/services/prescriptionsApi")
@@ -86,9 +109,8 @@ describe("PrescriptionNewPage", () => {
     await waitFor(() => screen.getByRole("option", { name: "France" }));
     fireEvent.click(screen.getByRole("option", { name: "France" }));
 
-    fireEvent.change(screen.getByLabelText(/Patient ID/i), {
-      target: { value: "pat-1" },
-    });
+    expect(screen.queryByLabelText(/Patient ID/i)).toBeNull();
+    fireEvent.click(screen.getByTestId("pick-patient-mock"));
     fireEvent.click(screen.getByRole("button", { name: /Create draft/i }));
 
     await waitFor(() => {
@@ -120,9 +142,7 @@ describe("PrescriptionNewPage", () => {
     fireEvent.click(screen.getByLabelText(/Country/i));
     await waitFor(() => screen.getByRole("option", { name: "France" }));
     fireEvent.click(screen.getByRole("option", { name: "France" }));
-    fireEvent.change(screen.getByLabelText(/Patient ID/i), {
-      target: { value: "pat-1" },
-    });
+    fireEvent.click(screen.getByTestId("pick-patient-mock"));
     fireEvent.change(screen.getByLabelText(/Animal ID/i), {
       target: { value: "an-1" },
     });
@@ -150,9 +170,7 @@ describe("PrescriptionNewPage", () => {
     fireEvent.click(screen.getByLabelText(/Country/i));
     await waitFor(() => screen.getByRole("option", { name: "France" }));
     fireEvent.click(screen.getByRole("option", { name: "France" }));
-    fireEvent.change(screen.getByLabelText(/Patient ID/i), {
-      target: { value: "pat-1" },
-    });
+    fireEvent.click(screen.getByTestId("pick-patient-mock"));
     fireEvent.change(screen.getByLabelText(/Animal ID/i), {
       target: { value: "an-1" },
     });
@@ -180,9 +198,7 @@ describe("PrescriptionNewPage", () => {
     fireEvent.click(screen.getByLabelText(/Country/i));
     await waitFor(() => screen.getByRole("option", { name: "France" }));
     fireEvent.click(screen.getByRole("option", { name: "France" }));
-    fireEvent.change(screen.getByLabelText(/Patient ID/i), {
-      target: { value: "pat-1" },
-    });
+    fireEvent.click(screen.getByTestId("pick-patient-mock"));
     fireEvent.click(screen.getByRole("button", { name: /Create draft/i }));
 
     await waitFor(() => {

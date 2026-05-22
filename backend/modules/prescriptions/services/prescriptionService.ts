@@ -71,6 +71,7 @@ import {
   withTransaction,
 } from "../../../shared/services/transaction.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import { prescriberHasPatientAccess } from "./prescriberPatientAccess.ts";
 import {
   buildScopeForActor,
   decodeListCursor,
@@ -265,6 +266,19 @@ export class PrescriptionService {
       );
     }
 
+    const canPrescribeForPatient = await prescriberHasPatientAccess(
+      actor.userId,
+      body.patientId,
+      actor.tenantId,
+    );
+    if (!canPrescribeForPatient) {
+      throw PrescriptionServiceError.forbidden(
+        "patient_not_accessible",
+        "You do not have permission to prescribe for this patient.",
+        { patientId: body.patientId },
+      );
+    }
+
     const draftInput: CreatePrescriptionDraftInput = {
       countryCode: body.countryCode,
       patientId: body.patientId,
@@ -326,6 +340,7 @@ export class PrescriptionService {
             membershipId: actor.membershipId,
             prescriberType: rx.prescriberType,
             prescriptionType: rx.prescriptionType,
+            selectedPatientId: rx.patientId,
           },
         },
         // Inside the tx: failures bubble up so the whole commit aborts.

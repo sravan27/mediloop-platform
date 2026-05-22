@@ -41,6 +41,7 @@ import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatf
 import { medicationImportBatchRoutes } from "./modules/medication/routes/medicationImportBatches.ts";
 import pharmacyMedicationCatalogRoutes from "./modules/medication/routes/pharmacyMedicationCatalog.ts";
 import { professionalWorkspaceRoutes } from "./modules/professional/routes/professionalWorkspace.ts";
+import { doctorPatientsRoutes } from "./modules/professional/routes/doctorPatients.ts";
 import { meWorkplacesRoutes } from "./modules/professional/routes/meWorkplaces.ts";
 import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { professionalAssetsRoutes } from "./modules/auth/routes/professionalAssets.ts";
@@ -301,6 +302,8 @@ app.use(medicationImportBatchRoutes.allowedMethods());
 
 app.use(professionalWorkspaceRoutes.routes());
 app.use(professionalWorkspaceRoutes.allowedMethods());
+app.use(doctorPatientsRoutes.routes());
+app.use(doctorPatientsRoutes.allowedMethods());
 
 // Slice 9b — workplace cluster: list/set primary/leave a workplace.
 app.use(meWorkplacesRoutes.routes());

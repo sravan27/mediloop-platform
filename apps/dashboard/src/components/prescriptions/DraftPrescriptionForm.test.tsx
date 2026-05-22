@@ -17,7 +17,55 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import { DraftPrescriptionForm } from "./DraftPrescriptionForm";
 
+vi.mock("@/components/prescriptions/PatientSearchSelect", () => ({
+  PatientSearchSelect: ({
+    value,
+    selectedPatient,
+    onPatientIdChange,
+    onSelectedPatientChange,
+    errorMessage,
+  }: {
+    value: string;
+    selectedPatient: { id: string; fullName: string } | null;
+    onPatientIdChange: (id: string) => void;
+    onSelectedPatientChange: (p: { id: string; fullName: string } | null) => void;
+    errorMessage?: string;
+  }) => (
+    <div data-testid="patient-search-select-mock">
+      <label htmlFor="patient-mock">Patient</label>
+      <input
+        id="patient-mock"
+        data-testid="patient-picker-mock"
+        value={selectedPatient?.fullName ?? ""}
+        onChange={(e) => {
+          const name = e.target.value;
+          if (name) {
+            onPatientIdChange("pat-1");
+            onSelectedPatientChange({ id: "pat-1", fullName: name });
+          } else {
+            onPatientIdChange("");
+            onSelectedPatientChange(null);
+          }
+        }}
+      />
+      <input type="hidden" data-testid="patient-id-hidden" value={value} readOnly />
+      {errorMessage ? <p data-error-field="patientId">{errorMessage}</p> : null}
+    </div>
+  ),
+}));
+
 describe("DraftPrescriptionForm — create mode", () => {
+  it("does not render a raw Patient ID UUID text field", () => {
+    render(
+      <DraftPrescriptionForm
+        mode="create"
+        actorRole="doctor"
+        onSubmit={() => {}}
+      />,
+    );
+    expect(screen.queryByLabelText(/Patient ID/i)).toBeNull();
+    expect(screen.getByTestId("patient-search-select-mock")).toBeInTheDocument();
+  });
   it("renders animal field only when actorRole=veterinarian", () => {
     const { rerender } = render(
       <DraftPrescriptionForm
@@ -127,13 +175,16 @@ describe("DraftPrescriptionForm — create mode", () => {
         actorRole="doctor"
         initialValues={{
           countryCode: "FR",
-          patientId: "pat-1",
+          patientId: "",
           prescriptionType: "normal",
           recurrenceType: "one_off",
         }}
         onSubmit={onSubmit}
       />,
     );
+    fireEvent.change(screen.getByTestId("patient-picker-mock"), {
+      target: { value: "Jane Doe" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Create draft/i }));
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -165,6 +216,7 @@ describe("DraftPrescriptionForm — edit mode", () => {
     );
     expect(screen.queryByLabelText(/Country/i)).toBeNull();
     expect(screen.queryByLabelText(/Patient ID/i)).toBeNull();
+    expect(screen.queryByTestId("patient-search-select-mock")).toBeNull();
     expect(screen.queryByLabelText(/Animal ID/i)).toBeNull();
   });
 

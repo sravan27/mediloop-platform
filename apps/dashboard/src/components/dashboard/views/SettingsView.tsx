@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import PasswordChange from "@/components/settings/PasswordChange";
 import AccountDeletion from "@/components/settings/AccountDeletion";
+import { PatientRefillReminderSettings } from "@/components/settings/PatientRefillReminderSettings";
 import {
   DoctorPharmacistSettingsTabs,
   SETTINGS_TAB_KEY,
@@ -104,7 +105,17 @@ const SettingsView: React.FC<SettingsViewProps> = ({ userRole }) => {
     );
   }
 
-  // patient and other roles: account only
+  // patient: account + refill reminder preferences
+  if (userRole === "patient") {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-3xl font-bold tracking-tight text-left">Settings</h1>
+        <PatientRefillReminderSettings />
+        {accountCards}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold tracking-tight text-left">Settings</h1>

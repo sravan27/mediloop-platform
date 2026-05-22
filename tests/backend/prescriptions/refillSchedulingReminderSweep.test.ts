@@ -11,6 +11,12 @@ import {
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { parseStructuredDosage } from "../../../backend/modules/prescriptions/dosage/structuredDosage.ts";
 import { RefillSchedulingReminderSweepService } from "../../../backend/modules/prescriptions/services/refillSchedulingReminderSweepService.ts";
+import {
+  buildPreferencesFromRows,
+  DEFAULT_REMINDER_LEAD_DAYS,
+  type PatientRefillReminderPreferencesService,
+} from "../../../backend/modules/prescriptions/services/patientRefillReminderPreferencesService.ts";
+import type { NotificationPreferenceRow } from "../../../backend/modules/notifications/repositories/notificationPreferenceRepository.ts";
 import type {
   Prescription,
   PrescriptionItem,
@@ -119,11 +125,22 @@ interface Calls {
   tx: number;
 }
 
+function defaultReminderPrefs() {
+  return {
+    preferences: buildPreferencesFromRows([], {
+      reminderLeadDays: DEFAULT_REMINDER_LEAD_DAYS,
+      allowManualReviewReminders: false,
+    }),
+    rows: [] as NotificationPreferenceRow[],
+  };
+}
+
 function makeService(opts: {
   plans?: RecurringPrescriptionPlan[];
   openRequest?: RefillRequest | null;
   item?: PrescriptionItem | null;
   prescription?: Prescription | null;
+  reminderPrefs?: ReturnType<typeof defaultReminderPrefs>;
 }): { service: RefillSchedulingReminderSweepService; calls: Calls } {
   const calls: Calls = {
     listActive: 0,
@@ -203,12 +220,22 @@ function makeService(opts: {
     typeof RefillSchedulingReminderSweepService
   >[4];
 
+  const reminderPrefs = {
+    getWithRows: () =>
+      Promise.resolve(opts.reminderPrefs ?? defaultReminderPrefs()),
+    getForUser: () =>
+      Promise.resolve((opts.reminderPrefs ?? defaultReminderPrefs()).preferences),
+    loadPreferenceRowsForPatient: () =>
+      Promise.resolve((opts.reminderPrefs ?? defaultReminderPrefs()).rows),
+  } as unknown as PatientRefillReminderPreferencesService;
+
   const service = new RefillSchedulingReminderSweepService(
     planRepo,
     requestRepo,
     prescriptionRepo,
     outbox,
     tx,
+    reminderPrefs,
   );
   return { service, calls };
 }
@@ -286,6 +313,73 @@ Deno.test(
     );
     assertEquals(out.outcome, "skipped");
     assertEquals(out.skipReason, "duplicate_window");
+    assertEquals(calls.outbox.length, 0);
+  },
+);
+
+Deno.test(
+  "processPlan — skips when patient disabled refill reminders",
+  testOpts,
+  async () => {
+    const { service, calls } = makeService({
+      reminderPrefs: {
+        preferences: buildPreferencesFromRows(
+          [{
+            id: "p1",
+            userId: PATIENT_ID,
+            category: "refill",
+            channel: "all",
+            isEnabled: false,
+            muteSensitivePreviews: true,
+            quietHoursStart: null,
+            quietHoursEnd: null,
+            timezone: null,
+            createdAt: "2026-05-01T00:00:00.000Z",
+            updatedAt: "2026-05-01T00:00:00.000Z",
+          }],
+          {
+            reminderLeadDays: 5,
+            allowManualReviewReminders: false,
+          },
+        ),
+        rows: [{
+          id: "p1",
+          userId: PATIENT_ID,
+          category: "refill",
+          channel: "all",
+          isEnabled: false,
+          muteSensitivePreviews: true,
+          quietHoursStart: null,
+          quietHoursEnd: null,
+          timezone: null,
+          createdAt: "2026-05-01T00:00:00.000Z",
+          updatedAt: "2026-05-01T00:00:00.000Z",
+        }],
+      },
+    });
+    const out = await service.processPlan(fakePlan(), DUE_CUTOFF);
+    assertEquals(out.outcome, "skipped");
+    assertEquals(out.skipReason, "reminders_disabled");
+    assertEquals(calls.outbox.length, 0);
+  },
+);
+
+Deno.test(
+  "processPlan — respects reminder lead days",
+  testOpts,
+  async () => {
+    const { service, calls } = makeService({
+      reminderPrefs: {
+        preferences: buildPreferencesFromRows([], {
+          reminderLeadDays: 2,
+          allowManualReviewReminders: false,
+        }),
+        rows: [],
+      },
+    });
+    const out = await service.processPlan(fakePlan(), "2026-05-10");
+    assertEquals(out.outcome, "skipped");
+    assertEquals(out.skipReason, "not_due");
     assertEquals(calls.outbox.length, 0);
   },
 );

@@ -184,18 +184,22 @@ export class RecurringPlanService {
     const consumption = extractConsumptionInputs(item);
     if (
       !Number.isFinite(item.prescribedQuantity) ||
-      item.prescribedQuantity <= 0 ||
-      !consumption.canEstimate
+      item.prescribedQuantity <= 0
     ) {
       throw PrescriptionServiceError.badRequest(
         "missing_consumption_inputs",
-        consumption.requiresManualReview
-          ? "Dosage schedule requires manual review before starting a recurring plan."
-          : "Prescription item is missing computable frequency; cannot start a recurring plan.",
+        "Prescription item is missing a positive prescribed quantity.",
+        { prescribedQuantity: item.prescribedQuantity },
+      );
+    }
+    if (!consumption.canEstimate && !consumption.requiresManualReview) {
+      throw PrescriptionServiceError.badRequest(
+        "missing_consumption_inputs",
+        "Prescription item is missing computable frequency; add structured dosage or frequency before starting a recurring plan.",
         {
           prescribedQuantity: item.prescribedQuantity,
           frequencyPerDay: consumption.frequencyPerDay,
-          requiresManualReview: consumption.requiresManualReview,
+          requiresManualReview: false,
         },
       );
     }

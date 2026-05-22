@@ -403,6 +403,61 @@ export async function addPrescriptionItem(
   return out.item;
 }
 
+export interface UpdatePrescriptionItemBody {
+  prescribedQuantity?: number;
+  unit?: string;
+  instructions?: string | null;
+  structuredDosage?: StructuredDosage | null;
+  doseAmount?: number | null;
+  doseUnit?: string | null;
+  frequencyPerDay?: number | null;
+  durationDays?: number | null;
+  route?: string | null;
+}
+
+/** PATCH /api/prescriptions/:rxId/items/:itemId — draft item edit. */
+export async function updatePrescriptionItem(
+  prescriptionId: string,
+  itemId: string,
+  body: UpdatePrescriptionItemBody,
+): Promise<ApiPrescriptionItem> {
+  const out = await fetchJson<{ item: ApiPrescriptionItem }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/items/${encodeURIComponent(itemId)}`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+  return out.item;
+}
+
+export type SecuredRefillMode = "inherit" | "required" | "off";
+
+export interface CreateRecurringPlanBody {
+  cycleType: RecurringPlanCycleType;
+  cycleDays?: number | null;
+  totalAllowedRefills: number;
+  requiresDoctorApprovalEachTime?: boolean;
+  startDate?: string;
+  endDate?: string | null;
+  notes?: string | null;
+  securedRefillMode?: SecuredRefillMode;
+}
+
+/** POST /api/prescriptions/:rxId/items/:itemId/recurring-plan */
+export async function createRecurringPlan(
+  prescriptionId: string,
+  itemId: string,
+  body: CreateRecurringPlanBody,
+): Promise<ApiRecurringPlan> {
+  const out = await fetchJson<{ plan: ApiRecurringPlan }>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/items/${encodeURIComponent(itemId)}/recurring-plan`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return out.plan;
+}
+
 export interface UpdatePrescriptionDraftPatch {
   prescriptionType?: PrescriptionType;
   recurrenceType?: PrescriptionRecurrenceType;

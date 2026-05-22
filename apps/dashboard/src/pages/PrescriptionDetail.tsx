@@ -38,7 +38,7 @@
 
 import * as React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ArrowLeft, Pencil } from "lucide-react";
 
@@ -62,14 +62,19 @@ import { PrescriptionActionsPanel } from "@/components/prescriptions/Prescriptio
 import { SecuredPrescriptionSection } from "@/components/prescriptions/SecuredPrescriptionSection";
 import { PrescriptionStatusBadge } from "@/components/prescriptions/PrescriptionStatusBadge";
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
+import { CreateRecurringPlanDialog } from "@/components/prescriptions/CreateRecurringPlanDialog";
 import {
+  createRecurringPlan,
   getActivePlanForItem,
   getPrescription,
   listPrescriptionItems,
+  PrescriptionsApiError,
   type ApiPrescription,
   type ApiPrescriptionItem,
   type ApiRecurringPlan,
+  type CreateRecurringPlanBody,
 } from "@/services/prescriptionsApi";
+import { pageErrorMessage } from "@/lib/prescriptions/prescriptionErrorMessages";
 import { formatDosageSummaryDisplay } from "@/lib/prescriptions/structuredDosage";
 
 function formatDate(iso: string | null | undefined): string {
@@ -80,6 +85,16 @@ function formatDate(iso: string | null | undefined): string {
     return iso;
   }
 }
+
+const RECURRING_PLAN_RX_STATUSES = new Set([
+  "signed",
+  "sent_to_patient",
+  "sent_to_pharmacy",
+  "fulfilled",
+  "partially_fulfilled",
+]);
+
+const PRESCRIBER_ROLES = new Set(["doctor", "veterinarian", "superadmin"]);
 
 function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -103,6 +118,8 @@ function describeDose(item: ApiPrescriptionItem): string {
 interface RecurringStripProps {
   rxId: string;
   itemId: string;
+  canCreatePlan: boolean;
+  onCreatePlan: () => void;
 }
 
 /**
@@ -114,7 +131,12 @@ interface RecurringStripProps {
  * the parent already renders the item; we'd rather skip the strip than
  * blow up the whole page.
  */
-function RecurringPlanStrip({ rxId, itemId }: RecurringStripProps) {
+function RecurringPlanStrip({
+  rxId,
+  itemId,
+  canCreatePlan,
+  onCreatePlan,
+}: RecurringStripProps) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["prescriptions", "item", itemId, "active-plan"],
     queryFn: () => getActivePlanForItem(rxId, itemId),
@@ -129,7 +151,25 @@ function RecurringPlanStrip({ rxId, itemId }: RecurringStripProps) {
       <p className="text-xs text-muted-foreground">Checking recurring plan…</p>
     );
   }
-  if (isError || !data) return null;
+  if (isError) return null;
+
+  if (!data) {
+    if (!canCreatePlan) return null;
+    return (
+      <div className="mt-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid={`create-recurring-plan-${itemId}`}
+          onClick={onCreatePlan}
+        >
+          Start recurring plan
+        </Button>
+      </div>
+    );
+  }
+
   const plan: ApiRecurringPlan = data;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -147,11 +187,12 @@ function RecurringPlanStrip({ rxId, itemId }: RecurringStripProps) {
 function PrescriptionDetailInner() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { profile } = useAuth();
+  const role = (profile?.role ?? "").toLowerCase();
 
-  const canEdit =
-    profile?.role === "doctor" || profile?.role === "superadmin" ||
-    profile?.role === "veterinarian";
+  const canEdit = PRESCRIBER_ROLES.has(role);
+  const canManageRecurring = canEdit;
 
   const prescriptionQuery = useQuery({
     queryKey: ["prescriptions", "detail", id],
@@ -164,6 +205,40 @@ function PrescriptionDetailInner() {
     queryFn: () => listPrescriptionItems(id!),
     enabled: Boolean(id) && prescriptionQuery.isSuccess,
   });
+
+  const [recurringItem, setRecurringItem] = React.useState<
+    ApiPrescriptionItem | null
+  >(null);
+  const [recurringSubmitting, setRecurringSubmitting] = React.useState(false);
+  const [recurringError, setRecurringError] = React.useState<string | null>(
+    null,
+  );
+
+  const rx = prescriptionQuery.data;
+  const canCreateRecurringForRx = Boolean(
+    rx && canManageRecurring && RECURRING_PLAN_RX_STATUSES.has(rx.status),
+  );
+
+  async function handleCreateRecurringPlan(body: CreateRecurringPlanBody) {
+    if (!id || !recurringItem) return;
+    setRecurringSubmitting(true);
+    setRecurringError(null);
+    try {
+      await createRecurringPlan(id, recurringItem.id, body);
+      setRecurringItem(null);
+      await queryClient.invalidateQueries({
+        queryKey: ["prescriptions", "item", recurringItem.id, "active-plan"],
+      });
+    } catch (err) {
+      setRecurringError(
+        err instanceof PrescriptionsApiError
+          ? err.message
+          : pageErrorMessage(err),
+      );
+    } finally {
+      setRecurringSubmitting(false);
+    }
+  }
 
   if (!id) return null;
 
@@ -236,6 +311,30 @@ function PrescriptionDetailInner() {
               itemsLoading={itemsQuery.isLoading}
               itemsError={itemsQuery.error}
               onRefetchItems={() => itemsQuery.refetch()}
+              canCreateRecurringPlan={canCreateRecurringForRx}
+              onStartRecurringPlan={(item) => {
+                setRecurringError(null);
+                setRecurringItem(item);
+              }}
+            />
+
+            {recurringError ? (
+              <div
+                role="alert"
+                className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                data-testid="recurring-plan-page-error"
+              >
+                {recurringError}
+              </div>
+            ) : null}
+
+            <CreateRecurringPlanDialog
+              open={Boolean(recurringItem)}
+              prescriptionId={id}
+              item={recurringItem}
+              submitting={recurringSubmitting}
+              onClose={() => setRecurringItem(null)}
+              onSubmit={handleCreateRecurringPlan}
             />
           </>
         )}
@@ -250,6 +349,8 @@ interface PrescriptionDetailBodyProps {
   itemsLoading: boolean;
   itemsError: unknown;
   onRefetchItems: () => void;
+  canCreateRecurringPlan: boolean;
+  onStartRecurringPlan: (item: ApiPrescriptionItem) => void;
 }
 
 function PrescriptionDetailBody({
@@ -258,6 +359,8 @@ function PrescriptionDetailBody({
   itemsLoading,
   itemsError,
   onRefetchItems,
+  canCreateRecurringPlan,
+  onStartRecurringPlan,
 }: PrescriptionDetailBodyProps) {
   return (
     <>
@@ -350,6 +453,8 @@ function PrescriptionDetailBody({
                       <RecurringPlanStrip
                         rxId={prescription.id}
                         itemId={item.id}
+                        canCreatePlan={canCreateRecurringPlan}
+                        onCreatePlan={() => onStartRecurringPlan(item)}
                       />
                     </TableCell>
                     <TableCell className="align-top text-sm">

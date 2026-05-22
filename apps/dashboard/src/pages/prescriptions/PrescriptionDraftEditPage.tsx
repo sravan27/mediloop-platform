@@ -53,6 +53,7 @@ import {
 } from "@/components/prescriptions/DraftPrescriptionForm";
 import { AddItemForm } from "@/components/prescriptions/AddItemForm";
 import { CancelDraftModal } from "@/components/prescriptions/CancelDraftModal";
+import { EditPrescriptionItemDialog } from "@/components/prescriptions/EditPrescriptionItemDialog";
 
 import {
   addPrescriptionItem,
@@ -61,10 +62,12 @@ import {
   listPrescriptionItems,
   PrescriptionsApiError,
   updatePrescriptionDraft,
+  updatePrescriptionItem,
   type AddPrescriptionItemBody,
   type ApiPrescription,
   type ApiPrescriptionItem,
   type UpdatePrescriptionDraftPatch,
+  type UpdatePrescriptionItemBody,
 } from "@/services/prescriptionsApi";
 import {
   fieldErrorsFromApiError,
@@ -122,6 +125,12 @@ function PrescriptionDraftEditPageInner() {
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [cancelSubmitting, setCancelSubmitting] = React.useState(false);
   const [cancelError, setCancelError] = React.useState<string | null>(null);
+
+  const [editItem, setEditItem] = React.useState<ApiPrescriptionItem | null>(
+    null,
+  );
+  const [editSubmitting, setEditSubmitting] = React.useState(false);
+  const [editPageError, setEditPageError] = React.useState<string | null>(null);
 
   if (!id) return null;
 
@@ -202,6 +211,23 @@ function PrescriptionDraftEditPageInner() {
       );
     } finally {
       setItemSubmitting(false);
+    }
+  }
+
+  async function handleUpdateItem(body: UpdatePrescriptionItemBody) {
+    if (!rx || !editItem) return;
+    setEditSubmitting(true);
+    setEditPageError(null);
+    try {
+      await updatePrescriptionItem(rx.id, editItem.id, body);
+      setEditItem(null);
+      await queryClient.invalidateQueries({
+        queryKey: ["prescriptions", "items", rx.id],
+      });
+    } catch (err) {
+      setEditPageError(pageErrorMessage(err));
+    } finally {
+      setEditSubmitting(false);
     }
   }
 
@@ -340,6 +366,7 @@ function PrescriptionDraftEditPageInner() {
                         <TableHead>Code</TableHead>
                         <TableHead className="text-right">Quantity</TableHead>
                         <TableHead>Unit</TableHead>
+                        {editable ? <TableHead className="w-[88px]" /> : null}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -363,6 +390,22 @@ function PrescriptionDraftEditPageInner() {
                             {it.prescribedQuantity}
                           </TableCell>
                           <TableCell>{it.unit ?? "—"}</TableCell>
+                          {editable ? (
+                            <TableCell>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                data-testid={`edit-item-${it.id}`}
+                                onClick={() => {
+                                  setEditPageError(null);
+                                  setEditItem(it);
+                                }}
+                              >
+                                Edit
+                              </Button>
+                            </TableCell>
+                          ) : null}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -412,6 +455,24 @@ function PrescriptionDraftEditPageInner() {
             ) : null}
           </>
         )}
+
+        {editPageError ? (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+            data-testid="edit-item-page-error"
+          >
+            {editPageError}
+          </div>
+        ) : null}
+
+        <EditPrescriptionItemDialog
+          open={Boolean(editItem)}
+          item={editItem}
+          submitting={editSubmitting}
+          onClose={() => setEditItem(null)}
+          onSubmit={handleUpdateItem}
+        />
 
         <CancelDraftModal
           open={cancelOpen}

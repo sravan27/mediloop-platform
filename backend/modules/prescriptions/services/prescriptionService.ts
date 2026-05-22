@@ -56,6 +56,7 @@ import type {
   PrescriptionStatus,
   PrescriptionType,
   UpdatePrescriptionDraftPatch,
+  UpdatePrescriptionItemPatch,
 } from "../types/index.ts";
 import {
   ALL_COUNTRY_CODES,
@@ -425,6 +426,135 @@ export class PrescriptionService {
     });
 
     return item;
+  }
+
+  // ---------------------------------------------------------------------------
+  // updateItem — PATCH /api/prescriptions/:prescriptionId/items/:itemId
+  // ---------------------------------------------------------------------------
+
+  async updateItem(
+    actor: PrescriptionActor,
+    prescriptionId: string,
+    itemId: string,
+    body: UpdatePrescriptionItemPatch,
+  ): Promise<PrescriptionItem> {
+    this.requireActor(actor);
+
+    if (!isUuid(prescriptionId)) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_prescription_id",
+        "Prescription id must be a UUID.",
+      );
+    }
+    if (!isUuid(itemId)) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_item_id",
+        "Item id must be a UUID.",
+      );
+    }
+
+    const rx = await this.repo.findById(prescriptionId);
+    if (!rx) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_not_found",
+        "Prescription does not exist.",
+      );
+    }
+
+    this.assertOwnedByActor(rx, actor);
+    this.assertEditableDraft(rx);
+
+    const existing = await this.repo.findItemById(itemId);
+    if (!existing || existing.prescriptionId !== prescriptionId) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_item_not_found",
+        "Prescription item does not exist on this prescription.",
+      );
+    }
+
+    if (
+      body.prescribedQuantity !== undefined &&
+      (!Number.isFinite(body.prescribedQuantity) || body.prescribedQuantity <= 0)
+    ) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_prescribed_quantity",
+        "prescribedQuantity must be a positive number.",
+      );
+    }
+    if (body.unit !== undefined && !body.unit.trim()) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_unit",
+        "unit must be a non-empty string.",
+      );
+    }
+
+    const parsedStructured = body.structuredDosage !== undefined
+      ? parseStructuredDosage(body.structuredDosage)
+      : null;
+    const merged = mergeItemDosageFields({
+      structuredDosage: parsedStructured?.value ?? existing.structuredDosage,
+      doseAmount: body.doseAmount ?? existing.doseAmount,
+      doseUnit: body.doseUnit ?? existing.doseUnit,
+      frequencyPerDay: body.frequencyPerDay ?? existing.frequencyPerDay,
+      durationDays: body.durationDays ?? existing.durationDays,
+      route: body.route ?? existing.route,
+      instructions: body.instructions !== undefined
+        ? body.instructions
+        : existing.instructions,
+    });
+
+    const patch: UpdatePrescriptionItemPatch = {};
+    if (body.prescribedQuantity !== undefined) {
+      patch.prescribedQuantity = body.prescribedQuantity;
+    }
+    if (body.unit !== undefined) {
+      patch.unit = body.unit.trim();
+    }
+    if (body.instructions !== undefined) {
+      patch.instructions = merged.legacy.instructions;
+    }
+    if (body.structuredDosage !== undefined) {
+      patch.structuredDosage = merged.structuredDosage;
+      patch.doseAmount = merged.legacy.doseAmount;
+      patch.doseUnit = merged.legacy.doseUnit;
+      patch.frequencyPerDay = merged.legacy.frequencyPerDay;
+      patch.durationDays = merged.legacy.durationDays;
+      patch.route = merged.legacy.route;
+      if (body.instructions === undefined) {
+        patch.instructions = merged.legacy.instructions;
+      }
+    }
+
+    const updated = await this.repo.updateItem(itemId, prescriptionId, patch);
+    if (!updated) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_item_not_found",
+        "Prescription item does not exist on this prescription.",
+      );
+    }
+
+    await this.auditFn({
+      actorUserId: actor.userId,
+      tenantId: actor.tenantId,
+      patientId: rx.patientId,
+      action: "update",
+      resourceType: "Prescription",
+      resourceId: prescriptionId,
+      purpose: "prescription.draft_item_updated",
+      outcome: "success",
+      ipAddress: actor.ipAddress,
+      userAgent: actor.userAgent,
+      prescriptionId,
+      actorTenantId: actor.tenantId,
+      actorRole: actor.role,
+      metadata: {
+        membershipId: actor.membershipId,
+        itemId: updated.id,
+        medicationCode: updated.medicationCode,
+      },
+    });
+
+    return updated;
   }
 
   // ---------------------------------------------------------------------------

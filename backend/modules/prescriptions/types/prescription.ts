@@ -154,6 +154,19 @@ export interface AddPrescriptionItemInput {
   structuredDosage?: StructuredDosage | null;
 }
 
+/** PATCH /api/prescriptions/:prescriptionId/items/:itemId (draft only). */
+export interface UpdatePrescriptionItemPatch {
+  prescribedQuantity?: number;
+  unit?: string;
+  instructions?: string | null;
+  structuredDosage?: StructuredDosage | null;
+  doseAmount?: number | null;
+  doseUnit?: string | null;
+  frequencyPerDay?: number | null;
+  durationDays?: number | null;
+  route?: string | null;
+}
+
 /**
  * Field-level patch used by `PrescriptionRepository.updateDraft` and the
  * service-layer PATCH route. Every key is optional; only present keys are

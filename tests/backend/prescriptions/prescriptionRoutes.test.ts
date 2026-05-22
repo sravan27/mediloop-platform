@@ -20,6 +20,7 @@ import {
   addItemHandler,
   createDraftHandler,
   updateDraftHandler,
+  updateItemHandler,
 } from "../../../backend/modules/prescriptions/routes/prescriptions.ts";
 import {
   PrescriptionService,
@@ -172,13 +173,19 @@ function fakeItem(): PrescriptionItem {
 function makeServiceDouble(opts: {
   rx?: Prescription;
   item?: PrescriptionItem;
-  throwOn?: "createDraft" | "addItem" | "updateDraft";
+  throwOn?: "createDraft" | "addItem" | "updateDraft" | "updateItem";
   err?: PrescriptionServiceError;
 } = {}) {
   const captured: {
     createDraft?: { actor: PrescriptionActor; body: unknown };
     addItem?: { actor: PrescriptionActor; id: string; body: unknown };
     updateDraft?: { actor: PrescriptionActor; id: string; patch: unknown };
+    updateItem?: {
+      actor: PrescriptionActor;
+      prescriptionId: string;
+      itemId: string;
+      body: unknown;
+    };
   } = {};
 
   const svc = {
@@ -204,6 +211,16 @@ function makeServiceDouble(opts: {
       captured.updateDraft = { actor, id, patch };
       if (opts.throwOn === "updateDraft") return Promise.reject(opts.err);
       return Promise.resolve(opts.rx ?? fakeRx());
+    },
+    updateItem: (
+      actor: PrescriptionActor,
+      prescriptionId: string,
+      itemId: string,
+      body: unknown,
+    ) => {
+      captured.updateItem = { actor, prescriptionId, itemId, body };
+      if (opts.throwOn === "updateItem") return Promise.reject(opts.err);
+      return Promise.resolve(opts.item ?? fakeItem());
     },
   } as unknown as PrescriptionService;
 
@@ -474,6 +491,41 @@ Deno.test({
     assertEquals(
       captured.updateDraft?.actor.membershipId,
       "55555555-5555-5555-8555-555555555555",
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /api/prescriptions/:id/items/:itemId
+// ---------------------------------------------------------------------------
+
+Deno.test({
+  ...testOpts,
+  name: "updateItem route — 200 + item body on happy path",
+  async fn() {
+    const { svc, captured } = makeServiceDouble();
+    const handler = updateItemHandler(svc);
+    const { ctx, captured: res } = fabricate({
+      params: {
+        id: "11111111-1111-1111-8111-111111111111",
+        itemId: "66666666-6666-4666-8666-666666666666",
+      },
+      body: { prescribedQuantity: 42, unit: "tablet" },
+    });
+    // deno-lint-ignore no-explicit-any
+    await handler(ctx as any);
+    assertEquals(res.status, 200);
+    assertEquals(
+      (res.body as { item: PrescriptionItem }).item.id,
+      "66666666-6666-4666-8666-666666666666",
+    );
+    assertEquals(
+      captured.updateItem?.prescriptionId,
+      "11111111-1111-1111-8111-111111111111",
+    );
+    assertEquals(
+      captured.updateItem?.itemId,
+      "66666666-6666-4666-8666-666666666666",
     );
   },
 });

@@ -61,6 +61,7 @@ import type {
   SealPackageResult,
 } from "../types/index.ts";
 import {
+  DeliveryOperationalQueryRepository,
   DeliveryRepository,
   deliveryRepository,
   PackageRepository,
@@ -68,6 +69,7 @@ import {
   PharmacyOrderRepository,
   pharmacyOrderRepository,
 } from "../repositories/index.ts";
+import { buildHandoverStatus } from "./deliveryHandoverService.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import {
   defaultDeliveryTokenLifetimeMs,
@@ -484,7 +486,17 @@ export class PackagingService {
       delivery = await this.deliveryRepo.findByPackageId(pkg.id);
     }
 
-    return { package: pkg, delivery };
+    let courierHandover = null;
+    if (delivery) {
+      const opRow = await new DeliveryOperationalQueryRepository()
+        .findOperationalRowById(delivery.id);
+      courierHandover = buildHandoverStatus(
+        delivery,
+        opRow?.assignedCourierDisplayName ?? null,
+      );
+    }
+
+    return { package: pkg, delivery, courierHandover };
   }
 
   // -------------------------------------------------------------

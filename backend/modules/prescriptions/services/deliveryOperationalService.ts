@@ -17,6 +17,10 @@ import {
   isDeliveryMembershipRole,
 } from "../authorization/deliveryCapabilities.ts";
 import {
+  deliveryCourierRepository,
+  type DeliveryCourierRepository,
+} from "../repositories/deliveryCourierRepository.ts";
+import {
   DeliveryOperationalQueryRepository,
   DeliveryRepository,
   deliveryRepository,
@@ -26,20 +30,35 @@ import {
   deliveryProviderTenantRepository,
 } from "../repositories/deliveryProviderTenantRepository.ts";
 import type { DeliveryActor } from "../types/deliveryActor.ts";
+import {
+  DeliveryScanService,
+  deliveryScanService,
+} from "./deliveryScanService.ts";
 import type {
   AssignDeliveryBody,
+  CourierDeliveryScanBody,
   DeliveryOperationalDetail,
   DeliveryOperationalListResponse,
   DeliveryOperationalQueue,
   MarkDeliveryFailedBody,
 } from "../types/deliveryOperational.ts";
+import type { DeliveryScanBody } from "../types/index.ts";
 import type { DeliveryFailureReason } from "../types/statuses.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import {
+  deliveryGovernanceService,
+  type DeliveryGovernanceService,
+} from "./deliveryGovernanceService.ts";
+import {
+  computePromisedBy,
+  defaultServiceLevelFromMetadata,
+} from "./deliverySlaService.ts";
 import {
   assertNoClinicalLeak,
   toOperationalDetail,
   toOperationalListItem,
 } from "./deliveryLogisticsMapper.ts";
+import type { DeliveryServiceLevel } from "../types/deliveryGovernance.ts";
 
 const VALID_QUEUES = new Set<DeliveryOperationalQueue>([
   "ready_for_pickup",
@@ -58,6 +77,13 @@ const FAILURE_REASONS = new Set<DeliveryFailureReason>([
   "other",
 ]);
 
+const SERVICE_LEVELS = new Set<DeliveryServiceLevel>([
+  "express_4h",
+  "same_day",
+  "standard_24h",
+  "scheduled",
+]);
+
 export class DeliveryOperationalService {
   constructor(
     private readonly deliveryRepo: DeliveryRepository = deliveryRepository,
@@ -65,7 +91,47 @@ export class DeliveryOperationalService {
       new DeliveryOperationalQueryRepository(),
     private readonly providerTenantRepo: DeliveryProviderTenantRepository =
       deliveryProviderTenantRepository,
+    private readonly governance: DeliveryGovernanceService =
+      deliveryGovernanceService,
+    private readonly courierRepo: DeliveryCourierRepository =
+      deliveryCourierRepository,
+    private readonly scanService: DeliveryScanService = deliveryScanService,
   ) {}
+
+  async scanAsCourier(
+    actor: DeliveryActor,
+    body: CourierDeliveryScanBody,
+  ) {
+    await this.governance.requirePolicyAccepted(actor);
+    if (actor.role !== "delivery_courier") {
+      throw PrescriptionServiceError.forbidden(
+        "courier_only",
+        "Only couriers can use authenticated QR scan.",
+      );
+    }
+
+    const scanBody: DeliveryScanBody = {
+      token: body.token,
+      intent: body.intent,
+      recipientType: body.recipientType,
+      recipientName: body.recipientName ?? null,
+      failureReason: body.failureReason as DeliveryScanBody["failureReason"],
+      geoLat: body.geoLat ?? null,
+      geoLng: body.geoLng ?? null,
+    };
+
+    return await this.scanService.handleScan(
+      {
+        providerId: actor.deliveryProviderId,
+        apiKeyId: `jwt:${actor.userId}`,
+        authenticatedCourierUserId: actor.userId,
+        scanActorSource: "mediloop_courier_jwt",
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      scanBody,
+    );
+  }
 
   async resolveActor(
     userId: string,
@@ -109,14 +175,24 @@ export class DeliveryOperationalService {
     actor: DeliveryActor,
     input: { queue?: string | null; limit?: string | null },
   ): Promise<DeliveryOperationalListResponse> {
+    await this.governance.requirePolicyAccepted(actor);
     const queue = this.parseQueue(input.queue);
     const limit = this.parseLimit(input.limit);
 
-    const rows = await this.operationalQuery.listOperationalForProvider({
+    let rows = await this.operationalQuery.listOperationalForProvider({
       deliveryProviderId: actor.deliveryProviderId,
       queue,
       limit,
     });
+
+    if (actor.role === "delivery_courier") {
+      rows = rows.filter(
+        (r) =>
+          r.delivery.assignedCourierUserId === actor.userId ||
+          (r.delivery.status === "pending_assignment" &&
+            r.delivery.deliveryProviderId == null),
+      );
+    }
 
     const items = rows.map((row) => {
       const item = toOperationalListItem(row, actor.deliveryProviderId);
@@ -131,6 +207,7 @@ export class DeliveryOperationalService {
     actor: DeliveryActor,
     deliveryId: string,
   ): Promise<DeliveryOperationalDetail> {
+    await this.governance.requirePolicyAccepted(actor);
     const row = await this.loadAccessibleRow(actor, deliveryId);
     const detail = toOperationalDetail(row, actor.deliveryProviderId);
     assertNoClinicalLeak(detail as unknown as Record<string, unknown>);
@@ -140,12 +217,21 @@ export class DeliveryOperationalService {
   async assign(
     actor: DeliveryActor,
     deliveryId: string,
-    _body: AssignDeliveryBody,
+    body: AssignDeliveryBody,
   ): Promise<DeliveryOperationalDetail> {
     if (!canAssignDeliveries(actor.role)) {
       throw PrescriptionServiceError.forbidden(
         "cannot_assign_delivery",
         "Your role cannot assign deliveries.",
+      );
+    }
+    await this.governance.requirePolicyAccepted(actor);
+
+    const courierUserId = body.courierUserId?.trim();
+    if (!courierUserId) {
+      throw PrescriptionServiceError.badRequest(
+        "courier_required",
+        "courierUserId is required to assign a delivery.",
       );
     }
 
@@ -169,9 +255,44 @@ export class DeliveryOperationalService {
       );
     }
 
-    const updated = await this.deliveryRepo.assignToProvider({
+    const courier = await this.courierRepo.findByProviderAndUser(
+      actor.deliveryProviderId,
+      courierUserId,
+    );
+    if (!courier || courier.status !== "active") {
+      throw PrescriptionServiceError.forbidden(
+        "courier_not_active",
+        "Courier must be active and belong to your delivery provider.",
+      );
+    }
+
+    const serviceLevel = this.parseServiceLevel(
+      body.serviceLevel,
+      row.delivery.metadata,
+    );
+    const anchorAt = new Date().toISOString();
+    const promisedBy = computePromisedBy(
+      serviceLevel,
+      anchorAt,
+      typeof row.delivery.metadata.scheduledAt === "string"
+        ? row.delivery.metadata.scheduledAt
+        : null,
+    );
+    if (!promisedBy) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_service_level",
+        "Could not compute SLA promisedBy for service level.",
+      );
+    }
+
+    const updated = await this.deliveryRepo.assignToCourier({
       deliveryId,
       deliveryProviderId: actor.deliveryProviderId,
+      courierUserId,
+      assignedByUserId: actor.userId,
+      serviceLevel,
+      promisedBy,
+      slaAcceptedAt: anchorAt,
     });
 
     if (!updated) {
@@ -183,6 +304,8 @@ export class DeliveryOperationalService {
 
     await this.audit(actor, "delivery.assigned", deliveryId, {
       packageReference: row.packageReference,
+      courierUserId,
+      serviceLevel,
     });
 
     const refreshed = await this.operationalQuery.findOperationalRowById(
@@ -320,6 +443,18 @@ export class DeliveryOperationalService {
       );
     }
 
+    if (
+      actor.role === "delivery_courier" &&
+      row.delivery.assignedCourierUserId &&
+      row.delivery.assignedCourierUserId !== actor.userId &&
+      !inPool
+    ) {
+      throw PrescriptionServiceError.forbidden(
+        "delivery_not_assigned_to_courier",
+        "This delivery is assigned to another courier.",
+      );
+    }
+
     if (!isMine && !(opts?.allowUnassignedPool && inPool)) {
       throw PrescriptionServiceError.forbidden(
         "delivery_access_denied",
@@ -339,6 +474,20 @@ export class DeliveryOperationalService {
       );
     }
     return q;
+  }
+
+  private parseServiceLevel(
+    raw: DeliveryServiceLevel | undefined,
+    metadata: Record<string, unknown>,
+  ): DeliveryServiceLevel {
+    const level = raw ?? defaultServiceLevelFromMetadata(metadata);
+    if (!SERVICE_LEVELS.has(level)) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_service_level",
+        "serviceLevel must be express_4h, same_day, standard_24h, or scheduled.",
+      );
+    }
+    return level;
   }
 
   private parseLimit(raw: string | null | undefined): number {

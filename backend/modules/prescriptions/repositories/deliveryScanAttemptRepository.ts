@@ -40,6 +40,8 @@ export interface LogScanAttemptInput {
   outcome: DeliveryScanOutcome;
   deliveryProviderId: string | null;
   driverExternalId: string | null;
+  courierUserId?: string | null;
+  scanActorSource?: string | null;
   ipAddress: string | null;
   userAgent: string | null;
   geoLat: number | null;
@@ -64,12 +66,14 @@ export class DeliveryScanAttemptRepository {
          outcome,
          delivery_provider_id,
          driver_external_id,
+         courier_user_id,
+         scan_actor_source,
          ip_address,
          user_agent,
          geo_lat,
          geo_lng
        )
-       VALUES ($1, $2, $3, $4, $5, $6::inet, $7, $8, $9)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::inet, $9, $10, $11)
        RETURNING ${COLUMNS}`,
       [
         input.deliveryId,
@@ -77,6 +81,8 @@ export class DeliveryScanAttemptRepository {
         input.outcome,
         input.deliveryProviderId,
         input.driverExternalId,
+        input.courierUserId ?? null,
+        input.scanActorSource ?? null,
         input.ipAddress,
         input.userAgent,
         input.geoLat,

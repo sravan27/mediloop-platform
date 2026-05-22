@@ -86,6 +86,7 @@ import {
 import DeliveryOperationalShellLayout from "@/layouts/DeliveryOperationalShellLayout";
 import DeliveryOrdersListPage from "@/pages/delivery/DeliveryOrdersListPage";
 import DeliveryOrderDetailPage from "@/pages/delivery/DeliveryOrderDetailPage";
+import DeliveryDriversPage from "@/pages/delivery/DeliveryDriversPage";
 import PharmacyPreparationPage from "@/pages/pharmacy/PharmacyPreparationPage";
 import PackageTimelinePage from "@/pages/pharmacy/PackageTimelinePage";
 import CreatePackagePage from "@/pages/pharmacy/CreatePackagePage";
@@ -278,6 +279,7 @@ const AppRoutes = () => {
             path="/delivery/orders/:deliveryId"
             element={<DeliveryOrderDetailPage />}
           />
+          <Route path="/delivery/drivers" element={<DeliveryDriversPage />} />
         </Route>
       </Route>
       {/* Delivery-provider scan page — intentionally OUTSIDE the

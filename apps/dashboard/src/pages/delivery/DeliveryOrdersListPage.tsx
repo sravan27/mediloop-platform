@@ -110,6 +110,8 @@ function DeliveryOrdersListInner() {
                   <TableHead>Package</TableHead>
                   <TableHead>Pickup</TableHead>
                   <TableHead>Area</TableHead>
+                  <TableHead>Courier</TableHead>
+                  <TableHead>SLA</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Updated</TableHead>
                 </TableRow>
@@ -130,6 +132,12 @@ function DeliveryOrdersListInner() {
                     </TableCell>
                     <TableCell>
                       {row.logistics.deliveryAreaLabel ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {row.assignment.courierDisplayName ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-sm capitalize">
+                      {row.sla.slaStatus?.replace("_", " ") ?? "—"}
                     </TableCell>
                     <TableCell>
                       <DeliveryStatusBadge status={row.deliveryStatus} />

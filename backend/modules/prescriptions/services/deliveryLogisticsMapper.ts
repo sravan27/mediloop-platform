@@ -5,12 +5,17 @@
 
 import type { Delivery } from "../types/delivery.ts";
 import type {
+  DeliveryAssignmentSnapshot,
+  DeliverySlaSnapshot,
+} from "../types/deliveryGovernance.ts";
+import type {
   DeliveryLogisticsSnapshot,
   DeliveryOperationalDetail,
   DeliveryOperationalListItem,
   DeliveryOperationalTimelineEvent,
   DeliveryScanUiStatus,
 } from "../types/deliveryOperational.ts";
+import { computeSlaStatus } from "./deliverySlaService.ts";
 import type { DeliveryOperationalDbRow } from "../repositories/deliveryRepository.ts";
 
 const LOGISTICS_STRING_KEYS = [
@@ -127,6 +132,35 @@ function buildTimeline(
   ];
 }
 
+function buildAssignmentSnapshot(
+  row: DeliveryOperationalDbRow,
+): DeliveryAssignmentSnapshot {
+  const { delivery } = row;
+  return {
+    courierUserId: delivery.assignedCourierUserId,
+    courierDisplayName: row.assignedCourierDisplayName,
+    assignmentConfirmed: Boolean(delivery.assignmentConfirmedAt),
+    assignedAt: delivery.assignedAt,
+  };
+}
+
+function buildSlaSnapshot(delivery: Delivery): DeliverySlaSnapshot {
+  const slaStatus = (delivery.slaStatus ??
+    computeSlaStatus({
+      promisedBy: delivery.promisedBy,
+      deliveryStatus: delivery.status,
+      deliveredAt: delivery.deliveredAt,
+    })) as DeliverySlaSnapshot["slaStatus"];
+
+  return {
+    serviceLevel: (delivery.serviceLevel ??
+      null) as DeliverySlaSnapshot["serviceLevel"],
+    promisedBy: delivery.promisedBy,
+    slaStatus,
+    slaAcceptedAt: delivery.slaAcceptedAt,
+  };
+}
+
 export function toOperationalListItem(
   row: DeliveryOperationalDbRow,
   viewerProviderId: string,
@@ -140,6 +174,8 @@ export function toOperationalListItem(
     logistics: buildLogisticsSnapshot(row),
     scan: buildScanUiStatus(delivery, row.packageStatus),
     assignedToProvider: delivery.deliveryProviderId === viewerProviderId,
+    assignment: buildAssignmentSnapshot(row),
+    sla: buildSlaSnapshot(delivery),
     createdAt: delivery.createdAt,
     updatedAt: delivery.updatedAt,
     pickedUpAt: delivery.pickedUpAt,
@@ -155,21 +191,11 @@ export function toOperationalDetail(
   const { delivery } = row;
   const base = toOperationalListItem(row, viewerProviderId);
   return {
-    deliveryId: base.deliveryId,
-    packageReference: base.packageReference,
-    packageStatus: base.packageStatus,
-    deliveryStatus: base.deliveryStatus,
-    logistics: base.logistics,
-    scan: base.scan,
+    ...base,
     recipientType: delivery.recipientType,
     recipientName: delivery.recipientName,
     failureReason: delivery.failureReason,
     timeline: buildTimeline(delivery),
-    createdAt: base.createdAt,
-    updatedAt: base.updatedAt,
-    pickedUpAt: base.pickedUpAt,
-    deliveredAt: base.deliveredAt,
-    failedAt: base.failedAt,
     tokenExpiresAt: delivery.tokenExpiresAt,
   };
 }

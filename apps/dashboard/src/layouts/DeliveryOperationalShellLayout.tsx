@@ -4,6 +4,7 @@
 
 import { Outlet } from "react-router-dom";
 import UnifiedLayoutTemplate from "@/components/layout/UnifiedLayoutTemplate";
+import { DeliveryPolicyBanner } from "@/components/delivery/DeliveryPolicyBanner";
 import { useAutoDeliveryOperationalWorkspace } from "@/hooks/auth/useAutoDeliveryOperationalWorkspace";
 
 export default function DeliveryOperationalShellLayout() {
@@ -11,6 +12,9 @@ export default function DeliveryOperationalShellLayout() {
 
   return (
     <UnifiedLayoutTemplate>
+      <div className="mb-4 px-1">
+        <DeliveryPolicyBanner />
+      </div>
       <Outlet />
     </UnifiedLayoutTemplate>
   );

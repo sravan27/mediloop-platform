@@ -17,6 +17,7 @@ import type {
   DeliveryQrScanAttempt as _DeliveryQrScanAttempt,
   Package,
 } from "./delivery.ts";
+import type { PharmacyCourierHandoverStatus } from "./deliveryGovernance.ts";
 import type {
   DeliveryFailureReason,
   DeliveryRecipientType,
@@ -138,4 +139,6 @@ export interface PharmacyPackageView {
   package: Package;
   /** `null` until the package has been sealed. */
   delivery: Delivery | null;
+  /** Logistics-only courier handover gate for pharmacy staff. */
+  courierHandover: PharmacyCourierHandoverStatus | null;
 }

@@ -7096,6 +7096,15 @@
             "npm:vitest@^4.1.2"
           ]
         }
+      },
+      "packages/catalog-ui": {
+        "packageJson": {
+          "dependencies": [
+            "npm:clsx@^2.1.1",
+            "npm:lucide-react@0.487",
+            "npm:tailwind-merge@^3.2.0"
+          ]
+        }
       }
     }
   }

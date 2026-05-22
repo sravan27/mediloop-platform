@@ -79,7 +79,13 @@ import SupplierOrderDetailPage from "@/pages/supplier/SupplierOrderDetailPage";
 import SupplierProductsPage from "@/pages/supplier/SupplierProductsPage";
 import SupplierProductDetailPage from "@/pages/supplier/SupplierProductDetailPage";
 import SupplierProductNewPage from "@/pages/supplier/SupplierProductNewPage";
-import { SUPPLIER_PORTAL_ROLES } from "@/utils/auth/professionalRoles";
+import {
+  DELIVERY_PORTAL_ROLES,
+  SUPPLIER_PORTAL_ROLES,
+} from "@/utils/auth/professionalRoles";
+import DeliveryOperationalShellLayout from "@/layouts/DeliveryOperationalShellLayout";
+import DeliveryOrdersListPage from "@/pages/delivery/DeliveryOrdersListPage";
+import DeliveryOrderDetailPage from "@/pages/delivery/DeliveryOrderDetailPage";
 import PharmacyPreparationPage from "@/pages/pharmacy/PharmacyPreparationPage";
 import PackageTimelinePage from "@/pages/pharmacy/PackageTimelinePage";
 import CreatePackagePage from "@/pages/pharmacy/CreatePackagePage";
@@ -260,10 +266,23 @@ const AppRoutes = () => {
             element={<OrderStatusPage />}
           />
         </Route>
+        <Route
+          element={
+            <ProtectedRoute allowedRoles={[...DELIVERY_PORTAL_ROLES, "superadmin"]}>
+              <DeliveryOperationalShellLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/delivery/orders" element={<DeliveryOrdersListPage />} />
+          <Route
+            path="/delivery/orders/:deliveryId"
+            element={<DeliveryOrderDetailPage />}
+          />
+        </Route>
       </Route>
       {/* Delivery-provider scan page — intentionally OUTSIDE the
-          authenticated shell. The driver is not a Mediloop user;
-          they authenticate the API call via `x-delivery-provider-key`. */}
+          authenticated shell. External drivers use `x-delivery-provider-key`;
+          logged-in couriers can open the same URL from the delivery sidebar. */}
       <Route path="/delivery/scan" element={<DeliveryScanPage />} />
       {/* Supplier B2B portal — Track A P3 (separate layout, supplier roles only). */}
       <Route

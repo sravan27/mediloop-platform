@@ -54,5 +54,13 @@ describe("getDashboardRouteByRole", () => {
     expect(getDashboardRouteByRole("supplier_admin")).toBe("/supplier/orders");
     expect(getDashboardRouteByRole("supplier_staff")).toBe("/supplier/orders");
   });
+
+  it("routes delivery roles to delivery operational orders", () => {
+    expect(getDashboardRouteByRole("delivery_admin")).toBe("/delivery/orders");
+    expect(getDashboardRouteByRole("delivery_dispatcher")).toBe(
+      "/delivery/orders",
+    );
+    expect(getDashboardRouteByRole("delivery_courier")).toBe("/delivery/orders");
+  });
 });
 

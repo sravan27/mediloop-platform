@@ -371,6 +371,7 @@ function fakeDeliveryRow(): DeliveryOperationalDbRow {
     packageStatus: "sealed",
     pharmacyTenantName: "Pharmacy Test",
     packageMetadata: { medicationCode: "LEAK" },
+    assignedCourierDisplayName: null,
   };
 }
 

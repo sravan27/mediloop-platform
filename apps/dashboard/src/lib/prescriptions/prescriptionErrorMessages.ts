@@ -71,6 +71,11 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
     message: "Please select a valid patient.",
     field: "patientId",
   },
+  patient_not_accessible: {
+    message:
+      "This patient is not in your authorized panel. Search and select a linked patient.",
+    field: "patientId",
+  },
   invalid_animal_id: {
     message: "Please select a valid animal.",
     field: "animalId",

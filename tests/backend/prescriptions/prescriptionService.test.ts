@@ -29,8 +29,32 @@ import type {
   PrescriptionItem,
 } from "../../../backend/modules/prescriptions/types/index.ts";
 import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
+import { postgresService } from "../../../backend/shared/services/postgresService.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
+
+let prescriberAccessStubRestore: (() => void) | null = null;
+
+function installPrescriberPatientAccessStub(allowed: boolean): void {
+  prescriberAccessStubRestore?.();
+  const original = postgresService.query.bind(postgresService);
+  (postgresService as unknown as {
+    query: (
+      sql: string,
+      params?: unknown[],
+    ) => Promise<{ rows: Record<string, unknown>[] }>;
+  }).query = (sql, params) => {
+    if (sql.includes("doctor_patient_connections")) {
+      return Promise.resolve({ rows: allowed ? [{ ok: 1 }] : [] });
+    }
+    return original(sql, params);
+  };
+  prescriberAccessStubRestore = () => {
+    (postgresService as unknown as { query: typeof original }).query =
+      original;
+    prescriberAccessStubRestore = null;
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Test doubles
@@ -115,6 +139,7 @@ function makeService(opts: {
   updatedRow?: Prescription | null;
   outboxThrows?: boolean;
   auditThrows?: boolean;
+  patientAccessAllowed?: boolean;
 } = {}): {
   service: PrescriptionService;
   calls: {
@@ -217,6 +242,8 @@ function makeService(opts: {
     txRunner,
   );
 
+  installPrescriberPatientAccessStub(opts.patientAccessAllowed !== false);
+
   return { service, calls };
 }
 
@@ -282,6 +309,28 @@ Deno.test({
     assertEquals(audit.prescriptionId, rx.id);
     assertEquals(audit.actorTenantId, DOCTOR_ACTOR.tenantId);
     assertEquals(audit.actorRole, "doctor");
+    const auditMeta = calls.audit.log[0] as { metadata?: Record<string, unknown> };
+    assertEquals(auditMeta.metadata?.selectedPatientId, rx.patientId);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "createDraft — rejects patient without prescriber access (403)",
+  async fn() {
+    const { service } = makeService({ patientAccessAllowed: false });
+    const err = await assertRejects(
+      () =>
+        service.createDraft(DOCTOR_ACTOR, {
+          countryCode: "FR",
+          patientId: "22222222-2222-4222-8222-222222222222",
+          prescriptionType: "normal",
+          recurrenceType: "one_off",
+        }),
+      PrescriptionServiceError,
+    );
+    assertEquals(err.status, 403);
+    assertEquals(err.code, "patient_not_accessible");
   },
 });
 

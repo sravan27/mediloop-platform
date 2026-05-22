@@ -53,6 +53,8 @@ import type {
 import type {
   PrescriptionErrorField,
 } from "@/lib/prescriptions/prescriptionErrorMessages";
+import { PatientSearchSelect } from "@/components/prescriptions/PatientSearchSelect";
+import type { DoctorPatientLookupRow } from "@/services/doctorPatientsApi";
 
 export interface DraftPrescriptionFormValues {
   countryCode: string;
@@ -156,6 +158,8 @@ export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
   const [clientErrors, setClientErrors] = React.useState<
     Partial<Record<PrescriptionErrorField, string>>
   >({});
+  const [selectedPatient, setSelectedPatient] =
+    React.useState<DoctorPatientLookupRow | null>(null);
 
   // Merge server- and client-side messages; server wins so a freshly
   // re-rendered form after a 4xx shows the canonical reason.
@@ -226,24 +230,15 @@ export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
             ) : null}
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="patientId">Patient ID</Label>
-            <Input
-              id="patientId"
+          <div className="space-y-1.5 sm:col-span-2">
+            <PatientSearchSelect
               value={values.patientId}
-              onChange={(e) => setField("patientId", e.target.value)}
-              placeholder="UUID of the patient"
-              autoComplete="off"
-              aria-invalid={Boolean(errorFor("patientId"))}
+              selectedPatient={selectedPatient}
+              onPatientIdChange={(patientId) => setField("patientId", patientId)}
+              onSelectedPatientChange={setSelectedPatient}
+              disabled={submitting}
+              errorMessage={errorFor("patientId")}
             />
-            {errorFor("patientId") ? (
-              <p
-                className="text-sm text-destructive"
-                data-error-field="patientId"
-              >
-                {errorFor("patientId")}
-              </p>
-            ) : null}
           </div>
 
           {vet ? (

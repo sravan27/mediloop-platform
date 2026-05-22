@@ -211,12 +211,20 @@ const DoctorPlatformSection = ({
         />
         
         {(canViewPrescriptions || canPrescribe) && (
-          <SidebarItem
-            icon={<FileText className="w-5 h-5 mr-3" />}
-            label="Prescriptions"
-            isActive={location.pathname.startsWith("/prescriptions")}
-            onClick={() => navigateToLink("/prescriptions")}
-          />
+          <>
+            <SidebarItem
+              icon={<FileText className="w-5 h-5 mr-3" />}
+              label="Prescriptions"
+              isActive={location.pathname.startsWith("/prescriptions")}
+              onClick={() => navigateToLink("/prescriptions")}
+            />
+            <SidebarItem
+              icon={<HeartPulse className="w-5 h-5 mr-3" />}
+              label="Refill requests"
+              isActive={location.pathname.startsWith("/doctor/refill-requests")}
+              onClick={() => navigateToLink("/doctor/refill-requests")}
+            />
+          </>
         )}
       </SidebarSection>
     </div>

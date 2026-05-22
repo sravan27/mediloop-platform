@@ -81,7 +81,8 @@ export class RefillRequestRepository {
          patient_id,
          triggered_by,
          pharmacy_tenant_id,
-         status
+         status,
+         review_status
        )
        VALUES ($1, $2, $3, $4, $5, 'pending_doctor_approval', 'pending_review')
        RETURNING ${COLUMNS}`,

@@ -47,6 +47,27 @@ const COLUMNS = `
   updated_at
 `;
 
+const JOINED_DELIVERY_COLUMNS = `
+  d.id::text                              AS id,
+  d.order_id::text                        AS order_id,
+  d.package_id::text                      AS package_id,
+  d.delivery_provider_id::text            AS delivery_provider_id,
+  d.status,
+  d.delivery_verification_token_hash,
+  d.token_expires_at,
+  d.delivery_qr_file_id::text             AS delivery_qr_file_id,
+  d.recipient_type,
+  d.recipient_name,
+  d.recipient_verified_at,
+  d.picked_up_at,
+  d.delivered_at,
+  d.failed_at,
+  d.failure_reason,
+  d.metadata,
+  d.created_at,
+  d.updated_at
+`;
+
 export interface CreateDeliveryRow {
   orderId: string;
   packageId: string;
@@ -249,6 +270,170 @@ export class DeliveryRepository {
     if (rows.length === 0) return null;
     return rowToDelivery(rows[0] as Record<string, unknown>);
   }
+
+  /**
+   * pending_assignment -> assigned for a delivery provider.
+   */
+  async assignToProvider(
+    input: {
+      deliveryId: string;
+      deliveryProviderId: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<Delivery | null> {
+    const { rows } = await runner.query(
+      `UPDATE deliveries
+          SET status = 'assigned',
+              delivery_provider_id = $2
+        WHERE id = $1
+          AND status = 'pending_assignment'
+          AND (delivery_provider_id IS NULL OR delivery_provider_id = $2)
+        RETURNING ${COLUMNS}`,
+      [input.deliveryId, input.deliveryProviderId],
+    );
+    if (rows.length === 0) return null;
+    return rowToDelivery(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * picked_up -> in_transit (dashboard manual step between scan pickup and deliver).
+   */
+  async markInTransit(
+    input: {
+      deliveryId: string;
+      deliveryProviderId: string;
+    },
+    runner: Querier = postgresService,
+  ): Promise<Delivery | null> {
+    const { rows } = await runner.query(
+      `UPDATE deliveries
+          SET status = 'in_transit'
+        WHERE id = $1
+          AND delivery_provider_id = $2
+          AND status = 'picked_up'
+        RETURNING ${COLUMNS}`,
+      [input.deliveryId, input.deliveryProviderId],
+    );
+    if (rows.length === 0) return null;
+    return rowToDelivery(rows[0] as Record<string, unknown>);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Operational list rows (joined with package + pharmacy tenant name)
+// ---------------------------------------------------------------------------
+
+export interface DeliveryOperationalDbRow {
+  delivery: Delivery;
+  packageReference: string;
+  packageStatus: string;
+  pharmacyTenantName: string;
+  packageMetadata: Record<string, unknown>;
+}
+
+export class DeliveryOperationalQueryRepository {
+  async findOperationalRowById(
+    deliveryId: string,
+    runner: Querier = postgresService,
+  ): Promise<DeliveryOperationalDbRow | null> {
+    const { rows } = await runner.query(
+      `SELECT ${JOINED_DELIVERY_COLUMNS},
+              p.package_reference,
+              p.status AS package_status,
+              p.metadata AS package_metadata,
+              COALESCE(t.name, 'Pharmacy') AS pharmacy_tenant_name
+         FROM deliveries d
+         JOIN packages p ON p.id = d.package_id
+         JOIN public.tenants t ON t.id = p.pharmacy_tenant_id
+        WHERE d.id = $1::uuid
+        LIMIT 1`,
+      [deliveryId],
+    );
+    if (!rows.length) return null;
+    return mapOperationalRow(rows[0] as Record<string, unknown>);
+  }
+
+  async listOperationalForProvider(
+    input: {
+      deliveryProviderId: string;
+      queue: string;
+      limit: number;
+    },
+    runner: Querier = postgresService,
+  ): Promise<DeliveryOperationalDbRow[]> {
+    const queueFilter = buildQueueSql(input.queue, 2);
+    const limitParam = queueFilter.nextParam;
+    const { rows } = await runner.query(
+      `SELECT ${JOINED_DELIVERY_COLUMNS},
+              p.package_reference,
+              p.status AS package_status,
+              p.metadata AS package_metadata,
+              COALESCE(t.name, 'Pharmacy') AS pharmacy_tenant_name
+         FROM deliveries d
+         JOIN packages p ON p.id = d.package_id
+         JOIN public.tenants t ON t.id = p.pharmacy_tenant_id
+        WHERE p.status IN ('sealed', 'picked_up', 'delivered', 'returned')
+          AND (
+            d.delivery_provider_id = $1::uuid
+            OR (
+              d.delivery_provider_id IS NULL
+              AND d.status = 'pending_assignment'
+              AND p.status = 'sealed'
+            )
+          )
+          ${queueFilter.sql}
+        ORDER BY d.updated_at DESC
+        LIMIT $${limitParam}`,
+      [input.deliveryProviderId, ...queueFilter.params, input.limit],
+    );
+    return rows.map((row) =>
+      mapOperationalRow(row as Record<string, unknown>)
+    );
+  }
+}
+
+function buildQueueSql(
+  queue: string,
+  startParam: number,
+): { sql: string; params: unknown[]; nextParam: number } {
+  if (queue === "all") {
+    return { sql: "", params: [], nextParam: startParam + 1 };
+  }
+  let sql = "";
+  const params: unknown[] = [];
+  let p = startParam;
+
+  switch (queue) {
+    case "ready_for_pickup":
+      sql =
+        ` AND d.status IN ('pending_assignment', 'assigned') AND p.status = 'sealed'`;
+      break;
+    case "assigned":
+      sql = ` AND d.status = 'assigned'`;
+      break;
+    case "in_transit":
+      sql = ` AND d.status IN ('picked_up', 'in_transit')`;
+      break;
+    case "completed":
+      sql =
+        ` AND d.status IN ('delivered', 'failed', 'returned_to_pharmacy')`;
+      break;
+    default:
+      break;
+  }
+
+  return { sql, params, nextParam: p + 1 };
+}
+
+function mapOperationalRow(row: Record<string, unknown>): DeliveryOperationalDbRow {
+  const delivery = rowToDelivery(row);
+  return {
+    delivery,
+    packageReference: String(row.package_reference),
+    packageStatus: String(row.package_status),
+    pharmacyTenantName: String(row.pharmacy_tenant_name),
+    packageMetadata: parseJson(row.package_metadata),
+  };
 }
 
 export const deliveryRepository = new DeliveryRepository();

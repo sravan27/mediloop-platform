@@ -106,6 +106,12 @@ export function clearStoredActiveContext(): void {
 
 const PHARMACY_MEMBERSHIP_ROLES = new Set(["pharmacist", "pharmacy_owner"]);
 
+const DELIVERY_MEMBERSHIP_ROLES = new Set([
+  "delivery_admin",
+  "delivery_dispatcher",
+  "delivery_courier",
+]);
+
 export function isPharmacyWorkspaceMembership(
   membership: WorkspaceMembershipContext | null | undefined,
 ): boolean {
@@ -120,6 +126,27 @@ export function pickPharmacyWorkspace(
   memberships: WorkspaceMembershipContext[],
 ): ActiveContextSelection | null {
   const match = memberships.find(isPharmacyWorkspaceMembership);
+  if (!match) return null;
+  return {
+    membershipId: match.membership_id,
+    tenantId: match.tenant_id,
+  };
+}
+
+export function isDeliveryWorkspaceMembership(
+  membership: WorkspaceMembershipContext | null | undefined,
+): boolean {
+  if (!membership?.is_active || membership.status !== "active") return false;
+  const tenantType = membership.tenant.tenant_type?.toLowerCase() ?? "";
+  const role = membership.role?.toLowerCase() ?? "";
+  return tenantType === "delivery_partner" &&
+    DELIVERY_MEMBERSHIP_ROLES.has(role);
+}
+
+export function pickDeliveryWorkspace(
+  memberships: WorkspaceMembershipContext[],
+): ActiveContextSelection | null {
+  const match = memberships.find(isDeliveryWorkspaceMembership);
   if (!match) return null;
   return {
     membershipId: match.membership_id,

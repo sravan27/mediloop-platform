@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/auth/useAuth";
 import PatientSidebar from "./PatientSidebar";
 import DoctorSidebar from "./DoctorSidebar";
 import PharmacistSidebar from "./PharmacistSidebar";
+import DeliverySidebar from "./DeliverySidebar";
 import SuperAdminSidebar from "./SuperAdminSidebar";
 import { PERMISSIONS } from "@/config/permissions";
 
@@ -23,6 +24,10 @@ const Sidebar = () => {
           canViewPrescriptions={hasPermission(PERMISSIONS.PRESCRIPTIONS.VIEW)}
         />
       );
+    case "delivery_admin":
+    case "delivery_dispatcher":
+    case "delivery_courier":
+      return <DeliverySidebar />;
     case "pharmacist":
     case "pharmacy_owner":
       return (

@@ -40,6 +40,10 @@ export function getDashboardRouteByRole(
     case "supplier_admin":
     case "supplier_staff":
       return "/supplier/orders";
+    case "delivery_admin":
+    case "delivery_dispatcher":
+    case "delivery_courier":
+      return "/delivery/orders";
     case "superadmin":
       return dbDashboardRoute || "/superadmin/dashboard";
     case "user":

@@ -737,6 +737,12 @@ export interface PreparationGenericAlternative {
  * `tags` is the de-normalised superset (primary + flags) the UI
  * renders as chips.
  */
+/** How the pharmacy matched stock for a prescription line. */
+export type PreparationStockMatchSource =
+  | "medication_catalog"
+  | "manual_stock"
+  | "unavailable";
+
 export interface PreparationItemAvailability {
   prescriptionItemId: string;
   medicationCode: string;
@@ -751,6 +757,11 @@ export interface PreparationItemAvailability {
 
   hasGenericAlternative: boolean;
   hasPendingSupplierOrder: boolean;
+
+  /** Catalog-linked stock row, manual stock row, or no match. */
+  stockMatchSource: PreparationStockMatchSource;
+  /** True when the matched batch expiry is before today (pharmacy warning). */
+  batchExpired: boolean;
 
   exactStock: PreparationExactStock | null;
   genericAlternatives: PreparationGenericAlternative[];

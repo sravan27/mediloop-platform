@@ -156,6 +156,8 @@ export class PharmacyPreparationService {
       );
     }
 
+    await this.assertPreparationAllowed(existing, prescription);
+
     const items = await this.prescriptionRepo.listItems(prescription.id);
     const preparationStartedAt = new Date().toISOString();
 
@@ -400,6 +402,80 @@ export class PharmacyPreparationService {
   // Guards / helpers
   // ---------------------------------------------------------------------------
 
+  /**
+   * Guards start-preparation: cancelled prescriptions, rejected refills,
+   * and invalid secured-refill artifacts must not enter preparation.
+   */
+  private async assertPreparationAllowed(
+    inbox: PharmacyInboxItem,
+    prescription: NonNullable<
+      Awaited<ReturnType<PrescriptionRepository["findById"]>>
+    >,
+  ): Promise<void> {
+    if (prescription.status === "cancelled") {
+      throw PrescriptionServiceError.conflict(
+        "prescription_cancelled",
+        "This prescription was cancelled and cannot be prepared.",
+        { prescriptionStatus: prescription.status },
+      );
+    }
+
+    if (!inbox.refillRequestId) return;
+
+    const refill = await this.refillRepo.findById(inbox.refillRequestId);
+    if (!refill) {
+      throw PrescriptionServiceError.conflict(
+        "refill_link_broken",
+        "Refill request linked to this inbox row no longer exists.",
+        { refillRequestId: inbox.refillRequestId },
+      );
+    }
+
+    if (
+      refill.status === "rejected" ||
+      refill.status === "cancelled"
+    ) {
+      throw PrescriptionServiceError.conflict(
+        "invalid_refill_status",
+        `Refill request is "${refill.status}" and cannot be prepared.`,
+        { refillStatus: refill.status },
+      );
+    }
+
+    if (refill.status === "pending_doctor_approval") {
+      throw PrescriptionServiceError.conflict(
+        "refill_pending_approval",
+        "Refill request is still awaiting prescriber approval.",
+        { refillStatus: refill.status },
+      );
+    }
+
+    if (refill.securedArtifactId) {
+      const artifact = await this.securedArtifactRepo.findById(
+        refill.securedArtifactId,
+      );
+      const lifecycle = artifact
+        ? toPreparationArtifactLifecycle(
+          resolveArtifactLifecycleStatus(artifact),
+        )
+        : "unavailable";
+      if (
+        lifecycle === "revoked" ||
+        lifecycle === "expired" ||
+        lifecycle === "unavailable"
+      ) {
+        throw PrescriptionServiceError.conflict(
+          "secured_refill_not_valid",
+          "Secured refill authorization is not valid for preparation.",
+          {
+            artifactLifecycleStatus: lifecycle,
+            securedArtifactId: refill.securedArtifactId,
+          },
+        );
+      }
+    }
+  }
+
   private requirePharmacyActor(actor: PrescriptionActor): void {
     if (!actor || !actor.userId || !actor.role) {
       throw PrescriptionServiceError.unauthorized(
@@ -476,7 +552,9 @@ export class PharmacyPreparationService {
         refill.securedArtifactId,
       );
       if (artifact) {
-        artifactLifecycleStatus = resolveArtifactLifecycleStatus(artifact);
+        artifactLifecycleStatus = toPreparationArtifactLifecycle(
+          resolveArtifactLifecycleStatus(artifact),
+        );
       }
     }
 
@@ -486,6 +564,20 @@ export class PharmacyPreparationService {
       artifactLifecycleStatus,
     };
   }
+}
+
+function toPreparationArtifactLifecycle(
+  status: ReturnType<typeof resolveArtifactLifecycleStatus>,
+): PreparationSecuredRefillInfo["artifactLifecycleStatus"] {
+  if (
+    status === "valid" ||
+    status === "revoked" ||
+    status === "superseded" ||
+    status === "expired"
+  ) {
+    return status;
+  }
+  return "unavailable";
 }
 
 function makeKey(code: string, codeSystem: MedicationCodeSystem): string {

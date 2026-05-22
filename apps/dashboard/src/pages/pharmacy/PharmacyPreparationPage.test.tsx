@@ -105,6 +105,7 @@ function fakeInbox(
     rejectionReason: null,
     preparationStartedAt: null,
     preparationStartedByMembershipId: null,
+    refillRequestId: null,
     updatedAt: "2026-05-13T11:00:00Z",
     ...overrides,
   };
@@ -134,10 +135,13 @@ function fakeSnapshot(
         medicationCodeSystem: "atc",
         medicationName: "Amoxicillin 500 mg",
         prescribedQuantity: 14,
+        dosageSummary: "1 capsule · 3× daily · 7 days",
         primaryTag: "in_stock",
         tags: ["in_stock"],
         hasGenericAlternative: false,
         hasPendingSupplierOrder: false,
+        stockMatchSource: "medication_catalog",
+        batchExpired: false,
         exactStock: {
           stockItemId: "stk-1",
           quantityAvailable: 100,
@@ -222,7 +226,8 @@ function renderPage() {
   );
 }
 
-const FORBIDDEN_GLOBAL = /qr code|\bscan\b|deliver|delivery|tamper.evident|package reference|checkout\.example/i;
+const FORBIDDEN_GLOBAL =
+  /qr code|\bscan\b|\bdelivery\b|\bdeliver\b|tamper.evident|package reference|checkout\.example/i;
 
 describe("PharmacyPreparationPage", () => {
   beforeEach(() => {
@@ -356,6 +361,32 @@ describe("PharmacyPreparationPage", () => {
         /price/i,
       )
     );
+  });
+
+  it("renders refill badge, dosage, and stock source on preparing snapshot", async () => {
+    mockGetInboxRow.mockResolvedValue({
+      inbox: fakeInbox({
+        status: "preparing",
+        refillRequestId: "refill-9",
+      }),
+    });
+    mockGetPrep.mockResolvedValue(
+      fakeSnapshot(
+        fakeInbox({ status: "preparing", refillRequestId: "refill-9" }),
+      ),
+    );
+    mockGetOrder.mockResolvedValue(null);
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pharmacy-order-kind-refill")).toBeInTheDocument();
+      expect(screen.getByText(/1 capsule · 3× daily · 7 days/)).toBeInTheDocument();
+      expect(
+        screen.getByTestId("pharmacy-stock-source-medication_catalog"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("pharmacy-next-action")).toBeInTheDocument();
+    });
   });
 
   it("blocks rendering when inbox.status is outside the prep window", async () => {

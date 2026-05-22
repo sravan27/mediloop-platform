@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
-import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
 import { usePharmacyWorkspaceQueryScope } from "@/hooks/auth/useAutoPharmacyOperationalWorkspace";
@@ -380,9 +379,7 @@ export default function PharmacyReorderProposalsPage() {
     <ProtectedRoute
       allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}
     >
-      <PharmacistLayout>
-        <PharmacyReorderProposalsInner />
-      </PharmacistLayout>
+      <PharmacyReorderProposalsInner />
     </ProtectedRoute>
   );
 }

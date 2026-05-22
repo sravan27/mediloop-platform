@@ -7,6 +7,7 @@ import SidebarUserMenu from "./SidebarUserMenu";
 import { useSidebarLogout } from "./hooks/useSidebarLogout";
 import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import PharmacistNavigation from "./pharmacy/PharmacistNavigation";
+import { SidebarNavScrollArea } from "./SidebarNavScrollArea";
 import ProfessionalDashboardModeToggle from "./ProfessionalDashboardModeToggle";
 import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
 import { cn } from "@/lib/utils";
@@ -101,14 +102,14 @@ const PharmacistSidebar = ({
     >
       <SidebarBrand />
       
-      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
-        <PharmacistNavigation 
+      <SidebarNavScrollArea>
+        <PharmacistNavigation
           canViewProducts={canViewProducts}
           canEditProducts={canEditProducts}
           canManagePrescriptions={canManagePrescriptions}
           canViewPrescriptions={true}
         />
-      </div>
+      </SidebarNavScrollArea>
       
       <SidebarUserMenu
         profile={profile}

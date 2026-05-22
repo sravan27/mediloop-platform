@@ -8,6 +8,7 @@ import { useSidebarLogout } from "./hooks/useSidebarLogout";
 import { useSidebarUserProfile } from "./hooks/useSidebarUserProfile";
 import DoctorPlatformSection from "./doctor/DoctorPlatformSection";
 import DoctorAdminSection from "./doctor/DoctorAdminSection";
+import { SidebarNavScrollArea } from "./SidebarNavScrollArea";
 import ProfessionalDashboardModeToggle from "./ProfessionalDashboardModeToggle";
 import { chatAppSidebarShellClass } from "@/lib/chatAppChrome";
 import { cn } from "@/lib/utils";
@@ -56,14 +57,14 @@ const DoctorSidebar = ({
       )}
     >
       <SidebarBrand />
-      <div className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7">
+      <SidebarNavScrollArea>
         <DoctorPlatformSection
           canPrescribe={canPrescribe}
           canViewPrescriptions={canViewPrescriptions}
         />
         <div className="mt-4" />
         <DoctorAdminSection />
-      </div>
+      </SidebarNavScrollArea>
       <SidebarUserMenu
         profile={profile}
         userRole={profile?.role ?? authRole ?? "doctor"}

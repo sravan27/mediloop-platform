@@ -6,8 +6,30 @@ import type {
   PreparationGenericAlternative,
   PreparationItemAvailability,
   PreparationPrimaryTag,
+  PreparationStockMatchSource,
   PrescriptionItem,
 } from "../types/index.ts";
+
+function resolveStockMatchSource(
+  exactStock: PharmacyStockItem | null,
+  isDiscontinued: boolean,
+): PreparationStockMatchSource {
+  if (isDiscontinued || exactStock == null) return "unavailable";
+  return exactStock.medicationCatalogId
+    ? "medication_catalog"
+    : "manual_stock";
+}
+
+/** UTC date comparison — expiry on or before today counts as expired. */
+export function isBatchExpired(expiryDate: string | null): boolean {
+  if (!expiryDate) return false;
+  const exp = new Date(expiryDate);
+  if (Number.isNaN(exp.getTime())) return false;
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  exp.setUTCHours(0, 0, 0, 0);
+  return exp.getTime() <= today.getTime();
+}
 
 /**
  * Pure helpers that decide what availability tag(s) apply to a single
@@ -145,6 +167,9 @@ export function computeItemAvailability(
     }),
   );
 
+  const stockMatchSource = resolveStockMatchSource(exactStock, isDiscontinued);
+  const batchExpired = exactStock != null && isBatchExpired(exactStock.expiryDate);
+
   return {
     prescriptionItemId: item.id,
     medicationCode: item.medicationCode,
@@ -156,6 +181,8 @@ export function computeItemAvailability(
     tags,
     hasGenericAlternative,
     hasPendingSupplierOrder,
+    stockMatchSource,
+    batchExpired,
     exactStock: exactStockDto,
     genericAlternatives: genericDtos,
     expectedRestockDate,

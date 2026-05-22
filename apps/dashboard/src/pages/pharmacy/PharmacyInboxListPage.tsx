@@ -45,6 +45,11 @@ import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { PharmacyInboxStatusBadge } from "@/components/prescriptions/PharmacyInboxStatusBadge";
 import { PharmacyInboxRowActions } from "@/components/prescriptions/PharmacyInboxRowActions";
+import { PharmacyOrderKindBadge } from "@/components/prescriptions/PharmacyOrderKindBadge";
+import {
+  formatPharmacyPatientReference,
+  pharmacyInboxNextAction,
+} from "@/lib/pharmacy/pharmacyQueueDisplay";
 import {
   listPharmacyInbox,
   type ApiPharmacyInboxItem,
@@ -171,9 +176,10 @@ function PharmacyInboxListInner() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Inbox ID</TableHead>
+                    <TableHead>Type</TableHead>
                     <TableHead>Patient</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Next step</TableHead>
                     <TableHead>Routed</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -181,14 +187,24 @@ function PharmacyInboxListInner() {
                 <TableBody>
                   {items.map((row) => (
                     <TableRow key={row.id} data-inbox-id={row.id}>
-                      <TableCell className="font-mono text-xs">
-                        {row.id.slice(0, 8)}…
+                      <TableCell>
+                        <PharmacyOrderKindBadge
+                          refillRequestId={row.refillRequestId}
+                        />
                       </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {row.patientId ? `${row.patientId.slice(0, 8)}…` : "—"}
+                      <TableCell className="text-sm">
+                        {formatPharmacyPatientReference(row.patientId)}
                       </TableCell>
                       <TableCell>
                         <PharmacyInboxStatusBadge status={row.status} />
+                      </TableCell>
+                      <TableCell className="max-w-[200px] text-xs text-muted-foreground">
+                        {
+                          pharmacyInboxNextAction(
+                            row.status,
+                            Boolean(row.refillRequestId),
+                          ).label
+                        }
                       </TableCell>
                       <TableCell className="text-sm">
                         {formatDate(row.createdAt)}

@@ -110,12 +110,12 @@ const PharmacistNavigation = ({
         {canViewPrescriptions && (
           <SidebarLink
             icon={<FileText className="h-4 w-4" />}
-            label="Prescriptions"
-            onClick={() =>
-              navigateToLink("/dashboard?view=pharmacy&section=prescriptions")}
+            label="Prescription inbox"
+            onClick={() => navigate(PHARMACY_OPERATIONAL_NAV.prescriptionInbox.path)}
             active={
-              location.pathname === DASHBOARD_BASE &&
-              location.search.includes("section=prescriptions")
+              activeOperationsItem === "prescriptionInbox" ||
+              (location.pathname === DASHBOARD_BASE &&
+                location.search.includes("section=prescriptions"))
             }
           />
         )}

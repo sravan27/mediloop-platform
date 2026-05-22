@@ -11,7 +11,6 @@ import {
   CatalogDetailTabs,
 } from "@mediloop/catalog-ui";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
-import PharmacistLayout from "@/components/layout/PharmacistLayout";
 import { usePharmacyOperationalApi } from "@/hooks/auth/useWorkspaceContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -271,9 +270,7 @@ function PharmacyMarketplaceProductDetailInner() {
 export default function PharmacyMarketplaceProductDetailPage() {
   return (
     <ProtectedRoute allowedRoles={["pharmacist", "pharmacy_owner", "superadmin"]}>
-      <PharmacistLayout>
-        <PharmacyMarketplaceProductDetailInner />
-      </PharmacistLayout>
+      <PharmacyMarketplaceProductDetailInner />
     </ProtectedRoute>
   );
 }

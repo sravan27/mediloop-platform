@@ -179,9 +179,18 @@ export function ChatWindow({
     conversation?.patientMeta?.trim() ||
     fallbackMeta;
 
+  if (!conversation) {
+    return (
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center bg-white text-center text-slate-500">
+        <p className="text-sm font-medium text-slate-700">Select a conversation</p>
+      </main>
+    );
+  }
+
+  const peerUserId = conversation.counterpartUserId;
   const rows: React.ReactNode[] = [];
   let lastDay: number | null = null;
-  const otherName = conversation?.patientName ?? "—";
+  const otherName = conversation.patientName ?? "—";
   messages.forEach((m) => {
     const d = startOfDay(new Date(m.created_at));
     const day = d.getTime();
@@ -205,14 +214,6 @@ export function ChatWindow({
       />,
     );
   });
-
-  if (!conversation) {
-    return (
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center bg-white text-center text-slate-500">
-        <p className="text-sm font-medium text-slate-700">Select a conversation</p>
-      </main>
-    );
-  }
 
   return (
     <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-white">

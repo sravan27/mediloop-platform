@@ -29,6 +29,7 @@ import {
 import {
   computeItemAvailability,
   computeOverallStatus,
+  isBatchExpired,
   type ComputeItemAvailabilityInput,
 } from "../../../backend/modules/prescriptions/services/availabilityComputer.ts";
 import type {
@@ -72,6 +73,7 @@ function fakeStock(
   return {
     id: "stock-1",
     pharmacyTenantId: "pharm-1",
+    medicationCatalogId: "catalog-1",
     medicationCode: "12345",
     medicationCodeSystem: "CIS",
     medicationName: "Doliprane 1000mg",
@@ -393,15 +395,55 @@ function asItem(
     medicationCodeSystem: "CIS",
     medicationName: "x",
     prescribedQuantity: 1,
+    dosageSummary: "—",
     primaryTag,
     tags: [primaryTag],
     hasGenericAlternative: false,
     hasPendingSupplierOrder: false,
+    stockMatchSource: "unavailable",
+    batchExpired: false,
     exactStock: null,
     genericAlternatives: [],
     expectedRestockDate: null,
   };
 }
+
+Deno.test("computeItemAvailability — catalog-linked stock → medication_catalog", () => {
+  const out = computeItemAvailability(defaultInput());
+  assertEquals(out.stockMatchSource, "medication_catalog");
+  assertEquals(out.batchExpired, false);
+});
+
+Deno.test("computeItemAvailability — manual stock without catalog id", () => {
+  const out = computeItemAvailability(
+    defaultInput({
+      exactStock: fakeStock({ medicationCatalogId: null }),
+    }),
+  );
+  assertEquals(out.stockMatchSource, "manual_stock");
+});
+
+Deno.test("computeItemAvailability — no exact stock → unavailable", () => {
+  const out = computeItemAvailability(
+    defaultInput({ exactStock: null }),
+  );
+  assertEquals(out.stockMatchSource, "unavailable");
+});
+
+Deno.test("computeItemAvailability — expired batch flagged", () => {
+  const out = computeItemAvailability(
+    defaultInput({
+      exactStock: fakeStock({ expiryDate: "2020-06-01" }),
+    }),
+  );
+  assertEquals(out.batchExpired, true);
+});
+
+Deno.test("isBatchExpired — past date true, future false", () => {
+  assertEquals(isBatchExpired("2020-01-01"), true);
+  assertEquals(isBatchExpired("2099-12-31"), false);
+  assertEquals(isBatchExpired(null), false);
+});
 
 Deno.test("computeOverallStatus — all in_stock → ready_to_assemble", () => {
   assertStrictEquals(

@@ -50,6 +50,8 @@ export interface ApiPharmacyInboxItem {
   rejectionReason: string | null;
   preparationStartedAt: string | null;
   preparationStartedByMembershipId: string | null;
+  /** Set when inbox row originates from an approved refill (migration_083). */
+  refillRequestId: string | null;
   updatedAt: string;
 }
 
@@ -100,6 +102,11 @@ export interface ApiPreparationGenericAlternative {
   reimbursementRate: number | null;
 }
 
+export type PreparationStockMatchSource =
+  | "medication_catalog"
+  | "manual_stock"
+  | "unavailable";
+
 export interface ApiPreparationItemAvailability {
   prescriptionItemId: string;
   medicationCode: string;
@@ -111,6 +118,8 @@ export interface ApiPreparationItemAvailability {
   tags: PreparationAvailabilityTag[];
   hasGenericAlternative: boolean;
   hasPendingSupplierOrder: boolean;
+  stockMatchSource: PreparationStockMatchSource;
+  batchExpired: boolean;
   exactStock: ApiPreparationExactStock | null;
   genericAlternatives: ApiPreparationGenericAlternative[];
   expectedRestockDate: string | null;

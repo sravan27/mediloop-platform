@@ -78,6 +78,19 @@ describe("PharmacistNavigation", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/marketplace-products");
   });
 
+  it("navigates to prescription inbox from sidebar", async () => {
+    const user = userEvent.setup();
+    renderNav("/dashboard?view=pharmacy&section=dashboard");
+    await user.click(screen.getByText("Prescription inbox"));
+    expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/prescriptions");
+  });
+
+  it("highlights prescription inbox when on /pharmacy/prescriptions", () => {
+    renderNav("/pharmacy/prescriptions");
+    const inboxBtn = screen.getByText("Prescription inbox").closest("button");
+    expect(inboxBtn?.className).toMatch(/bg-violet-50|text-violet-700/);
+  });
+
   it("highlights inventory when on /pharmacy/inventory", () => {
     renderNav("/pharmacy/inventory");
     const inventoryBtn = screen.getByText("Inventory").closest("button");

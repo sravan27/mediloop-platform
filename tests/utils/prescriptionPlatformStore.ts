@@ -253,6 +253,7 @@ function fakeStock(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockIte
   return {
     id: PLATFORM_IDS.STOCK_ID,
     pharmacyTenantId: PLATFORM_IDS.PHARMACY_TENANT,
+    medicationCatalogId: null,
     medicationCode: "MED-EXACT",
     medicationCodeSystem: "CIS",
     medicationName: "Doliprane 1000mg",
@@ -324,6 +325,14 @@ function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
     orderId: PLATFORM_IDS.ORDER_ID,
     packageId: PLATFORM_IDS.PACKAGE_ID,
     deliveryProviderId: null,
+    assignedCourierUserId: null,
+    assignedByUserId: null,
+    assignedAt: null,
+    assignmentConfirmedAt: null,
+    serviceLevel: null,
+    promisedBy: null,
+    slaAcceptedAt: null,
+    slaStatus: null,
     status: "pending_assignment",
     deliveryVerificationTokenHash: "pending-hash",
     tokenExpiresAt: future,
@@ -508,10 +517,19 @@ export function buildPlatformHarness(store: PlatformStore): PlatformHarness {
     findPendingSupplierOrderInfo: () => Promise.resolve(new Map()),
   };
 
+  const preparationRefillRepo = {
+    findById: () => Promise.resolve(null),
+  };
+  const preparationSecuredArtifactRepo = {
+    findActiveByPrescriptionId: () => Promise.resolve(null),
+  };
+
   const preparationService = new PharmacyPreparationService(
     inboxRepo as never,
     prescriptionRepo as never,
     preparationStockRepo as never,
+    preparationRefillRepo as never,
+    preparationSecuredArtifactRepo as never,
     { appendEvent: () => Promise.resolve() } as never,
     () => Promise.resolve(),
     tx,

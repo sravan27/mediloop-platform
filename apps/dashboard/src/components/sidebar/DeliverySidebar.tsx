@@ -1,4 +1,4 @@
-import SidebarNavScrollArea from "./SidebarNavScrollArea";
+import { SidebarNavScrollArea } from "./SidebarNavScrollArea";
 import DeliveryNavigation from "./delivery/DeliveryNavigation";
 
 const DeliverySidebar = () => {

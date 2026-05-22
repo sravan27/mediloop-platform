@@ -76,7 +76,8 @@ export interface RefillNotificationHandlerOptions {
 }
 
 interface RefillPayload {
-  refillRequestId: string;
+  reminderSweep?: boolean;
+  refillRequestId: string | null;
   recurringPlanId: string | null;
   prescriptionId: string | null;
   patientId: string | null;
@@ -92,12 +93,13 @@ interface RefillPayload {
 
 function parsePayload(record: OutboxRecord): RefillPayload {
   const p = record.payload ?? {};
+  const reminderSweep = p.reminderSweep === true;
+  const refillRequestId = reminderSweep
+    ? stringField(p.refillRequestId) ?? null
+    : requireString(p.refillRequestId, "refillRequestId", record);
   return {
-    refillRequestId: requireString(
-      p.refillRequestId,
-      "refillRequestId",
-      record,
-    ),
+    reminderSweep,
+    refillRequestId,
     recurringPlanId: stringField(p.recurringPlanId) ?? null,
     prescriptionId: stringField(p.prescriptionId) ?? null,
     patientId: stringField(p.patientId) ?? null,
@@ -116,7 +118,7 @@ interface NotificationData {
   kind: string;
   eventType: string;
   recipient: "patient" | "prescriber" | "pharmacy";
-  refillRequestId: string;
+  refillRequestId: string | null;
   recurringPlanId: string | null;
   prescriptionId: string | null;
   pharmacyTenantId: string | null;
@@ -211,16 +213,29 @@ async function notifyReminderDue(
     );
   }
 
-  const patientCopy = {
-    title: "Refill reminder",
-    body:
-      "Your medication is running low. We've drafted a refill request for your prescriber to approve.",
-  };
-  const prescriberCopy = {
-    title: "Refill needed for your patient",
-    body:
-      "A patient on a recurring prescription is approaching depletion. A refill request is awaiting your decision.",
-  };
+  const sweepOnly = parsed.reminderSweep === true;
+  const patientCopy = sweepOnly
+    ? {
+      title: "Refill reminder",
+      body:
+        "Your medication supply may run low soon. Contact your prescriber or pharmacy if you need a refill.",
+    }
+    : {
+      title: "Refill reminder",
+      body:
+        "Your medication is running low. We've drafted a refill request for your prescriber to approve.",
+    };
+  const prescriberCopy = sweepOnly
+    ? {
+      title: "Refill may be needed soon",
+      body:
+        "A patient on a recurring prescription is approaching the estimated depletion window. Review when appropriate.",
+    }
+    : {
+      title: "Refill needed for your patient",
+      body:
+        "A patient on a recurring prescription is approaching depletion. A refill request is awaiting your decision.",
+    };
 
   await send(parsed.patientId, {
     category: "refill",

@@ -49,8 +49,23 @@ export interface RecurringPrescriptionPlan {
   securedRefillMode: SecuredRefillMode;
   notes: string | null;
 
+  /** Set by scheduling reminder sweep when a reminder is emitted. */
+  lastReminderSentAt: string | null;
+  /** Date window (`nextRefillDueDate`) covered by the last sweep reminder. */
+  lastReminderDueDate: string | null;
+
   createdAt: string;
   updatedAt: string;
+}
+
+/** Read-model enrichment for prescriber/admin recurring plan UIs. */
+export interface RecurringPlanReminderVisibility {
+  reminderDueSoon: boolean;
+  manualReviewRequired: boolean;
+  lastReminderSentAt: string | null;
+  nextRefillDueDate: string | null;
+  estimatedRunOutDate: string | null;
+  schedulingConfidence: string | null;
 }
 
 /** `POST /api/prescriptions/:prescriptionId/items/:itemId/recurring-plan`. */

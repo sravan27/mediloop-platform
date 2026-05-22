@@ -44,6 +44,10 @@ import {
   computeRefillSchedulingHint,
   type RefillSchedulingPreviewBody,
 } from "../scheduling/refillScheduling.ts";
+import {
+  buildPlanReminderVisibility,
+  buildReminderVisibilityMap,
+} from "../services/recurringPlanReminderVisibility.ts";
 
 const PRESCRIBER_ROLES = ["doctor", "veterinarian"];
 const PLAN_READER_ROLES = ["patient", "doctor", "veterinarian", "superadmin"];
@@ -214,9 +218,17 @@ export function getPlanHandler() {
         };
         return;
       }
+      const item = await prescriptionRepository.findItemById(
+        plan.prescriptionItemId,
+      );
+      const reminderVisibility = buildPlanReminderVisibility({
+        plan,
+        item,
+        prescription,
+      });
       ctx.response.status = 200;
       ctx.response.type = "json";
-      ctx.response.body = { plan };
+      ctx.response.body = { plan, reminderVisibility };
     } catch (err) {
       writeError(ctx, err);
     }
@@ -487,9 +499,21 @@ export function listPlansForActorHandler() {
         return;
       }
 
+      const { prescriptionRepository } = await import(
+        "../repositories/prescriptionRepository.ts"
+      );
+      const visibilityByPlanId = await buildReminderVisibilityMap(
+        plans,
+        prescriptionRepository,
+      );
+      const plansWithVisibility = plans.map((plan) => ({
+        ...plan,
+        reminderVisibility: visibilityByPlanId.get(plan.id)!,
+      }));
+
       ctx.response.status = 200;
       ctx.response.type = "json";
-      ctx.response.body = { plans };
+      ctx.response.body = { plans: plansWithVisibility };
     } catch (err) {
       writeError(ctx, err);
     }

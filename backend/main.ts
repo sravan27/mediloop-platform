@@ -18,6 +18,8 @@ import { passwordResetRoutes } from "./modules/auth/routes/passwordReset.ts";
 import { accountManagementRoutes } from "./modules/auth/routes/accountManagement.ts";
 import { tokenRotationService } from "./modules/auth/services/tokenRotationService.ts";
 import { lowStockDetectionService } from "./modules/prescriptions/services/lowStockDetectionService.ts";
+import { refillSchedulingReminderSweepService } from "./modules/prescriptions/services/refillSchedulingReminderSweepService.ts";
+import { isRefillReminderSweepEnabled } from "./modules/prescriptions/config/refillReminderSweepConfig.ts";
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
@@ -424,6 +426,22 @@ if (Deno.env.get("LOW_STOCK_SWEEP_DISABLED") !== "1") {
       }
     } catch (err) {
       console.error("[LowStock] Sweep failed:", err);
+    }
+  });
+}
+
+if (isRefillReminderSweepEnabled()) {
+  console.log(
+    "[RefillReminderSweep] Starting daily scheduling-hint reminder sweep",
+  );
+  Deno.cron("Refill Reminder Sweep", "15 6 * * *", async () => {
+    try {
+      const result = await refillSchedulingReminderSweepService.runSweep();
+      if (result.emitted > 0 || result.errors.length > 0) {
+        console.info("[RefillReminderSweep] Sweep complete", result);
+      }
+    } catch (err) {
+      console.error("[RefillReminderSweep] Sweep failed:", err);
     }
   });
 }

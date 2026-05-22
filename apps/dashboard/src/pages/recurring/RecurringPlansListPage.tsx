@@ -45,6 +45,7 @@ import { EmptyState } from "@/components/prescriptions/EmptyState";
 import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
+import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
   listRecurringPlans,
@@ -192,6 +193,8 @@ function RecurringPlansListInner() {
                     <TableHead>Refills used</TableHead>
                     <TableHead>Secured refill</TableHead>
                     <TableHead>Next eligible refill</TableHead>
+                    <TableHead>Reminder</TableHead>
+                    <TableHead>Last reminder</TableHead>
                     <TableHead className="text-right">Open</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -233,6 +236,28 @@ function RecurringPlansListInner() {
                       </TableCell>
                       <TableCell>
                         {formatDate(plan.nextEligibleRefillDate)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {plan.reminderVisibility?.reminderDueSoon ? (
+                            <Badge variant="secondary">Due soon</Badge>
+                          ) : null}
+                          {plan.reminderVisibility?.manualReviewRequired ? (
+                            <Badge variant="outline">Manual review</Badge>
+                          ) : null}
+                          {!plan.reminderVisibility?.reminderDueSoon &&
+                          !plan.reminderVisibility?.manualReviewRequired ? (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {formatDate(
+                          plan.reminderVisibility?.lastReminderSentAt ??
+                            plan.lastReminderSentAt,
+                        )}
                       </TableCell>
                       <TableCell className="text-right">
                         <Link

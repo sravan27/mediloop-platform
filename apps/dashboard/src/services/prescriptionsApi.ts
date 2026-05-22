@@ -137,6 +137,15 @@ export type RecurringPlanStatus =
   | "ended"
   | "cancelled";
 
+export interface ApiRecurringPlanReminderVisibility {
+  reminderDueSoon: boolean;
+  manualReviewRequired: boolean;
+  lastReminderSentAt: string | null;
+  nextRefillDueDate: string | null;
+  estimatedRunOutDate: string | null;
+  schedulingConfidence: string | null;
+}
+
 export interface ApiRecurringPlan {
   id: string;
   prescriptionId: string;
@@ -153,8 +162,11 @@ export interface ApiRecurringPlan {
   requiresDoctorApprovalEachTime: boolean;
   securedRefillMode?: "inherit" | "required" | "off";
   notes: string | null;
+  lastReminderSentAt?: string | null;
+  lastReminderDueDate?: string | null;
   createdAt: string;
   updatedAt: string;
+  reminderVisibility?: ApiRecurringPlanReminderVisibility;
 }
 
 export type RefillRequestStatus =
@@ -369,11 +381,17 @@ export async function previewRefillScheduling(
 export async function getRecurringPlan(
   planId: string,
 ): Promise<ApiRecurringPlan> {
-  const body = await fetchJson<{ plan: ApiRecurringPlan }>(
+  const body = await fetchJson<{
+    plan: ApiRecurringPlan;
+    reminderVisibility?: ApiRecurringPlanReminderVisibility;
+  }>(
     `${MEDILOOP_API_BASE}/api/recurring-plans/${encodeURIComponent(planId)}`,
     { method: "GET" },
   );
-  return body.plan;
+  return {
+    ...body.plan,
+    reminderVisibility: body.reminderVisibility ?? body.plan.reminderVisibility,
+  };
 }
 
 // ---------------------------------------------------------------------------

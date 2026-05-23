@@ -1,5 +1,6 @@
 
 import { type Config } from "tailwindcss";
+import { mediloopThemeExtend } from "@mediloop/design-tokens/tailwind/preset-v3";
 
 export default {
   darkMode: ["class"],
@@ -19,7 +20,9 @@ export default {
       },
     },
     extend: {
+      ...(mediloopThemeExtend ?? {}),
       colors: {
+        ...(mediloopThemeExtend?.colors ?? {}),
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -81,6 +84,7 @@ export default {
         "mediloop-active-thread": "inset 4px 0 0 #5B21FF",
       },
       borderRadius: {
+        ...(mediloopThemeExtend?.borderRadius ?? {}),
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",

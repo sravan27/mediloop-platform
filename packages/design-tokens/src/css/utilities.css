@@ -1,0 +1,49 @@
+/**
+ * Optional Mediloop utility classes (website-aligned).
+ * Apps may use Tailwind `ml-*` colors instead; these mirror legacy website classes.
+ */
+@layer utilities {
+  .ml-gradient-brand {
+    background-image: var(--ml-gradient-brand);
+  }
+
+  .ml-gradient-hero-light {
+    background-image: var(--ml-gradient-hero-light);
+  }
+
+  .ml-gradient-feature-teal {
+    background-image: var(--ml-gradient-feature-teal);
+  }
+
+  .ml-gradient-feature-blue {
+    background-image: var(--ml-gradient-feature-blue);
+  }
+
+  .ml-gradient-feature-green {
+    background-image: var(--ml-gradient-feature-green);
+  }
+
+  .ml-gradient-feature-purple {
+    background-image: var(--ml-gradient-feature-purple);
+  }
+
+  .ml-gradient-marketplace {
+    background-image: var(--ml-gradient-marketplace);
+  }
+
+  .ml-shadow-card {
+    box-shadow: var(--ml-shadow-card);
+  }
+
+  .ml-shadow-elevated {
+    box-shadow: var(--ml-shadow-elevated);
+  }
+
+  .ml-text-brand {
+    color: rgb(var(--ml-teal-600));
+  }
+
+  .ml-bg-catalog-hover:hover {
+    background-color: rgb(var(--ml-catalog-hover));
+  }
+}

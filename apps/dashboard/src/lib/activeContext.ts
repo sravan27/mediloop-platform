@@ -1,4 +1,7 @@
-import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
+import {
+  isDeliveryLikeRole,
+  isPharmacistLikeRole,
+} from "@/utils/auth/professionalRoles";
 
 /**
  * API origin for Mediloop Deno routes.
@@ -164,10 +167,16 @@ export function resolveProfessionalRoleHint(
 ): string | null {
   const jwt = jwtRole?.trim().toLowerCase() || null;
   if (jwt && isPharmacistLikeRole(jwt)) return jwt;
+  if (jwt && isDeliveryLikeRole(jwt)) return jwt;
 
   const pharmacyMembership = memberships.find(isPharmacyWorkspaceMembership);
   if (pharmacyMembership?.role) {
     return pharmacyMembership.role.toLowerCase();
+  }
+
+  const deliveryMembership = memberships.find(isDeliveryWorkspaceMembership);
+  if (deliveryMembership?.role) {
+    return deliveryMembership.role.toLowerCase();
   }
 
   return jwt;

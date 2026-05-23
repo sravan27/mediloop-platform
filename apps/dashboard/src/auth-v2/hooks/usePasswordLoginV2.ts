@@ -2,6 +2,7 @@ import { useState } from "react";
 import { authClient } from "@/services/authClient";
 import { toast } from "@/components/ui/use-toast";
 import { resolvePostLoginPath } from "@/lib/auth/resolvePostLoginPath";
+import { fetchMyContexts } from "@/lib/activeContext";
 import {
   isConnectivityError,
   isLikelyConnectivityFailure,
@@ -45,9 +46,18 @@ export const usePasswordLoginV2 = () => {
         typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("returnTo")
           : null;
+      let memberships: Awaited<ReturnType<typeof fetchMyContexts>>["memberships"] =
+        [];
+      try {
+        const contexts = await fetchMyContexts();
+        memberships = contexts.memberships ?? [];
+      } catch {
+        // Fall back to JWT role only when contexts are unavailable.
+      }
       const destination = resolvePostLoginPath({
         returnTo,
         role: response.user?.role,
+        memberships,
       });
       window.location.href = destination;
       

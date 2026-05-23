@@ -285,12 +285,11 @@ const AppRoutes = () => {
             element={<DeliveryOrderDetailPage />}
           />
           <Route path="/delivery/drivers" element={<DeliveryDriversPage />} />
+          <Route path="/delivery/scan" element={<DeliveryScanPage />} />
         </Route>
       </Route>
-      {/* Delivery-provider scan page — intentionally OUTSIDE the
-          authenticated shell. External drivers use `x-delivery-provider-key`;
-          logged-in couriers can open the same URL from the delivery sidebar. */}
-      <Route path="/delivery/scan" element={<DeliveryScanPage />} />
+      {/* External carrier scan (no Mediloop login) — provider API key only */}
+      <Route path="/delivery/provider-scan" element={<DeliveryScanPage />} />
       {/* Supplier B2B portal — Track A P3 (separate layout, supplier roles only). */}
       <Route
         element={

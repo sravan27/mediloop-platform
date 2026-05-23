@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { useAuth } from "@/hooks/auth/useAuth";
-import { isDeliveryLikeRole } from "@/utils/auth/professionalRoles";
-import { ClipboardList, ScanLine, Truck } from "lucide-react";
+import { ClipboardList, Home, Settings, Users } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
 import SidebarLink from "../SidebarLink";
@@ -10,15 +8,20 @@ import SidebarCollapsibleItem from "../SidebarCollapsibleItem";
 import SidebarSubItem from "../SidebarSubItem";
 import {
   DELIVERY_OPERATIONAL_NAV,
+  DELIVERY_ORDERS_HOME,
   deliveryOperationalNavItemForPath,
   isDeliveryOperationalPath,
 } from "@/lib/navigation/deliveryOperationalNav";
+import { isDeliveryLikeRole } from "@/utils/auth/professionalRoles";
 
-const DeliveryNavigation = () => {
+const DeliveryNavigation = ({
+  roleForNav,
+}: {
+  roleForNav: string;
+}) => {
   const location = useLocation();
-  const { userRole } = useAuth();
   const navRole =
-    userRole && isDeliveryLikeRole(userRole) ? userRole : "delivery_courier";
+    roleForNav && isDeliveryLikeRole(roleForNav) ? roleForNav : "delivery_courier";
   const { navigateToLink, isLinkActive } = useSidebarNavigation(navRole);
 
   const [isOperationsOpen, setIsOperationsOpen] = useState(false);
@@ -28,21 +31,33 @@ const DeliveryNavigation = () => {
   );
   const opsActive = activeOps !== null || isDeliveryOperationalPath(location.pathname);
 
+  const showDrivers =
+    navRole === "delivery_admin" || navRole === "delivery_dispatcher";
+
   useEffect(() => {
     if (opsActive) setIsOperationsOpen(true);
   }, [opsActive]);
 
   return (
     <>
-      <SidebarSection title="DELIVERY">
+      <SidebarSection title="PLATFORM">
         <SidebarLink
-          icon={<Truck className="h-4 w-4" />}
-          label="All deliveries"
-          onClick={() => navigateToLink("/delivery/orders")}
+          icon={<Home className="h-4 w-4" />}
+          label="Deliveries home"
+          onClick={() => navigateToLink(DELIVERY_ORDERS_HOME)}
           active={
             location.pathname === "/delivery/orders" && !location.search
           }
         />
+
+        {showDrivers ? (
+          <SidebarLink
+            icon={<Users className="h-4 w-4" />}
+            label="Drivers"
+            onClick={() => navigateToLink("/delivery/drivers")}
+            active={location.pathname.startsWith("/delivery/drivers")}
+          />
+        ) : null}
 
         <SidebarCollapsibleItem
           icon={<ClipboardList className="h-4 w-4" />}
@@ -68,14 +83,18 @@ const DeliveryNavigation = () => {
             />
           ))}
         </SidebarCollapsibleItem>
-
-        <SidebarLink
-          icon={<ScanLine className="h-4 w-4" />}
-          label="QR scan tool"
-          onClick={() => navigateToLink("/delivery/scan")}
-          active={location.pathname === "/delivery/scan"}
-        />
       </SidebarSection>
+
+      <div className="mt-8">
+        <SidebarSection title="SETTINGS">
+          <SidebarLink
+            icon={<Settings className="h-4 w-4" />}
+            label="Account"
+            onClick={() => navigateToLink("/account")}
+            active={location.pathname === "/account"}
+          />
+        </SidebarSection>
+      </div>
     </>
   );
 };

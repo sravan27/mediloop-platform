@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ClipboardList, ScanLine, Truck, Users } from "lucide-react";
+import { ClipboardList, ScanLine } from "lucide-react";
 
 export type DeliveryOperationalNavItem = {
   id: string;
@@ -9,13 +9,8 @@ export type DeliveryOperationalNavItem = {
   queue?: string;
 };
 
+/** Operations sub-nav (home + drivers live under PLATFORM). */
 export const DELIVERY_OPERATIONAL_NAV: DeliveryOperationalNavItem[] = [
-  {
-    id: "orders",
-    label: "Deliveries",
-    path: "/delivery/orders",
-    icon: Truck,
-  },
   {
     id: "ready",
     label: "Ready for pickup",
@@ -31,6 +26,8 @@ export const DELIVERY_OPERATIONAL_NAV: DeliveryOperationalNavItem[] = [
   },
 ];
 
+export const DELIVERY_ORDERS_HOME = "/delivery/orders";
+
 export function isDeliveryOperationalPath(pathname: string): boolean {
   return pathname === "/delivery/orders" ||
     pathname.startsWith("/delivery/orders/") ||
@@ -44,7 +41,7 @@ export function deliveryOperationalNavItemForPath(
   search: string,
 ): DeliveryOperationalNavItem | null {
   if (pathname.startsWith("/delivery/orders/")) {
-    return DELIVERY_OPERATIONAL_NAV[0];
+    return null;
   }
   if (pathname === "/delivery/drivers" || pathname.startsWith("/delivery/drivers/")) {
     return DELIVERY_OPERATIONAL_NAV.find((i) => i.id === "drivers") ?? null;
@@ -57,7 +54,7 @@ export function deliveryOperationalNavItemForPath(
     if (queue === "ready_for_pickup") {
       return DELIVERY_OPERATIONAL_NAV.find((i) => i.id === "ready") ?? null;
     }
-    return DELIVERY_OPERATIONAL_NAV[0];
+    return null;
   }
   return null;
 }

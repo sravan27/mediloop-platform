@@ -1,7 +1,10 @@
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { useWorkspaceContext } from "@/hooks/auth/useWorkspaceContext";
+import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
 
 export default function WorkspaceSwitcher() {
+  const navigate = useNavigate();
   const { memberships, activeContext, setActiveContext, isLoading } =
     useWorkspaceContext();
 
@@ -31,6 +34,7 @@ export default function WorkspaceSwitcher() {
           membershipId: match.membership_id,
           tenantId: match.tenant_id,
         });
+        navigate(getDashboardRouteByRole(match.role), { replace: true });
       }}
     >
       {activeMemberships.map((m) => (

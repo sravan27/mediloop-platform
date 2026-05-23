@@ -14,6 +14,7 @@ import {
   getAccessToken,
   getStoredActiveContext,
   isPharmacyWorkspaceMembership,
+  pickDeliveryWorkspace,
   pickPharmacyWorkspace,
   resolveDefaultContext,
   resolveProfessionalRoleHint,
@@ -22,8 +23,10 @@ import {
   type WorkspaceMembershipContext,
 } from "@/lib/activeContext";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { isPharmacistLikeRole } from "@/utils/auth/professionalRoles";
-
+import {
+  isDeliveryLikeRole,
+  isPharmacistLikeRole,
+} from "@/utils/auth/professionalRoles";
 export interface WorkspaceContextValue {
   isLoading: boolean;
   memberships: WorkspaceMembershipContext[];
@@ -91,6 +94,7 @@ export function WorkspaceContextProvider({ children }: { children: ReactNode }) 
         data.memberships || [],
       );
       const preferPharmacy = isPharmacistLikeRole(roleHint);
+      const preferDelivery = isDeliveryLikeRole(roleHint);
       let next: ActiveContextSelection | null = null;
 
       if (validStored && stored) {
@@ -99,6 +103,14 @@ export function WorkspaceContextProvider({ children }: { children: ReactNode }) 
           stored,
           roleHint,
         );
+      } else if (preferDelivery) {
+        next =
+          pickDeliveryWorkspace(data.memberships || []) ??
+          resolveDefaultContext(
+            data.memberships || [],
+            data.current_context,
+            { preferPharmacyWorkspace: preferPharmacy },
+          );
       } else {
         next = resolveDefaultContext(
           data.memberships || [],

@@ -92,6 +92,7 @@ import PackageTimelinePage from "@/pages/pharmacy/PackageTimelinePage";
 import CreatePackagePage from "@/pages/pharmacy/CreatePackagePage";
 import DeliveryScanPage from "@/pages/delivery/DeliveryScanPage";
 import OrderStatusPage from "@/pages/orders/OrderStatusPage";
+import PatientDeliveryTrackingPage from "@/pages/patient/PatientDeliveryTrackingPage";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
@@ -265,6 +266,10 @@ const AppRoutes = () => {
           <Route
             path="/orders/:orderId/status"
             element={<OrderStatusPage />}
+          />
+          <Route
+            path="/patient/deliveries/:deliveryId/tracking"
+            element={<PatientDeliveryTrackingPage />}
           />
         </Route>
         <Route

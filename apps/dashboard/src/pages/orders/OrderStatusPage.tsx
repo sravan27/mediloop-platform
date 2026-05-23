@@ -15,7 +15,7 @@
  */
 
 import * as React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 
@@ -79,6 +79,16 @@ function OrderStatusPageInner() {
                 description="The order may have been cancelled, or it belongs to a different workspace."
               />
             ) : (
+              <>
+              {data.deliveryId ? (
+                <div className="mb-4">
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/patient/deliveries/${data.deliveryId}/tracking`}>
+                      Track live delivery
+                    </Link>
+                  </Button>
+                </div>
+              ) : null}
               <StatusTimeline
                 steps={buildOrderTimeline(data)}
                 caption={
@@ -91,6 +101,7 @@ function OrderStatusPageInner() {
                     : null
                 }
               />
+              </>
             )}
           </CardContent>
         </Card>

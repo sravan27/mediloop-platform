@@ -242,3 +242,43 @@ export async function markDeliveryFailed(
     body: JSON.stringify({ failureReason }),
   });
 }
+
+export interface DeliveryLocationPoint {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number | null;
+  heading: number | null;
+  speedMps: number | null;
+  recordedAt: string;
+}
+
+export interface DeliveryLocationLatestResponse {
+  deliveryId: string;
+  trackingActive: boolean;
+  location: DeliveryLocationPoint | null;
+}
+
+export async function postDeliveryLocation(
+  deliveryId: string,
+  body: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters?: number | null;
+    heading?: number | null;
+    speedMps?: number | null;
+    recordedAt?: string;
+  },
+): Promise<DeliveryLocationPoint & { deliveryId: string }> {
+  return fetchJson(`/api/delivery/orders/${encodeURIComponent(deliveryId)}/location`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getDeliveryLocationLatest(
+  deliveryId: string,
+): Promise<DeliveryLocationLatestResponse> {
+  return fetchJson(
+    `/api/delivery/orders/${encodeURIComponent(deliveryId)}/location/latest`,
+  );
+}

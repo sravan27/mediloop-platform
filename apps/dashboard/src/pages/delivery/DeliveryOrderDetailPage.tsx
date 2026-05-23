@@ -9,6 +9,8 @@ import { format } from "date-fns";
 import { ArrowLeft } from "lucide-react";
 
 import { DeliveryActionsPanel } from "@/components/delivery/DeliveryActionsPanel";
+import { DeliveryDispatcherMapPanel } from "@/components/delivery/DeliveryDispatcherMapPanel";
+import { DeliveryLiveTrackingPanel } from "@/components/delivery/DeliveryLiveTrackingPanel";
 import { DeliveryStatusBadge } from "@/components/delivery/DeliveryStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -84,6 +86,9 @@ function DeliveryOrderDetailInner() {
             data={data}
             onMutated={() => void refetch()}
           />
+
+          <DeliveryLiveTrackingPanel deliveryId={deliveryId} data={data} />
+          <DeliveryDispatcherMapPanel deliveryId={deliveryId} data={data} />
 
           <Card>
             <CardHeader className="py-3">

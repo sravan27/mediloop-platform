@@ -34,6 +34,7 @@ import {
 import { PrescriptionServiceError } from "../services/errors.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 import type { AssembleOrderInput } from "../types/index.ts";
+import { deliveryRepository } from "../repositories/deliveryRepository.ts";
 import { pharmacyOrderRepository } from "../repositories/pharmacyOrderRepository.ts";
 
 const PHARMACY_ROLES = ["pharmacist", "pharmacy_owner"];
@@ -203,6 +204,8 @@ export interface OrderStatusView {
   paidAt: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
+  /** Latest delivery row for live tracking link (patient-safe id only). */
+  deliveryId: string | null;
 }
 
 export function getOrderStatusHandler() {
@@ -239,6 +242,7 @@ export function getOrderStatusHandler() {
         return;
       }
 
+      const deliveryId = await deliveryRepository.findIdByOrderId(order.id);
       const view: OrderStatusView = {
         id: order.id,
         pharmacyTenantId: order.pharmacyTenantId,
@@ -252,6 +256,7 @@ export function getOrderStatusHandler() {
         paidAt: order.paidAt,
         cancelledAt: order.cancelledAt,
         cancellationReason: order.cancellationReason,
+        deliveryId,
       };
       ctx.response.status = 200;
       ctx.response.type = "json";

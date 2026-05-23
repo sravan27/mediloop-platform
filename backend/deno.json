@@ -16,6 +16,7 @@
     "verify-deno-entrypoints": "deno cache main.ts shared/config/logJitsiStartup.ts scripts/start-dev-launcher.ts scripts/start-app-launcher.ts scripts/start-all-services.ts scripts/setup-vault-launcher.ts scripts/vault-manager-launcher.ts scripts/apply-clinical-option-c-migrations.ts scripts/backfill-professional-personal-health.ts scripts/run-backend-tests-no-email.ts scripts/run-phase3-clinical-tests.ts modules/clinical/services/jitsiJwtService.ts modules/clinical/services/teleconsultationJitsiAccessService.ts",
     "test-backend": "deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/",
     "test-backend-no-email": "deno run -A scripts/run-backend-tests-no-email.ts",
+    "test-delivery": "deno test --allow-env ../tests/backend/prescriptions/delivery*.test.ts",
     "test-backend-phase3": "deno run -A scripts/run-phase3-clinical-tests.ts",
     "apply-pharmacy-marketplace-migration": "deno run -A scripts/apply-pharmacy-marketplace-migration.ts",
     "apply-medication-catalog-marketplace-profile-migration": "deno run -A scripts/apply-medication-catalog-marketplace-profile-migration.ts",

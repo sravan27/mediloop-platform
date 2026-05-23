@@ -44,3 +44,17 @@ WebSocket fan-out is documented in `docs/architecture/delivery-location-retentio
 ## API keys (external scan path)
 
 Courier JWT scan (`POST /api/delivery/scan/courier`) is preferred for UAT. External carrier integrations continue to use `POST /api/delivery/scan` with `x-delivery-provider-key` once keys are minted.
+
+## Focused tests (delivery PRs)
+
+```bash
+cd backend && deno task test-delivery
+```
+
+Dashboard (delivery nav / layout):
+
+```bash
+cd apps/dashboard && npx vitest run src/components/sidebar/delivery src/components/delivery src/pages/delivery
+```
+
+Full backend without Resend-heavy auth tests: `deno task test-backend-no-email`.

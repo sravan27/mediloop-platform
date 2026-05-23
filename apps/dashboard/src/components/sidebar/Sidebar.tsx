@@ -1,4 +1,5 @@
 
+import { useEffectiveWorkspaceRole } from "@/hooks/auth/useEffectiveWorkspaceRole";
 import { useAuth } from "@/hooks/auth/useAuth";
 import PatientSidebar from "./PatientSidebar";
 import DoctorSidebar from "./DoctorSidebar";
@@ -8,11 +9,12 @@ import SuperAdminSidebar from "./SuperAdminSidebar";
 import { PERMISSIONS } from "@/config/permissions";
 
 const Sidebar = () => {
-  const { userRole, hasPermission, isLoading } = useAuth();
-  
+  const { hasPermission, isLoading } = useAuth();
+  const { role: userRole } = useEffectiveWorkspaceRole();
+
   console.log("✅ Sidebar: Rendering sidebar for role:", userRole);
-  
-  // Render the appropriate sidebar based on user role
+
+  // Render the appropriate sidebar based on operational workspace role
   switch (userRole) {
     case "doctor":
     case "cabinet_owner":

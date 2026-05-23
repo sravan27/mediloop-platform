@@ -1,5 +1,10 @@
-import { isSupplierLikeRole } from "@/utils/auth/professionalRoles";
+import {
+  isDeliveryLikeRole,
+  isSupplierLikeRole,
+} from "@/utils/auth/professionalRoles";
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
+import type { WorkspaceMembershipContext } from "@/lib/activeContext";
+import { isDeliveryWorkspaceMembership } from "@/lib/activeContext";
 
 const MAX_RETURN_TO_LENGTH = 2048;
 
@@ -58,9 +63,18 @@ export function resolvePostLoginPath(options: {
   returnTo?: string | null;
   role?: string | null;
   dbDashboardRoute?: string | null;
+  memberships?: WorkspaceMembershipContext[];
 }): string {
+  const deliveryMembership = options.memberships?.find(
+    isDeliveryWorkspaceMembership,
+  );
+  const roleForLanding =
+    options.role && !isDeliveryLikeRole(options.role) && deliveryMembership
+      ? deliveryMembership.role
+      : options.role;
+
   const fallback = getDashboardRouteByRole(
-    options.role,
+    roleForLanding,
     options.dbDashboardRoute,
   );
   const path = options.returnTo

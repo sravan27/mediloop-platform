@@ -351,3 +351,13 @@ export const notificationsWriteRateLimiter = createRateLimiter({
   keyPrefix: "ratelimit:notifications_write",
   message: "Too many notification write requests. Please slow down.",
 });
+
+/**
+ * Courier live GPS ingest — ~1 update / 2s sustained max per IP.
+ */
+export const deliveryLocationRateLimiter = createRateLimiter({
+  windowMs: envInt("RATELIMIT_DELIVERY_LOCATION_WINDOW_MS", 60 * 1000),
+  maxRequests: envInt("RATELIMIT_DELIVERY_LOCATION_MAX", 40),
+  keyPrefix: "ratelimit:delivery_location",
+  message: "Too many location updates. Please slow down.",
+});

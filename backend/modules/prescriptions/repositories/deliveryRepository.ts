@@ -140,6 +140,22 @@ export class DeliveryRepository {
     return rowToDelivery(rows[0] as Record<string, unknown>);
   }
 
+  async findIdByOrderId(
+    orderId: string,
+    runner: Querier = postgresService,
+  ): Promise<string | null> {
+    const { rows } = await runner.query(
+      `SELECT id::text AS id
+         FROM deliveries
+        WHERE order_id = $1::uuid
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [orderId],
+    );
+    if (!rows.length) return null;
+    return String((rows[0] as { id: string }).id);
+  }
+
   async findByPackageId(
     packageId: string,
     runner: Querier = postgresService,

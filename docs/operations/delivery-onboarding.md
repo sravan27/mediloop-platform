@@ -26,6 +26,21 @@ Stored on `delivery_providers`: `legal_name`, `trading_name`, `contact_email`, `
 
 Update profile fields via SQL or a future admin UI.
 
+## Live GPS tracking (migration 110)
+
+Apply after migrations 107–109:
+
+```powershell
+$env:MEDILOOP_IGNORE_TEST_DATABASE_URL = "1"
+deno run -A backend/scripts/apply-delivery-location-migration.ts
+```
+
+- Courier: confirm assignment → **Start live tracking** on delivery detail (browser geolocation).
+- Dispatcher: delivery detail polls `GET /api/delivery/orders/:id/location/latest` (15s).
+- Patient: order status → **Track live delivery** → `GET /api/patient/deliveries/:id/tracking` (latest point only).
+
+WebSocket fan-out is documented in `docs/architecture/delivery-location-retention.md` (next step).
+
 ## API keys (external scan path)
 
 Courier JWT scan (`POST /api/delivery/scan/courier`) is preferred for UAT. External carrier integrations continue to use `POST /api/delivery/scan` with `x-delivery-provider-key` once keys are minted.

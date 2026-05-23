@@ -320,6 +320,49 @@ export class DeliveryOperationalService {
     return toOperationalDetail(refreshed, actor.deliveryProviderId);
   }
 
+  async confirmAssignment(
+    actor: DeliveryActor,
+    deliveryId: string,
+  ): Promise<DeliveryOperationalDetail> {
+    if (actor.role !== "delivery_courier") {
+      throw PrescriptionServiceError.forbidden(
+        "courier_only",
+        "Only the assigned courier can confirm assignment.",
+      );
+    }
+    await this.governance.requirePolicyAccepted(actor);
+
+    const row = await this.loadAccessibleRow(actor, deliveryId, {
+      requireAssigned: true,
+    });
+
+    if (!row.delivery.assignmentConfirmedAt) {
+      const updated = await this.deliveryRepo.confirmCourierAssignment({
+        deliveryId,
+        courierUserId: actor.userId,
+        deliveryProviderId: actor.deliveryProviderId,
+      });
+      if (!updated) {
+        throw PrescriptionServiceError.conflict(
+          "confirm_assignment_failed",
+          "Assignment could not be confirmed.",
+        );
+      }
+      await this.audit(actor, "delivery.assignment_confirmed", deliveryId, {});
+    }
+
+    const refreshed = await this.operationalQuery.findOperationalRowById(
+      deliveryId,
+    );
+    if (!refreshed) {
+      throw PrescriptionServiceError.notFound(
+        "delivery_not_found",
+        "Delivery not found.",
+      );
+    }
+    return toOperationalDetail(refreshed, actor.deliveryProviderId);
+  }
+
   async markInTransit(
     actor: DeliveryActor,
     deliveryId: string,

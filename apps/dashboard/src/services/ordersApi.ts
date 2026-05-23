@@ -57,6 +57,7 @@ export interface ApiOrderStatus {
   paidAt: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
+  deliveryId: string | null;
 }
 
 // ---------------------------------------------------------------------------

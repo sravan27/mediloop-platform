@@ -36,6 +36,12 @@ const warn = (label: string, ok: boolean, detail = "") => {
   if (!ok) warnings++;
 };
 
+const failQuery = (label: string, err: unknown) => {
+  const msg = err instanceof Error ? err.message : String(err);
+  console.log(`  FAIL ${label} — query error: ${msg}`);
+  failures++;
+};
+
 async function tableExists(name: string, schema = "public"): Promise<boolean> {
   const r = await postgresService.query(
     `SELECT 1 FROM information_schema.tables
@@ -62,6 +68,58 @@ async function countRows(sql: string): Promise<number> {
   const r = await postgresService.query(sql);
   const n = r.rows[0] as { c?: string | number };
   return Number(n?.c ?? 0);
+}
+
+async function safeTableCheck(
+  table: string,
+  schema: string,
+): Promise<void> {
+  try {
+    check(`table ${schema}.${table}`, await tableExists(table, schema));
+  } catch (err) {
+    failQuery(`table ${schema}.${table}`, err);
+  }
+}
+
+async function safeColumnCheck(
+  label: string,
+  table: string,
+  column: string,
+  schema = "public",
+): Promise<void> {
+  try {
+    check(label, await columnExists(table, column, schema));
+  } catch (err) {
+    failQuery(label, err);
+  }
+}
+
+async function safeCountWarn(
+  label: string,
+  sql: string,
+  predicate: (n: number) => boolean,
+  detail: (n: number) => string,
+): Promise<void> {
+  try {
+    const n = await countRows(sql);
+    warn(label, predicate(n), detail(n));
+  } catch (err) {
+    failQuery(label, err);
+  }
+}
+
+async function safeCountCheck(
+  label: string,
+  sql: string,
+  predicate: (n: number) => boolean,
+  detail: (n: number) => string,
+): Promise<void> {
+  try {
+    const n = await countRows(sql);
+    check(label, predicate(n), detail(n));
+  } catch (err) {
+    failQuery(label, err);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -119,12 +177,18 @@ if (skipDb) {
   Deno.exit(failures > 0 ? 1 : 0);
 }
 
-const conn = Deno.env.get("TEST_DATABASE_URL") ??
-  Deno.env.get("DATABASE_URL") ?? "";
+const testDb = Deno.env.get("TEST_DATABASE_URL");
+const devDb = Deno.env.get("DATABASE_URL") ?? "";
+const conn = testDb ?? devDb;
 if (!conn) {
   console.error("Set TEST_DATABASE_URL or DATABASE_URL (or pass --skip-db).");
   Deno.exit(1);
 }
+console.log(
+  `\n  INFO DB target: ${
+    testDb ? "TEST_DATABASE_URL (UAT/test Neon)" : "DATABASE_URL (dev)"
+  }`,
+);
 
 // ---------------------------------------------------------------------------
 // [2] Core schema / migrations
@@ -152,56 +216,64 @@ const coreTables = [
 ] as const;
 
 for (const [table, schema] of coreTables) {
-  check(`table ${schema}.${table}`, await tableExists(table, schema));
+  await safeTableCheck(table, schema);
 }
 
-check(
+await safeColumnCheck(
   "column prescription_items.structured_dosage (103)",
-  await columnExists("prescription_items", "structured_dosage"),
+  "prescription_items",
+  "structured_dosage",
 );
-check(
+await safeColumnCheck(
   "column pharmacy_stock_items.medication_catalog_id (098)",
-  await columnExists("pharmacy_stock_items", "medication_catalog_id"),
+  "pharmacy_stock_items",
+  "medication_catalog_id",
 );
-check(
+await safeColumnCheck(
   "column auth.users.preferred_pharmacy_tenant_id (077)",
-  await columnExists("users", "preferred_pharmacy_tenant_id", "auth"),
+  "users",
+  "preferred_pharmacy_tenant_id",
+  "auth",
 );
-check(
+await safeColumnCheck(
   "column refill_requests.review_status (105)",
-  await columnExists("refill_requests", "review_status"),
+  "refill_requests",
+  "review_status",
 );
-check(
+await safeColumnCheck(
   "column recurring_prescription_plans.last_reminder_sent_at (104)",
-  await columnExists("recurring_prescription_plans", "last_reminder_sent_at"),
+  "recurring_prescription_plans",
+  "last_reminder_sent_at",
 );
-check(
-  "table patient_refill_reminder_settings (106)",
-  await tableExists("patient_refill_reminder_settings"),
-);
+await safeTableCheck("patient_refill_reminder_settings", "public");
 
 // ---------------------------------------------------------------------------
 // [3] Catalog & stock data
 // ---------------------------------------------------------------------------
 console.log("\n[3/6] Seed data — catalog & stock");
-const catalogCount = await countRows(
+await safeCountWarn(
+  "medication_catalog active rows",
   `SELECT COUNT(*)::int AS c FROM medication_catalog WHERE is_active = true`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("medication_catalog active rows", catalogCount > 0, `count=${catalogCount}`);
 
-const stockCount = await countRows(
-  `SELECT COUNT(*)::int AS c FROM pharmacy_stock_items`,
-);
-warn("pharmacy_stock_items rows", stockCount > 0, `count=${stockCount}`);
+let stockCount = 0;
+try {
+  stockCount = await countRows(
+    `SELECT COUNT(*)::int AS c FROM pharmacy_stock_items`,
+  );
+  warn("pharmacy_stock_items rows", stockCount > 0, `count=${stockCount}`);
+} catch (err) {
+  failQuery("pharmacy_stock_items rows", err);
+}
 
-const linkedStock = await countRows(
+await safeCountWarn(
+  "stock rows linked to medication_catalog",
   `SELECT COUNT(*)::int AS c FROM pharmacy_stock_items
     WHERE medication_catalog_id IS NOT NULL`,
-);
-warn(
-  "stock rows linked to medication_catalog",
-  linkedStock > 0,
-  `linked=${linkedStock} / total=${stockCount}`,
+  (n) => n > 0,
+  (n) => `linked=${n} / total=${stockCount}`,
 );
 
 // ---------------------------------------------------------------------------
@@ -209,72 +281,87 @@ warn(
 // ---------------------------------------------------------------------------
 console.log("\n[4/6] Seed data — actors & relationships");
 
-const doctorMemberships = await countRows(
+await safeCountWarn(
+  "active doctor-like membership",
   `SELECT COUNT(*)::int AS c FROM user_tenants ut
     JOIN tenants t ON t.id = ut.tenant_id
    WHERE ut.is_active = true AND ut.status = 'active'
      AND LOWER(ut.role) IN ('doctor', 'cabinet_owner', 'doctor_owner', 'veterinarian')
      AND COALESCE(LOWER(t.tenant_type), '') IN ('clinic', 'doctor_cabinet', 'hospital', '')`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("active doctor-like membership", doctorMemberships > 0, `count=${doctorMemberships}`);
 
-const patients = await countRows(
+await safeCountWarn(
+  "patient users with membership",
   `SELECT COUNT(*)::int AS c FROM user_tenants
     WHERE is_active = true AND status = 'active'
       AND LOWER(role) = 'patient'`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("patient users with membership", patients > 0, `count=${patients}`);
 
-const connections = await countRows(
+// connection_status enum: pending | accepted | rejected (not "active")
+await safeCountWarn(
+  "accepted doctor_patient_connections",
   `SELECT COUNT(*)::int AS c FROM doctor_patient_connections
-    WHERE LOWER(status) = 'active'`,
+    WHERE LOWER(status::text) = 'accepted'`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("active doctor_patient_connections", connections > 0, `count=${connections}`);
 
-const pharmacyTenants = await countRows(
+await safeCountWarn(
+  "pharmacy tenants",
   `SELECT COUNT(*)::int AS c FROM tenants
     WHERE LOWER(tenant_type) = 'pharmacy' AND is_active IS NOT FALSE`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("pharmacy tenants", pharmacyTenants > 0, `count=${pharmacyTenants}`);
 
-const pharmacistMemberships = await countRows(
+await safeCountWarn(
+  "pharmacist memberships",
   `SELECT COUNT(*)::int AS c FROM user_tenants
     WHERE is_active = true AND status = 'active'
       AND LOWER(role) IN ('pharmacist', 'pharmacy_owner')`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("pharmacist memberships", pharmacistMemberships > 0, `count=${pharmacistMemberships}`);
 
-const preferredPharmacy = await countRows(
+await safeCountWarn(
+  "patients with preferred_pharmacy_tenant_id",
   `SELECT COUNT(*)::int AS c FROM auth.users
     WHERE preferred_pharmacy_tenant_id IS NOT NULL`,
-);
-warn(
-  "patients with preferred_pharmacy_tenant_id",
-  preferredPharmacy > 0,
-  `count=${preferredPharmacy}`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
 
-const deliveryLinks = await countRows(
+await safeCountWarn(
+  "active delivery_provider_tenants",
   `SELECT COUNT(*)::int AS c FROM delivery_provider_tenants
     WHERE LOWER(status) = 'active'`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("active delivery_provider_tenants", deliveryLinks > 0, `count=${deliveryLinks}`);
 
-const deliveryRoles = await countRows(
+await safeCountCheck(
+  "delivery workspace roles seeded",
   `SELECT COUNT(*)::int AS c FROM roles
     WHERE LOWER(name) IN ('delivery_admin', 'delivery_dispatcher', 'delivery_courier')
       AND has_dashboard = true`,
+  (n) => n >= 3,
+  (n) => `found=${n}`,
 );
-check("delivery workspace roles seeded", deliveryRoles >= 3, `found=${deliveryRoles}`);
 
 // ---------------------------------------------------------------------------
 // [5] Delivery roles in DB
 // ---------------------------------------------------------------------------
 console.log("\n[5/6] Delivery provider registry");
-const providers = await countRows(
+await safeCountWarn(
+  "active delivery_providers",
   `SELECT COUNT(*)::int AS c FROM delivery_providers WHERE LOWER(status) = 'active'`,
+  (n) => n > 0,
+  (n) => `count=${n}`,
 );
-warn("active delivery_providers", providers > 0, `count=${providers}`);
 
 // ---------------------------------------------------------------------------
 // [6] Summary

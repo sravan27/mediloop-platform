@@ -68,6 +68,7 @@ import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.
 import { deliveryOperationalRoutes } from "./modules/prescriptions/routes/deliveryOperational.ts";
 import { deliveryGovernanceRoutes } from "./modules/prescriptions/routes/deliveryGovernance.ts";
 import { deliveryLocationRoutes } from "./modules/prescriptions/routes/deliveryLocation.ts";
+import { deliveryRouteEstimateRoutes } from "./modules/prescriptions/routes/deliveryRouteEstimate.ts";
 import { patientDeliveryTrackingRoutes } from "./modules/prescriptions/routes/patientDeliveryTracking.ts";
 import { recurringPlanRoutes } from "./modules/prescriptions/routes/recurringPlans.ts";
 import { refillRequestRoutes } from "./modules/prescriptions/routes/refillRequests.ts";
@@ -368,6 +369,8 @@ app.use(deliveryGovernanceRoutes.routes());
 app.use(deliveryGovernanceRoutes.allowedMethods());
 app.use(deliveryLocationRoutes.routes());
 app.use(deliveryLocationRoutes.allowedMethods());
+app.use(deliveryRouteEstimateRoutes.routes());
+app.use(deliveryRouteEstimateRoutes.allowedMethods());
 app.use(patientDeliveryTrackingRoutes.routes());
 app.use(patientDeliveryTrackingRoutes.allowedMethods());
 app.use(recurringPlanRoutes.routes());

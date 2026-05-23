@@ -125,6 +125,7 @@ export interface ApiDeliveryOperationalDetail extends ApiDeliveryOperationalList
   failureReason: DeliveryFailureReason | null;
   timeline: DeliveryOperationalTimelineEvent[];
   tokenExpiresAt: string;
+  routeEstimate: DeliveryRouteEstimateView | null;
 }
 
 async function fetchJson<T>(
@@ -280,5 +281,41 @@ export async function getDeliveryLocationLatest(
 ): Promise<DeliveryLocationLatestResponse> {
   return fetchJson(
     `/api/delivery/orders/${encodeURIComponent(deliveryId)}/location/latest`,
+  );
+}
+
+export type DeliveryEtaStatus =
+  | "on_track"
+  | "at_risk"
+  | "breached"
+  | "unavailable";
+
+export interface DeliveryRouteEstimateView {
+  deliveryId: string;
+  estimatedDistanceMeters: number | null;
+  estimatedDurationSeconds: number | null;
+  estimatedArrivalAt: string | null;
+  etaConfidence: "estimated" | "unavailable";
+  etaStatus: DeliveryEtaStatus;
+  routingProvider: string;
+  routePolyline: string | null;
+  computedAt: string | null;
+  etaLabel: string | null;
+  remainingDistanceMeters: number | null;
+  remainingDurationSeconds: number | null;
+  navigation: {
+    googleMapsUrl: string | null;
+    wazeUrl: string | null;
+    destination: { latitude: number; longitude: number } | null;
+  } | null;
+}
+
+export async function getDeliveryRouteEstimate(
+  deliveryId: string,
+  refresh = false,
+): Promise<DeliveryRouteEstimateView> {
+  const q = refresh ? "?refresh=1" : "";
+  return fetchJson(
+    `/api/delivery/orders/${encodeURIComponent(deliveryId)}/route-estimate${q}`,
   );
 }

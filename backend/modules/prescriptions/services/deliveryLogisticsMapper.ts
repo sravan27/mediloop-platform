@@ -197,6 +197,7 @@ export function toOperationalDetail(
     failureReason: delivery.failureReason,
     timeline: buildTimeline(delivery),
     tokenExpiresAt: delivery.tokenExpiresAt,
+    routeEstimate: null,
   };
 }
 

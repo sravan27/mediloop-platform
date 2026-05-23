@@ -58,6 +58,10 @@ import {
   toOperationalDetail,
   toOperationalListItem,
 } from "./deliveryLogisticsMapper.ts";
+import {
+  deliveryRouteEstimateService,
+} from "./deliveryRouteEstimateService.ts";
+import { resolveRouteEndpoints } from "./deliveryRouteEndpoints.ts";
 import type { DeliveryServiceLevel } from "../types/deliveryGovernance.ts";
 
 const VALID_QUEUES = new Set<DeliveryOperationalQueue>([
@@ -210,6 +214,12 @@ export class DeliveryOperationalService {
     await this.governance.requirePolicyAccepted(actor);
     const row = await this.loadAccessibleRow(actor, deliveryId);
     const detail = toOperationalDetail(row, actor.deliveryProviderId);
+    const endpoints = resolveRouteEndpoints(row);
+    detail.routeEstimate = await deliveryRouteEstimateService.getCachedView(
+      deliveryId,
+      row.delivery.promisedBy,
+      endpoints.destination,
+    );
     assertNoClinicalLeak(detail as unknown as Record<string, unknown>);
     return detail;
   }

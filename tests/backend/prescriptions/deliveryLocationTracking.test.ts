@@ -136,11 +136,24 @@ function makeService(state: {
           : null,
       ),
   };
+  const routeEstimates = {
+    refreshAfterLocationUpdate: () => Promise.resolve(),
+    getPatientEtaSummary: () =>
+      Promise.resolve({
+        etaConfidence: "unavailable",
+        etaStatus: "unavailable",
+        estimatedArrivalAt: null,
+        etaLabel: "ETA not available yet",
+        remainingDurationSeconds: null,
+      }),
+  };
+
   return new DeliveryLocationTrackingService(
     operationalQuery as never,
     locationRepo as never,
     governance as never,
     orderRepo as never,
+    routeEstimates as never,
   );
 }
 

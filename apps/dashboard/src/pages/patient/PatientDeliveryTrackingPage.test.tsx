@@ -53,7 +53,13 @@ describe("PatientDeliveryTrackingPage", () => {
       trackingStoppedReason: "not_started",
       lastLocation: null,
       courierLabel: "Jean",
-      etaLabel: "ETA not available yet",
+      eta: {
+        etaConfidence: "unavailable",
+        etaStatus: "unavailable",
+        estimatedArrivalAt: null,
+        etaLabel: "ETA not available yet",
+        remainingDurationSeconds: null,
+      },
       pharmacyPickupLabel: "Pharmacy",
       deliveryAreaLabel: "City",
     });

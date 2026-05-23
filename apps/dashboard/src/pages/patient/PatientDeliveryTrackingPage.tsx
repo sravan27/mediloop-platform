@@ -96,10 +96,13 @@ export function PatientDeliveryTrackingPageInner() {
                     Boolean(data.lastLocation),
                   )}
                 </p>
-                {data.etaLabel ? (
-                  <p className="text-sm">
-                    <span className="text-muted-foreground">ETA: </span>
-                    {data.etaLabel}
+                {data.eta.etaLabel ? (
+                  <p className="text-sm font-medium">{data.eta.etaLabel}</p>
+                ) : null}
+                {data.eta.estimatedArrivalAt && data.eta.etaConfidence === "estimated" ? (
+                  <p className="text-sm text-muted-foreground">
+                    Estimated arrival:{" "}
+                    {new Date(data.eta.estimatedArrivalAt).toLocaleString()}
                   </p>
                 ) : null}
                 <DeliveryTrackingMap

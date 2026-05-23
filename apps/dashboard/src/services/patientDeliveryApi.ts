@@ -23,7 +23,13 @@ export interface PatientDeliveryTrackingView {
   trackingStoppedReason: PatientTrackingStoppedReason;
   lastLocation: DeliveryLocationPoint | null;
   courierLabel: string | null;
-  etaLabel: string | null;
+  eta: {
+    etaConfidence: "estimated" | "unavailable";
+    etaStatus: "on_track" | "at_risk" | "breached" | "unavailable";
+    estimatedArrivalAt: string | null;
+    etaLabel: string | null;
+    remainingDurationSeconds: number | null;
+  };
   pharmacyPickupLabel: string | null;
   deliveryAreaLabel: string | null;
 }

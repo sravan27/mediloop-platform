@@ -9,8 +9,11 @@ import { format } from "date-fns";
 import { ArrowLeft } from "lucide-react";
 
 import { DeliveryActionsPanel } from "@/components/delivery/DeliveryActionsPanel";
+import { DeliveryCourierRoutePanel } from "@/components/delivery/DeliveryCourierRoutePanel";
 import { DeliveryDispatcherMapPanel } from "@/components/delivery/DeliveryDispatcherMapPanel";
 import { DeliveryLiveTrackingPanel } from "@/components/delivery/DeliveryLiveTrackingPanel";
+import { DeliveryRouteEstimateCard } from "@/components/delivery/DeliveryRouteEstimateCard";
+import { useEffectiveWorkspaceRole } from "@/hooks/auth/useEffectiveWorkspaceRole";
 import { DeliveryStatusBadge } from "@/components/delivery/DeliveryStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +34,8 @@ function formatDate(iso: string | null | undefined): string {
 function DeliveryOrderDetailInner() {
   const { deliveryId } = useParams<{ deliveryId: string }>();
   const navigate = useNavigate();
+  const { role } = useEffectiveWorkspaceRole();
+  const isCourier = role === "delivery_courier";
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["delivery-order", deliveryId],
@@ -88,6 +93,15 @@ function DeliveryOrderDetailInner() {
           />
 
           <DeliveryLiveTrackingPanel deliveryId={deliveryId} data={data} />
+          {isCourier ? (
+            <DeliveryCourierRoutePanel routeEstimate={data.routeEstimate} />
+          ) : (
+            <DeliveryRouteEstimateCard
+              deliveryId={deliveryId}
+              cached={data.routeEstimate}
+              slaPromisedBy={data.sla.promisedBy}
+            />
+          )}
           <DeliveryDispatcherMapPanel deliveryId={deliveryId} data={data} />
 
           <Card>

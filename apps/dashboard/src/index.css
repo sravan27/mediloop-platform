@@ -1,3 +1,4 @@
+@import '@mediloop/design-tokens/css/variables.css';
 
 @tailwind base;
 @tailwind components;

@@ -1,3 +1,5 @@
+@import '@mediloop/design-tokens/css/variables.css';
+@import '@mediloop/design-tokens/tailwind/theme-v4.css';
 @import 'tailwindcss' source(none);
 @source '../../**/*.{js,ts,jsx,tsx}';
 @source '../../../packages/catalog-ui/**/*.{js,ts,jsx,tsx}';

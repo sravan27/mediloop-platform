@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@mediloop/catalog-ui": "file:../../packages/catalog-ui",
+    "@mediloop/design-tokens": "file:../../packages/design-tokens",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^3.9.0",

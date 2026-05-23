@@ -1,0 +1,26 @@
+/**
+ * Tailwind CSS v4 @theme bridge for @mediloop/website.
+ * Import after variables.css in app entry CSS.
+ */
+@theme inline {
+  --color-ml-teal-50: rgb(var(--ml-teal-50));
+  --color-ml-teal-100: rgb(var(--ml-teal-100));
+  --color-ml-teal-400: rgb(var(--ml-teal-400));
+  --color-ml-teal-500: rgb(var(--ml-teal-500));
+  --color-ml-teal-600: rgb(var(--ml-teal-600));
+  --color-ml-teal-700: rgb(var(--ml-teal-700));
+  --color-ml-cyan-500: rgb(var(--ml-cyan-500));
+  --color-ml-cyan-600: rgb(var(--ml-cyan-600));
+  --color-ml-violet-500: rgb(var(--ml-violet-500));
+  --color-ml-pink-500: rgb(var(--ml-pink-500));
+  --color-ml-success: rgb(var(--ml-status-success));
+  --color-ml-warning: rgb(var(--ml-status-warning));
+  --color-ml-error: rgb(var(--ml-status-error));
+  --color-ml-catalog-price: rgb(var(--ml-catalog-price));
+  --radius-ml-lg: var(--ml-radius-lg);
+  --radius-ml-xl: var(--ml-radius-xl);
+  --radius-ml-2xl: var(--ml-radius-2xl);
+  --radius-ml-pill: var(--ml-radius-pill);
+  --shadow-ml-card: var(--ml-shadow-card);
+  --shadow-ml-elevated: var(--ml-shadow-elevated);
+}

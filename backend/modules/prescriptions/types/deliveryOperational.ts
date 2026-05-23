@@ -10,6 +10,7 @@ import type {
   DeliverySlaSnapshot,
   DeliveryServiceLevel,
 } from "./deliveryGovernance.ts";
+import type { DeliveryRouteEstimateView } from "./deliveryRouting.ts";
 import type {
   DeliveryFailureReason,
   DeliveryStatus,
@@ -68,6 +69,8 @@ export interface DeliveryOperationalDetail extends DeliveryOperationalListItem {
   failureReason: DeliveryFailureReason | null;
   timeline: DeliveryOperationalTimelineEvent[];
   tokenExpiresAt: string;
+  /** Cached route/ETA snapshot when available (read-only). */
+  routeEstimate: DeliveryRouteEstimateView | null;
 }
 
 export interface DeliveryOperationalListResponse {

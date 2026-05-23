@@ -39,6 +39,10 @@ import {
   validateCoordinates,
 } from "./deliveryLocationTrackingRules.ts";
 import { assertNoClinicalLeak } from "./deliveryLogisticsMapper.ts";
+import {
+  deliveryRouteEstimateService,
+  type DeliveryRouteEstimateService,
+} from "./deliveryRouteEstimateService.ts";
 
 const FORBIDDEN_TRACKING_PAYLOAD_KEYS = [
   "medication",
@@ -148,6 +152,8 @@ export class DeliveryLocationTrackingService {
       deliveryGovernanceService,
     private readonly orderRepo: Pick<PharmacyOrderRepository, "findById"> =
       pharmacyOrderRepository,
+    private readonly routeEstimates: DeliveryRouteEstimateService =
+      deliveryRouteEstimateService,
   ) {}
 
   async postCourierLocation(
@@ -213,6 +219,11 @@ export class DeliveryLocationTrackingService {
         recordedAt: point.recordedAt,
       },
     });
+
+    void this.routeEstimates.refreshAfterLocationUpdate(
+      deliveryId,
+      delivery.promisedBy,
+    );
 
     const broadcast = toBroadcastPayload(deliveryId, point);
     // WebSocket fan-out (delivery.location_updated) — next PR.
@@ -284,6 +295,11 @@ export class DeliveryLocationTrackingService {
       deliveryId,
     );
 
+    const eta = await this.routeEstimates.getPatientEtaSummary(
+      patientUserId,
+      deliveryId,
+    );
+
     const meta = row.packageMetadata ?? {};
     const response: PatientDeliveryTrackingView = {
       deliveryId,
@@ -294,7 +310,7 @@ export class DeliveryLocationTrackingService {
       trackingStoppedReason: patientStoppedReason(row.delivery, lastLocation),
       lastLocation,
       courierLabel: maskCourierDisplayName(row.assignedCourierDisplayName),
-      etaLabel: "ETA not available yet",
+      eta,
       pharmacyPickupLabel: typeof meta.pharmacyPickupLabel === "string"
         ? meta.pharmacyPickupLabel
         : row.pharmacyTenantName,

@@ -1,3 +1,4 @@
+import type { PatientDeliveryEtaSummary } from "./deliveryRouting.ts";
 import type { DeliveryStatus, PackageStatus } from "./statuses.ts";
 
 export interface PostDeliveryLocationBody {
@@ -48,8 +49,7 @@ export interface PatientDeliveryTrackingView {
   lastLocation: DeliveryLocationPoint | null;
   /** First name only — no full identity. */
   courierLabel: string | null;
-  /** Placeholder until routing engine exists. */
-  etaLabel: string | null;
+  eta: PatientDeliveryEtaSummary;
   pharmacyPickupLabel: string | null;
   deliveryAreaLabel: string | null;
 }

@@ -223,8 +223,9 @@ function PrescriptionsListInner() {
                               is wired in PR 2 (it needs a separate /api
                               fetch). For now show the patient id; the
                               detail page renders the full record. */}
-                          <span className="font-mono text-xs">
-                            {rx.patientId.slice(0, 8)}…
+                          <span className="text-sm">
+                            {rx.patientDisplayName?.trim() ||
+                              "Patient name unavailable"}
                           </span>
                         </TableCell>
                         <TableCell className="capitalize">

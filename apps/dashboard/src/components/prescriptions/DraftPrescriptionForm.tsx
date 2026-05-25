@@ -55,6 +55,10 @@ import type {
 } from "@/lib/prescriptions/prescriptionErrorMessages";
 import { PatientSearchSelect } from "@/components/prescriptions/PatientSearchSelect";
 import type { DoctorPatientLookupRow } from "@/services/doctorPatientsApi";
+import {
+  DEFAULT_PRESCRIPTION_COUNTRY_CODE,
+  PRESCRIPTION_COUNTRY_OPTIONS,
+} from "@/lib/prescriptions/prescriptionCountryCodes";
 
 export interface DraftPrescriptionFormValues {
   countryCode: string;
@@ -66,7 +70,7 @@ export interface DraftPrescriptionFormValues {
 }
 
 export const EMPTY_DRAFT_FORM: DraftPrescriptionFormValues = {
-  countryCode: "",
+  countryCode: DEFAULT_PRESCRIPTION_COUNTRY_CODE,
   patientId: "",
   animalId: "",
   prescriptionType: "normal",
@@ -128,14 +132,6 @@ function clientValidate(
   }
   return { ok: Object.keys(errs).length === 0, fieldErrors: errs };
 }
-
-const COUNTRY_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "FR", label: "France" },
-  { value: "BE", label: "Belgium" },
-  { value: "LU", label: "Luxembourg" },
-  { value: "CH", label: "Switzerland" },
-  { value: "DE", label: "Germany" },
-];
 
 export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
   const {
@@ -213,7 +209,7 @@ export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
                 <SelectValue placeholder="Select a country" />
               </SelectTrigger>
               <SelectContent>
-                {COUNTRY_OPTIONS.map((opt) => (
+                {PRESCRIPTION_COUNTRY_OPTIONS.map((opt) => (
                   <SelectItem key={opt.value} value={opt.value}>
                     {opt.label}
                   </SelectItem>

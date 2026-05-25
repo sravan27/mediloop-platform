@@ -420,8 +420,8 @@ export async function servePlatformClinicalStats(ctx: Context): Promise<void> {
   }
 }
 
-/** GET /api/prescriptions — filtered by JWT role (patient / doctor / pharmacist). */
-router.get("/api/prescriptions", async (ctx) => {
+/** GET /api/clinical/legacy/prescriptions — filtered by JWT role (patient / doctor / pharmacist). */
+router.get("/api/clinical/legacy/prescriptions", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
     ctx.response.status = 401;
@@ -499,8 +499,8 @@ router.get("/api/prescriptions", async (ctx) => {
   }
 });
 
-/** POST /api/prescriptions — doctor; sets professional_tenant_id + created_by_membership_id. */
-router.post("/api/prescriptions", async (ctx) => {
+/** POST /api/clinical/legacy/prescriptions — doctor; sets professional_tenant_id + created_by_membership_id. */
+router.post("/api/clinical/legacy/prescriptions", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
     ctx.response.status = 401;
@@ -584,8 +584,8 @@ router.post("/api/prescriptions", async (ctx) => {
   }
 });
 
-/** PUT /api/prescriptions/:id — doctor; scoped to same workspace as row (or legacy NULL). */
-router.put("/api/prescriptions/:id", async (ctx) => {
+/** PUT /api/clinical/legacy/prescriptions/:id — doctor; scoped to same workspace as row (or legacy NULL). */
+router.put("/api/clinical/legacy/prescriptions/:id", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
     ctx.response.status = 401;
@@ -722,8 +722,8 @@ router.put("/api/prescriptions/:id", async (ctx) => {
   }
 });
 
-/** GET /api/prescriptions/:id — one row; same scope rules as list. */
-router.get("/api/prescriptions/:id", async (ctx) => {
+/** GET /api/clinical/legacy/prescriptions/:id — one row; same scope rules as list. */
+router.get("/api/clinical/legacy/prescriptions/:id", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
     ctx.response.status = 401;
@@ -834,8 +834,8 @@ router.get("/api/prescriptions/:id", async (ctx) => {
   }
 });
 
-/** DELETE /api/prescriptions/:id — doctor; tenant-scoped (excludes cross-tenant rows). */
-router.delete("/api/prescriptions/:id", async (ctx) => {
+/** DELETE /api/clinical/legacy/prescriptions/:id — doctor; tenant-scoped (excludes cross-tenant rows). */
+router.delete("/api/clinical/legacy/prescriptions/:id", async (ctx) => {
   const user = ctx.state.user as JwtUser | undefined;
   if (!user?.id) {
     ctx.response.status = 401;

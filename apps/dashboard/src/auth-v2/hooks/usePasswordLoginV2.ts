@@ -2,7 +2,11 @@ import { useState } from "react";
 import { authClient } from "@/services/authClient";
 import { toast } from "@/components/ui/use-toast";
 import { resolvePostLoginPath } from "@/lib/auth/resolvePostLoginPath";
-import { fetchMyContexts } from "@/lib/activeContext";
+import {
+  fetchMyContexts,
+  getStoredActiveContext,
+  resolveDefaultContext,
+} from "@/lib/activeContext";
 import {
   isConnectivityError,
   isLikelyConnectivityFailure,
@@ -54,10 +58,17 @@ export const usePasswordLoginV2 = () => {
       } catch {
         // Fall back to JWT role only when contexts are unavailable.
       }
+      const storedContext = getStoredActiveContext();
+      const activeContext =
+        storedContext ??
+        resolveDefaultContext(memberships, null, {
+          preferPharmacyWorkspace: false,
+        });
       const destination = resolvePostLoginPath({
         returnTo,
         role: response.user?.role,
         memberships,
+        activeContext,
       });
       window.location.href = destination;
       

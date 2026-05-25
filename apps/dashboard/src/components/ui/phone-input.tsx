@@ -2,6 +2,7 @@
 import React from 'react';
 import ReactPhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
+import { normalizePhoneInputValue } from '@/lib/phone/normalizePhoneNumber';
 
 // The CountryCode type needs to be imported correctly
 type CountryCode = import('react-phone-number-input').Country;
@@ -32,7 +33,7 @@ export function PhoneInput({
         countryCallingCodeEditable={countryCallingCodeEditable}
         defaultCountry={defaultCountry}
         value={value}
-        onChange={onChange}
+        onChange={(value) => onChange(normalizePhoneInputValue(value))}
         placeholder={placeholder}
         className="flex h-9 w-full rounded-md bg-transparent px-3 py-1 text-sm shadow-none"
       />

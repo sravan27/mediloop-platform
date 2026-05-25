@@ -99,6 +99,7 @@ import {
   DASHBOARD_SHELL_ROLES,
   isDoctorLikeRole,
   isPharmacistLikeRole,
+  PRESCRIBER_PORTAL_ROLES,
 } from "@/utils/auth/professionalRoles";
 
 const RootRedirect = () => {
@@ -188,7 +189,13 @@ const AppRoutes = () => {
             </ProtectedRoute>
           }
         />
-        <Route element={<ProfessionalWorkspaceShellLayout />}>
+        <Route
+          element={
+            <ProtectedRoute allowedRoles={[...PRESCRIBER_PORTAL_ROLES]}>
+              <ProfessionalWorkspaceShellLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route path="/prescriptions" element={<PrescriptionsListPage />} />
           <Route path="/prescriptions/new" element={<PrescriptionNewPage />} />
           <Route

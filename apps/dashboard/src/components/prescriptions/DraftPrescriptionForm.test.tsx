@@ -116,7 +116,7 @@ describe("DraftPrescriptionForm — create mode", () => {
         mode="create"
         actorRole="veterinarian"
         initialValues={{
-          countryCode: "FR",
+          countryCode: "LU",
           patientId: "pat-1",
           prescriptionType: "normal",
           recurrenceType: "one_off",
@@ -174,7 +174,7 @@ describe("DraftPrescriptionForm — create mode", () => {
         mode="create"
         actorRole="doctor"
         initialValues={{
-          countryCode: "FR",
+          countryCode: "LU",
           patientId: "",
           prescriptionType: "normal",
           recurrenceType: "one_off",
@@ -205,7 +205,7 @@ describe("DraftPrescriptionForm — edit mode", () => {
         mode="edit"
         actorRole="doctor"
         initialValues={{
-          countryCode: "FR",
+          countryCode: "LU",
           patientId: "pat-1",
           prescriptionType: "secure",
           recurrenceType: "recurring",

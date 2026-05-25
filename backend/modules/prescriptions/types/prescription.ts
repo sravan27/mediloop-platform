@@ -60,6 +60,9 @@ export interface Prescription {
   cancellationReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Populated on read APIs when auth.users.full_name is available. */
+  patientDisplayName?: string | null;
+  prescriberDisplayName?: string | null;
 }
 
 /**

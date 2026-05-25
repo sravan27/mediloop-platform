@@ -387,14 +387,16 @@ function PrescriptionDetailBody({
             <KV label="Patient">
               <Link
                 to={`/dashboard?section=patients&patientId=${prescription.patientId}`}
-                className="font-mono text-xs text-primary hover:underline"
+                className="text-sm text-primary hover:underline"
               >
-                {prescription.patientId}
+                {prescription.patientDisplayName?.trim() ||
+                  "Patient name unavailable"}
               </Link>
             </KV>
             <KV label="Prescriber">
-              <span className="font-mono text-xs">
-                {prescription.prescriberUserId}
+              <span className="text-sm">
+                {prescription.prescriberDisplayName?.trim() ||
+                  "Prescriber name unavailable"}
               </span>
             </KV>
             <KV label="Type" capitalize>

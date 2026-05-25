@@ -29,9 +29,18 @@ type Props = {
   values: StructuredDosageFormValues;
   onChange: (next: StructuredDosageFormValues) => void;
   disabled?: boolean;
+  /** When set, route select is limited to catalog-derived options. */
+  routeOptions?: string[];
 };
 
-export function StructuredDosageFields({ values, onChange, disabled }: Props) {
+export function StructuredDosageFields({
+  values,
+  onChange,
+  disabled,
+  routeOptions,
+}: Props) {
+  const routes =
+    routeOptions && routeOptions.length > 0 ? routeOptions : [...DOSAGE_ROUTES];
   const set = <K extends keyof StructuredDosageFormValues>(
     field: K,
     value: StructuredDosageFormValues[K],
@@ -92,7 +101,7 @@ export function StructuredDosageFields({ values, onChange, disabled }: Props) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="__none">—</SelectItem>
-              {DOSAGE_ROUTES.map((r) => (
+              {routes.map((r) => (
                 <SelectItem key={r} value={r}>
                   {r.replace(/_/g, " ")}
                 </SelectItem>

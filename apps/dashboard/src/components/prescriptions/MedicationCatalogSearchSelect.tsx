@@ -135,8 +135,11 @@ export function MedicationCatalogSearchSelect({
         Medication (national databank)
       </Label>
       <p className="text-xs text-muted-foreground">
-        Search BDPM / national catalog — prescriptions must use a catalog entry,
-        not free-typed names.
+        Search the national reference catalog (read-only). Prescriptions must use a
+        catalog entry, not free-typed names.
+        {countryCode?.toUpperCase() === "LU"
+          ? " Luxembourg prescriptions also search France (BDPM) reference data until a native LU feed is loaded."
+          : null}
       </p>
 
       {selectedItem ? (

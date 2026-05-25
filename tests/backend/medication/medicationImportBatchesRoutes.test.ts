@@ -150,6 +150,15 @@ Deno.test({
 });
 
 Deno.test({
+  name: "import-batches list — pharmacist 403",
+  ...testOpts,
+}, async () => {
+  const { ctx, captured } = fabricate({ user: { id: "ph1", role: "pharmacist" } });
+  await listImportBatchesHandler(fakeService)(ctx);
+  assertEquals(captured.status, 403);
+});
+
+Deno.test({
   name: "import-batches detail — conflicts visible",
   ...testOpts,
 }, async () => {

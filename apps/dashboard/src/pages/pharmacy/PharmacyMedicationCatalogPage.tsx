@@ -177,8 +177,9 @@ export function PharmacyMedicationCatalogBrowsePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Medication databank</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Browse imported national catalog rows for stock matching, preparation, and
-          substitution. Prescription and secured medicines are shown here only — not on
+          Read-only national reference catalog (loaded by platform operators). Use it to
+          match stock, prepare orders, and link inventory — you cannot import or edit
+          catalog rows here. Prescription and secured medicines are shown only — not on
           the public marketplace.
         </p>
       </div>

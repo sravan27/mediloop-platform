@@ -18,6 +18,7 @@ import type {
 import type { MedicationCatalogSubcategory } from "../catalog/medicationCatalogCategoryTree.ts";
 import type { MedicationCatalogSegment } from "../types/medicationCatalogSegment.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
+import { catalogSearchCountryCodesForPrescribing } from "./catalogSearchCountryCodes.ts";
 
 export const PRESCRIBER_MEDICATION_CATALOG_ROLES = new Set([
   "doctor",
@@ -79,7 +80,7 @@ export class PrescriberMedicationCatalogService {
       search: filters.search,
       sourceSystem: filters.sourceSystem,
       catalogSegment: filters.catalogSegment,
-      countryCode: filters.country,
+      countryCodes: catalogSearchCountryCodesForPrescribing(filters.country),
       dosageForm: filters.dosageForm,
       atcCode: filters.atcCode,
       activeOnly: true,

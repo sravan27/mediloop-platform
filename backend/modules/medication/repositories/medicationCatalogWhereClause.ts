@@ -20,6 +20,8 @@ export interface MedicationCatalogFilterInput {
   securedPrescriptionRequired?: boolean;
   controlledSubstanceFlag?: boolean;
   countryCode?: string;
+  /** When set, overrides single countryCode (IN filter). */
+  countryCodes?: string[];
   dosageForm?: string;
   atcCode?: string;
   activeOnly?: boolean;
@@ -83,9 +85,19 @@ export function buildMedicationCatalogWhereClause(
     where.push(`atc_code ILIKE $${params.length}`);
   }
 
-  if (filters.countryCode) {
-    params.push(filters.countryCode.toUpperCase());
+  const countryCodes = (filters.countryCodes?.length
+    ? filters.countryCodes
+    : filters.countryCode
+    ? [filters.countryCode]
+    : []
+  ).map((c) => c.trim().toUpperCase()).filter(Boolean);
+
+  if (countryCodes.length === 1) {
+    params.push(countryCodes[0]);
     where.push(`country_code = $${params.length}`);
+  } else if (countryCodes.length > 1) {
+    params.push(countryCodes);
+    where.push(`country_code = ANY($${params.length}::text[])`);
   }
 
   const search = filters.search?.trim();

@@ -378,7 +378,7 @@ export async function fetchPharmacyPatientByIdApi(
 export async function fetchPrescriptionByIdApi(
   id: string,
 ): Promise<ApiPrescriptionRow> {
-  const res = await fetch(`${API_BASE}/api/prescriptions/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${API_BASE}/api/clinical/legacy/prescriptions/${encodeURIComponent(id)}`, {
     method: "GET",
     headers: await authHeaders(),
   });
@@ -391,7 +391,7 @@ export async function fetchPrescriptionByIdApi(
 }
 
 export async function deletePrescriptionApi(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/prescriptions/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${API_BASE}/api/clinical/legacy/prescriptions/${encodeURIComponent(id)}`, {
     method: "DELETE",
     headers: await authHeaders(),
   });
@@ -400,7 +400,7 @@ export async function deletePrescriptionApi(id: string): Promise<void> {
 }
 
 export async function fetchPrescriptionsApi(): Promise<ApiPrescriptionRow[]> {
-  const res = await fetch(`${API_BASE}/api/prescriptions`, {
+  const res = await fetch(`${API_BASE}/api/clinical/legacy/prescriptions`, {
     method: "GET",
     headers: await authHeaders(),
   });
@@ -411,11 +411,11 @@ export async function fetchPrescriptionsApi(): Promise<ApiPrescriptionRow[]> {
   return data.prescriptions ?? [];
 }
 
-/** POST /api/prescriptions — doctor; requires active workspace (context headers). */
+/** POST /api/clinical/legacy/prescriptions — doctor; requires active workspace (context headers). */
 export async function createPrescriptionApi(
   body: CreatePrescriptionInput,
 ): Promise<Record<string, unknown>> {
-  const res = await fetch(`${API_BASE}/api/prescriptions`, {
+  const res = await fetch(`${API_BASE}/api/clinical/legacy/prescriptions`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify(body),
@@ -428,12 +428,12 @@ export async function createPrescriptionApi(
   return data.prescription;
 }
 
-/** PUT /api/prescriptions/:id — doctor; tenant-scoped update. */
+/** PUT /api/clinical/legacy/prescriptions/:id — doctor; tenant-scoped update. */
 export async function updatePrescriptionApi(
   id: string,
   body: UpdatePrescriptionInput,
 ): Promise<Record<string, unknown>> {
-  const res = await fetch(`${API_BASE}/api/prescriptions/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${API_BASE}/api/clinical/legacy/prescriptions/${encodeURIComponent(id)}`, {
     method: "PUT",
     headers: await authHeaders(),
     body: JSON.stringify(body),

@@ -32,6 +32,17 @@ export const DELIVERY_PORTAL_ROLES = [
   "delivery_courier",
 ] as const;
 
+/** Roles that use the Phase 2 prescriber prescription workspace routes. */
+export const PRESCRIBER_PORTAL_ROLES = [
+  "doctor",
+  "cabinet_owner",
+  "doctor_owner",
+  "veterinarian",
+  "dentist",
+  "midwife",
+  "superadmin",
+] as const;
+
 export function isDoctorLikeRole(role: string | null | undefined): boolean {
   if (!role) return false;
   return DOCTOR_LIKE.has(role.toLowerCase());

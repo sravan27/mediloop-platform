@@ -71,6 +71,54 @@ describe("resolvePostLoginPath", () => {
     expect(resolvePostLoginPath({ role: "patient" })).toBe("/dashboard");
   });
 
+  it("keeps patient JWT on patient dashboard even with delivery membership", () => {
+    expect(
+      resolvePostLoginPath({
+        role: "patient",
+        memberships: [
+          {
+            membership_id: "m-del",
+            tenant_id: "t-del",
+            role: "delivery_courier",
+            status: "active",
+            is_active: true,
+            is_default: false,
+            tenant: { id: "t-del", name: "Courier Co", tenant_type: "delivery_partner" },
+          },
+        ],
+      }),
+    ).toBe("/dashboard");
+  });
+
+  it("lands on delivery orders when JWT is delivery and active context matches", () => {
+    expect(
+      resolvePostLoginPath({
+        role: "delivery_dispatcher",
+        activeContext: { membershipId: "m-del", tenantId: "t-del" },
+        memberships: [
+          {
+            membership_id: "m-del",
+            tenant_id: "t-del",
+            role: "delivery_dispatcher",
+            status: "active",
+            is_active: true,
+            is_default: true,
+            tenant: { id: "t-del", name: "Courier Co", tenant_type: "delivery_partner" },
+          },
+        ],
+      }),
+    ).toBe("/delivery/orders");
+  });
+
+  it("blocks non-delivery roles from delivery returnTo", () => {
+    expect(
+      resolvePostLoginPath({
+        returnTo: "/delivery/orders",
+        role: "doctor",
+      }),
+    ).toBe("/doctor/doctor-dashboard");
+  });
+
   it("blocks non-supplier roles from supplier returnTo", () => {
     expect(
       resolvePostLoginPath({

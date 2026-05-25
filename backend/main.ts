@@ -285,6 +285,13 @@ app.use(notificationPreferencesRoutes.allowedMethods());
 app.use(wearablesRoutes.routes());
 app.use(wearablesRoutes.allowedMethods());
 
+// Phase 2 prescriptions must register before legacy clinical routes that
+// previously shadowed POST/GET /api/prescriptions.
+app.use(prescriptionRoutes.routes());
+app.use(prescriptionRoutes.allowedMethods());
+app.use(securedPrescriptionRoutes.routes());
+app.use(securedPrescriptionRoutes.allowedMethods());
+
 app.use(clinicalRoutes.routes());
 app.use(clinicalRoutes.allowedMethods());
 
@@ -328,12 +335,7 @@ app.use(avatarAssetRoutes.allowedMethods());
 app.use(fhirAdminRoutes.routes());
 app.use(fhirAdminRoutes.allowedMethods());
 
-// Prescriptions (Phase 2 PR 1) — drafting routes only.
-// Pharmacy/payment/delivery/refill routes ship in later PRs.
-app.use(prescriptionRoutes.routes());
-app.use(prescriptionRoutes.allowedMethods());
-app.use(securedPrescriptionRoutes.routes());
-app.use(securedPrescriptionRoutes.allowedMethods());
+// Pharmacy/payment/delivery/refill routes (Phase 2+).
 app.use(pharmacyInboxRoutes.routes());
 app.use(pharmacyInboxRoutes.allowedMethods());
 app.use(pharmacyStockRoutes.routes());

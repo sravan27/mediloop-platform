@@ -2,6 +2,7 @@ import { useState, useCallback, useRef } from 'react';
 import { UserProfile } from '@/types/user';
 import { buildAuthHeaders } from "@/lib/activeContext";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
+import { refreshV2AccessToken } from "@/lib/auth/refreshV2AccessToken";
 
 const API_BASE =
   import.meta.env.VITE_API_URL ||
@@ -150,6 +151,35 @@ export async function fetchProfileForV2Jwt(
         signal,
       );
       if (res.status === 401 || res.status === 403) {
+        const refreshed = await refreshV2AccessToken();
+        if (refreshed.ok) {
+          const retry = await fetchWithOptionalDeadline(
+            `${API_BASE}/api/auth/profile`,
+            {
+              method: "GET",
+              headers: buildAuthHeaders({
+                Authorization: `Bearer ${refreshed.accessToken}`,
+                "Content-Type": "application/json",
+              }),
+            },
+            signal,
+          );
+          if (retry.ok) {
+            const data = (await retry.json()) as {
+              profile?: Record<string, unknown>;
+              permissions?: string[];
+            };
+            if (data.profile) {
+              return {
+                status: "ok",
+                profile: profileFromApiPayload(data.profile, userId),
+                permissions: Array.isArray(data.permissions)
+                  ? data.permissions
+                  : [],
+              };
+            }
+          }
+        }
         return { status: "unauthorized" };
       }
       if (!res.ok) {

@@ -86,6 +86,11 @@ import {
   mergeItemDosageFields,
   parseStructuredDosage,
 } from "../dosage/structuredDosage.ts";
+import {
+  enrichPrescriptionWithPartyDisplay,
+  enrichPrescriptionsWithPartyDisplay,
+  type PrescriptionWithPartyDisplay,
+} from "./prescriptionPartyDisplay.ts";
 
 /**
  * Same signature as `withTransaction` but injectable so unit tests can
@@ -994,7 +999,7 @@ export class PrescriptionService {
   async list(
     actor: PrescriptionActor,
     query: ListPrescriptionsQuery = {},
-  ): Promise<{ items: Prescription[]; nextCursor: string | null }> {
+  ): Promise<{ items: PrescriptionWithPartyDisplay[]; nextCursor: string | null }> {
     this.requireReader(actor);
 
     const scope = buildScopeForActor(actor);
@@ -1030,7 +1035,8 @@ export class PrescriptionService {
       })
       : null;
 
-    return { items, nextCursor };
+    const enriched = await enrichPrescriptionsWithPartyDisplay(items);
+    return { items: enriched, nextCursor };
   }
 
   /**
@@ -1042,7 +1048,7 @@ export class PrescriptionService {
   async getById(
     actor: PrescriptionActor,
     prescriptionId: string,
-  ): Promise<Prescription> {
+  ): Promise<PrescriptionWithPartyDisplay> {
     this.requireReader(actor);
     assertUuid(prescriptionId, "prescriptionId");
 
@@ -1053,7 +1059,7 @@ export class PrescriptionService {
         "Prescription not found.",
       );
     }
-    return rx;
+    return await enrichPrescriptionWithPartyDisplay(rx);
   }
 
   /**

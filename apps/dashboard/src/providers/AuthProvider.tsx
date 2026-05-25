@@ -5,6 +5,7 @@ import { useSessionManagement } from "@/hooks/auth/useSessionManagement";
 import { useVisibilityChange } from "@/hooks/auth/useVisibilityChange";
 import { useStorageEvents } from "@/hooks/auth/useStorageEvents";
 import { useSessionPolling } from "@/hooks/auth/useSessionPolling";
+import { SessionRefreshBridge } from "@/providers/SessionRefreshBridge";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 import {
   hasV2SessionStorage,
@@ -180,5 +181,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, [handleStorageChange, handleTokenUpdate, handleVisibilityChange, setAuth]);
 
-  return <>{children}</>;
+  return (
+    <>
+      <SessionRefreshBridge />
+      {children}
+    </>
+  );
 };

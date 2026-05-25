@@ -34,7 +34,7 @@ vi.mock("@/hooks/auth/useAuth", () => ({
 }));
 
 vi.mock("@/components/teleconsultation/TeleconsultationShellContext", () => ({
-  useTeleconsultationShell: () => shellState,
+  useOptionalTeleconsultationShell: () => shellState,
 }));
 
 vi.mock("@/components/teleconsultation/shell/JitsiConferencePanel", () => ({

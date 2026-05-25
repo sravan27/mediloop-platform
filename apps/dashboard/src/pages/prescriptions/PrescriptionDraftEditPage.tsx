@@ -488,7 +488,7 @@ function PrescriptionDraftEditPageInner() {
 
 export default function PrescriptionDraftEditPage() {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute allowedRoles={["doctor", "cabinet_owner", "doctor_owner", "veterinarian", "dentist", "midwife", "superadmin"]}>
       <PrescriptionDraftEditPageInner />
     </ProtectedRoute>
   );

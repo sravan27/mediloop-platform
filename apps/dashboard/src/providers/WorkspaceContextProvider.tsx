@@ -14,6 +14,7 @@ import {
   getAccessToken,
   getStoredActiveContext,
   isPharmacyWorkspaceMembership,
+  isDeliveryWorkspaceMembership,
   pickDeliveryWorkspace,
   pickPharmacyWorkspace,
   resolveDefaultContext,
@@ -60,6 +61,26 @@ function reconcilePharmacyWorkspace(
   return pharmacy ?? selection;
 }
 
+function reconcileDeliveryWorkspace(
+  memberships: WorkspaceMembershipContext[],
+  selection: ActiveContextSelection,
+  profileRole: string | null | undefined,
+): ActiveContextSelection {
+  const match = memberships.find(
+    (m) =>
+      m.membership_id === selection.membershipId &&
+      m.tenant_id === selection.tenantId,
+  );
+  if (match && isDeliveryWorkspaceMembership(match)) {
+    return selection;
+  }
+  if (!isDeliveryLikeRole(profileRole)) {
+    return selection;
+  }
+  const delivery = pickDeliveryWorkspace(memberships);
+  return delivery ?? selection;
+}
+
 export function WorkspaceContextProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated, user, userRole, isLoading: authLoading } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
@@ -98,9 +119,13 @@ export function WorkspaceContextProvider({ children }: { children: ReactNode }) 
       let next: ActiveContextSelection | null = null;
 
       if (validStored && stored) {
-        next = reconcilePharmacyWorkspace(
+        next = reconcileDeliveryWorkspace(
           data.memberships || [],
-          stored,
+          reconcilePharmacyWorkspace(
+            data.memberships || [],
+            stored,
+            roleHint,
+          ),
           roleHint,
         );
       } else if (preferDelivery) {

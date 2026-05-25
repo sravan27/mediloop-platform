@@ -117,7 +117,7 @@ async function getPrescriptions(
   membershipId: string,
 ) {
   const requestIp = `10.21.${runSeed}.${(requestCounter++ % 200) + 1}`;
-  const res = await fetch(`${testServer.getBaseUrl()}/api/prescriptions`, {
+  const res = await fetch(`${testServer.getBaseUrl()}/api/clinical/legacy/prescriptions`, {
     method: "GET",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -325,7 +325,7 @@ clinicalTest("Phase 3 - register doctor + patient, tenant scope on prescriptions
   assertExists(legacyRxRows[0]);
   const putLegacy = await doctorContextJson(
     "PUT",
-    `/api/prescriptions/${legacyRxRows[0].id}`,
+    `/api/clinical/legacy/prescriptions/${legacyRxRows[0].id}`,
     { dosage: "1mg" },
     doctorToken,
     doctorTenantId,
@@ -347,7 +347,7 @@ clinicalTest("Phase 3 - register doctor + patient, tenant scope on prescriptions
 
   const createRx = await doctorContextJson(
     "POST",
-    "/api/prescriptions",
+    "/api/clinical/legacy/prescriptions",
     {
       patient_id: patientId,
       medication_name: "Med-API",
@@ -370,7 +370,7 @@ clinicalTest("Phase 3 - register doctor + patient, tenant scope on prescriptions
 
   const putRx = await doctorContextJson(
     "PUT",
-    `/api/prescriptions/${rxId}`,
+    `/api/clinical/legacy/prescriptions/${rxId}`,
     { dosage: "4mg" },
     doctorToken,
     doctorTenantId,

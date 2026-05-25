@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Mic, PhoneOff, Settings, Video } from "lucide-react";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { useTeleconsultationShell } from "@/components/teleconsultation/TeleconsultationShellContext";
+import { useOptionalTeleconsultationShell } from "@/components/teleconsultation/TeleconsultationShellContext";
 import JitsiConferencePanel from "@/components/teleconsultation/shell/JitsiConferencePanel";
 import TeleconsultationWorkspaceRightPanel from "@/components/teleconsultation/shell/TeleconsultationWorkspaceRightPanel";
 import TeleconsultationMiniCallIndicator from "@/components/teleconsultation/shell/TeleconsultationMiniCallIndicator";
@@ -126,6 +126,16 @@ const TeleconsultationShellOverlays: React.FC = () => {
   const role = (profile?.role || "").toLowerCase();
   const isDoctor = role === "doctor";
 
+  const shell = useOptionalTeleconsultationShell();
+  if (!shell) {
+    if (import.meta.env.DEV) {
+      console.debug(
+        "[TeleconsultationShellOverlays] no TeleconsultationShellProvider — skipping overlays",
+      );
+    }
+    return null;
+  }
+
   const {
     session,
     uiMode,
@@ -133,7 +143,7 @@ const TeleconsultationShellOverlays: React.FC = () => {
     startMiniAndNavigate,
     maximizeFromMini,
     endCall,
-  } = useTeleconsultationShell();
+  } = shell;
 
   const onWorkspacePath = location.pathname.startsWith("/teleconsultation/workspace/");
   const showConference =

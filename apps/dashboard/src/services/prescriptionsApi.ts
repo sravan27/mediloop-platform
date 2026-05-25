@@ -103,6 +103,8 @@ export interface ApiPrescription {
   cancellationReason: string | null;
   createdAt: string;
   updatedAt: string;
+  patientDisplayName?: string | null;
+  prescriberDisplayName?: string | null;
 }
 
 export interface ApiPrescriptionItem {

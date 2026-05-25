@@ -5,6 +5,7 @@ import {
   pingV2SessionValidity,
 } from '@/lib/auth/neonAuthSessionShim';
 import { clearAllV2LocalAuthStorage } from '@/lib/auth/clearV2AuthStorage';
+import { refreshV2AccessToken } from '@/lib/auth/refreshV2AccessToken';
 
 /** Periodic JWT validity check via `/api/auth/profile` — Neon only. */
 export const useSessionPolling = () => {
@@ -20,8 +21,18 @@ export const useSessionPolling = () => {
         if (document.visibilityState !== 'visible') return;
         if (!hasV2SessionStorage()) return;
 
-        const ping = await pingV2SessionValidity();
+        let ping = await pingV2SessionValidity();
         if (ping === 'unauthorized') {
+          const refreshed = await refreshV2AccessToken();
+          if (refreshed.ok) {
+            ping = await pingV2SessionValidity();
+          }
+        }
+
+        if (ping === 'unauthorized') {
+          console.warn(
+            '[useSessionPolling] session invalid after refresh attempt — logging out',
+          );
           clearAllV2LocalAuthStorage();
           window.dispatchEvent(new CustomEvent('mediloop-auth-logout'));
         }

@@ -210,6 +210,8 @@ function PrescriptionDetailInner() {
     queryKey: ["prescriptions", "items", id],
     queryFn: () => listPrescriptionItems(id!),
     enabled: Boolean(id) && prescriptionQuery.isSuccess,
+    // Items are added on the edit page — refetch on open so stale cache cannot hide new lines.
+    refetchOnMount: "always",
   });
 
   const [recurringItem, setRecurringItem] = React.useState<
@@ -368,6 +370,11 @@ function PrescriptionDetailBody({
   canCreateRecurringPlan,
   onStartRecurringPlan,
 }: PrescriptionDetailBodyProps) {
+  const navigate = useNavigate();
+  const isDraftLike =
+    prescription.status === "draft" ||
+    prescription.status === "clinically_validated";
+
   return (
     <>
       <Card>
@@ -431,8 +438,25 @@ function PrescriptionDetailBody({
             <ErrorPanel error={itemsError} onRetry={onRefetchItems} />
           ) : !items || items.length === 0 ? (
             <EmptyState
-              title="No items on this prescription"
-              description="Items will appear here once the prescription is drafted."
+              title="No medications on this prescription"
+              description={
+                isDraftLike
+                  ? "Medication lines are added on the draft editor (medication code, name, quantity, dosage). Clinical context above is separate and does not create items."
+                  : "This prescription has no medication lines on file."
+              }
+              action={
+                isDraftLike ? (
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      navigate(`/prescriptions/${prescription.id}/edit`)}
+                    data-testid="cta-add-medications-edit"
+                  >
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Add medications (edit draft)
+                  </Button>
+                ) : undefined
+              }
             />
           ) : (
             <Table>

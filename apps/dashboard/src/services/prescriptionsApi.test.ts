@@ -131,6 +131,12 @@ describe("prescriptionsApi", () => {
     expect(out[0]?.medicationName).toBe("Amox");
   });
 
+  it("listPrescriptionItems returns [] when items field is missing", async () => {
+    mockFetchOnce({});
+    const out = await listPrescriptionItems("rx-1");
+    expect(out).toEqual([]);
+  });
+
   // -------------------------------------------------------------------------
   // getActivePlanForItem
   // -------------------------------------------------------------------------

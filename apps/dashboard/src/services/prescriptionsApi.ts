@@ -312,7 +312,7 @@ export async function listPrescriptionItems(
     }/items`,
     { method: "GET" },
   );
-  return body.items;
+  return body.items ?? [];
 }
 
 /**

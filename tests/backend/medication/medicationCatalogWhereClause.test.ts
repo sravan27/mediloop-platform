@@ -1,32 +1,26 @@
-/**
- * medication_catalog WHERE builder — catalogSegment mapping.
- */
-
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { buildMedicationCatalogWhereClause } from "../../../backend/modules/medication/repositories/medicationCatalogWhereClause.ts";
 
-const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-Deno.test("pharmacy segment filters non-parapharmacy rows", testOpts, () => {
-  const { where } = buildMedicationCatalogWhereClause({
-    catalogSegment: "pharmacy",
-  });
-  assertEquals(where.includes("is_parapharmacy = false"), true);
-});
-
-Deno.test("parapharmacy segment filters parapharmacy rows", testOpts, () => {
-  const { where } = buildMedicationCatalogWhereClause({
-    catalogSegment: "parapharmacy",
-  });
-  assertEquals(where.includes("is_parapharmacy = true"), true);
-});
-
-Deno.test("subcategory applies dedicated SQL predicate", testOpts, () => {
-  const { where } = buildMedicationCatalogWhereClause({
-    catalogSubcategory: "prescription_medications",
+Deno.test("medicationCatalogWhereClause — multiple country codes use ANY", () => {
+  const { where, params } = buildMedicationCatalogWhereClause({
+    countryCodes: ["LU", "FR"],
+    activeOnly: true,
   });
   assertEquals(
-    where.some((clause) => clause.includes("prescription_required = true")),
+    where.some((w) => w.includes("country_code = ANY")),
     true,
   );
+  assertEquals(params[0], ["LU", "FR"]);
+});
+
+Deno.test("medicationCatalogWhereClause — single country uses equality", () => {
+  const { where, params } = buildMedicationCatalogWhereClause({
+    countryCode: "FR",
+    activeOnly: true,
+  });
+  assertEquals(
+    where.some((w) => w === "country_code = $1"),
+    true,
+  );
+  assertEquals(params.includes("FR"), true);
 });

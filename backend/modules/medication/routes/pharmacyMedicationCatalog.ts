@@ -107,7 +107,7 @@ export function parseCatalogFilterParams(
   };
 }
 
-function parseCatalogSearchParams(url: URL): PharmacyMedicationCatalogSearchParams {
+export function parseCatalogSearchParams(url: URL): PharmacyMedicationCatalogSearchParams {
   const limit = Number(url.searchParams.get("limit") ?? "50");
   const offset = Number(url.searchParams.get("offset") ?? "0");
 

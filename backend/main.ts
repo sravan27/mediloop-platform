@@ -52,6 +52,7 @@ import { requestTracingMiddleware } from "./shared/middleware/requestTracingMidd
 import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
+import prescriberMedicationCatalogRoutes from "./modules/medication/routes/prescriberMedicationCatalog.ts";
 import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
 import { pharmacyStockRoutes } from "./modules/prescriptions/routes/pharmacyStock.ts";
 import { pharmacyMarketplaceProductsRoutes } from "./modules/prescriptions/routes/pharmacyMarketplaceProducts.ts";
@@ -287,6 +288,8 @@ app.use(wearablesRoutes.allowedMethods());
 
 // Phase 2 prescriptions must register before legacy clinical routes that
 // previously shadowed POST/GET /api/prescriptions.
+app.use(prescriberMedicationCatalogRoutes.routes());
+app.use(prescriberMedicationCatalogRoutes.allowedMethods());
 app.use(prescriptionRoutes.routes());
 app.use(prescriptionRoutes.allowedMethods());
 app.use(securedPrescriptionRoutes.routes());

@@ -4,6 +4,17 @@ Operator guide for **Medication Intelligence Phase 2**: national catalog import 
 
 **Related architecture:** `docs/architecture/medication-intelligence-layer.md`, ADR-008/009/010.
 
+### Catalog ownership (global reference data)
+
+| Store | Scope | Who can write |
+|-------|--------|----------------|
+| `medication_catalog` | **Platform-wide** (no `tenant_id`) | **Superadmin / CLI only** — no pharmacist or doctor HTTP import |
+| `pharmacy_stock_items` | **Per pharmacy tenant** | Pharmacists (stock from catalog, adjustments) |
+
+- **Pharmacists** and **doctors** consume `medication_catalog` **read-only** (search, detail, prescribe).
+- **Imports** (`import-medication-fixtures.ts --apply`, batch rollback) require operator credentials; dashboard batch reports are **superadmin-only** (`/superadmin/medication-imports`).
+- **Luxembourg prescribing:** draft autocomplete searches `country_code IN ('LU','FR')` so FR BDPM rows appear while LU-native feeds are not yet loaded.
+
 ---
 
 ## Prerequisites

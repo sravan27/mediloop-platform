@@ -424,6 +424,7 @@ function PrescriptionDraftEditPageInner() {
                       </div>
                     ) : null}
                     <AddItemForm
+                      countryCode={rx.countryCode}
                       submitting={itemSubmitting}
                       fieldErrors={itemFieldErrors}
                       onSubmit={handleAddItem}

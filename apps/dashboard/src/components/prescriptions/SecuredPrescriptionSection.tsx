@@ -352,8 +352,11 @@ export function SecuredPrescriptionSection({
 
           Level 2 — Mediloop-controlled secured prescription. Not an official
 
-          national ePrescription.
-
+          national ePrescription.{" "}
+          <span className="font-medium text-foreground">Optional</span> — you do
+          not need this to start a recurring plan; use &quot;Start recurring
+          plan&quot; on each medication line for renewals. Secured refills can be
+          configured when creating the plan (inherit / required / off).
         </p>
 
 

@@ -89,6 +89,27 @@ function buildActor(ctx: Context): PrescriptionActor | null {
  * `PrescriptionServiceError`s carry their own status; anything else gets
  * a 500.
  */
+function postgresErrorFields(
+  err: unknown,
+): { code: string; message: string } | null {
+  if (!err || typeof err !== "object") return null;
+  const fields = (err as { fields?: { code?: unknown; message?: unknown } })
+    .fields;
+  const code = typeof fields?.code === "string" ? fields.code : "";
+  const message = typeof fields?.message === "string" ? fields.message : "";
+  if (!code && !message) return null;
+  return { code, message };
+}
+
+function isMissingPrescriptionSignedSnapshotsTable(err: unknown): boolean {
+  const pg = postgresErrorFields(err);
+  if (!pg) return false;
+  return (
+    pg.code === "42P01" &&
+    pg.message.toLowerCase().includes("prescription_signed_snapshots")
+  );
+}
+
 function writeError(ctx: Context, err: unknown): void {
   if (err instanceof PrescriptionServiceError) {
     ctx.response.status = err.status;
@@ -97,6 +118,18 @@ function writeError(ctx: Context, err: unknown): void {
       error: err.message,
       code: err.code,
       details: err.details,
+      requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
+    };
+    return;
+  }
+  if (isMissingPrescriptionSignedSnapshotsTable(err)) {
+    console.error("[prescriptionRoutes] signing schema missing:", err);
+    ctx.response.status = 503;
+    ctx.response.type = "json";
+    ctx.response.body = {
+      error:
+        "Prescription signing is not available: database migration 076 (prescription_signed_snapshots) has not been applied. Run: MEDILOOP_IGNORE_TEST_DATABASE_URL=1 deno run -A backend/scripts/apply-prescription-sign-migration.ts",
+      code: "prescription_signing_schema_missing",
       requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
     };
     return;

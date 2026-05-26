@@ -64,6 +64,7 @@ import { PrescriptionStatusBadge } from "@/components/prescriptions/Prescription
 import { RecurringPlanBadge } from "@/components/prescriptions/RecurringPlanBadge";
 import { RefillSchedulingHintPanel } from "@/components/prescriptions/RefillSchedulingHintPanel";
 import { CreateRecurringPlanDialog } from "@/components/prescriptions/CreateRecurringPlanDialog";
+import { PrescriptionPaperPanel } from "@/components/prescriptions/PrescriptionPaperPanel";
 import {
   createRecurringPlan,
   getActivePlanForItem,
@@ -226,6 +227,13 @@ function PrescriptionDetailInner() {
   const canCreateRecurringForRx = Boolean(
     rx && canManageRecurring && RECURRING_PLAN_RX_STATUSES.has(rx.status),
   );
+  const canViewPaperPrescription = Boolean(
+    rx &&
+      itemsQuery.data &&
+      itemsQuery.data.length > 0 &&
+      (role === "superadmin" ||
+        (canEdit && rx.prescriberUserId === profile?.id)),
+  );
 
   async function handleCreateRecurringPlan(body: CreateRecurringPlanBody) {
     if (!id || !recurringItem) return;
@@ -312,6 +320,12 @@ function PrescriptionDetailInner() {
               onPrescriptionUpdated={() => {
                 void prescriptionQuery.refetch();
               }}
+            />
+            <PrescriptionPaperPanel
+              prescription={prescriptionQuery.data}
+              items={itemsQuery.data ?? []}
+              profile={profile}
+              visible={canViewPaperPrescription}
             />
             <PrescriptionDetailBody
               prescription={prescriptionQuery.data}

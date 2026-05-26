@@ -2,6 +2,7 @@
  * Printable paper-style prescription layout (stamp + signature from profile).
  */
 import { format } from "date-fns";
+import { QRCodeSVG } from "qrcode.react";
 import type { ApiPrescription, ApiPrescriptionItem } from "@/services/prescriptionsApi";
 import { formatDosageSummaryDisplay } from "@/lib/prescriptions/structuredDosage";
 
@@ -14,6 +15,9 @@ export interface PrescriptionPaperDocumentProps {
   patientAddress: string | null;
   practiceLogoUrl: string | null;
   signatureUrl: string | null;
+  prescriberIdentifier: string | null;
+  prescriptionReference: string;
+  qrValue: string | null;
   /** Root element id used by print CSS */
   printRootId?: string;
 }
@@ -41,6 +45,9 @@ export function PrescriptionPaperDocument({
   patientAddress,
   practiceLogoUrl,
   signatureUrl,
+  prescriberIdentifier,
+  prescriptionReference,
+  qrValue,
   printRootId = "prescription-paper-print",
 }: PrescriptionPaperDocumentProps) {
   const issuedAt = prescription.signedAt ?? prescription.createdAt;
@@ -51,24 +58,45 @@ export function PrescriptionPaperDocument({
       data-testid="prescription-paper-document"
       className="mx-auto max-w-[210mm] bg-white p-8 text-gray-900 shadow-sm print:shadow-none print:p-0"
     >
-      <header className="border-b border-gray-300 pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-primary">
-              Prescription
-            </h1>
-            <p className="mt-1 text-sm text-gray-600">
-              Reference {prescription.id.slice(0, 8).toUpperCase()}
-            </p>
+      <header className="border-b border-gray-300 pb-6">
+        <div className="grid gap-5 sm:grid-cols-[1.3fr_1fr_132px]">
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold tracking-tight">Prescription</h1>
+            <p className="text-sm font-semibold">{prescriberName}</p>
+            {prescriberAddress ? (
+              <p className="text-xs text-gray-600 whitespace-pre-wrap">
+                {prescriberAddress}
+              </p>
+            ) : null}
           </div>
-          {practiceLogoUrl ? (
-            <img
-              src={practiceLogoUrl}
-              alt=""
-              className="max-h-24 max-w-[180px] object-contain"
-              data-testid="paper-practice-logo"
-            />
-          ) : null}
+
+          <div className="space-y-2 text-xs">
+            <div className="rounded border border-gray-300 px-2 py-1">
+              <p className="font-semibold text-gray-600">RPPS / Professional ID</p>
+              <p className="font-mono text-sm">{prescriberIdentifier ?? "—"}</p>
+            </div>
+            <div className="rounded border border-gray-300 px-2 py-1">
+              <p className="font-semibold text-gray-600">Prescription reference</p>
+              <p className="font-mono text-sm">{prescriptionReference}</p>
+            </div>
+          </div>
+
+          <div className="flex items-start justify-end">
+            {qrValue ? (
+              <div className="rounded border border-gray-300 bg-white p-1">
+                <QRCodeSVG
+                  value={qrValue}
+                  size={116}
+                  includeMargin={false}
+                  data-testid="paper-qr-code"
+                />
+              </div>
+            ) : (
+              <div className="w-[116px] rounded border border-dashed border-gray-300 p-2 text-center text-[10px] text-gray-500">
+                QR unavailable
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -91,11 +119,7 @@ export function PrescriptionPaperDocument({
             Prescriber
           </h2>
           <p className="mt-1 font-medium">{prescriberName}</p>
-          {prescriberAddress ? (
-            <p className="mt-1 text-sm text-gray-700 whitespace-pre-wrap">
-              {prescriberAddress}
-            </p>
-          ) : null}
+          <p className="mt-1 text-sm text-gray-700">Reference {prescriptionReference}</p>
           <p className="mt-2 text-sm text-gray-600">
             Issued {formatIssuedAt(issuedAt)}
           </p>
@@ -155,6 +179,11 @@ export function PrescriptionPaperDocument({
           <p>
             Status: <span className="font-medium capitalize">{prescription.status.replace(/_/g, " ")}</span>
           </p>
+          {qrValue ? (
+            <p className="mt-1 text-xs">
+              QR verifies this prescription fingerprint.
+            </p>
+          ) : null}
           <p className="mt-1">
             This document reflects the signed clinical prescription in Mediloop.
           </p>

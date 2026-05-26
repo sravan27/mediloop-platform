@@ -72,6 +72,9 @@ describe("PrescriptionPaperDocument", () => {
         patientAddress={null}
         practiceLogoUrl="https://example.com/logo.png"
         signatureUrl="https://example.com/sig.png"
+        prescriberIdentifier="LU-123456"
+        prescriptionReference="RX-2026-0001"
+        qrValue="mediloop:prescription:31ccc583-6875-41d3-8d3b-89ef8d01174b"
       />,
     );
 
@@ -79,6 +82,7 @@ describe("PrescriptionPaperDocument", () => {
     expect(screen.getByText("Doliprane 1000 mg")).toBeTruthy();
     expect(screen.getAllByText(/Take with water/).length).toBeGreaterThan(0);
     expect(screen.getByTestId("paper-signature")).toBeTruthy();
+    expect(screen.getByTestId("paper-qr-code")).toBeTruthy();
   });
 
   it("shows hint when signature is missing", () => {
@@ -92,6 +96,9 @@ describe("PrescriptionPaperDocument", () => {
         patientAddress={null}
         practiceLogoUrl={null}
         signatureUrl={null}
+        prescriberIdentifier={null}
+        prescriptionReference="RX-2026-0001"
+        qrValue={null}
       />,
     );
 

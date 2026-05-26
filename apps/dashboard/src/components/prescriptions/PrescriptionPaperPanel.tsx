@@ -64,9 +64,18 @@ export function PrescriptionPaperPanel({
     prescription.patientDisplayName?.trim() || "Patient";
   const practiceLogoUrl = profile?.doctor_logo_url ?? null;
   const signatureUrl = profile?.doctor_signature_url ?? null;
+  const prescriberIdentifier = profile?.license_number?.trim() || null;
   const prescriberAddress = profile
     ? formatPrescriberAddressFromProfile(profile)
     : null;
+  const prescriptionReference = (
+    prescription.officialPrescriptionId ??
+    prescription.id.slice(0, 8).toUpperCase()
+  ).trim();
+  const qrValue = (
+    prescription.officialPrescriptionQrPayloadRef ??
+    `mediloop:prescription:${prescription.id}`
+  ).trim();
   const missingAssets = !practiceLogoUrl || !signatureUrl;
   const settingsHref = resolveProfessionalStampSettingsPath(
     null,
@@ -159,6 +168,9 @@ export function PrescriptionPaperPanel({
             patientAddress={null}
             practiceLogoUrl={practiceLogoUrl}
             signatureUrl={signatureUrl}
+            prescriberIdentifier={prescriberIdentifier}
+            prescriptionReference={prescriptionReference}
+            qrValue={qrValue || null}
             printRootId={PRINT_ROOT_ID}
           />
 

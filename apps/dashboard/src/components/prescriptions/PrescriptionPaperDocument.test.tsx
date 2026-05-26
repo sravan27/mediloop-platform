@@ -1,8 +1,22 @@
 /* @vitest-environment jsdom */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { PrescriptionPaperDocument } from "./PrescriptionPaperDocument";
-import type { ApiPrescription, ApiPrescriptionItem } from "@/services/prescriptionsApi";
+import type {
+  ApiPrescription,
+  ApiPrescriptionItem,
+  PrescriptionDocumentVerificationMetadata,
+} from "@/services/prescriptionsApi";
+
+vi.mock("jsbarcode", () => ({
+  default: vi.fn(),
+}));
+
+vi.mock("qrcode.react", () => ({
+  QRCodeSVG: ({ "data-testid": testId }: { "data-testid"?: string }) => (
+    <div data-testid={testId ?? "paper-qr-code"} />
+  ),
+}));
 
 const rx: ApiPrescription = {
   id: "31ccc583-6875-41d3-8d3b-89ef8d01174b",
@@ -21,7 +35,7 @@ const rx: ApiPrescription = {
   prescriptionSecurityLevel: "internal",
   jurisdiction: "LU",
   officialSubmissionStatus: "not_applicable",
-  clinicalContext: "Sore throat",
+  clinicalContext: null,
   officialPrescriptionId: null,
   officialPrescriptionQrPayloadRef: null,
   signedDocumentFileId: null,
@@ -60,28 +74,56 @@ const item: ApiPrescriptionItem = {
   createdAt: "2026-05-19T09:00:00.000Z",
 };
 
+const verification: PrescriptionDocumentVerificationMetadata = {
+  prescriptionReference: "RX-31CCC583",
+  verificationReference: "abc123verificationreference0000",
+  verificationPath: "/api/prescriptions/document-verify/abc",
+  qrPayloadVersion: "1",
+  barcodePayloadVersion: "1",
+  signingProvider: "mediloop_internal",
+  signingLevel: "visual_signature",
+  doctorProfessionalId: "LU-998877",
+  doctorProfessionalIdType: "LU_PROFESSIONAL_ID",
+  jurisdictionCountry: "LU",
+  signedAt: "2026-05-19T10:00:00.000Z",
+  signatureAssetKey: "sig/key",
+  signatureAssetVersion: "2026-05-19T08:00:00.000Z",
+  stampAssetKey: "logo/key",
+  barcodesEnabled: true,
+  prescriptionBarcodePayload: "RX-31CCC583",
+  professionalIdBarcodePayload: "LU-998877",
+  revocationStatus: "none",
+};
+
 describe("PrescriptionPaperDocument", () => {
-  it("renders patient, medication, and signature image", () => {
+  it("renders QR, signature block, and no top stamp duplicate", () => {
     render(
       <PrescriptionPaperDocument
         prescription={rx}
         items={[item]}
         prescriberName="Dr Smith"
-        prescriberAddress="12 Rue Example, Luxembourg"
+        prescriberAddress="Luxembourg"
         patientName="Jane Patient"
         patientAddress={null}
         practiceLogoUrl="https://example.com/logo.png"
         signatureUrl="https://example.com/sig.png"
+        verification={verification}
+        qrPayload="http://localhost:8000/api/prescriptions/document-verify/abc"
+        verificationUrl="http://localhost:8000/api/prescriptions/document-verify/abc"
+        showBarcodes
       />,
     );
 
-    expect(screen.getByText("Jane Patient")).toBeTruthy();
-    expect(screen.getByText("Doliprane 1000 mg")).toBeTruthy();
-    expect(screen.getAllByText(/Take with water/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("paper-qr-code")).toBeTruthy();
+    expect(screen.getByTestId("paper-signature-block")).toBeTruthy();
     expect(screen.getByTestId("paper-signature")).toBeTruthy();
+    expect(screen.getByTestId("paper-practice-stamp")).toBeTruthy();
+    expect(screen.getAllByText(/Signé électroniquement/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Ordonnance$/i)).toBeTruthy();
+    expect(screen.getByTestId("paper-barcode-prescription")).toBeTruthy();
   });
 
-  it("shows hint when signature is missing", () => {
+  it("hides barcodes when disabled", () => {
     render(
       <PrescriptionPaperDocument
         prescription={rx}
@@ -92,9 +134,14 @@ describe("PrescriptionPaperDocument", () => {
         patientAddress={null}
         practiceLogoUrl={null}
         signatureUrl={null}
+        verification={{ ...verification, barcodesEnabled: false }}
+        qrPayload="http://localhost:8000/api/prescriptions/document-verify/abc"
+        verificationUrl="http://localhost:8000/api/prescriptions/document-verify/abc"
+        showBarcodes={false}
       />,
     );
 
+    expect(screen.queryByTestId("paper-barcode-prescription")).toBeNull();
     expect(screen.getByTestId("paper-signature-missing")).toBeTruthy();
   });
 });

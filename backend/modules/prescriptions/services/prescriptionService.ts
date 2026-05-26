@@ -82,6 +82,8 @@ import {
   buildSignedSnapshot,
   hashSnapshot,
 } from "./signedSnapshotBuilder.ts";
+import { buildDocumentVerificationMetadata } from "../document/prescriptionDocumentVerification.ts";
+import { loadPrescriberSigningAssets } from "../document/prescriberSigningAssets.ts";
 import {
   mergeItemDosageFields,
   parseStructuredDosage,
@@ -898,11 +900,23 @@ export class PrescriptionService {
         );
       }
 
-      // Build + hash the snapshot from the freshly-updated row so the
-      // payload reflects the new `signed_at` value the prescriber is
-      // attesting to. Hashing is deterministic — same inputs always
-      // produce the same hash.
-      const snapshot = buildSignedSnapshot(updated, items, signedAt);
+      // Build snapshot in two passes: content hash first, then attach
+      // document verification metadata (QR/barcode references only).
+      const baseSnapshot = buildSignedSnapshot(updated, items, signedAt);
+      const contentHash = await hashSnapshot(baseSnapshot);
+      const prescriberAssets = await loadPrescriberSigningAssets(actor.userId);
+      const documentVerification = buildDocumentVerificationMetadata({
+        prescription: updated,
+        signedAt,
+        snapshotHash: contentHash,
+        prescriberAssets,
+      });
+      const snapshot = buildSignedSnapshot(
+        updated,
+        items,
+        signedAt,
+        documentVerification,
+      );
       const snapshotHash = await hashSnapshot(snapshot);
 
       // The repository's UNIQUE constraint on `prescription_id` is the
@@ -934,6 +948,8 @@ export class PrescriptionService {
             signedAt,
             snapshotHash,
             itemCount: items.length,
+            verificationReference: documentVerification.verificationReference,
+            prescriptionReference: documentVerification.prescriptionReference,
           },
           metadata: {
             membershipId: actor.membershipId,
@@ -966,6 +982,7 @@ export class PrescriptionService {
             signedAt,
             snapshotHash,
             itemCount: items.length,
+            verificationReference: documentVerification.verificationReference,
           },
         },
         { runner, propagateErrors: true },

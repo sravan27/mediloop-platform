@@ -604,6 +604,62 @@ export async function validatePrescription(
  * (see `SignConfirmationModal`) — the backend will happily sign
  * straight through.
  */
+export type SigningProvider =
+  | "mediloop_dev"
+  | "mediloop_internal"
+  | "luxtrust_future"
+  | "national_future";
+
+export type SigningLevel =
+  | "visual_signature"
+  | "advanced_signature_future"
+  | "qualified_signature_future";
+
+export type DoctorProfessionalIdType =
+  | "RPPS"
+  | "ADELI"
+  | "LU_PROFESSIONAL_ID"
+  | "OTHER";
+
+export interface PrescriptionDocumentVerificationMetadata {
+  prescriptionReference: string;
+  verificationReference: string;
+  verificationPath: string;
+  qrPayloadVersion: string;
+  barcodePayloadVersion: string;
+  signingProvider: SigningProvider;
+  signingLevel: SigningLevel;
+  doctorProfessionalId: string | null;
+  doctorProfessionalIdType: DoctorProfessionalIdType | null;
+  jurisdictionCountry: "FR" | "LU" | "EU_OTHER";
+  signedAt: string;
+  signatureAssetKey: string | null;
+  signatureAssetVersion: string | null;
+  stampAssetKey: string | null;
+  barcodesEnabled: boolean;
+  prescriptionBarcodePayload: string | null;
+  professionalIdBarcodePayload: string | null;
+  revocationStatus: "none" | "revoked";
+}
+
+export interface PrescriptionDocumentVerificationView {
+  metadata: PrescriptionDocumentVerificationMetadata;
+  verificationUrl: string;
+  qrPayload: string;
+}
+
+/** GET /api/prescriptions/:id/document-verification */
+export async function getPrescriptionDocumentVerification(
+  prescriptionId: string,
+): Promise<PrescriptionDocumentVerificationView> {
+  return await fetchJson<PrescriptionDocumentVerificationView>(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/document-verification`,
+    { method: "GET" },
+  );
+}
+
 export async function signPrescription(
   prescriptionId: string,
 ): Promise<ApiPrescription> {

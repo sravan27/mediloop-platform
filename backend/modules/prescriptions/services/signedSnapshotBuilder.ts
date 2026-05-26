@@ -29,6 +29,7 @@ import type {
   SignedSnapshotItem,
   SignedSnapshotPayload,
 } from "../types/index.ts";
+import type { PrescriptionDocumentVerificationMetadata } from "../types/documentVerification.ts";
 import { SIGNED_SNAPSHOT_SCHEMA_VERSION } from "../types/signedSnapshot.ts";
 
 /**
@@ -41,8 +42,9 @@ export function buildSignedSnapshot(
   rx: Prescription,
   items: PrescriptionItem[],
   signedAt: string,
+  documentVerification?: PrescriptionDocumentVerificationMetadata,
 ): SignedSnapshotPayload {
-  return {
+  const payload: SignedSnapshotPayload = {
     schemaVersion: SIGNED_SNAPSHOT_SCHEMA_VERSION,
     prescriptionId: rx.id,
     countryCode: rx.countryCode,
@@ -61,6 +63,10 @@ export function buildSignedSnapshot(
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map(toSnapshotItem),
   };
+  if (documentVerification) {
+    payload.documentVerification = documentVerification;
+  }
+  return payload;
 }
 
 function toSnapshotItem(item: PrescriptionItem): SignedSnapshotItem {

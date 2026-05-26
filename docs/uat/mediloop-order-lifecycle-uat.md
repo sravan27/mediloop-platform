@@ -245,6 +245,26 @@ deno test tests/backend/prescriptions/deliveryOperationalService.test.ts --no-ch
 
 ---
 
+## 8.1 Prescription document verification (paper / QR / barcode)
+
+After a prescription is **signed** (Phase A), verify document codes:
+
+| Check | Expected |
+|-------|----------|
+| Paper panel visible | Prescriber opens prescription detail → **Paper prescription** |
+| QR code | Renders in header; encodes HTTPS `.../api/prescriptions/document-verify/{ref}` only |
+| QR verify API | `GET /api/prescriptions/document-verify/{ref}` returns `valid: true`, no medication list |
+| Barcodes (UAT) | With `MEDILOOP_PRESCRIPTION_BARCODES_ENABLED=true`, CODE128 for prescription ref + professional id |
+| Barcode safety | Barcodes contain reference/id strings only — no medication or diagnosis text |
+| Signature block | Footer shows “Signé électroniquement…”, stamp + signature images from Professional settings |
+| Top header | No duplicate practice stamp in header (stamp only in signature block) |
+| Post-sign edit | Draft edit blocked; snapshot immutable |
+| Secured layer | Optional — separate verify URL if **Create Mediloop secured prescription** used |
+
+Env (dev/UAT): `MEDILOOP_PRESCRIPTION_BARCODES_ENABLED=true`, `VITE_MEDILOOP_PRESCRIPTION_BARCODES_ENABLED=true`.
+
+---
+
 ## 9. Out of scope
 
 - New product features or automation beyond this validation path  

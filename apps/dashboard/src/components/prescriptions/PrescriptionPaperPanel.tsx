@@ -1,7 +1,8 @@
 /**
- * View / print / save-as-PDF for a signed prescription paper layout.
+ * View / print / save-as-PDF for signed prescription with verification codes.
  */
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { FileText, Printer } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ApiPrescription, ApiPrescriptionItem } from "@/services/prescriptionsApi";
+import { getPrescriptionDocumentVerification } from "@/services/prescriptionsApi";
 import type { UserProfile } from "@/types/user";
 import { resolveProfessionalStampSettingsPath } from "@/utils/dashboard/professionalStampSettingsPath";
+import { prescriptionBarcodesEnabled } from "@/lib/prescriptions/prescriptionDocumentVerification";
 import {
   formatPrescriberAddressFromProfile,
   PrescriptionPaperDocument,
@@ -36,7 +39,6 @@ export interface PrescriptionPaperPanelProps {
   prescription: ApiPrescription;
   items: ApiPrescriptionItem[];
   profile: UserProfile | null;
-  /** Owning prescriber or superadmin — controls visibility */
   visible: boolean;
 }
 
@@ -47,6 +49,12 @@ export function PrescriptionPaperPanel({
   visible,
 }: PrescriptionPaperPanelProps) {
   const [open, setOpen] = React.useState(false);
+
+  const verificationQuery = useQuery({
+    queryKey: ["prescriptions", "document-verification", prescription.id],
+    queryFn: () => getPrescriptionDocumentVerification(prescription.id),
+    enabled: visible && PAPER_ELIGIBLE_STATUSES.has(prescription.status),
+  });
 
   if (!visible || !PAPER_ELIGIBLE_STATUSES.has(prescription.status)) {
     return null;
@@ -72,6 +80,8 @@ export function PrescriptionPaperPanel({
     null,
     `/prescriptions/${prescription.id}`,
   );
+  const showBarcodes = prescriptionBarcodesEnabled() &&
+    (verificationQuery.data?.metadata.barcodesEnabled ?? true);
 
   function handlePrint() {
     setOpen(true);
@@ -79,6 +89,8 @@ export function PrescriptionPaperPanel({
       window.print();
     });
   }
+
+  const verificationReady = verificationQuery.data;
 
   return (
     <>
@@ -104,8 +116,8 @@ export function PrescriptionPaperPanel({
             Paper prescription
           </CardTitle>
           <CardDescription>
-            View the signed prescription with your practice stamp and signature
-            from Professional settings. Use Print or Save as PDF for a copy.
+            Signed document with QR verification and optional barcodes. Stamp
+            and signature are applied from Professional settings.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
@@ -114,6 +126,7 @@ export function PrescriptionPaperPanel({
             variant="outline"
             size="sm"
             onClick={() => setOpen(true)}
+            disabled={verificationQuery.isLoading || verificationQuery.isError}
             data-testid="view-paper-prescription"
           >
             View paper version
@@ -123,11 +136,17 @@ export function PrescriptionPaperPanel({
             variant="outline"
             size="sm"
             onClick={handlePrint}
+            disabled={!verificationReady}
             data-testid="save-paper-prescription-pdf"
           >
             <Printer className="mr-2 h-4 w-4" />
             Save as PDF
           </Button>
+          {verificationQuery.isError ? (
+            <p className="w-full text-sm text-destructive">
+              Could not load verification metadata. Try again after refresh.
+            </p>
+          ) : null}
           {missingAssets ? (
             <p className="w-full text-sm text-amber-700" data-testid="paper-assets-hint">
               Upload your{" "}
@@ -145,34 +164,39 @@ export function PrescriptionPaperPanel({
           <DialogHeader className="print:hidden">
             <DialogTitle>Paper prescription</DialogTitle>
             <DialogDescription>
-              Preview before printing. Choose &quot;Save as PDF&quot; in the print
-              dialog to download a file.
+              QR links to server-side verification (no clinical data in the code).
+              Use Print / Save as PDF to export.
             </DialogDescription>
           </DialogHeader>
 
-          <PrescriptionPaperDocument
-            prescription={prescription}
-            items={items}
-            prescriberName={prescriberName}
-            prescriberAddress={prescriberAddress}
-            patientName={patientName}
-            patientAddress={null}
-            practiceLogoUrl={practiceLogoUrl}
-            signatureUrl={signatureUrl}
-            printRootId={PRINT_ROOT_ID}
-          />
+          {verificationReady ? (
+            <PrescriptionPaperDocument
+              prescription={prescription}
+              items={items}
+              prescriberName={prescriberName}
+              prescriberAddress={prescriberAddress}
+              patientName={patientName}
+              patientAddress={null}
+              practiceLogoUrl={practiceLogoUrl}
+              signatureUrl={signatureUrl}
+              verification={verificationReady.metadata}
+              qrPayload={verificationReady.qrPayload}
+              verificationUrl={verificationReady.verificationUrl}
+              showBarcodes={showBarcodes}
+              printRootId={PRINT_ROOT_ID}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">Loading document…</p>
+          )}
 
           <DialogFooter className="print:hidden">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Close
             </Button>
             <Button
               type="button"
               onClick={() => window.print()}
+              disabled={!verificationReady}
               data-testid="dialog-print-paper"
             >
               <Printer className="mr-2 h-4 w-4" />

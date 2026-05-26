@@ -69,6 +69,20 @@ export class PrescriptionSnapshotRepository {
     if (rows.length === 0) return null;
     return rowToSnapshot(rows[0] as Record<string, unknown>);
   }
+
+  async findByVerificationReference(
+    verificationReference: string,
+  ): Promise<PrescriptionSignedSnapshot | null> {
+    const { rows } = await postgresService.query(
+      `SELECT ${SNAPSHOT_COLUMNS}
+         FROM prescription_signed_snapshots
+        WHERE snapshot_jsonb->'documentVerification'->>'verificationReference' = $1
+        LIMIT 1`,
+      [verificationReference],
+    );
+    if (rows.length === 0) return null;
+    return rowToSnapshot(rows[0] as Record<string, unknown>);
+  }
 }
 
 const SNAPSHOT_COLUMNS = `

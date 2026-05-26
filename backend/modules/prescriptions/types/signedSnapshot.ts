@@ -27,6 +27,7 @@
  */
 
 import type { StructuredDosage } from "../dosage/structuredDosage.ts";
+import type { PrescriptionDocumentVerificationMetadata } from "./documentVerification.ts";
 import type {
   CountryCode,
   PrescriberType,
@@ -41,8 +42,10 @@ import type {
  *   - "1" — initial release (Phase 2 PR 2). Includes prescription header,
  *     items array (without fulfilment status — fulfilment is post-signing),
  *     and signer identity.
+ *   - "2" — adds {@link PrescriptionDocumentVerificationMetadata} for QR/barcode
+ *     verification references (no clinical payload in codes).
  */
-export const SIGNED_SNAPSHOT_SCHEMA_VERSION = "1" as const;
+export const SIGNED_SNAPSHOT_SCHEMA_VERSION = "2" as const;
 export type SignedSnapshotSchemaVersion =
   typeof SIGNED_SNAPSHOT_SCHEMA_VERSION;
 
@@ -105,6 +108,9 @@ export interface SignedSnapshotPayload {
 
   /** Frozen copy of the prescription items, sorted by `id` ascending. */
   items: SignedSnapshotItem[];
+
+  /** Present from schema v2 — verification QR/barcode metadata (references only). */
+  documentVerification?: PrescriptionDocumentVerificationMetadata;
 }
 
 /**

@@ -33,6 +33,7 @@ function sampleItem(
     marketingAuthorizationStatus: null,
     country: "FR",
     language: null,
+    prescribingHint: null,
     ...overrides,
   };
 }
@@ -45,6 +46,17 @@ describe("mapCatalogItemToPrescriptionDraft", () => {
     expect(draft.medicationName).toContain("Doliprane");
     expect(draft.prescribedQuantity).toBe("16");
     expect(draft.unit).toBe("tablet");
+  });
+
+  it("prefills structured free-text from catalog posology hint", () => {
+    const draft = mapCatalogItemToPrescriptionDraft(
+      sampleItem({
+        prescribingHint:
+          "Voie orale. Avaler avec un verre d'eau.",
+      }),
+    );
+    expect(draft.prescribingHint).toContain("Voie orale");
+    expect(draft.structured.freeTextInstructions).toContain("Voie orale");
   });
 });
 

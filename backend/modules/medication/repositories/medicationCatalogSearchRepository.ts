@@ -20,6 +20,7 @@ import {
   buildMedicationCatalogWhereClause,
   type MedicationCatalogFilterInput,
 } from "./medicationCatalogWhereClause.ts";
+import { buildMedicationPrescribingHint } from "../services/medicationPrescribingHints.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -178,7 +179,8 @@ export class MedicationCatalogSearchRepository {
               marketplace_block_reason,
               marketing_authorization_status,
               country_code,
-              language
+              language,
+              metadata
          FROM medication_catalog
         WHERE id = $1::uuid AND is_active = true
         LIMIT 1`,
@@ -234,6 +236,21 @@ function rowToPharmacyItem(
       ? null
       : String(row.country_code) as PharmacyMedicationCatalogItem["country"],
     language: row.language == null ? null : String(row.language),
+    prescribingHint: buildMedicationPrescribingHint({
+      dosageForm: row.dosage_form == null ? null : String(row.dosage_form),
+      route: row.route == null ? null : String(row.route),
+      strength: row.strength == null ? null : String(row.strength),
+      packageUnitType: row.package_unit_type == null
+        ? null
+        : String(row.package_unit_type),
+      packageUnitCount: row.package_unit_count == null
+        ? null
+        : Number(row.package_unit_count),
+      activeSubstance: row.active_substance == null
+        ? null
+        : String(row.active_substance),
+      metadata: row.metadata as Record<string, unknown> | null | undefined,
+    }),
   };
 }
 

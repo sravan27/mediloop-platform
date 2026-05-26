@@ -2,6 +2,7 @@ import type { PharmacyMedicationCatalogItem } from "@/services/pharmacyMedicatio
 import type { StructuredDosageFormValues } from "@/lib/prescriptions/structuredDosage";
 import { EMPTY_STRUCTURED_DOSAGE } from "@/lib/prescriptions/structuredDosage";
 import { DOSAGE_ROUTES, DOSE_UNITS } from "@/lib/prescriptions/structuredDosage";
+import { resolveCatalogPrescribingHint } from "@/lib/prescriptions/catalogPrescribingHints";
 
 export interface PrescriptionItemDraftFromCatalog {
   medicationCode: string;
@@ -14,6 +15,8 @@ export interface PrescriptionItemDraftFromCatalog {
   unit: string;
   structured: StructuredDosageFormValues;
   isControlledOrSecured: boolean;
+  /** Suggested free-text / structured posology from catalog metadata. */
+  prescribingHint: string | null;
 }
 
 export interface CatalogFieldVariants {
@@ -142,6 +145,8 @@ export function mapCatalogItemToPrescriptionDraft(
   const unit = normalizePrescriptionUnit(item.packageUnitType);
   const route = normalizeRouteOption(item.routeOfAdministration);
 
+  const prescribingHint = resolveCatalogPrescribingHint(item);
+
   const structured: StructuredDosageFormValues = {
     ...EMPTY_STRUCTURED_DOSAGE,
     doseQuantity: "1",
@@ -149,6 +154,7 @@ export function mapCatalogItemToPrescriptionDraft(
     route: route && DOSAGE_ROUTES.includes(route as typeof DOSAGE_ROUTES[number])
       ? route
       : route || "",
+    freeTextInstructions: prescribingHint ?? "",
   };
 
   return {
@@ -163,5 +169,6 @@ export function mapCatalogItemToPrescriptionDraft(
     structured,
     isControlledOrSecured: item.securedPrescriptionRequired ||
       item.controlledSubstanceFlag,
+    prescribingHint,
   };
 }

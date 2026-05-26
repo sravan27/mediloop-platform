@@ -120,6 +120,79 @@ export async function fetchMedicationImportBatch(
   return data.batch;
 }
 
+export type MedicationImportDryRunReport = {
+  batchId: string;
+  sourceSystem: string;
+  sourceVersion: string;
+  dryRun: boolean;
+  stats: MedicationImportBatchStats;
+  conflictSourceIdentifiers: string[];
+  errorMessages: string[];
+  filesProcessed?: string[];
+  warnings?: string[];
+};
+
+export type UploadBdpmArchiveParams = {
+  file: File;
+  sourceVersion?: string;
+  mode: "apply" | "dry_run";
+  limit?: number;
+  chunkSize?: number;
+};
+
+export type UploadBdpmArchiveResult =
+  | { kind: "apply"; batchId: string; status: string; message: string }
+  | { kind: "dry_run"; report: MedicationImportDryRunReport };
+
+export async function uploadBdpmMedicationArchive(
+  params: UploadBdpmArchiveParams,
+): Promise<UploadBdpmArchiveResult> {
+  const form = new FormData();
+  form.append("file", params.file);
+  if (params.sourceVersion) form.append("sourceVersion", params.sourceVersion);
+  form.append("mode", params.mode);
+  if (params.limit != null) form.append("limit", String(params.limit));
+  if (params.chunkSize != null) form.append("chunkSize", String(params.chunkSize));
+
+  const res = await fetch(`${API_BASE}/api/medication/import-batches/bdpm-upload`, {
+    method: "POST",
+    headers: buildAuthHeaders(),
+    body: form,
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    batchId?: string;
+    status?: string;
+    message?: string;
+    dryRun?: boolean;
+    report?: MedicationImportDryRunReport;
+    error?: string;
+  };
+
+  if (!res.ok) {
+    throw new Error(
+      (data as { message?: string }).message ??
+        (data as { error?: string }).error ??
+        `Upload failed (${res.status})`,
+    );
+  }
+
+  if (data.dryRun && data.report) {
+    return { kind: "dry_run", report: data.report };
+  }
+
+  if (!data.batchId) {
+    throw new Error("Import started but no batch id returned.");
+  }
+
+  return {
+    kind: "apply",
+    batchId: data.batchId,
+    status: data.status ?? "running",
+    message: data.message ?? "Import started.",
+  };
+}
+
 export async function fetchMedicationImportSourceRecords(
   batchId: string,
   applyStatus?: string,

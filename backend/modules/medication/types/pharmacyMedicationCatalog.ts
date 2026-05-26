@@ -32,6 +32,8 @@ export interface PharmacyMedicationCatalogItem {
   marketingAuthorizationStatus: string | null;
   country: CountryCode | null;
   language: string | null;
+  /** Short posology / administration hint for prescribers (not full RCP). */
+  prescribingHint: string | null;
 }
 
 export interface PharmacyMedicationCatalogSearchResult {

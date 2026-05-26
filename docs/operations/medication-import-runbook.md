@@ -12,7 +12,8 @@ Operator guide for **Medication Intelligence Phase 2**: national catalog import 
 | `pharmacy_stock_items` | **Per pharmacy tenant** | Pharmacists (stock from catalog, adjustments) |
 
 - **Pharmacists** and **doctors** consume `medication_catalog` **read-only** (search, detail, prescribe).
-- **Imports** (`import-medication-fixtures.ts --apply`, batch rollback) require operator credentials; dashboard batch reports are **superadmin-only** (`/superadmin/medication-imports`).
+- **Imports** (`import-medication-fixtures.ts --apply`, batch rollback, or **superadmin dashboard zip upload** at `/superadmin/medication-imports`) require operator credentials; batch reports are **superadmin-only**.
+- **Dashboard upload:** POST multipart to `/api/medication/import-batches/bdpm-upload` with field `file` (.zip containing `CIS_CIP_bdpm.txt`). Mode `apply` returns `202` and a `batchId` to poll; mode `dry_run` validates synchronously without writing catalog rows.
 - **Luxembourg prescribing:** draft autocomplete searches `country_code IN ('LU','FR')` so FR BDPM rows appear while LU-native feeds are not yet loaded.
 
 ---

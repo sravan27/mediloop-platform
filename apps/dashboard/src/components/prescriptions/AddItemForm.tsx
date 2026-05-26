@@ -132,7 +132,7 @@ export function AddItemForm({
       prescribedQuantity: draft.prescribedQuantity,
       unit: draft.unit,
       strength: draft.strength ?? "",
-      instructions: "",
+      instructions: draft.prescribingHint ?? "",
     });
     setStructured(draft.structured);
     setLastSearchResults((prev) => {

@@ -22,6 +22,7 @@ import {
   type MedicationImportBatchListItem,
 } from "@/services/medicationImportApi";
 import { Loader2 } from "lucide-react";
+import { MedicationImportUploadPanel } from "@/components/superadmin/MedicationImportUploadPanel";
 
 function statusBadge(status: string) {
   const s = status.toLowerCase();
@@ -63,6 +64,14 @@ const MedicationImportsPage = () => {
     }
   }, [profile?.role, load]);
 
+  const hasRunning = batches.some((b) => b.status.toLowerCase() === "running");
+
+  useEffect(() => {
+    if (!hasRunning || profile?.role !== "superadmin") return;
+    const id = window.setInterval(() => void load(), 5000);
+    return () => window.clearInterval(id);
+  }, [hasRunning, profile?.role, load]);
+
   if (!profile || profile.role !== "superadmin") {
     return (
       <div className="container py-10">
@@ -93,11 +102,14 @@ const MedicationImportsPage = () => {
         </p>
       </div>
 
+      <MedicationImportUploadPanel onImportStarted={() => void load()} />
+
       <Card>
         <CardHeader>
           <CardTitle>Import batches</CardTitle>
           <CardDescription>
-            Dry-run runs do not create batch rows — only apply runs are listed.
+            Apply runs appear here with live stats while status is running. Validate-only
+            (dry-run) does not create a batch row.
           </CardDescription>
         </CardHeader>
         <CardContent>

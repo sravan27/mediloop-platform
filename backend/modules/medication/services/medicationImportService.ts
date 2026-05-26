@@ -172,10 +172,11 @@ export class MedicationImportService {
     }
 
     let recordsToApply = records;
-    let batchId = options.resumeBatchId?.trim();
+    let batchId = options.batchId?.trim() || options.resumeBatchId?.trim();
 
-    if (batchId) {
-      const resumed = await this.repo.prepareBatchResume(batchId);
+    if (options.resumeBatchId?.trim()) {
+      batchId = options.resumeBatchId.trim();
+      await this.repo.prepareBatchResume(batchId);
       const skip = await this.repo.listSourceIdentifiersForBatch(batchId);
       const skipSet = new Set(skip);
       const before = recordsToApply.length;
@@ -216,6 +217,8 @@ export class MedicationImportService {
         createdBy: options.createdBy,
       });
       batchId = batch.id;
+    } else if (!options.resumeBatchId?.trim()) {
+      await this.repo.touchBatchRunning(batchId);
     }
 
     const chunkSize = resolveChunkSize(options);
@@ -250,6 +253,17 @@ export class MedicationImportService {
             console.log(
               `[medication-import] progress ${processedInRun}/${total} (inserted=${stats.inserted}, updated=${stats.updated}, skipped=${stats.skipped}, conflicts=${stats.conflicts}, errors=${stats.errors})`,
             );
+            if (options.batchId) {
+              await this.repo.updateBatchProgress(
+                batchId!,
+                buildPersistedBatchStats(
+                  { ...stats, parsed: total },
+                  conflictSourceIdentifiers,
+                  parsed.filesProcessed,
+                  warnings,
+                ),
+              );
+            }
           }
         }
       });

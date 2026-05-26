@@ -48,7 +48,7 @@ describe("mapCatalogItemToPrescriptionDraft", () => {
     expect(draft.unit).toBe("tablet");
   });
 
-  it("prefills structured free-text from catalog posology hint", () => {
+  it("exposes catalog posology hint without copying into structured free-text", () => {
     const draft = mapCatalogItemToPrescriptionDraft(
       sampleItem({
         prescribingHint:
@@ -56,7 +56,7 @@ describe("mapCatalogItemToPrescriptionDraft", () => {
       }),
     );
     expect(draft.prescribingHint).toContain("Voie orale");
-    expect(draft.structured.freeTextInstructions).toContain("Voie orale");
+    expect(draft.structured.freeTextInstructions).toBe("");
   });
 });
 

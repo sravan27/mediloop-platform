@@ -154,7 +154,8 @@ export function mapCatalogItemToPrescriptionDraft(
     route: route && DOSAGE_ROUTES.includes(route as typeof DOSAGE_ROUTES[number])
       ? route
       : route || "",
-    freeTextInstructions: prescribingHint ?? "",
+    // Prescriber free-text — not prefilled from catalog (see prescribingHint / instructions).
+    freeTextInstructions: "",
   };
 
   return {

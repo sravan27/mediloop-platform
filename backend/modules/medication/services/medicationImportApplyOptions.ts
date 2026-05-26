@@ -25,6 +25,8 @@ export interface MedicationImportRunOptions {
   onlyActive?: boolean;
   /** Resume a failed apply batch — skips source_identifiers already recorded on that batch. */
   resumeBatchId?: string;
+  /** Use an existing batch row (status running) created before async/dashboard import. */
+  batchId?: string;
 }
 
 export interface PreparedImportRecords {

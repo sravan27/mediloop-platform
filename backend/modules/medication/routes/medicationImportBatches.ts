@@ -1,5 +1,5 @@
 /**
- * Superadmin medication import batch reporting (read-only).
+ * Superadmin medication import batches — reporting + BDPM zip upload.
  */
 
 import { Context, Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
@@ -7,6 +7,10 @@ import {
   medicationImportReadService,
   MedicationImportReadService,
 } from "../services/medicationImportReadService.ts";
+import {
+  medicationImportDashboardService,
+  type MedicationImportDashboardService,
+} from "../services/medicationImportDashboardService.ts";
 import type { MedicationSourceSystem } from "../types/normalizedMedication.ts";
 
 const router = new Router();
@@ -159,6 +163,93 @@ export function listImportBatchSourceRecordsHandler(
     ctx.response.body = result;
   };
 }
+
+function parseOptionalInt(raw: string | undefined): number | undefined {
+  if (!raw?.trim()) return undefined;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+export function uploadBdpmImportHandler(
+  service: MedicationImportDashboardService = medicationImportDashboardService,
+) {
+  return async (ctx: Context) => {
+    const user = requireSuperadmin(ctx);
+    if (!user) return;
+
+    const contentType = ctx.request.headers.get("content-type") ?? "";
+    if (!contentType.includes("multipart/form-data")) {
+      ctx.response.status = 400;
+      ctx.response.body = {
+        error: "invalid_content_type",
+        message: "Expected multipart/form-data with a zip file field named 'file'.",
+      };
+      return;
+    }
+
+    try {
+      const body = ctx.request.body({ type: "form-data" });
+      const reader = await body.value;
+      const MAX_ZIP_BYTES = 250 * 1024 * 1024;
+      const formData = await reader.read({
+        maxFileSize: MAX_ZIP_BYTES,
+        maxSize: MAX_ZIP_BYTES,
+      });
+
+      const uploadFile = formData.files?.find((f) => f.name === "file");
+      const zipBytes = uploadFile?.content ?? null;
+      const sourceVersion = formData.fields.sourceVersion ?? "";
+      const mode: "dry_run" | "apply" = formData.fields.mode === "dry_run"
+        ? "dry_run"
+        : "apply";
+      const limit = parseOptionalInt(formData.fields.limit);
+      const chunkSize = parseOptionalInt(formData.fields.chunkSize);
+      const disableOutbox = true;
+
+      if (!zipBytes?.length) {
+        ctx.response.status = 400;
+        ctx.response.body = {
+          error: "file_required",
+          message: "Upload a .zip archive containing BDPM flat files.",
+        };
+        return;
+      }
+
+      const input = {
+        zipBytes,
+        sourceVersion,
+        mode,
+        createdBy: user.id!,
+        limit,
+        chunkSize,
+        disableOutbox,
+      };
+
+      if (mode === "dry_run") {
+        const report = await service.runDryRunImport(input);
+        ctx.response.status = 200;
+        ctx.response.body = { dryRun: true, report };
+        return;
+      }
+
+      const started = await service.startApplyImport(input);
+      ctx.response.status = 202;
+      ctx.response.body = started;
+    } catch (err) {
+      console.error("[medication-import-upload]", err);
+      ctx.response.status = 500;
+      ctx.response.body = {
+        error: "import_upload_failed",
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
+}
+
+router.post(
+  "/api/medication/import-batches/bdpm-upload",
+  uploadBdpmImportHandler(),
+);
 
 router.get(
   "/api/medication/import-batches",

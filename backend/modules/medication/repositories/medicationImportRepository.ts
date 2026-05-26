@@ -77,6 +77,46 @@ export class MedicationImportRepository {
     return rowToBatch(rows[0] as Record<string, unknown>);
   }
 
+  async touchBatchRunning(
+    batchId: string,
+    runner: Querier = postgresService,
+  ): Promise<void> {
+    await runner.query(
+      `UPDATE medication_import_batches
+          SET status = 'running', completed_at = NULL
+        WHERE id = $1`,
+      [batchId],
+    );
+  }
+
+  async updateBatchProgress(
+    batchId: string,
+    stats: MedicationImportBatchStats,
+    runner: Querier = postgresService,
+  ): Promise<void> {
+    await runner.query(
+      `UPDATE medication_import_batches
+          SET stats = $2::jsonb
+        WHERE id = $1`,
+      [batchId, JSON.stringify(stats)],
+    );
+  }
+
+  async failBatch(
+    batchId: string,
+    errorSummary: string,
+    runner: Querier = postgresService,
+  ): Promise<void> {
+    await runner.query(
+      `UPDATE medication_import_batches
+          SET status = 'failed',
+              error_summary = $2,
+              completed_at = now()
+        WHERE id = $1`,
+      [batchId, errorSummary],
+    );
+  }
+
   async completeBatch(
     batchId: string,
     input: {

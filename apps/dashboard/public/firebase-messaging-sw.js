@@ -1,8 +1,8 @@
 
 // Firebase Service Worker for handling background notifications
 
-importScripts('https://www.gstatic.com/firebasejs/10.9.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.9.0/firebase-messaging-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js');
 
 // Firebase configuration - must match the one in src/lib/firebase.ts
 const firebaseConfig = {

@@ -38,6 +38,10 @@ import LegacyClinicalReviewPage from "@/pages/superadmin/LegacyClinicalReviewPag
 import RotationQueuePage from "@/pages/superadmin/RotationQueuePage";
 import MedicationImportsPage from "@/pages/superadmin/MedicationImportsPage";
 import MedicationImportDetailPage from "@/pages/superadmin/MedicationImportDetailPage";
+import SuperAdminProfilePage from "@/pages/superadmin/SuperAdminProfilePage";
+import SuperAdminSettingsPage from "@/pages/superadmin/SuperAdminSettingsPage";
+import SuperAdminNotificationsPage from "@/pages/superadmin/SuperAdminNotificationsPage";
+import SuperAdminBillingPage from "@/pages/superadmin/SuperAdminBillingPage";
 import ProtectedDoctorDashboard from "@/router/roles/ProtectedDoctorDashboard";
 import DoctorDashboardPage from "@/pages/doctor-dashboard";
 import ProtectedDoctorProfilePage from "@/router/roles/ProtectedDoctorProfilePage";
@@ -84,6 +88,7 @@ import {
   SUPPLIER_PORTAL_ROLES,
 } from "@/utils/auth/professionalRoles";
 import DeliveryOperationalShellLayout from "@/layouts/DeliveryOperationalShellLayout";
+import SuperAdminShellLayout from "@/layouts/SuperAdminShellLayout";
 import DeliveryOrdersListPage from "@/pages/delivery/DeliveryOrdersListPage";
 import DeliveryOrderDetailPage from "@/pages/delivery/DeliveryOrderDetailPage";
 import DeliveryDriversPage from "@/pages/delivery/DeliveryDriversPage";
@@ -337,12 +342,6 @@ const AppRoutes = () => {
       {/* Test route for database connectivity */}
       <Route path="/database-test" element={<DatabaseTest />} />
 
-      {/* Deno Backend Management */}
-      <Route path="/deno-backend" element={<DenoBackendManagement />} />
-
-      {/* Admin Routes */}
-      <Route path="/admin-settings" element={<AdminSettings />} />
-
       {/* Doctor Routes */}
       <Route path="/doctor/dashboard" element={<ProtectedDoctorDashboard />} />
       <Route path="/doctor/profile" element={<ProtectedDoctorProfilePage />} />
@@ -395,16 +394,43 @@ const AppRoutes = () => {
         }
       />
 
-      {/* Super Admin Routes */}
-      <Route path="/superadmin/dashboard" element={<SuperAdminDashboard />} />
-      <Route path="/superadmin/tenants" element={<TenantManagement />} />
-      <Route path="/superadmin/legacy-clinical" element={<LegacyClinicalReviewPage />} />
-      <Route path="/superadmin/rotation-queue" element={<RotationQueuePage />} />
-      <Route path="/superadmin/medication-imports" element={<MedicationImportsPage />} />
+      {/* Superadmin portal — unified dashboard shell (sidebar, header, right panel) */}
       <Route
-        path="/superadmin/medication-imports/:batchId"
-        element={<MedicationImportDetailPage />}
-      />
+        element={
+          <ProtectedRoute allowedRoles={["superadmin"]}>
+            <SuperAdminShellLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route
+          path="/superadmin"
+          element={<Navigate to="/superadmin/dashboard" replace />}
+        />
+        <Route path="/superadmin/dashboard" element={<SuperAdminDashboard />} />
+        <Route path="/superadmin/profile" element={<SuperAdminProfilePage />} />
+        <Route path="/superadmin/settings" element={<SuperAdminSettingsPage />} />
+        <Route
+          path="/superadmin/notifications"
+          element={<SuperAdminNotificationsPage />}
+        />
+        <Route path="/superadmin/billing" element={<SuperAdminBillingPage />} />
+        <Route path="/superadmin/tenants" element={<TenantManagement />} />
+        <Route
+          path="/superadmin/legacy-clinical"
+          element={<LegacyClinicalReviewPage />}
+        />
+        <Route path="/superadmin/rotation-queue" element={<RotationQueuePage />} />
+        <Route
+          path="/superadmin/medication-imports"
+          element={<MedicationImportsPage />}
+        />
+        <Route
+          path="/superadmin/medication-imports/:batchId"
+          element={<MedicationImportDetailPage />}
+        />
+        <Route path="/admin-settings" element={<AdminSettings />} />
+        <Route path="/deno-backend" element={<DenoBackendManagement />} />
+      </Route>
 
       {/* 404 Route - Must be last */}
       <Route path="*" element={<NotFound />} />

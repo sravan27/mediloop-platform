@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { useNavigate, useSearchParams, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { useDashboardAccess } from "@/hooks/auth/useDashboardAccess";
 import { redirectTargetFromUnifiedDashboard } from "@/utils/auth/dashboardAccess";
@@ -306,7 +306,10 @@ const Dashboard = () => {
         </RequireRoleGuard>
       );
     } 
-    // Pharmacist / pharmacy owner / superadmin — unified layout
+    else if (userRole === "superadmin") {
+      return <Navigate to="/superadmin/dashboard" replace />;
+    }
+    // Pharmacist / pharmacy owner — unified layout
     else {
       return (
         <RequireRoleGuard
@@ -317,7 +320,6 @@ const Dashboard = () => {
             "doctor_owner",
             "pharmacist",
             "pharmacy_owner",
-            "superadmin",
           ]}
         >
           <CartProvider>

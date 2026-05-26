@@ -6,8 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Terminal, Play, Square, RotateCcw, Copy, CheckCircle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
-import UnifiedLayoutTemplate from "@/components/layout/UnifiedLayoutTemplate";
-
 const DenoBackendManagement = () => {
   const [terminalOutput, setTerminalOutput] = useState('');
   const [isRunning, setIsRunning] = useState(false);
@@ -93,8 +91,7 @@ const DenoBackendManagement = () => {
   };
 
   return (
-    <UnifiedLayoutTemplate>
-      <div className="container mx-auto p-6 space-y-6">
+    <div className="container max-w-6xl mx-auto px-4 py-6 space-y-6">
         <div className="flex items-center gap-2 mb-6">
           <Terminal className="h-6 w-6" />
           <h1 className="text-3xl font-bold">Deno Backend Management</h1>
@@ -298,8 +295,7 @@ const DenoBackendManagement = () => {
             </div>
           </CardContent>
         </Card>
-      </div>
-    </UnifiedLayoutTemplate>
+    </div>
   );
 };
 

@@ -388,13 +388,19 @@ export function AddItemForm({
           />
 
           <div className="space-y-1.5">
-            <Label htmlFor="item-instructions">Instructions (optional)</Label>
+            <Label htmlFor="item-instructions">
+              Databank instructions (optional)
+            </Label>
             <Input
               id="item-instructions"
               value={values.instructions}
               onChange={(e) => set("instructions", e.target.value)}
-              placeholder="Additional posology notes"
+              placeholder="Filled from medication catalog when available"
             />
+            <p className="text-xs text-muted-foreground">
+              Reference from the national catalog. Add your own wording in
+              structured dosage → Free-text instructions above.
+            </p>
           </div>
         </>
       ) : null}

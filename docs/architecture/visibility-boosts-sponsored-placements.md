@@ -95,6 +95,10 @@ Seeds are idempotent (`metadata.template_key` on campaigns; `key` on boost produ
 
 Legacy Supabase `boost_prices`, `boosts`, `get_active_boost`, and checkout via `create-delivery-payment` for boost cart lines are **deprecated**. The dashboard Upgrade → Boosts tab reads Neon `boost_products` instead. See the runbook for details.
 
+## Positioning algorithm
+
+Discovery ranking uses `computePositioningScore()` in `backend/modules/positioning/` (see [positioning-algorithm-foundation.md](./positioning-algorithm-foundation.md)). Visibility boosts apply as a **capped overlay** on an eligibility-filtered base score. The engine is **off by default** (`MEDILOOP_POSITIONING_ENGINE_ENABLED=false`).
+
 ## Integration surfaces (placeholders)
 
 Ranking integration is **disabled by default** in UAT (`visibilityIntegrationPlaceholders.ts`):

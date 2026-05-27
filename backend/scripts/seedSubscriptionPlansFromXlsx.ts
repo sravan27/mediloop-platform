@@ -154,7 +154,8 @@ def header_indexes(ws):
   hdr = {}
   for i, cell in enumerate(ws[1], start=1):
     text = n(cell.value)
-    if "plan" in text and ("name" in text or "tier" in text):
+    # Workbook uses a "Plan" column (tier name), not "Plan Name".
+    if text == "plan" or ("plan" in text and ("name" in text or "tier" in text)):
       hdr["name"] = i
     elif "price" in text:
       hdr["price"] = i
@@ -399,6 +400,26 @@ for (const plan of parsedPlans) {
        DO UPDATE SET sort_order = EXCLUDED.sort_order, visibility = EXCLUDED.visibility, updated_at = NOW()`,
       [planId, sortOrder++, label],
     );
+  }
+}
+
+// Retire tiers collapsed by the old parser (used Role column → key doctor_doctor, etc.)
+const retiredCollapsedKeys = [
+  "doctor_doctor",
+  "patient_patient",
+  "pharmacist_pharmacist",
+  "clinic_clinic",
+];
+for (const key of retiredCollapsedKeys) {
+  const r = await postgresService.query(
+    `UPDATE plans
+     SET status = 'inactive', is_public = false, updated_at = NOW()
+     WHERE key = $1
+     RETURNING id`,
+    [key],
+  );
+  if (r.rows.length > 0) {
+    console.log(`Retired collapsed plan key: ${key}`);
   }
 }
 

@@ -7,6 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Loader } from 'lucide-react'
 import { toast } from '@/components/ui/use-toast'
 import { resolvePostLoginPath } from '@/lib/auth/resolvePostLoginPath'
+import { fetchMyContexts } from '@/lib/activeContext'
+import { applySupplierPortalContext } from '@/lib/auth/applySupplierPortalContext'
+import { isSupplierPortalIntent } from '@/lib/auth/resolvePostLoginPath'
 
 const AuthCallback = () => {
   const [searchParams] = useSearchParams()
@@ -48,8 +51,25 @@ const AuthCallback = () => {
             
             const userRole = verification.payload?.role
             const returnTo = searchParams.get('returnTo')
+            const intent = searchParams.get('intent')
+            let memberships: Awaited<ReturnType<typeof fetchMyContexts>>['memberships'] = []
+            try {
+              const contexts = await fetchMyContexts()
+              memberships = contexts.memberships ?? []
+            } catch {
+              /* JWT-only fallback */
+            }
+            const supplierContext = isSupplierPortalIntent(intent)
+              ? applySupplierPortalContext(memberships)
+              : null
             navigate(
-              resolvePostLoginPath({ returnTo, role: userRole }),
+              resolvePostLoginPath({
+                returnTo,
+                intent,
+                role: userRole,
+                memberships,
+                activeContext: supplierContext,
+              }),
             )
           } else {
             throw new Error('Token verification failed')

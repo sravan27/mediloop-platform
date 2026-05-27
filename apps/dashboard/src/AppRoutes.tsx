@@ -85,6 +85,7 @@ import SupplierOrderDetailPage from "@/pages/supplier/SupplierOrderDetailPage";
 import SupplierProductsPage from "@/pages/supplier/SupplierProductsPage";
 import SupplierProductDetailPage from "@/pages/supplier/SupplierProductDetailPage";
 import SupplierProductNewPage from "@/pages/supplier/SupplierProductNewPage";
+import SupplierAccessDeniedPage from "@/pages/supplier/SupplierAccessDeniedPage";
 import {
   DELIVERY_PORTAL_ROLES,
   SUPPLIER_PORTAL_ROLES,
@@ -304,6 +305,14 @@ const AppRoutes = () => {
       </Route>
       {/* External carrier scan (no Mediloop login) — provider API key only */}
       <Route path="/delivery/provider-scan" element={<DeliveryScanPage />} />
+      <Route
+        path="/supplier/access-denied"
+        element={
+          <ProtectedRoute>
+            <SupplierAccessDeniedPage />
+          </ProtectedRoute>
+        }
+      />
       {/* Supplier B2B portal — Track A P3 (separate layout, supplier roles only). */}
       <Route
         element={

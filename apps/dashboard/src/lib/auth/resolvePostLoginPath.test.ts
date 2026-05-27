@@ -119,25 +119,72 @@ describe("resolvePostLoginPath", () => {
     ).toBe("/doctor/doctor-dashboard");
   });
 
-  it("blocks non-supplier roles from supplier returnTo", () => {
+  it("blocks non-supplier roles from supplier returnTo without membership", () => {
     expect(
       resolvePostLoginPath({
         returnTo: "/supplier/orders",
         role: "doctor",
+        memberships: [],
       }),
-    ).toBe("/doctor/doctor-dashboard");
+    ).toBe("/supplier/access-denied");
     expect(
       resolvePostLoginPath({
         returnTo: "/supplier/products",
         role: "pharmacist",
+        memberships: [],
       }),
-    ).toBe("/dashboard");
+    ).toBe("/supplier/access-denied");
+  });
+
+  it("intent=supplier lands on supplier dashboard when membership exists", () => {
     expect(
       resolvePostLoginPath({
-        returnTo: "/supplier/orders",
-        role: "patient",
+        intent: "supplier",
+        role: "doctor",
+        memberships: [
+          {
+            membership_id: "m-sup",
+            tenant_id: "t-sup",
+            role: "supplier_admin",
+            status: "active",
+            is_active: true,
+            is_default: false,
+            tenant: { id: "t-sup", name: "Acme Wholesale", tenant_type: "supplier" },
+          },
+        ],
       }),
-    ).toBe("/dashboard");
+    ).toBe("/supplier/orders");
+  });
+
+  it("intent=supplier without membership shows access denied", () => {
+    expect(
+      resolvePostLoginPath({
+        intent: "supplier",
+        role: "doctor",
+        memberships: [],
+      }),
+    ).toBe("/supplier/access-denied");
+  });
+
+  it("stale doctor JWT does not override supplier intent when membership exists", () => {
+    expect(
+      resolvePostLoginPath({
+        intent: "supplier",
+        returnTo: "/supplier/orders",
+        role: "doctor",
+        memberships: [
+          {
+            membership_id: "m-sup",
+            tenant_id: "t-sup",
+            role: "supplier_staff",
+            status: "active",
+            is_active: true,
+            is_default: false,
+            tenant: { id: "t-sup", name: "Acme", tenant_type: "supplier" },
+          },
+        ],
+      }),
+    ).toBe("/supplier/orders");
   });
 });
 

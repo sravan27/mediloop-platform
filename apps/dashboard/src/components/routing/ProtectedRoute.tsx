@@ -7,7 +7,12 @@ import { useEffectiveWorkspaceRole } from "@/hooks/auth/useEffectiveWorkspaceRol
 
 import { Navigate, useLocation } from "react-router-dom";
 
-import { buildLoginPathWithReturnTo } from "@/lib/auth/resolvePostLoginPath";
+import {
+  buildLoginPathWithReturnTo,
+  buildSupplierPortalLoginPath,
+  isSupplierPortalPath,
+  SUPPLIER_ACCESS_DENIED_PATH,
+} from "@/lib/auth/resolvePostLoginPath";
 
 import { ReactNode } from "react";
 
@@ -95,11 +100,10 @@ const ProtectedRoute = ({
 
     const intended = `${location.pathname}${location.search}`;
 
-    return (
-
-      <Navigate to={buildLoginPathWithReturnTo(intended)} replace />
-
-    );
+    const loginPath = isSupplierPortalPath(location.pathname)
+      ? buildSupplierPortalLoginPath(intended)
+      : buildLoginPathWithReturnTo(intended);
+    return <Navigate to={loginPath} replace />;
 
   }
 
@@ -150,6 +154,12 @@ const ProtectedRoute = ({
     if (showUnauthorizedPage) {
 
       return <UnauthorizedPage />;
+
+    }
+
+    if (isSupplierPortalPath(location.pathname)) {
+
+      return <Navigate to={SUPPLIER_ACCESS_DENIED_PATH} replace />;
 
     }
 

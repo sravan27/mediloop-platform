@@ -36,7 +36,10 @@ export function buildSupplierPortalLoginUrl(
   returnPath: string = SUPPLIER_PORTAL_RETURN_PATH,
 ): string {
   const base = dashboardBaseUrl.replace(/\/$/, "");
-  const params = new URLSearchParams({ returnTo: returnPath });
+  const params = new URLSearchParams({
+    intent: "supplier",
+    returnTo: returnPath,
+  });
   return `${base}/login?${params.toString()}`;
 }
 

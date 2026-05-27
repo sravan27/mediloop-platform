@@ -3,6 +3,7 @@
  */
 
 import { Link, Outlet, useLocation } from "react-router-dom";
+import { useAutoSupplierOperationalWorkspace } from "@/hooks/auth/useAutoSupplierOperationalWorkspace";
 import { Boxes, LogOut, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarLogout } from "@/components/sidebar/hooks/useSidebarLogout";
@@ -23,6 +24,7 @@ const NAV = [
 ] as const;
 
 export default function SupplierLayout() {
+  useAutoSupplierOperationalWorkspace();
   const location = useLocation();
   const { handleLogout } = useSidebarLogout();
   const { activeMembership } = useWorkspaceContext();

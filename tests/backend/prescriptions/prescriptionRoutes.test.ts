@@ -55,8 +55,7 @@ interface CtxOpts {
   /** When true, ctx.request.body().value rejects (simulates bad JSON). */
   bodyThrows?: boolean;
 }
-
-function fabricate(opts: CtxOpts) {
+function fabricate(opts: CtxOpts) {
   const responseHeaders = new Headers();
   const captured: CapturedResponse = { status: 0, body: null };
 
@@ -125,6 +124,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "draft",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -136,7 +138,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(): PrescriptionItem {

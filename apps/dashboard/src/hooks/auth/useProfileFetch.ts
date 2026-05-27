@@ -1,13 +1,10 @@
 import { useState, useCallback, useRef } from 'react';
 import { UserProfile } from '@/types/user';
-import { buildAuthHeaders } from "@/lib/activeContext";
+import { buildAuthHeaders, MEDILOOP_API_BASE } from "@/lib/activeContext";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 import { refreshV2AccessToken } from "@/lib/auth/refreshV2AccessToken";
 
-const API_BASE =
-  import.meta.env.VITE_API_URL ||
-  import.meta.env.VITE_API_BASE_URL ||
-  'http://localhost:8000';
+const API_BASE = MEDILOOP_API_BASE;
 
 /** Mediloop API expects the Deno JWT. Prefer stored V2 token over a Supabase session token. */
 function resolveAccessToken(explicit?: string | null): string | null {

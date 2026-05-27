@@ -422,6 +422,8 @@ export interface CreatePrescriptionDraftBody {
   prescriptionType: PrescriptionType;
   recurrenceType: PrescriptionRecurrenceType;
   clinicalContext?: string | null;
+  /** Audit trail: how jurisdiction was inferred on the client. */
+  jurisdictionSource?: string | null;
 }
 
 /** POST /api/prescriptions — creates a new draft for the active actor. */

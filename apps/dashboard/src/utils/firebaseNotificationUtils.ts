@@ -1,117 +1,87 @@
-
-import { supabase } from '@/lib/supabase';
+import { buildAuthHeaders, MEDILOOP_API_BASE } from "@/lib/activeContext";
 
 interface FirebaseNotificationData {
   title: string;
   body: string;
   type?: string;
   userId?: string;
-  data?: Record<string, any>;
+  data?: Record<string, unknown>;
 }
 
+/** Client-side stub — push delivery is handled by the Deno notification worker. */
 export const sendFirebaseNotification = async (
   userId: string,
-  notificationData: FirebaseNotificationData
+  notificationData: FirebaseNotificationData,
+): Promise<boolean> => {
+  console.log("sendFirebaseNotification (client stub):", userId, notificationData);
+  return false;
+};
+
+export const registerFCMToken = async (
+  userId: string,
+  token: string,
 ): Promise<boolean> => {
   try {
-    // Get user's FCM tokens
-    const { data: tokens } = await supabase
-      .from('user_notification_tokens')
-      .select('token')
-      .eq('user_id', userId)
-      .eq('platform', 'web');
+    const res = await fetch(
+      `${MEDILOOP_API_BASE}/api/notifications/register-token`,
+      {
+        method: "POST",
+        headers: buildAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          userId,
+          fcmToken: token,
+          platform: "web",
+        }),
+      },
+    );
 
-    if (!tokens || tokens.length === 0) {
-      console.log('No FCM tokens found for user:', userId);
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      success?: boolean;
+    };
+
+    if (!res.ok) {
+      console.error("Error saving FCM token:", data.error || res.statusText);
       return false;
     }
 
-    // For now, just log since we don't have the actual notification sending implemented
-    console.log('Would send notification to tokens:', tokens.map(t => t.token));
-    console.log('Notification data:', notificationData);
-    
     return true;
   } catch (error) {
-    console.error('Error sending Firebase notification:', error);
+    console.error("Error registering FCM token:", error);
     return false;
   }
 };
 
-export const registerFCMToken = async (userId: string, token: string): Promise<boolean> => {
-  try {
-    // Check if user has notification preferences - for now just continue without them
-    console.log('Registering FCM token for user:', userId);
-    
-    // Upsert the FCM token
-    const { error } = await supabase
-      .from('user_notification_tokens')
-      .upsert({
-        user_id: userId,
-        token,
-        platform: 'web',
-        updated_at: new Date().toISOString()
-      });
+export const subscribeToFirebaseNotifications = async (
+  userId: string,
+  token: string,
+): Promise<boolean> => registerFCMToken(userId, token);
 
-    if (error) {
-      console.error('Error saving FCM token:', error);
+export const unsubscribeFromFirebaseNotifications = async (
+  userId: string,
+  token?: string,
+): Promise<boolean> => {
+  if (!token) return false;
+
+  try {
+    const res = await fetch(
+      `${MEDILOOP_API_BASE}/api/notifications/unregister-token`,
+      {
+        method: "POST",
+        headers: buildAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ userId, fcmToken: token }),
+      },
+    );
+
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      console.error("Error removing FCM token:", data.error || res.statusText);
       return false;
     }
 
     return true;
   } catch (error) {
-    console.error('Error registering FCM token:', error);
-    return false;
-  }
-};
-
-export const subscribeToFirebaseNotifications = async (userId: string, token: string): Promise<boolean> => {
-  try {
-    // Check if user has notification preferences - for now just continue without them
-    console.log('Checking notification preferences for user:', userId);
-    
-    // Upsert the FCM token
-    const { error } = await supabase
-      .from('user_notification_tokens')
-      .upsert({
-        user_id: userId,
-        token,
-        platform: 'web',
-        updated_at: new Date().toISOString()
-      });
-
-    if (error) {
-      console.error('Error saving FCM token:', error);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error('Error subscribing to Firebase notifications:', error);
-    return false;
-  }
-};
-
-export const unsubscribeFromFirebaseNotifications = async (userId: string, token?: string): Promise<boolean> => {
-  try {
-    let query = supabase
-      .from('user_notification_tokens')
-      .delete()
-      .eq('user_id', userId);
-
-    if (token) {
-      query = query.eq('token', token);
-    }
-
-    const { error } = await query;
-
-    if (error) {
-      console.error('Error removing FCM token:', error);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error('Error unsubscribing from Firebase notifications:', error);
+    console.error("Error unsubscribing from Firebase notifications:", error);
     return false;
   }
 };

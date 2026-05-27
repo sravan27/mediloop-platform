@@ -31,8 +31,7 @@ import type {
 } from "../../../backend/modules/shared/events/outbox.types.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function record(overrides: Partial<OutboxRecord> = {}): OutboxRecord {
+function record(overrides: Partial<OutboxRecord> = {}): OutboxRecord {
   return {
     id: "evt-1",
     eventType: "prescription.draft_created",

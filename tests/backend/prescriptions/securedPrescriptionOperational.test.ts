@@ -100,8 +100,7 @@ const patient: PrescriptionActor = {
 };
 
 
-
-function signedRx(overrides: Partial<Prescription> = {}): Prescription {
+function signedRx(overrides: Partial<Prescription> = {}): Prescription {
 
   return {
 

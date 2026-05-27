@@ -23,8 +23,7 @@ import type { PharmacyStockService } from "../../../backend/modules/prescription
 import type Stripe from "https://esm.sh/stripe@14.21.0";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function fabricateCtx(
+function fabricateCtx(
   pathname: string,
   init: {
     method?: string;

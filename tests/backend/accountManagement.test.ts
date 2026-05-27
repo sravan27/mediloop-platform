@@ -90,8 +90,7 @@ async function loginAndGetAccessToken(): Promise<string | null> {
  * `{ message: ... }`. We accept either shape so the test stays correct
  * whether the central middleware is present, bypassed in CI, or replaced by
  * the route-local check.
- */
-function getRejectionMessage(data: Record<string, unknown>): string | undefined {
+ */function getRejectionMessage(data: Record<string, unknown>): string | undefined {
   if (typeof data.error === "string") return data.error;
   if (typeof data.message === "string") return data.message;
   return undefined;

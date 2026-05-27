@@ -34,8 +34,7 @@ import { postgresService } from "../../../backend/shared/services/postgresServic
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 let prescriberAccessStubRestore: (() => void) | null = null;
-
-function installPrescriberPatientAccessStub(allowed: boolean): void {
+function installPrescriberPatientAccessStub(allowed: boolean): void {
   prescriberAccessStubRestore?.();
   const original = postgresService.query.bind(postgresService);
   (postgresService as unknown as {
@@ -75,6 +74,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "draft",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -86,7 +88,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {

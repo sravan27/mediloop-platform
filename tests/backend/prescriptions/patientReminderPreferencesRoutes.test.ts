@@ -15,8 +15,7 @@ const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const PATIENT_ID = "33333333-3333-4333-8333-333333333333";
 const DOCTOR_ID = "66666666-6666-4666-8666-666666666666";
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string; role?: string } | null;
   body?: unknown;
 } = {}) {

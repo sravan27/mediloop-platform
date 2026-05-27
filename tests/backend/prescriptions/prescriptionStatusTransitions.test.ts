@@ -28,8 +28,7 @@ import { SIGNED_SNAPSHOT_SCHEMA_VERSION } from "../../../backend/modules/prescri
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 type CapturedQuery = { sql: string; params: unknown[] };
-
-function stubPostgresQuery(
+function stubPostgresQuery(
   responder: (
     sql: string,
     params: unknown[],

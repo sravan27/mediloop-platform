@@ -15,7 +15,12 @@ import {
 } from "../../../backend/modules/prescriptions/services/pharmacySupplierService.ts";
 import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
 import type { PrescriptionActor } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
-import type { ReorderProposalListItem } from "../../../backend/modules/prescriptions/types/index.ts";
+import type {
+  ApproveReorderProposalBody,
+  CreateSupplierOrderBody,
+  ReorderProposalListItem,
+  SupplierOrderDetail,
+} from "../../../backend/modules/prescriptions/types/index.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -148,7 +153,11 @@ class StubSupplierService extends PharmacySupplierService {
   override async approveProposal(
     actor: PrescriptionActor,
     proposalId: string,
-  ) {
+    _body: ApproveReorderProposalBody = {},
+  ): Promise<{
+    proposal: ReorderProposalListItem;
+    supplierOrder: SupplierOrderDetail;
+  }> {
     this.approveCalls++;
     if (this.mode === "forbidden_approve") {
       throw PrescriptionServiceError.forbidden(
@@ -170,10 +179,20 @@ class StubSupplierService extends PharmacySupplierService {
           createdAt: "2026-05-10T12:00:00.000Z",
           updatedAt: "2026-05-10T12:00:00.000Z",
           submittedAt: null,
+          acknowledgedAt: null,
+          shippedAt: null,
+          shipmentCarrier: null,
+          shipmentTrackingNumber: null,
           receivedAt: null,
           cancelledAt: null,
         },
         items: [],
+        actors: {
+          createdByUserId: "00000000-0000-4000-8000-000000000001",
+          submittedByUserId: null,
+          receivedByUserId: null,
+        },
+        stockReceipts: [],
       },
     };
   }
@@ -216,7 +235,10 @@ class StubSupplierService extends PharmacySupplierService {
     };
   }
 
-  override async createSupplierOrder() {
+  override async createSupplierOrder(
+    _actor: PrescriptionActor,
+    _body: CreateSupplierOrderBody,
+  ): Promise<SupplierOrderDetail> {
     this.createOrderCalls++;
     if (this.mode === "forbidden_create") {
       throw PrescriptionServiceError.forbidden(
@@ -236,10 +258,20 @@ class StubSupplierService extends PharmacySupplierService {
         createdAt: "2026-05-10T12:00:00.000Z",
         updatedAt: "2026-05-10T12:00:00.000Z",
         submittedAt: null,
+        acknowledgedAt: null,
+        shippedAt: null,
+        shipmentCarrier: null,
+        shipmentTrackingNumber: null,
         receivedAt: null,
         cancelledAt: null,
       },
       items: [],
+      actors: {
+        createdByUserId: "00000000-0000-4000-8000-000000000001",
+        submittedByUserId: null,
+        receivedByUserId: null,
+      },
+      stockReceipts: [],
     };
   }
 }

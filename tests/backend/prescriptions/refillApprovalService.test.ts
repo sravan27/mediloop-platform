@@ -79,8 +79,7 @@ const PHARMACIST: PrescriptionActor = {
   tenantId: TENANT,
   membershipId: "mem-ph-1",
 };
-
-function fakeRequest(overrides: Partial<RefillRequest> = {}): RefillRequest {
+function fakeRequest(overrides: Partial<RefillRequest> = {}): RefillRequest {
   return {
     id: REQUEST_ID,
     recurringPlanId: PLAN_ID,
@@ -129,7 +128,7 @@ function fakePlan(overrides: Partial<RecurringPrescriptionPlan> = {}): Recurring
     createdAt: "2026-05-13T08:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 function fakePrescription(overrides: Partial<Prescription> = {}): Prescription {
@@ -161,7 +160,7 @@ function fakePrescription(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T07:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 interface Calls {

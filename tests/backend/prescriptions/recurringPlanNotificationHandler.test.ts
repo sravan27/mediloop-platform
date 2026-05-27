@@ -43,8 +43,7 @@ interface SendCall {
     data?: Record<string, unknown>;
   };
 }
-
-function makeSend(): {
+function makeSend(): {
   send: (
     userId: string,
     payload: SendCall["payload"],

@@ -52,8 +52,7 @@ interface CtxOpts {
   /** Skip content-type / content-length so handler treats body as empty. */
   omitJsonContent?: boolean;
 }
-
-function fabricate(opts: CtxOpts = {}) {
+function fabricate(opts: CtxOpts = {}) {
   const responseHeaders = new Headers();
   const captured: CapturedResponse = { status: 0, body: null };
   const requestHeaders = new Headers(opts.headers ?? {});
@@ -153,9 +152,10 @@ function fakeInbox(overrides: Partial<PharmacyInboxItem> = {}): PharmacyInboxIte
     rejectionReason: null,
     preparationStartedAt: null,
     preparationStartedByMembershipId: null,
+    refillRequestId: null,
     updatedAt: "2026-05-13T02:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 interface ServiceDoubleOpts {

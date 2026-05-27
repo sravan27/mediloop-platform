@@ -63,8 +63,7 @@ interface CtxOpts {
   invalidJson?: boolean;
   noBody?: boolean;
 }
-
-function fabricate(opts: CtxOpts = {}) {
+function fabricate(opts: CtxOpts = {}) {
   const responseHeaders = new Headers();
   const captured: CapturedResponse = { status: 0, body: null };
   const requestHeaders = new Headers({

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell } from "lucide-react";
+import { Bell, BellRing } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { useNotifications } from "@/hooks/useNotifications";
 import NotificationTabs from "./notifications/NotificationTabs";
@@ -25,7 +26,18 @@ const NotificationBell = () => {
     setupRealtimeSubscription,
   } = useNotifications();
 
-  const { fcmToken } = useFirebaseNotificationContext();
+  const {
+    fcmToken,
+    notificationPermissionGranted,
+    loading: fcmLoading,
+    permissionState,
+    fcmSetupError,
+    initializeNotifications,
+  } = useFirebaseNotificationContext();
+
+  const showEnablePushBanner =
+    permissionState === "default" ||
+    (permissionState === "granted" && !fcmToken);
 
   const fcmTokenRegistered = useRef(false);
   const subscriptionCleanup = useRef<(() => void) | null>(null);
@@ -191,6 +203,47 @@ const NotificationBell = () => {
         sideOffset={8}
         className="z-[9999] w-[min(100vw-1rem,540px)] max-w-[540px] overflow-hidden p-0"
       >
+        {showEnablePushBanner ? (
+          <div className="border-b bg-slate-50 px-3 py-2.5">
+            <p className="text-xs text-slate-600">
+              Enable browser notifications to get alerts when you are not on this tab.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2 w-full gap-2"
+              disabled={fcmLoading}
+              onClick={() => void initializeNotifications()}
+            >
+              <BellRing className="h-4 w-4" />
+              {fcmLoading ? "Enabling…" : "Enable notifications"}
+            </Button>
+          </div>
+        ) : null}
+        {permissionState === "denied" ? (
+          <div className="border-b bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Notifications are blocked for this site. In Brave: click the lock icon left of
+            the address bar → Site settings → Notifications → Allow, then reload.
+          </div>
+        ) : null}
+        {fcmSetupError === "brave-push-blocked" ? (
+          <div className="border-b bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+            <p className="font-medium">Brave blocks push by default</p>
+            <p className="mt-1">
+              Open{" "}
+              <code className="rounded bg-amber-100 px-1">brave://settings/privacy</code>{" "}
+              and turn on <strong>Use Google services for push messaging</strong>, then
+              reload this page and click Enable notifications again.
+            </p>
+          </div>
+        ) : null}
+        {fcmSetupError === "no-service-worker" ? (
+          <div className="border-b bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Push service worker did not activate. In DevTools → Application → Service
+            Workers, unregister old workers for this site, reload, and try again.
+          </div>
+        ) : null}
         <NotificationTabs
           notifications={notifications}
           unreadCount={unreadCount}

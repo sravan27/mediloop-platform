@@ -131,9 +131,10 @@ function fakeInbox(
     rejectionReason: null,
     preparationStartedAt: "2026-05-13T03:00:00.000Z",
     preparationStartedByMembershipId: PHARMACIST_MEMBERSHIP,
+    refillRequestId: null,
     updatedAt: "2026-05-13T03:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 function fakeSummary(
@@ -150,13 +151,14 @@ function fakeSummary(
       prescriptionType: "normal",
       signedAt: "2026-05-13T01:00:00.000Z",
       status: "sent_to_pharmacy",
+      prescriptionSecurityLevel: "internal",
     },
     preparationStartedAt: "2026-05-13T03:00:00.000Z",
     preparationStartedByMembershipId: PHARMACIST_MEMBERSHIP,
     items: [],
     overallStatus: "ready_to_assemble",
     ...overrides,
-  };
+  } as PreparationSummary;
 }
 
 interface ServiceCalls {

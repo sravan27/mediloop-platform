@@ -63,8 +63,7 @@ const controlledCatalog: MedicationCatalogRow = {
   isControlled: true,
   normalizedDisplayName: "Morphine 10 mg",
 };
-
-function fakeStock(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockItem {
+function fakeStock(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockItem {
   return {
     id: STOCK_ID,
     pharmacyTenantId: TENANT,
@@ -88,7 +87,7 @@ function fakeStock(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockIte
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 function fakeMovement(): StockMovement {

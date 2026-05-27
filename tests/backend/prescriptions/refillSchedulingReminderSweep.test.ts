@@ -36,8 +36,7 @@ const PROFESSIONAL_TENANT_ID = "77777777-7777-4777-8777-777777777777";
 
 const DUE_CUTOFF = "2026-05-26";
 const NOT_DUE_CUTOFF = "2026-05-20";
-
-function fakePrescription(
+function fakePrescription(
   overrides: Partial<Prescription> = {},
 ): Prescription {
   const base = {
@@ -108,7 +107,7 @@ function fakePlan(
     createdAt: "2026-05-01T08:00:00.000Z",
     updatedAt: "2026-05-01T08:00:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 interface Calls {

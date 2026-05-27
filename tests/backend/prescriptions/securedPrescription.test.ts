@@ -24,8 +24,7 @@ import {
 } from "../../../backend/modules/prescriptions/adapters/officialPrescriptionAdapters.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function enableDevSigner(): void {
+function enableDevSigner(): void {
   Deno.env.set("MEDILOOP_DEV_PRESCRIPTION_SIGNER", "1");
 }
 

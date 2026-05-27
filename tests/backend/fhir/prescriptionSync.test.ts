@@ -3,8 +3,7 @@ import { syncPrescriptionToFhir, syncPrescriptionDocumentToFhir } from "../../..
 import { resetFhirClient } from "../../../backend/modules/fhir/fhir.config.ts";
 import { FhirClientError } from "../../../backend/modules/fhir/fhir.errors.ts";
 import { postgresService } from "../../../backend/shared/services/postgresService.ts";
-
-function setupFhirEnv() {
+function setupFhirEnv() {
   Deno.env.set("FHIR_ENABLED", "true");
   Deno.env.set("HAPI_FHIR_BASE_URL", "http://localhost:8080/fhir");
   Deno.env.set("HAPI_FHIR_INTERNAL_TOKEN", "test-token");

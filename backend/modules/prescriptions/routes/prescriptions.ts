@@ -178,6 +178,10 @@ export function createDraftHandler(service: PrescriptionService = prescriptionSe
         recurrenceType: body.recurrenceType as never,
         clinicalContext: (body.clinicalContext as string | null | undefined) ??
           null,
+        jurisdictionSource:
+          typeof body.jurisdictionSource === "string"
+            ? body.jurisdictionSource
+            : null,
       });
 
       ctx.response.status = 201;
@@ -236,7 +240,9 @@ export function addItemHandler(service: PrescriptionService = prescriptionServic
           ? undefined
           : Boolean(body.isControlledOrSecured),
         instructions: (body.instructions as string | null | undefined) ?? null,
-        structuredDosage: body.structuredDosage ?? null,
+        structuredDosage: body.structuredDosage === undefined
+          ? null
+          : (body.structuredDosage as never),
       });
 
       ctx.response.status = 201;

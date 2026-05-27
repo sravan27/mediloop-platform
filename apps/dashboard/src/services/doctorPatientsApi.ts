@@ -35,6 +35,9 @@ export interface DoctorPatientLookupRow {
   ageYears: number | null;
   patientReference: string | null;
   email: string | null;
+  healthcareCountryCode: string | null;
+  addressCountryCode: string | null;
+  lastPrescriptionCountryCode: string | null;
 }
 
 export async function searchDoctorPatientsApi(

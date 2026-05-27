@@ -41,8 +41,7 @@ try {
 
 /** When not "1", tests are ignored to avoid burning Resend quota in routine runs. */
 const RUN_RESEND_TESTS = Deno.env.get("RUN_RESEND_TESTS") === "1";
-
-function resendTest(
+function resendTest(
   name: string,
   fn: () => void | Promise<void>,
 ): void {

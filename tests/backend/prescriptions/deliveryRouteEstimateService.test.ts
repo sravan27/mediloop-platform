@@ -16,8 +16,7 @@ const PROVIDER_A = "11111111-1111-4111-8111-111111111111";
 const TENANT_A = "33333333-3333-4333-8333-333333333333";
 const PATIENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-
-function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
+function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
   const future = new Date(Date.now() + 86400000).toISOString();
   return {
     id: DELIVERY_ID,

@@ -1,8 +1,7 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { FhirClient } from "../../../backend/modules/fhir/fhir.client.ts";
 import { FhirClientError } from "../../../backend/modules/fhir/fhir.errors.ts";
-
-function mockFetch(
+function mockFetch(
   responseBody: unknown,
   status = 200,
 ): () => Promise<Response> {

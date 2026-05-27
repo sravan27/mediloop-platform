@@ -41,8 +41,7 @@ const PHARMACIST_ACTOR: PrescriptionActor = {
   tenantId: TENANT,
   membershipId: "membership-1",
 };
-
-function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
+function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
   return {
     id: ORDER_ID,
     prescriptionId: "rx-1",

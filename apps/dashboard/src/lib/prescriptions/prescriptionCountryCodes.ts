@@ -5,6 +5,14 @@ export type PrescriptionCountryCode = (typeof PRESCRIPTION_COUNTRY_CODES)[number
 
 export const DEFAULT_PRESCRIPTION_COUNTRY_CODE: PrescriptionCountryCode = "LU";
 
+/** Environment override (e.g. VITE_DEFAULT_PRESCRIPTION_COUNTRY=FR). */
+export function getAppDefaultPrescriptionCountry(): PrescriptionCountryCode {
+  const fromEnv = normalizePrescriptionCountryCode(
+    import.meta.env.VITE_DEFAULT_PRESCRIPTION_COUNTRY as string | undefined,
+  );
+  return fromEnv ?? DEFAULT_PRESCRIPTION_COUNTRY_CODE;
+}
+
 export const PRESCRIPTION_COUNTRY_OPTIONS: Array<{
   value: PrescriptionCountryCode;
   label: string;

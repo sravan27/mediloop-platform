@@ -7,8 +7,7 @@
 
 import { dirname, fromFileUrl, join } from "https://deno.land/std@0.224.0/path/mod.ts";
 
-/** `backend/` directory (works when `deno test` cwd is repo root or `backend/`) */
-function resolveBackendDir(): string {
+/** `backend/` directory (works when `deno test` cwd is repo root or `backend/`) */function resolveBackendDir(): string {
   const utilsDir = dirname(fromFileUrl(import.meta.url));
   return join(utilsDir, "..", "..", "backend");
 }

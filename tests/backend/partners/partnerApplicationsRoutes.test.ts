@@ -3,8 +3,7 @@ import { createPartnerApplicationHandler } from "../../../backend/modules/partne
 import { PartnerApplicationService } from "../../../backend/modules/partners/services/partnerApplicationService.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function fabricate(body: unknown) {
+function fabricate(body: unknown) {
   const captured = { status: 0, body: null as unknown, type: "" };
   const ctx = {
     state: {},

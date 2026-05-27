@@ -31,8 +31,7 @@ type MockState = {
   latestHashBySourceId: Map<string, string>;
   outboxEvents: Array<{ eventType: string; aggregateId: string }>;
 };
-
-function createMockOutbox(state: MockState) {
+function createMockOutbox(state: MockState) {
   return {
     appendEvent: async (input: {
       eventType: string;

@@ -212,6 +212,12 @@ export function getPlanHandler() {
         plan.prescriptionId,
       );
       assertActorCanReadRecurringPlan(actor, plan, prescription);
+      if (!prescription) {
+        ctx.response.status = 404;
+        ctx.response.type = "json";
+        ctx.response.body = { error: "Prescription not found" };
+        return;
+      }
       const item = await prescriptionRepository.findItemById(
         plan.prescriptionItemId,
       );

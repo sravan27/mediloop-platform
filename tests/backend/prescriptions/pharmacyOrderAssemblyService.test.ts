@@ -68,8 +68,7 @@ const PHARMACIST_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const PHARMACIST_MEMBERSHIP = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const ORDER_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const STOCK_GENERIC_1 = "f0000000-0000-4000-8000-000000000000";
-
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -84,6 +83,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "sent_to_pharmacy",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -95,7 +97,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T03:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(
@@ -148,9 +150,10 @@ function fakeInbox(
     rejectionReason: null,
     preparationStartedAt: "2026-05-13T03:00:00.000Z",
     preparationStartedByMembershipId: PHARMACIST_MEMBERSHIP,
+    refillRequestId: null,
     updatedAt: "2026-05-13T03:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
@@ -187,6 +190,7 @@ function fakeStock(
   return {
     id: STOCK_GENERIC_1,
     pharmacyTenantId: PHARMACY_TENANT,
+    medicationCatalogId: null,
     medicationCode: "MED-GENERIC",
     medicationCodeSystem: "CIS",
     medicationName: "Paracetamol Generic 1000mg",
@@ -206,7 +210,7 @@ function fakeStock(
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 const PHARMACIST_ACTOR: PrescriptionActor = {

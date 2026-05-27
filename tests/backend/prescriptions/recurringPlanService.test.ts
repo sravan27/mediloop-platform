@@ -70,8 +70,7 @@ const PHARMACIST_ACTOR: PrescriptionActor = {
   tenantId: TENANT,
   membershipId: "mem-ph-1",
 };
-
-function fakePrescription(overrides: Partial<Prescription> = {}): Prescription {
+function fakePrescription(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -86,6 +85,9 @@ function fakePrescription(overrides: Partial<Prescription> = {}): Prescription {
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -97,7 +99,7 @@ function fakePrescription(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T07:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
@@ -143,11 +145,14 @@ function fakePlan(overrides: Partial<RecurringPrescriptionPlan> = {}): Recurring
     nextEligibleRefillDate: null,
     status: "active",
     requiresDoctorApprovalEachTime: true,
+    securedRefillMode: "inherit",
+    lastReminderSentAt: null,
+    lastReminderDueDate: null,
     notes: null,
     createdAt: "2026-05-13T08:30:00.000Z",
     updatedAt: "2026-05-13T08:30:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 interface Calls {

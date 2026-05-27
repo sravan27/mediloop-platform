@@ -13,6 +13,10 @@ import { PrescriptionServiceError } from "../../../backend/modules/prescriptions
 import type { PrescriptionActor } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
 import type { PharmacyB2bCatalogProduct } from "../../../backend/modules/supplier/types/pharmacyB2bCatalog.ts";
 import { PHARMACY_CATALOG_FORBIDDEN_RESPONSE_KEYS } from "../../../backend/modules/supplier/types/pharmacyB2bCatalog.ts";
+import type {
+  CreateSupplierOrderBody,
+  SupplierOrderDetail,
+} from "../../../backend/modules/prescriptions/types/pharmacy.ts";
 
 const PHARMACY_TENANT = "66666666-6666-4666-8666-666666666666";
 const SUPPLIER_TENANT = "77777777-7777-4777-8777-777777777777";
@@ -71,7 +75,10 @@ class StubCatalogService extends PharmacySupplierService {
     return { items: [catalogProduct] };
   }
 
-  override async createSupplierOrder() {
+  override async createSupplierOrder(
+    _actor: PrescriptionActor,
+    _body: CreateSupplierOrderBody,
+  ): Promise<SupplierOrderDetail> {
     throw new Error("not implemented in stub");
   }
 }

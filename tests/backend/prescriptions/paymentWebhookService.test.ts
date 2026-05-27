@@ -56,8 +56,7 @@ const STOCK_B = "bb000000-0000-4000-8000-000000000002";
 const ORDER_ITEM_A = "cc000000-0000-4000-8000-000000000001";
 const ORDER_ITEM_B = "cc000000-0000-4000-8000-000000000002";
 const EVT = "evt_test_111";
-
-function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
+function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
   return {
     id: ORDER_ID,
     prescriptionId: RX_ID,

@@ -36,6 +36,7 @@ const eligibleItem: PharmacyMarketplaceProductListItem = {
   categoryLabel: "Cosmetics",
   isPubliclyVisible: false,
   hasListing: true,
+  isParapharmacy: false,
 };
 
 class StubService extends PharmacyMarketplaceProductService {
@@ -63,8 +64,7 @@ interface CapturedResponse {
   status: number;
   body: unknown;
 }
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   activeContext?: { tenantId: string; membershipId: string } | null;
   params?: Record<string, string>;

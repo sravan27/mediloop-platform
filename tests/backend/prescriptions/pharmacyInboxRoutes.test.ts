@@ -59,8 +59,7 @@ interface CtxOpts {
   queryString?: string;
   omitJsonContent?: boolean;
 }
-
-function fabricate(opts: CtxOpts = {}) {
+function fabricate(opts: CtxOpts = {}) {
   const responseHeaders = new Headers();
   const captured: CapturedResponse = { status: 0, body: null };
   const requestHeaders = new Headers(opts.headers ?? {});
@@ -153,9 +152,10 @@ function fakeInbox(overrides: Partial<PharmacyInboxItem> = {}): PharmacyInboxIte
     rejectionReason: null,
     preparationStartedAt: null,
     preparationStartedByMembershipId: null,
+    refillRequestId: null,
     updatedAt: "2026-05-13T02:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 function fakeRx(): Prescription {
@@ -173,6 +173,9 @@ function fakeRx(): Prescription {
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -183,7 +186,7 @@ function fakeRx(): Prescription {
     cancellationReason: null,
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T01:00:00.000Z",
-  };
+  } as Prescription;
 }
 
 interface ServiceDoubleOpts {

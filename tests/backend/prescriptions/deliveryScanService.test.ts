@@ -48,8 +48,7 @@ const CALLER: DeliveryScanCaller = {
   ipAddress: "192.0.2.7",
   userAgent: "MlpScanner/1.0",
 };
-
-function fakePackage(overrides: Partial<Package> = {}): Package {
+function fakePackage(overrides: Partial<Package> = {}): Package {
   return {
     id: PACKAGE_ID,
     orderId: ORDER_ID,

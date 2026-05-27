@@ -48,8 +48,7 @@ interface CapturedResponse {
   body: unknown;
   type?: string;
 }
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   activeContext?:
     | { tenantId: string; membershipId: string; tenantRole?: string }
@@ -124,11 +123,14 @@ function fakePlan(
     nextEligibleRefillDate: "2026-06-01",
     status: "active",
     requiresDoctorApprovalEachTime: true,
+    securedRefillMode: "inherit",
+    lastReminderSentAt: null,
+    lastReminderDueDate: null,
     notes: null,
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 function fakePrescription(
@@ -148,6 +150,9 @@ function fakePrescription(
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -159,7 +164,7 @@ function fakePrescription(
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeSnapshot(

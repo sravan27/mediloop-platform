@@ -57,6 +57,9 @@ function fakeRx(): Prescription {
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -325,11 +328,11 @@ Deno.test(
       {
         appendEvent: () => Promise.resolve({ id: "evt-1" }),
       } as never,
-      async <T>(fn: (r: { query: () => Promise<{ rows: unknown[] }> }) => Promise<T>) => {
+      async <T>(fn: (r: { query: () => Promise<{ rows: Record<string, unknown>[] }> }) => Promise<T>) => {
         return await fn({
           query: () =>
             Promise.resolve({
-              rows: [delivered],
+              rows: [delivered as unknown as Record<string, unknown>],
             }),
         });
       },

@@ -76,17 +76,16 @@ import { FirebaseNotificationProvider } from "./providers/FirebaseNotificationPr
 import { OnlineProvider } from "@/providers/OnlineProvider";
 import { WorkspaceContextProvider } from "@/providers/WorkspaceContextProvider";
 
-function App() {
-  // Create QueryClient instance outside of render function to avoid recreation on each render
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        staleTime: 1000 * 60 * 5, // 5 minutes
-        retry: 1,
-      },
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 1000 * 60 * 5, // 5 minutes
+      retry: 1,
     },
-  });
+  },
+});
 
+function App() {
   return (
     <RecoilRoot>
       <QueryClientProvider client={queryClient}>

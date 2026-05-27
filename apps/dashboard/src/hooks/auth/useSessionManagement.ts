@@ -5,6 +5,10 @@ import { fetchProfileForV2Jwt } from "./useProfileFetch";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
 import { clearAllV2LocalAuthStorage } from "@/lib/auth/clearV2AuthStorage";
 import { readBootstrapProfileFromV2Storage } from "@/lib/auth/bootstrapV2Profile";
+import {
+  clearSessionHydrationCache,
+  runThrottledHydrate,
+} from "@/lib/auth/sessionHydration";
 
 /**
  * Owns the cold-start hydration of Recoil from the JWT + user_id sitting in
@@ -42,12 +46,14 @@ export const useSessionManagement = () => {
       return false;
     }
 
+    return runThrottledHydrate(userId, accessToken, async () => {
     const outcome = await fetchProfileForV2Jwt(userId, accessToken);
     if (outcome.status === "unauthorized") {
       console.warn(
         "[SessionManagement] V2 profile rejected by backend (401/403) — clearing local session",
       );
       clearAllV2AuthStorage();
+      clearSessionHydrationCache();
       return false;
     }
     if (outcome.status === "failed") {
@@ -77,6 +83,7 @@ export const useSessionManagement = () => {
         { stored: userId, fetched: fetchedId },
       );
       clearAllV2AuthStorage();
+      clearSessionHydrationCache();
       return false;
     }
 
@@ -106,6 +113,7 @@ export const useSessionManagement = () => {
         { stored: cachedEmail, fetched: email },
       );
       clearAllV2AuthStorage();
+      clearSessionHydrationCache();
       return false;
     }
 
@@ -122,6 +130,7 @@ export const useSessionManagement = () => {
     });
     console.debug("[SessionManagement] Hydrated Recoil from V2 JWT storage");
     return true;
+    });
   }, [setAuth]);
 
   return { hydrateV2FromStorage };

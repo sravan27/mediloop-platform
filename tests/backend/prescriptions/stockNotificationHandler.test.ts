@@ -19,8 +19,7 @@ import type {
   NotificationPreferenceRepository,
   NotificationPreferenceRow,
 } from "../../../backend/modules/notifications/repositories/notificationPreferenceRepository.ts";
-
-function row(
+function row(
   partial: Partial<NotificationPreferenceRow> & {
     userId: string;
     category: string;

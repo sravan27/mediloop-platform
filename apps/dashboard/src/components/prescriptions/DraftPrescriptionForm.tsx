@@ -1,35 +1,6 @@
 /**
  * Frontend PR 4 — shared draft-prescription form used by both
  * /prescriptions/new and /prescriptions/:id/edit.
- *
- * Why a single component?
- * ----------------------------------------------------------------------
- * Create + edit share 100% of the field shape (country, patient,
- * optional animal, type, recurrence, clinical context). The only
- * difference is:
- *   - create submits via POST and a vet MUST provide animalId
- *   - edit submits via PATCH and only sends the editable subset
- *     (`prescriptionType`, `recurrenceType`, `clinicalContext`,
- *     `expiresAt`)
- *
- * The host page passes:
- *   - `mode`: "create" | "edit"
- *   - `initialValues`: prefilled fields when editing
- *   - `actorRole`: drives the vet-only `animalId` gate
- *   - `onSubmit`: returns a thenable so we can render the loading +
- *     success states locally
- *   - optional `fieldErrors`: result of `fieldErrorsFromApiError`
- *
- * Validation strategy
- * ----------------------------------------------------------------------
- * We run a lightweight client-side check (required fields, animalId
- * rule, prescriptionType/recurrenceType) BEFORE calling the API so
- * the user doesn't pay a round-trip just to learn a field is empty.
- * The backend still re-validates everything — we never trust the
- * client.
- *
- * No PHI is logged. No medication info is rendered here; that lives
- * in the items table on the edit page.
  */
 
 import * as React from "react";
@@ -54,14 +25,22 @@ import type {
   PrescriptionErrorField,
 } from "@/lib/prescriptions/prescriptionErrorMessages";
 import { PatientSearchSelect } from "@/components/prescriptions/PatientSearchSelect";
+import { PrescriptionJurisdictionField } from "@/components/prescriptions/PrescriptionJurisdictionField";
 import type { DoctorPatientLookupRow } from "@/services/doctorPatientsApi";
 import {
-  DEFAULT_PRESCRIPTION_COUNTRY_CODE,
-  PRESCRIPTION_COUNTRY_OPTIONS,
+  getAppDefaultPrescriptionCountry,
+  type PrescriptionCountryCode,
 } from "@/lib/prescriptions/prescriptionCountryCodes";
+import {
+  resolvePrescriptionJurisdiction,
+  type PrescriptionJurisdictionContext,
+  type PrescriptionJurisdictionSource,
+} from "@/lib/prescriptions/resolvePrescriptionJurisdiction";
 
 export interface DraftPrescriptionFormValues {
   countryCode: string;
+  jurisdictionSource: PrescriptionJurisdictionSource;
+  jurisdictionManuallyOverridden: boolean;
   patientId: string;
   animalId: string;
   prescriptionType: PrescriptionType;
@@ -70,7 +49,9 @@ export interface DraftPrescriptionFormValues {
 }
 
 export const EMPTY_DRAFT_FORM: DraftPrescriptionFormValues = {
-  countryCode: DEFAULT_PRESCRIPTION_COUNTRY_CODE,
+  countryCode: getAppDefaultPrescriptionCountry(),
+  jurisdictionSource: "app_default",
+  jurisdictionManuallyOverridden: false,
   patientId: "",
   animalId: "",
   prescriptionType: "normal",
@@ -82,22 +63,14 @@ export type DraftFormMode = "create" | "edit";
 
 export interface DraftPrescriptionFormProps {
   mode: DraftFormMode;
-  /** "veterinarian" enables the animalId field + makes it required. */
   actorRole: string | null | undefined;
   initialValues?: Partial<DraftPrescriptionFormValues>;
-  /** Whether the parent is currently performing the submit network call. */
+  /** Workspace hints for default jurisdiction before a patient is chosen. */
+  jurisdictionContext?: PrescriptionJurisdictionContext | null;
   submitting?: boolean;
-  /** Per-field error messages from the server (already mapped to copy). */
   fieldErrors?: Partial<Record<PrescriptionErrorField, string | undefined>>;
-  /** Label for the primary submit button — host can override per mode. */
   submitLabel?: string;
-  /**
-   * Host handler. We pass the form snapshot; the host is responsible
-   * for shaping the API call (create vs PATCH) and for surfacing the
-   * promise result back to its own state.
-   */
   onSubmit: (values: DraftPrescriptionFormValues) => Promise<void> | void;
-  /** Optional secondary action shown next to Submit. */
   secondaryAction?: React.ReactNode;
 }
 
@@ -138,6 +111,7 @@ export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
     mode,
     actorRole,
     initialValues,
+    jurisdictionContext,
     submitting,
     fieldErrors,
     submitLabel,
@@ -157,8 +131,19 @@ export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
   const [selectedPatient, setSelectedPatient] =
     React.useState<DoctorPatientLookupRow | null>(null);
 
-  // Merge server- and client-side messages; server wins so a freshly
-  // re-rendered form after a 4xx shows the canonical reason.
+  const workspaceContext = jurisdictionContext ?? null;
+
+  React.useEffect(() => {
+    if (mode !== "create" || selectedPatient) return;
+    const resolved = resolvePrescriptionJurisdiction(null, workspaceContext);
+    setValues((prev) => ({
+      ...prev,
+      countryCode: resolved.countryCode,
+      jurisdictionSource: resolved.source,
+      jurisdictionManuallyOverridden: false,
+    }));
+  }, [mode, selectedPatient, workspaceContext]);
+
   function errorFor(field: PrescriptionErrorField): string | undefined {
     return fieldErrors?.[field] ?? clientErrors[field];
   }
@@ -173,6 +158,27 @@ export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
         const { [field as PrescriptionErrorField]: _, ...rest } = prev;
         return rest;
       });
+    }
+  }
+
+  function applyAutoJurisdiction(patient: DoctorPatientLookupRow | null) {
+    const resolved = resolvePrescriptionJurisdiction(patient, workspaceContext);
+    setValues((prev) => ({
+      ...prev,
+      countryCode: resolved.countryCode,
+      jurisdictionSource: resolved.source,
+      jurisdictionManuallyOverridden: false,
+    }));
+  }
+
+  function handlePatientChange(patient: DoctorPatientLookupRow | null) {
+    setSelectedPatient(patient);
+    if (!patient) {
+      applyAutoJurisdiction(null);
+      return;
+    }
+    if (!values.jurisdictionManuallyOverridden) {
+      applyAutoJurisdiction(patient);
     }
   }
 
@@ -195,50 +201,45 @@ export function DraftPrescriptionForm(props: DraftPrescriptionFormProps) {
       data-testid="draft-prescription-form"
     >
       {mode === "create" ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="countryCode">Country</Label>
-            <Select
-              value={values.countryCode || undefined}
-              onValueChange={(v) => setField("countryCode", v)}
-            >
-              <SelectTrigger
-                id="countryCode"
-                aria-invalid={Boolean(errorFor("countryCode"))}
-              >
-                <SelectValue placeholder="Select a country" />
-              </SelectTrigger>
-              <SelectContent>
-                {PRESCRIPTION_COUNTRY_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {errorFor("countryCode") ? (
-              <p
-                className="text-sm text-destructive"
-                data-error-field="countryCode"
-              >
-                {errorFor("countryCode")}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="space-y-1.5 sm:col-span-2">
             <PatientSearchSelect
               value={values.patientId}
               selectedPatient={selectedPatient}
               onPatientIdChange={(patientId) => setField("patientId", patientId)}
-              onSelectedPatientChange={setSelectedPatient}
+              onSelectedPatientChange={(patient) => {
+                handlePatientChange(patient);
+                setField("patientId", patient?.id ?? "");
+              }}
               disabled={submitting}
               errorMessage={errorFor("patientId")}
             />
           </div>
 
+          <PrescriptionJurisdictionField
+            countryCode={values.countryCode as PrescriptionCountryCode}
+            source={values.jurisdictionSource}
+            manuallyOverridden={values.jurisdictionManuallyOverridden}
+            disabled={submitting}
+            errorMessage={errorFor("countryCode")}
+            onCountryChange={(code, source) => {
+              setValues((prev) => ({
+                ...prev,
+                countryCode: code,
+                jurisdictionSource: source,
+                jurisdictionManuallyOverridden: source === "manual",
+              }));
+              if (clientErrors.countryCode) {
+                setClientErrors((prev) => {
+                  const { countryCode: _, ...rest } = prev;
+                  return rest;
+                });
+              }
+            }}
+          />
+
           {vet ? (
-            <div className="space-y-1.5 sm:col-span-2" data-testid="animal-id-field">
+            <div className="space-y-1.5" data-testid="animal-id-field">
               <Label htmlFor="animalId">Animal ID</Label>
               <Input
                 id="animalId"

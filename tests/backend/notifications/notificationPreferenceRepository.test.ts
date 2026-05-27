@@ -32,8 +32,7 @@ interface FakeQueryCall {
   sql: string;
   params?: unknown[];
 }
-
-function makeQuerier(
+function makeQuerier(
   rows: Record<string, unknown>[] | ((call: FakeQueryCall) => Record<string, unknown>[]),
 ): { db: PreferenceQuerier; calls: FakeQueryCall[] } {
   const calls: FakeQueryCall[] = [];

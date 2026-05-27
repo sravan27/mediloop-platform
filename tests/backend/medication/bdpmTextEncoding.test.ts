@@ -11,8 +11,7 @@ import { copy } from "jsr:@std/fs";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
-/** Build a Latin-1 COMPO line: "comprimé" as bytes 0xE9 (invalid lone UTF-8). */
-function latin1CompoLine(): Uint8Array {
+/** Build a Latin-1 COMPO line: "comprimé" as bytes 0xE9 (invalid lone UTF-8). */function latin1CompoLine(): Uint8Array {
   const chunks: number[] = [];
   const pushUtf8 = (s: string) => {
     chunks.push(...new TextEncoder().encode(s));

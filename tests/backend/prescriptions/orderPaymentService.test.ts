@@ -95,8 +95,7 @@ const STOCK_EXACT_ID = "f1111111-1111-4111-8111-111111111111";
 const ORDER_ITEM_EXACT_ID = "10000000-0000-4000-8000-000000000001";
 const ORDER_ITEM_GENERIC_ID = "10000000-0000-4000-8000-000000000002";
 const PAYMENT_RECORD_ID = "20000000-0000-4000-8000-000000000001";
-
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -111,6 +110,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "sent_to_pharmacy",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -122,7 +124,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T03:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeRxItem(
@@ -175,9 +177,10 @@ function fakeInbox(
     rejectionReason: null,
     preparationStartedAt: "2026-05-13T03:00:00.000Z",
     preparationStartedByMembershipId: PHARMACIST_MEMBERSHIP,
+    refillRequestId: null,
     updatedAt: "2026-05-13T03:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
@@ -236,6 +239,7 @@ function fakeStock(
   return {
     id: STOCK_EXACT_ID,
     pharmacyTenantId: PHARMACY_TENANT,
+    medicationCatalogId: null,
     medicationCode: "MED-EXACT",
     medicationCodeSystem: "CIS",
     medicationName: "Doliprane 1000mg",
@@ -255,7 +259,7 @@ function fakeStock(
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 function fakePaymentRecord(

@@ -12,8 +12,7 @@ const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const SUPPLIER = "22222222-2222-4222-8222-222222222222";
 const MEMBERSHIP = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-
-function fabricate(opts: {
+function fabricate(opts: {
   role?: string;
   tenantRole?: string;
   method?: string;

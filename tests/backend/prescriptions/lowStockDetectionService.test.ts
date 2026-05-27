@@ -18,6 +18,7 @@ function makeItem(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockItem
   return {
     id: STOCK_ITEM_ID,
     pharmacyTenantId: PHARMACY_TENANT_ID,
+    medicationCatalogId: null,
     medicationCode: "MED-001",
     medicationCodeSystem: "ATC",
     medicationName: "Secret Medicine",
@@ -37,7 +38,7 @@ function makeItem(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockItem
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 function makeProposal(): ReorderProposal {
@@ -45,6 +46,7 @@ function makeProposal(): ReorderProposal {
     id: PROPOSAL_ID,
     pharmacyTenantId: PHARMACY_TENANT_ID,
     stockItemId: STOCK_ITEM_ID,
+    b2bSupplierProductId: null,
     suggestedQuantity: 20,
     reason: "quantity_at_or_below_reorder_threshold",
     status: "pending",
@@ -77,6 +79,7 @@ Deno.test("detection: emits low_stock and reorder_proposed once per item", async
         return Promise.resolve(makeProposal());
       },
     } as never,
+    {} as never,
     {
       findActiveForStockItem: () => Promise.resolve(activeAlert),
       tryInsertActive: (input: {
@@ -137,6 +140,7 @@ Deno.test("detection: clears active alert when stock recovers", async () => {
   const service = new LowStockDetectionService(
     {} as never,
     {} as never,
+    {} as never,
     {
       findActiveForStockItem: () =>
         Promise.resolve({
@@ -174,6 +178,7 @@ Deno.test("detection: does not create supplier orders", async () => {
         throw new Error("should reuse pending proposal");
       },
     } as never,
+    {} as never,
     {
       findActiveForStockItem: () => Promise.resolve(null),
       tryInsertActive: () =>

@@ -31,8 +31,7 @@ const SUPPLIER_TENANT = "22222222-2222-4222-8222-222222222222";
 const OTHER_SUPPLIER = "33333333-3333-4333-8333-333333333333";
 const ORDER_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const MEMBERSHIP = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-
-function collectKeys(value: unknown, prefix = ""): string[] {
+function collectKeys(value: unknown, prefix = ""): string[] {
   if (value === null || typeof value !== "object") return [];
   if (Array.isArray(value)) {
     return value.flatMap((v, i) => collectKeys(v, `${prefix}[${i}]`));

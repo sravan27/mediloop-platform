@@ -19,6 +19,7 @@ import type {
   UpdatePrescriptionItemPatch,
 } from "../types/index.ts";
 import { deserializeStructuredDosage } from "../dosage/structuredDosage.ts";
+import { jurisdictionFromCountryCode } from "../services/jurisdictionHints.ts";
 
 /**
  * Either an explicit transactional runner or the default service singleton
@@ -43,9 +44,12 @@ export class PrescriptionRepository {
     input: CreatePrescriptionDraftInput,
     runner: Querier = postgresService,
   ): Promise<Prescription> {
+    const jurisdiction = jurisdictionFromCountryCode(input.countryCode);
+
     const { rows } = await runner.query(
       `INSERT INTO prescriptions (
          country_code,
+         jurisdiction,
          patient_id,
          animal_id,
          prescriber_user_id,
@@ -56,10 +60,11 @@ export class PrescriptionRepository {
          recurrence_type,
          clinical_context
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING ${PRESCRIPTION_COLUMNS}`,
       [
         input.countryCode,
+        jurisdiction,
         input.patientId,
         input.animalId ?? null,
         input.prescriberUserId,

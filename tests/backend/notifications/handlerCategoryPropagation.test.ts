@@ -54,8 +54,7 @@ interface TopicCall {
   topic: string;
   payload: Record<string, unknown>;
 }
-
-function makeSenders() {
+function makeSenders() {
   const userCalls: UserCall[] = [];
   const topicCalls: TopicCall[] = [];
   const send = (userId: string, payload: Record<string, unknown>) => {

@@ -40,8 +40,7 @@ import type {
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_USER_ID = "99999999-9999-4999-8999-999999999999";
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string } | null;
   body?: unknown;
 } = {}) {

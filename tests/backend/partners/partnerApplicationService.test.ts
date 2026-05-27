@@ -33,8 +33,7 @@ const validPayload = {
   complianceAccuracyConfirmed: true,
   contactConsentConfirmed: true,
 };
-
-function mockRepo(
+function mockRepo(
   onCreate?: (input: unknown) => Promise<PartnerApplication>,
 ): PartnerApplicationRepository {
   return {

@@ -105,6 +105,7 @@ Deno.test("getSupplierOrder: returns actors and stock receipts", testOpts, async
     } as never,
     {} as never,
     {} as never,
+    {} as never,
     async () => {},
     async (fn) => fn({ query: async () => ({ rows: [] }) } as never),
   );

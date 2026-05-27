@@ -27,13 +27,22 @@ vi.mock("@/hooks/auth/useAuth", () => ({
 }));
 
 const mockCreatePrescriptionDraft = vi.fn();
+vi.mock("@/services/doctorPrescriptionContextApi", () => ({
+  fetchDoctorPrescriptionJurisdictionContext: vi.fn().mockResolvedValue({
+    tenantCountryCode: "LU",
+    doctorCity: "Luxembourg",
+    visitAddressLine: null,
+    appDefaultCountryCode: "LU",
+  }),
+}));
+
 vi.mock("@/components/prescriptions/PatientSearchSelect", () => ({
   PatientSearchSelect: ({
     onPatientIdChange,
     onSelectedPatientChange,
   }: {
     onPatientIdChange: (id: string) => void;
-    onSelectedPatientChange: (p: { id: string; fullName: string } | null) => void;
+    onSelectedPatientChange: (p: Record<string, unknown> | null) => void;
   }) => (
     <div data-testid="patient-search-select-mock">
       <button
@@ -41,7 +50,17 @@ vi.mock("@/components/prescriptions/PatientSearchSelect", () => ({
         data-testid="pick-patient-mock"
         onClick={() => {
           onPatientIdChange("pat-1");
-          onSelectedPatientChange({ id: "pat-1", fullName: "Jane Doe" });
+          onSelectedPatientChange({
+            id: "pat-1",
+            fullName: "Jane Doe",
+            dateOfBirth: null,
+            ageYears: null,
+            patientReference: null,
+            email: null,
+            healthcareCountryCode: null,
+            addressCountryCode: "FR",
+            lastPrescriptionCountryCode: null,
+          });
         }}
       >
         Select Jane Doe
@@ -104,12 +123,6 @@ describe("PrescriptionNewPage", () => {
     });
     renderPage();
 
-    fireEvent.click(screen.getByLabelText(/Country/i));
-    // The Radix Select renders options in a portal — pick by role.
-    await waitFor(() => screen.getByRole("option", { name: "France" }));
-    fireEvent.click(screen.getByRole("option", { name: "France" }));
-
-    expect(screen.queryByLabelText(/Patient ID/i)).toBeNull();
     fireEvent.click(screen.getByTestId("pick-patient-mock"));
     fireEvent.click(screen.getByRole("button", { name: /Create draft/i }));
 
@@ -118,6 +131,7 @@ describe("PrescriptionNewPage", () => {
     });
     expect(mockCreatePrescriptionDraft.mock.calls[0]![0]).toMatchObject({
       countryCode: "FR",
+      jurisdictionSource: "patient_address",
       patientId: "pat-1",
       animalId: null,
       prescriptionType: "normal",
@@ -139,9 +153,6 @@ describe("PrescriptionNewPage", () => {
     renderPage();
 
     expect(screen.getByTestId("animal-id-field")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText(/Country/i));
-    await waitFor(() => screen.getByRole("option", { name: "France" }));
-    fireEvent.click(screen.getByRole("option", { name: "France" }));
     fireEvent.click(screen.getByTestId("pick-patient-mock"));
     fireEvent.change(screen.getByLabelText(/Animal ID/i), {
       target: { value: "an-1" },
@@ -167,13 +178,7 @@ describe("PrescriptionNewPage", () => {
     );
     renderPage();
 
-    fireEvent.click(screen.getByLabelText(/Country/i));
-    await waitFor(() => screen.getByRole("option", { name: "France" }));
-    fireEvent.click(screen.getByRole("option", { name: "France" }));
     fireEvent.click(screen.getByTestId("pick-patient-mock"));
-    fireEvent.change(screen.getByLabelText(/Animal ID/i), {
-      target: { value: "an-1" },
-    });
     fireEvent.click(screen.getByRole("button", { name: /Create draft/i }));
 
     await waitFor(() => {
@@ -195,9 +200,6 @@ describe("PrescriptionNewPage", () => {
     );
     renderPage();
 
-    fireEvent.click(screen.getByLabelText(/Country/i));
-    await waitFor(() => screen.getByRole("option", { name: "France" }));
-    fireEvent.click(screen.getByRole("option", { name: "France" }));
     fireEvent.click(screen.getByTestId("pick-patient-mock"));
     fireEvent.click(screen.getByRole("button", { name: /Create draft/i }));
 

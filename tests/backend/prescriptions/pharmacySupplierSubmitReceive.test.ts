@@ -117,10 +117,9 @@ Deno.test("submit: draft order becomes submitted with outbox event", testOpts, a
         return Promise.resolve(order);
       },
     } as never,
-    {
-      findPrimaryStockItemByMedication: () => Promise.resolve(null),
-    } as never,
-    { recordSupplierOrderReceived: () => Promise.resolve({} as never) } as never,
+    {} as never,
+    {} as never,
+    {} as never,
     { processStockItem: () => Promise.resolve({ outcome: "skipped_not_low" }) } as never,
     {
       appendEvent: (input: { eventType: string }) => {
@@ -145,6 +144,7 @@ Deno.test("submit: rejects non-draft status", testOpts, async () => {
         Promise.resolve({ ...draftOrder(), status: "submitted" }),
       listItemsForOrder: () => Promise.resolve([orderLine()]),
     } as never,
+    {} as never,
     {} as never,
     {} as never,
     {} as never,
@@ -202,10 +202,10 @@ Deno.test("receive: updates stock and records movement", testOpts, async () => {
       },
     } as never,
     {
-      findPrimaryStockItemByMedication: () => Promise.resolve(stockItem(4)),
       adjustAvailableByDelta: (_id: string, _tenant: string, delta: number) =>
         Promise.resolve(stockItem(4 + delta)),
       findByIdForPharmacy: () => Promise.resolve(stockItem(14)),
+      findPrimaryStockItemByMedication: () => Promise.resolve(stockItem(4)),
     } as never,
     {
       recordSupplierOrderReceived: () => {
@@ -213,6 +213,7 @@ Deno.test("receive: updates stock and records movement", testOpts, async () => {
         return Promise.resolve({} as never);
       },
     } as never,
+    {} as never,
     { processStockItem: () => Promise.resolve({ outcome: "cleared" }) } as never,
     {
       appendEvent: (input: { eventType: string }) => {
@@ -244,9 +245,10 @@ Deno.test("receive: wrong tenant blocked", testOpts, async () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
     { appendEvent: () => Promise.resolve({ id: "x" } as never) } as never,
     async () => {},
-    async (fn) => fn({ query: async () => ({ rows: [] }) } as never),
+    (async (fn) => fn({ query: async () => ({ rows: [] }) })) as import("../../../backend/modules/prescriptions/services/prescriptionService.ts").WithTransactionFn,
   );
 
   try {
@@ -280,16 +282,17 @@ Deno.test("receive: does not create supplier orders (only receives existing)", t
         Promise.resolve({ ...draftOrder(), status: "received" }),
     } as never,
     {
-      findPrimaryStockItemByMedication: () => Promise.resolve(stockItem(1)),
       adjustAvailableByDelta: (_id: string, _t: string, d: number) =>
         Promise.resolve(stockItem(1 + d)),
       findByIdForPharmacy: () => Promise.resolve(stockItem(11)),
+      findPrimaryStockItemByMedication: () => Promise.resolve(stockItem(1)),
     } as never,
     { recordSupplierOrderReceived: () => Promise.resolve({} as never) } as never,
     {} as never,
+    {} as never,
     { appendEvent: () => Promise.resolve({ id: "x" } as never) } as never,
     async () => {},
-    async (fn) => fn({ query: async () => ({ rows: [] }) } as never),
+    (async (fn) => fn({ query: async () => ({ rows: [] }) })) as import("../../../backend/modules/prescriptions/services/prescriptionService.ts").WithTransactionFn,
   );
 
   await service.receiveSupplierOrder(pharmacist, ORDER_ID, {});
@@ -318,12 +321,13 @@ Deno.test("receive: allows shipped status (supplier fulfilment)", testOpts, asyn
       },
     } as never,
     {
-      findPrimaryStockItemByMedication: () => Promise.resolve(stockItem(2)),
       adjustAvailableByDelta: (_id: string, _t: string, d: number) =>
         Promise.resolve(stockItem(2 + d)),
       findByIdForPharmacy: () => Promise.resolve(stockItem(12)),
+      findPrimaryStockItemByMedication: () => Promise.resolve(stockItem(2)),
     } as never,
     { recordSupplierOrderReceived: () => Promise.resolve({} as never) } as never,
+    {} as never,
     {} as never,
     { appendEvent: () => Promise.resolve({ id: "x" } as never) } as never,
     async () => {},

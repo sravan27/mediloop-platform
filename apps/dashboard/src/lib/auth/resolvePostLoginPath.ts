@@ -6,17 +6,12 @@ import {
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
 
 import type {
-
   ActiveContextSelection,
-
   WorkspaceMembershipContext,
-
 } from "@/lib/activeContext";
-
 import {
-
   isDeliveryWorkspaceMembership,
-
+  pickSupplierWorkspace,
 } from "@/lib/activeContext";
 
 
@@ -24,6 +19,24 @@ import {
 const MAX_RETURN_TO_LENGTH = 2048;
 
 const PATIENT_LIKE_JWT_ROLES = new Set(["patient", "user"]);
+
+export const SUPPLIER_PORTAL_DEFAULT_PATH = "/supplier/orders";
+export const SUPPLIER_ACCESS_DENIED_PATH = "/supplier/access-denied";
+
+export type WorkspacePortalIntent = "supplier";
+
+export function parseWorkspacePortalIntent(
+  raw: string | null | undefined,
+): WorkspacePortalIntent | null {
+  if (raw?.trim().toLowerCase() === "supplier") return "supplier";
+  return null;
+}
+
+export function isSupplierPortalIntent(
+  raw: string | null | undefined,
+): boolean {
+  return parseWorkspacePortalIntent(raw) === "supplier";
+}
 
 
 
@@ -194,67 +207,58 @@ function resolveLandingRole(options: {
  */
 
 export function resolvePostLoginPath(options: {
-
   returnTo?: string | null;
-
   role?: string | null;
-
   dbDashboardRoute?: string | null;
-
   memberships?: WorkspaceMembershipContext[];
-
   activeContext?: ActiveContextSelection | null;
-
+  intent?: string | null;
 }): string {
+  const intent = parseWorkspacePortalIntent(options.intent);
+  const memberships = options.memberships ?? [];
+
+  if (intent === "supplier") {
+    const supplierWorkspace = pickSupplierWorkspace(memberships);
+    if (supplierWorkspace) {
+      const returnPath = options.returnTo
+        ? decodeReturnToPath(options.returnTo)
+        : null;
+      if (returnPath && isSupplierPortalPath(returnPath)) {
+        return returnPath;
+      }
+      return SUPPLIER_PORTAL_DEFAULT_PATH;
+    }
+    return SUPPLIER_ACCESS_DENIED_PATH;
+  }
 
   const landingRole = resolveLandingRole({
-
     role: options.role,
-
     memberships: options.memberships,
-
     activeContext: options.activeContext,
-
   });
 
-
-
   const fallback = getDashboardRouteByRole(
-
     landingRole,
-
     options.dbDashboardRoute,
-
   );
-
   const path = options.returnTo
-
     ? decodeReturnToPath(options.returnTo)
-
     : null;
-
   if (!path) return fallback;
 
-
-
   if (isSupplierPortalPath(path) && !isSupplierLikeRole(landingRole)) {
-
+    const supplierWorkspace = pickSupplierWorkspace(memberships);
+    if (!supplierWorkspace) {
+      return SUPPLIER_ACCESS_DENIED_PATH;
+    }
     return fallback;
-
   }
-
-
 
   if (isDeliveryPortalPath(path) && !isDeliveryLikeRole(landingRole)) {
-
     return fallback;
-
   }
 
-
-
   return path;
-
 }
 
 
@@ -276,7 +280,16 @@ export function buildLoginPathWithReturnTo(
   const params = new URLSearchParams({ returnTo: intendedPath });
 
   return `/login?${params.toString()}`;
-
 }
 
+/** Supplier portal entry — intent-aware; membership checked after login. */
+export function buildSupplierPortalLoginPath(
+  returnPath: string = SUPPLIER_PORTAL_DEFAULT_PATH,
+): string {
+  const params = new URLSearchParams({ intent: "supplier" });
+  if (isSafeInternalReturnTo(returnPath)) {
+    params.set("returnTo", returnPath);
+  }
+  return `/login?${params.toString()}`;
+}
 

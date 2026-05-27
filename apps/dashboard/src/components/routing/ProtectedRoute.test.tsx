@@ -10,6 +10,17 @@ vi.mock("@/hooks/auth/useAuth", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+vi.mock("@/hooks/auth/useWorkspaceContext", () => ({
+  useWorkspaceContext: () => ({
+    memberships: [],
+    isReady: true,
+  }),
+}));
+
+vi.mock("@/hooks/auth/useEffectiveWorkspaceRole", () => ({
+  useEffectiveWorkspaceRole: () => ({ role: null }),
+}));
+
 function LoginProbe() {
   const location = useLocation();
   return (
@@ -34,6 +45,10 @@ function renderProtected(initialPath: string) {
           }
         />
         <Route path="/login" element={<LoginProbe />} />
+        <Route
+          path="/supplier/access-denied"
+          element={<div data-testid="supplier-denied">Denied</div>}
+        />
       </Routes>
     </MemoryRouter>,
   );
@@ -52,8 +67,21 @@ describe("ProtectedRoute", () => {
     const login = screen.getByTestId("login-page");
     expect(login.getAttribute("data-pathname")).toBe("/login");
     expect(login.getAttribute("data-search")).toBe(
-      "?returnTo=%2Fsupplier%2Forders",
+      "?intent=supplier&returnTo=%2Fsupplier%2Forders",
     );
+    expect(screen.queryByTestId("protected-content")).toBeNull();
+  });
+
+  it("redirects authenticated doctor without supplier membership to access denied", () => {
+    mockUseAuth.mockReturnValue({
+      isAuthenticated: true,
+      isLoading: false,
+      profile: { role: "doctor" },
+    });
+
+    renderProtected("/supplier/orders");
+
+    expect(screen.getByTestId("supplier-denied")).toBeTruthy();
     expect(screen.queryByTestId("protected-content")).toBeNull();
   });
 });

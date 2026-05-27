@@ -115,6 +115,8 @@ const DELIVERY_MEMBERSHIP_ROLES = new Set([
   "delivery_courier",
 ]);
 
+const SUPPLIER_MEMBERSHIP_ROLES = new Set(["supplier_admin", "supplier_staff"]);
+
 export function isPharmacyWorkspaceMembership(
   membership: WorkspaceMembershipContext | null | undefined,
 ): boolean {
@@ -150,6 +152,26 @@ export function pickDeliveryWorkspace(
   memberships: WorkspaceMembershipContext[],
 ): ActiveContextSelection | null {
   const match = memberships.find(isDeliveryWorkspaceMembership);
+  if (!match) return null;
+  return {
+    membershipId: match.membership_id,
+    tenantId: match.tenant_id,
+  };
+}
+
+export function isSupplierWorkspaceMembership(
+  membership: WorkspaceMembershipContext | null | undefined,
+): boolean {
+  if (!membership?.is_active || membership.status !== "active") return false;
+  const tenantType = membership.tenant.tenant_type?.toLowerCase() ?? "";
+  const role = membership.role?.toLowerCase() ?? "";
+  return tenantType === "supplier" && SUPPLIER_MEMBERSHIP_ROLES.has(role);
+}
+
+export function pickSupplierWorkspace(
+  memberships: WorkspaceMembershipContext[],
+): ActiveContextSelection | null {
+  const match = memberships.find(isSupplierWorkspaceMembership);
   if (!match) return null;
   return {
     membershipId: match.membership_id,

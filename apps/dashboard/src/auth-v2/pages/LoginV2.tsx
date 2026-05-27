@@ -1,35 +1,77 @@
-
 import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoginFormV2 } from "../components/LoginFormV2";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { Loader } from "lucide-react";
-import { resolvePostLoginPath } from "@/lib/auth/resolvePostLoginPath";
+import {
+  isSupplierPortalIntent,
+  resolvePostLoginPath,
+} from "@/lib/auth/resolvePostLoginPath";
 import { useNavigate } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useSupplierPortalEntry } from "@/hooks/auth/useSupplierPortalEntry";
+import {
+  fetchMyContexts,
+  getStoredActiveContext,
+  resolveDefaultContext,
+} from "@/lib/activeContext";
 
 const LoginV2 = () => {
   const { isAuthenticated, isLoading, profile } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = searchParams.get("returnTo");
+  const intent = searchParams.get("intent");
+  const enterSupplierPortal = useSupplierPortalEntry();
+  const [resolvingSupplier, setResolvingSupplier] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated && profile?.role) {
+    if (!isAuthenticated || !profile?.role) return;
+
+    if (isSupplierPortalIntent(intent)) {
+      setResolvingSupplier(true);
+      void enterSupplierPortal().finally(() => setResolvingSupplier(false));
+      return;
+    }
+
+    void (async () => {
+      let memberships: Awaited<ReturnType<typeof fetchMyContexts>>["memberships"] =
+        [];
+      try {
+        const data = await fetchMyContexts();
+        memberships = data.memberships ?? [];
+      } catch {
+        // Fall back to JWT role only when contexts are unavailable.
+      }
+      const storedContext = getStoredActiveContext();
+      const activeContext =
+        storedContext ??
+        resolveDefaultContext(memberships, null, {
+          preferPharmacyWorkspace: false,
+        });
       const destination = resolvePostLoginPath({
         returnTo,
         role: profile.role,
         dbDashboardRoute: profile.dashboard_route,
+        memberships,
+        activeContext,
+        intent,
       });
       navigate(destination, {
         replace: true,
         state: { preserveAuth: true },
       });
-    }
-  }, [isAuthenticated, profile, navigate, returnTo]);
+    })();
+  }, [
+    isAuthenticated,
+    profile,
+    navigate,
+    returnTo,
+    intent,
+    enterSupplierPortal,
+  ]);
 
-  // Show loading state during initial load
-  if (isLoading) {
+  if (isLoading || resolvingSupplier) {
     return (
       <div className="container mx-auto flex items-center justify-center min-h-screen p-4">
         <Card className="w-full max-w-lg">
@@ -47,7 +89,6 @@ const LoginV2 = () => {
     );
   }
 
-  // If authenticated but still on this page, show redirecting message
   if (isAuthenticated) {
     return (
       <div className="container mx-auto flex items-center justify-center min-h-screen p-4">
@@ -66,7 +107,6 @@ const LoginV2 = () => {
     );
   }
 
-  // Show login form for unauthenticated users
   return (
     <div className="container mx-auto flex items-center justify-center min-h-screen p-4">
       <Card className="w-full max-w-lg">

@@ -12,7 +12,7 @@ describe("providerNav", () => {
   it("builds supplier portal login URL with returnTo (dashboard only)", () => {
     const url = buildSupplierPortalLoginUrl("http://localhost:3000");
     expect(url).toBe(
-      `http://localhost:3000/login?returnTo=${encodeURIComponent(SUPPLIER_PORTAL_RETURN_PATH)}`,
+      `http://localhost:3000/login?intent=supplier&returnTo=${encodeURIComponent(SUPPLIER_PORTAL_RETURN_PATH)}`,
     );
     expect(url.startsWith("http://localhost:3000/login")).toBe(true);
   });

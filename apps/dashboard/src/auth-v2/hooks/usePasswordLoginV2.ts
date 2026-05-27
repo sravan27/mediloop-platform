@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { authClient } from "@/services/authClient";
 import { toast } from "@/components/ui/use-toast";
-import { resolvePostLoginPath } from "@/lib/auth/resolvePostLoginPath";
+import {
+  isSupplierPortalIntent,
+  resolvePostLoginPath,
+} from "@/lib/auth/resolvePostLoginPath";
 import {
   fetchMyContexts,
   getStoredActiveContext,
   resolveDefaultContext,
 } from "@/lib/activeContext";
+import { applySupplierPortalContext } from "@/lib/auth/applySupplierPortalContext";
 import {
   isConnectivityError,
   isLikelyConnectivityFailure,
@@ -46,10 +50,12 @@ export const usePasswordLoginV2 = () => {
         description: 'Welcome back!'
       });
       
-      const returnTo =
+      const params =
         typeof window !== "undefined"
-          ? new URLSearchParams(window.location.search).get("returnTo")
-          : null;
+          ? new URLSearchParams(window.location.search)
+          : new URLSearchParams();
+      const returnTo = params.get("returnTo");
+      const intent = params.get("intent");
       let memberships: Awaited<ReturnType<typeof fetchMyContexts>>["memberships"] =
         [];
       try {
@@ -58,14 +64,19 @@ export const usePasswordLoginV2 = () => {
       } catch {
         // Fall back to JWT role only when contexts are unavailable.
       }
+      const supplierContext = isSupplierPortalIntent(intent)
+        ? applySupplierPortalContext(memberships)
+        : null;
       const storedContext = getStoredActiveContext();
       const activeContext =
+        supplierContext ??
         storedContext ??
         resolveDefaultContext(memberships, null, {
           preferPharmacyWorkspace: false,
         });
       const destination = resolvePostLoginPath({
         returnTo,
+        intent,
         role: response.user?.role,
         memberships,
         activeContext,

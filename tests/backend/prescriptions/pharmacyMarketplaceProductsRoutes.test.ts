@@ -35,6 +35,9 @@ const eligibleItem: PharmacyMarketplaceProductListItem = {
   imageUrl: null,
   categoryLabel: "Cosmetics",
   isPubliclyVisible: false,
+  status: "draft",
+  visibility: "hidden",
+  complianceStatus: "eligible",
   hasListing: true,
   isParapharmacy: false,
 };

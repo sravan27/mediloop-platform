@@ -33,6 +33,8 @@ import {
 } from "../catalogCompliance";
 import { CatalogProductCard } from "../components/CatalogProductCard";
 import { MOCK_PUBLIC_CATALOG_PRODUCTS } from "../mockPublicCatalogProducts.ts";
+import { fetchPublicMarketplaceListings } from "../publicMarketplaceListings.ts";
+import { fetchPublicMarketplaceListings } from "../publicMarketplaceListings.ts";
 import {
   countCatalogProductsMatching,
   filterAndSortCatalogProducts,
@@ -179,17 +181,23 @@ export function ProductsPage() {
   const [allProducts, setAllProducts] = useState<Product[]>([]);
 
   useEffect(() => {
-    // Simulate loading
-    setTimeout(() => {
-      setIsLoading(false);
+    let cancelled = false;
+    (async () => {
+      const liveListings = await fetchPublicMarketplaceListings();
+      if (cancelled) return;
       setAllProducts(
-        [...MOCK_PUBLIC_CATALOG_PRODUCTS, ...CATALOG_COMPLIANCE_FIXTURES].map((p) =>
-          normalizeCatalogProduct(p as Product) as Product
-        ),
+        [
+          ...liveListings,
+          ...MOCK_PUBLIC_CATALOG_PRODUCTS,
+          ...CATALOG_COMPLIANCE_FIXTURES,
+        ].map((p) => normalizeCatalogProduct(p as Product) as Product),
       );
-      // Mock: Set user role (replace with actual auth check)
-      setUserRole("patient"); // Change to "pharmacist" to see pharmacy category
-    }, 1000);
+      setUserRole("patient");
+      setIsLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Category structure matching Header.tsx

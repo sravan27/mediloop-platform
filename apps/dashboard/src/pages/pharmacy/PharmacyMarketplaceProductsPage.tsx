@@ -46,6 +46,8 @@ import {
   type MarketplaceBrowseFilters,
 } from "@/lib/pharmacy/marketplaceProductBrowseLogic";
 import { marketplaceProductItemKey } from "@/lib/pharmacy/marketplaceProductPresentationAdapter";
+import { MarketplaceEntitlementBanner } from "@/components/pharmacy/MarketplaceEntitlementBanner";
+import { fetchPharmacyMarketplaceEntitlements } from "@/services/pharmacyMarketplaceApi";
 import {
   fetchPharmacyMarketplaceFacets,
   listPharmacyMarketplaceProducts,
@@ -112,6 +114,12 @@ function PharmacyMarketplaceProductsInner() {
     itemsPerPage,
   );
 
+  const { data: entitlements, isLoading: entitlementsLoading } = useQuery({
+    queryKey: ["pharmacy-marketplace-entitlement", workspaceScope?.tenantId],
+    queryFn: () => fetchPharmacyMarketplaceEntitlements(),
+    enabled: pharmacyApiEnabled,
+  });
+
   const { data: facets, isLoading: facetsLoading } = useQuery({
     queryKey: ["pharmacy-marketplace-facets", workspaceScope?.tenantId, facetParams],
     queryFn: () => fetchPharmacyMarketplaceFacets(facetParams),
@@ -166,6 +174,11 @@ function PharmacyMarketplaceProductsInner() {
           appear here.
         </p>
       </div>
+
+      <MarketplaceEntitlementBanner
+        entitlements={entitlements}
+        loading={entitlementsLoading}
+      />
 
       <div className="rounded-2xl border border-gray-200 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 p-4 shadow-sm lg:p-6">
         <CatalogBrowseLayout

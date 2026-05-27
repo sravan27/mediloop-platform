@@ -1,5 +1,7 @@
 import type { CatalogPresentationModel } from "@mediloop/catalog-ui";
+import { complianceStatusLabel } from "@/services/pharmacyMarketplaceApi";
 import type { ApiPharmacyMarketplaceProduct } from "@/services/pharmacyMarketplaceProductsApi";
+import type { MarketplaceComplianceStatus } from "@/services/pharmacyMarketplaceApi";
 
 const REGULATION_LABELS: Record<string, string> = {
   otc: "OTC",
@@ -42,6 +44,14 @@ export function mapMarketplaceProductToPresentation(
 
   if (item.categoryLabel) {
     badges.push({ id: "category", label: item.categoryLabel, tone: "muted" });
+  }
+
+  if (item.complianceStatus && item.complianceStatus !== "eligible") {
+    badges.push({
+      id: "compliance",
+      label: complianceStatusLabel(item.complianceStatus as MarketplaceComplianceStatus),
+      tone: "warning",
+    });
   }
 
   const stockLabel =

@@ -1,13 +1,17 @@
 /**
- * Public pharmacy marketplace listings (read-only, Phase C prep).
+ * Public pharmacy marketplace listings (read-only).
  *
  *   GET /api/public/pharmacy/:pharmacyTenantId/marketplace-listings
+ *   GET /api/public/marketplace/listings
  *
- * Returns only listings with is_publicly_visible = true. No auth required;
- * tenant id scopes data (future: slug-based lookup).
+ * Only published + public + compliance eligible listings. No Rx data exposed.
  */
 
 import { Router } from "oak";
+import {
+  PharmacyMarketplaceListingRepository,
+  PUBLIC_MARKETPLACE_LISTING_SQL,
+} from "../repositories/pharmacyMarketplaceListingRepository.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import { MARKETPLACE_ELIGIBILITY_SQL } from "../repositories/marketplaceProductWhereClause.ts";
 
@@ -15,6 +19,53 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const router = new Router();
+const repo = new PharmacyMarketplaceListingRepository();
+
+function parsePagination(ctx: { request: { url: URL } }) {
+  const limit = Math.min(
+    Math.max(Number(ctx.request.url.searchParams.get("limit") ?? "50"), 1),
+    100,
+  );
+  const offset = Math.max(
+    Number(ctx.request.url.searchParams.get("offset") ?? "0"),
+    0,
+  );
+  return { limit, offset };
+}
+
+function mapPublicRow(row: Record<string, unknown>) {
+  return {
+    listingId: row.listing_id ? String(row.listing_id) : undefined,
+    publicTitle: String(row.public_title),
+    publicSubtitle: row.public_subtitle == null
+      ? null
+      : String(row.public_subtitle),
+    publicDescription: row.public_description == null
+      ? null
+      : String(row.public_description),
+    publicPrice: row.public_price == null ? null : String(row.public_price),
+    currency: row.currency == null ? "EUR" : String(row.currency),
+    imageUrl: row.image_url == null ? null : String(row.image_url),
+    categoryLabel: row.category_label == null
+      ? null
+      : String(row.category_label),
+    regulatoryType: String(row.regulatory_type),
+    pharmacyDisplayName: row.pharmacy_display_name == null
+      ? undefined
+      : String(row.pharmacy_display_name),
+    pharmacyTenantId: row.pharmacy_tenant_id == null
+      ? undefined
+      : String(row.pharmacy_tenant_id),
+  };
+}
+
+router.get("/api/public/marketplace/listings", async (ctx) => {
+  const { limit, offset } = parsePagination(ctx);
+  const items = await repo.listPublicPublishedListings({ limit, offset });
+  ctx.response.status = 200;
+  ctx.response.type = "json";
+  ctx.response.body = { items, total: items.length };
+});
 
 router.get(
   "/api/public/pharmacy/:pharmacyTenantId/marketplace-listings",
@@ -27,33 +78,29 @@ router.get(
       return;
     }
 
-    const limit = Math.min(
-      Math.max(Number(ctx.request.url.searchParams.get("limit") ?? "50"), 1),
-      100,
-    );
-    const offset = Math.max(
-      Number(ctx.request.url.searchParams.get("offset") ?? "0"),
-      0,
-    );
+    const { limit, offset } = parsePagination(ctx);
 
     const { rows } = await postgresService.query(
       `SELECT
+         l.id::text AS listing_id,
+         l.pharmacy_tenant_id::text,
+         COALESCE(t.name, 'Pharmacy') AS pharmacy_display_name,
          l.public_title,
          l.public_subtitle,
          l.public_description,
          l.public_price::text AS public_price,
+         l.currency,
          l.image_url,
          l.category_label,
-         l.regulatory_type,
-         si.medication_code,
-         si.medication_code_system
+         l.regulatory_type
        FROM pharmacy_marketplace_listings l
        JOIN pharmacy_stock_items si ON si.id = l.stock_item_id
        LEFT JOIN medication_catalog mc ON mc.id = si.medication_catalog_id
+       LEFT JOIN tenants t ON t.id = l.pharmacy_tenant_id
        WHERE l.pharmacy_tenant_id = $1
-         AND l.is_publicly_visible = true
+         AND ${PUBLIC_MARKETPLACE_LISTING_SQL}
          AND ${MARKETPLACE_ELIGIBILITY_SQL}
-       ORDER BY l.updated_at DESC
+       ORDER BY l.published_at DESC NULLS LAST, l.updated_at DESC
        LIMIT $2 OFFSET $3`,
       [pharmacyTenantId, limit, offset],
     );
@@ -61,26 +108,7 @@ router.get(
     ctx.response.status = 200;
     ctx.response.type = "json";
     ctx.response.body = {
-      items: rows.map((row) => {
-        const r = row as Record<string, unknown>;
-        return {
-          publicTitle: String(r.public_title),
-          publicSubtitle: r.public_subtitle == null
-            ? null
-            : String(r.public_subtitle),
-          publicDescription: r.public_description == null
-            ? null
-            : String(r.public_description),
-          publicPrice: r.public_price == null ? null : String(r.public_price),
-          imageUrl: r.image_url == null ? null : String(r.image_url),
-          categoryLabel: r.category_label == null
-            ? null
-            : String(r.category_label),
-          regulatoryType: String(r.regulatory_type),
-          medicationCode: String(r.medication_code),
-          medicationCodeSystem: String(r.medication_code_system),
-        };
-      }),
+      items: rows.map((row) => mapPublicRow(row as Record<string, unknown>)),
       total: rows.length,
     };
   },

@@ -57,8 +57,20 @@ export function InventoryBrowseCard({
     },
   });
 
-  const showPublish =
-    item.isMarketplaceEligible && !item.prescriptionRequired && !item.controlledSubstanceFlag;
+  const blockedReason = item.prescriptionRequired
+    ? "Blocked: prescription required"
+    : item.securedPrescriptionRequired
+      ? "Blocked: secured prescription"
+      : item.controlledSubstanceFlag
+        ? "Blocked: controlled substance"
+        : !item.isMarketplaceEligible
+          ? "Not eligible for marketplace"
+          : null;
+
+  const showPublish = item.isMarketplaceEligible &&
+    !item.prescriptionRequired &&
+    !item.securedPrescriptionRequired &&
+    !item.controlledSubstanceFlag;
 
   return (
     <SharedCatalogProductCard
@@ -67,7 +79,9 @@ export function InventoryBrowseCard({
       onClick={onOpenDetail}
       renderImage={({ className }) => <InventoryPlaceholderImage className={className} />}
       footerNotice={
-        supplierNotice ? (
+        blockedReason ? (
+          <p className="text-xs text-amber-800">{blockedReason}</p>
+        ) : supplierNotice ? (
           <p className="text-xs text-muted-foreground">{supplierNotice}</p>
         ) : undefined
       }

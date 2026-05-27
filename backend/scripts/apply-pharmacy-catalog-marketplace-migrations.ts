@@ -33,6 +33,7 @@ console.log(
 const migrations = [
   "migration_101_pharmacy_marketplace_listings.sql",
   "migration_102_medication_catalog_marketplace_profile.sql",
+  "migration_113_pharmacy_marketplace_listing_lifecycle.sql",
 ];
 
 for (const file of migrations) {

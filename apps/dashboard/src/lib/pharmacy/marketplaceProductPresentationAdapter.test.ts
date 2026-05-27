@@ -23,7 +23,11 @@ const base: ApiPharmacyMarketplaceProduct = {
   imageUrl: null,
   categoryLabel: "Cosmetics",
   isPubliclyVisible: true,
+  status: "published",
+  visibility: "public",
+  complianceStatus: "eligible",
   hasListing: true,
+  isParapharmacy: false,
 };
 
 describe("marketplaceProductPresentationAdapter", () => {

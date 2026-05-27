@@ -21,6 +21,9 @@ Visibility boosts are **ranking overlays only** within an already eligible resul
 
 - `visibility_campaigns` — campaign definition, targeting, schedule, label, capped `boost_weight`
 - `visibility_campaign_events` — impression / click / conversion telemetry (foundation for future billing)
+- `boost_products` — monetized SKU catalog (price, billing period, `visibility_template_key`); see [boost products runbook](../operations/boost-products-pricing-runbook.md)
+
+Public catalog API: `GET /api/boost-products` (active products only).
 
 Superadmin API (foundation):
 
@@ -80,12 +83,17 @@ Any boosted public result must expose `sponsoredLabel` (`sponsored` | `featured`
 ## Seed and operations
 
 ```bash
-# Apply migration first (via your normal migration runner)
+# Apply migrations 114 + 115 (via your normal migration runner)
 # Then:
 cd backend && deno task seed-visibility-boosts
+cd backend && deno task seed-boost-products
 ```
 
-Seed is idempotent (`metadata.template_key` unique per platform template).
+Seeds are idempotent (`metadata.template_key` on campaigns; `key` on boost products).
+
+## Supabase boost decommission
+
+Legacy Supabase `boost_prices`, `boosts`, `get_active_boost`, and checkout via `create-delivery-payment` for boost cart lines are **deprecated**. The dashboard Upgrade → Boosts tab reads Neon `boost_products` instead. See the runbook for details.
 
 ## Integration surfaces (placeholders)
 

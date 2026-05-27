@@ -36,6 +36,7 @@
     "seed-subscription-plans-xlsx": "deno run -A scripts/seedSubscriptionPlansFromXlsx.ts",
     "seed-pharmacy-marketplace-publishing": "deno run -A scripts/seedPharmacyMarketplacePublishingFeature.ts",
     "seed-visibility-boosts": "deno run -A scripts/seedVisibilityBoosts.ts",
+    "seed-boost-products": "deno run -A scripts/seedBoostProducts.ts",
     "verify-subscription-catalog": "deno run -A scripts/verifySubscriptionCatalog.ts",
     "start": "deno run --allow-run --allow-env --allow-read scripts/start-all-services.ts",
 

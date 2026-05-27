@@ -35,10 +35,6 @@ export function SubscriptionTab() {
     navigate('/upgrade?tab=boosts');
   };
 
-  const handleManageBoosts = () => {
-    navigate('/manage-boosts');
-  };
-  
   return (
     <div className="space-y-6">
       <Card>
@@ -107,16 +103,8 @@ export function SubscriptionTab() {
               </div>
               
               <div className="flex justify-end">
-                <Button 
-                  variant="outline" 
-                  className="mr-2" 
-                  onClick={handleManageBoosts}
-                  disabled={boosts.available === 0} 
-                >
-                  Manage Boosts
-                </Button>
                 <Button onClick={handlePurchaseBoosts}>
-                  Purchase Boosts
+                  View Boost Catalog
                 </Button>
               </div>
             </div>

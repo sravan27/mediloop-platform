@@ -92,6 +92,10 @@ import {
   supplierApplicationSuperadminRoutes,
 } from "./modules/supplier/routes/supplierApplications.ts";
 import { visibilityCampaignSuperadminRoutes } from "./modules/visibility/routes/visibilityCampaigns.ts";
+import {
+  boostProductPublicRoutes,
+  boostProductSuperadminRoutes,
+} from "./modules/visibility/routes/boostProducts.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -178,6 +182,9 @@ app.use(catalogPublicRouter.allowedMethods());
 // Public map token + doctor directory (Neon) — no Supabase
 app.use(publicDiscoverRouter.routes());
 app.use(publicDiscoverRouter.allowedMethods());
+
+app.use(boostProductPublicRoutes.routes());
+app.use(boostProductPublicRoutes.allowedMethods());
 
 // Pre-auth operational endpoints — each verifies its own credential (not JWT).
 // Must mount before authMiddleware; paths are also listed in PRE_AUTH_EXACT_PATHS.
@@ -329,6 +336,9 @@ app.use(supplierApplicationSuperadminRoutes.allowedMethods());
 
 app.use(visibilityCampaignSuperadminRoutes.routes());
 app.use(visibilityCampaignSuperadminRoutes.allowedMethods());
+
+app.use(boostProductSuperadminRoutes.routes());
+app.use(boostProductSuperadminRoutes.allowedMethods());
 
 app.use(medicationImportBatchRoutes.routes());
 app.use(medicationImportBatchRoutes.allowedMethods());

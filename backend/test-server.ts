@@ -27,6 +27,10 @@ import {
 import { legacyClinicalAdminRoutes } from "./modules/admin/routes/legacyClinicalReview.ts";
 import { superadminPlatformRoutes } from "./modules/admin/routes/superadminPlatform.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
+import {
+  supplierApplicationPublicRoutes,
+  supplierApplicationSuperadminRoutes,
+} from "./modules/supplier/routes/supplierApplications.ts";
 import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
@@ -127,6 +131,8 @@ app.use(luxtrustRoutes.allowedMethods());
 // Public clinical aggregate stats (same mount order as main.ts)
 app.use(publicClinicalRouter.routes());
 app.use(publicClinicalRouter.allowedMethods());
+app.use(supplierApplicationPublicRoutes.routes());
+app.use(supplierApplicationPublicRoutes.allowedMethods());
 
 app.use(authMiddleware);
 app.use(activeContextMiddleware);
@@ -164,6 +170,8 @@ app.use(legacyClinicalAdminRoutes.allowedMethods());
 
 app.use(superadminPlatformRoutes.routes());
 app.use(superadminPlatformRoutes.allowedMethods());
+app.use(supplierApplicationSuperadminRoutes.routes());
+app.use(supplierApplicationSuperadminRoutes.allowedMethods());
 
 app.use(meActivitiesRoutes.routes());
 app.use(meActivitiesRoutes.allowedMethods());

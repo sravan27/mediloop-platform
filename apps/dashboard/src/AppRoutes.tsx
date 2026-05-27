@@ -42,6 +42,8 @@ import SuperAdminProfilePage from "@/pages/superadmin/SuperAdminProfilePage";
 import SuperAdminSettingsPage from "@/pages/superadmin/SuperAdminSettingsPage";
 import SuperAdminNotificationsPage from "@/pages/superadmin/SuperAdminNotificationsPage";
 import SuperAdminBillingPage from "@/pages/superadmin/SuperAdminBillingPage";
+import SupplierApplicationsPage from "@/pages/superadmin/SupplierApplicationsPage";
+import SupplierApplicationDetailPage from "@/pages/superadmin/SupplierApplicationDetailPage";
 import ProtectedDoctorDashboard from "@/router/roles/ProtectedDoctorDashboard";
 import DoctorDashboardPage from "@/pages/doctor-dashboard";
 import ProtectedDoctorProfilePage from "@/router/roles/ProtectedDoctorProfilePage";
@@ -414,6 +416,14 @@ const AppRoutes = () => {
           element={<SuperAdminNotificationsPage />}
         />
         <Route path="/superadmin/billing" element={<SuperAdminBillingPage />} />
+        <Route
+          path="/superadmin/supplier-applications"
+          element={<SupplierApplicationsPage />}
+        />
+        <Route
+          path="/superadmin/supplier-applications/:id"
+          element={<SupplierApplicationDetailPage />}
+        />
         <Route path="/superadmin/tenants" element={<TenantManagement />} />
         <Route
           path="/superadmin/legacy-clinical"

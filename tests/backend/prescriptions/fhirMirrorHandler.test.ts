@@ -28,8 +28,7 @@ import type {
 import type { Prescription } from "../../../backend/modules/prescriptions/types/index.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: "11111111-1111-1111-8111-111111111111",
     countryCode: "FR",
@@ -44,6 +43,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "draft",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: "Acute pharyngitis",
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -55,7 +57,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeRecord(overrides: Partial<OutboxRecord> = {}): OutboxRecord {

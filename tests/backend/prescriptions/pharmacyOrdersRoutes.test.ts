@@ -60,8 +60,7 @@ interface CtxOpts {
   /** JSON payload. If `__invalid` is true, body() will throw. */
   body?: unknown;
 }
-
-function fabricate(opts: CtxOpts = {}) {
+function fabricate(opts: CtxOpts = {}) {
   const responseHeaders = new Headers();
   const captured: CapturedResponse = { status: 0, body: null };
   const requestHeaders = new Headers(opts.headers ?? {});

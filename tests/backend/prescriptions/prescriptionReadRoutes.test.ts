@@ -56,8 +56,7 @@ interface ReadCtxOpts {
   search?: string; // e.g. "?limit=5&status=signed"
   headers?: Record<string, string>;
 }
-
-function fabricate(opts: ReadCtxOpts = {}) {
+function fabricate(opts: ReadCtxOpts = {}) {
   const responseHeaders = new Headers();
   const captured: CapturedResponse = { status: 0, body: null };
   const requestHeaders = new Headers(opts.headers ?? {});
@@ -125,6 +124,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -136,7 +138,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(): PrescriptionItem {

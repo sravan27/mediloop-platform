@@ -87,6 +87,8 @@ export interface PrescriptionOutboxRuntimeOptions {
    * real notificationService + topic-broadcast-backed factory.
    */
   refillNotificationHandler?: OutboxEventHandler;
+  /** Override the low-stock notification handler (Phase 2 PR 11). */
+  stockNotificationHandler?: OutboxEventHandler;
   /**
    * Override the adherence trigger handler (Phase B / PR 12 —
    * subscribes to `delivery.completed`, builds an adherence

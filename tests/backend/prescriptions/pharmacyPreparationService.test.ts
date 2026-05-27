@@ -64,8 +64,7 @@ const PHARMACIST_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PHARMACIST_MEMBERSHIP = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const ITEM_1_ID = "deadbeef-dead-4dea-8dea-deaddeaddead";
 const ITEM_2_ID = "cafebabe-cafe-4caf-8caf-cafecafecafe";
-
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -80,6 +79,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "sent_to_pharmacy",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -91,7 +93,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T02:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
@@ -145,7 +147,7 @@ function fakeInbox(
     refillRequestId: null,
     updatedAt: "2026-05-13T02:30:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 function fakeStock(
@@ -174,7 +176,7 @@ function fakeStock(
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 const PHARMACIST_ACTOR: PrescriptionActor = {

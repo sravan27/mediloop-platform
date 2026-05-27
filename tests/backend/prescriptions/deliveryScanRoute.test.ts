@@ -28,8 +28,7 @@ interface FakeCtxOptions {
   headers?: Record<string, string>;
   body?: unknown;
 }
-
-function makeCtx(opts: FakeCtxOptions = {}) {
+function makeCtx(opts: FakeCtxOptions = {}) {
   const headers = new Headers();
   for (const [k, v] of Object.entries(opts.headers ?? {})) {
     headers.set(k, v);

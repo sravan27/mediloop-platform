@@ -34,8 +34,7 @@ interface CtxOpts {
   params?: Record<string, string>;
   jsonBody?: unknown;
 }
-
-function fabricate(opts: CtxOpts = {}) {
+function fabricate(opts: CtxOpts = {}) {
   const captured: CapturedResponse = { status: 0, body: null };
   const path = opts.params?.stockItemId
     ? `/api/pharmacy/stock/${opts.params.stockItemId}/movements`
@@ -121,8 +120,11 @@ function fakeStockRow(
     prescriptionRequired: false,
     securedPrescriptionRequired: false,
     controlledSubstanceFlag: false,
+    isMarketplaceEligible: false,
+    hasMarketplaceListing: false,
+    isParapharmacy: false,
     ...overrides,
-  };
+  } as PharmacyStockListItem;
 }
 
 Deno.test("listStock: pharmacist with active context returns items", testOpts, async () => {

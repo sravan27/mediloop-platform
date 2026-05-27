@@ -17,8 +17,7 @@ import {
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const PHARMACY_TENANT = "66666666-6666-4666-8666-666666666666";
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   activeContext?: {
     tenantId: string;

@@ -39,8 +39,7 @@ interface CapturedResponse {
   body: unknown;
   type?: string;
 }
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   activeContext?: { tenantId: string; membershipId: string } | null;
   params?: Record<string, string>;
@@ -109,6 +108,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -120,7 +122,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
@@ -168,11 +170,14 @@ function fakePlan(
     nextEligibleRefillDate: "2026-05-31",
     status: "active",
     requiresDoctorApprovalEachTime: false,
+    securedRefillMode: "inherit",
+    lastReminderSentAt: null,
+    lastReminderDueDate: null,
     notes: null,
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 /**

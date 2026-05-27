@@ -20,8 +20,7 @@ import { AdherenceSweepService } from "../../../backend/modules/adherence/servic
 import type { RecurringPrescriptionPlan } from "../../../backend/modules/prescriptions/types/index.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function plan(id: string): RecurringPrescriptionPlan {
+function plan(id: string): RecurringPrescriptionPlan {
   return {
     id,
     prescriptionId: "rx-" + id,

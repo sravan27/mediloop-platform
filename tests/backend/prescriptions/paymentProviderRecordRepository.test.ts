@@ -25,8 +25,7 @@ interface CapturedQuery {
   sql: string;
   params: unknown[];
 }
-
-function stubPostgresQuery(
+function stubPostgresQuery(
   responder: (
     sql: string,
     params: unknown[],

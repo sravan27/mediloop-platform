@@ -52,8 +52,7 @@ const TENANT_A = "44444444-4444-4444-8444-444444444444";
 const TENANT_B = "44444444-4444-4444-8444-bbbbbbbbbbbb";
 const DOCTOR_ID = "33333333-3333-3333-8333-333333333333";
 const PATIENT_ID = "22222222-2222-2222-8222-222222222222";
-
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -68,6 +67,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -79,7 +81,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {

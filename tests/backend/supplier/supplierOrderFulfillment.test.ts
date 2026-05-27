@@ -32,8 +32,7 @@ const supplierStaff: SupplierActor = {
   ...supplierAdmin,
   role: "supplier_staff",
 };
-
-function baseOrder(status: SupplierOrder["status"]): SupplierOrder & {
+function baseOrder(status: SupplierOrder["status"]): SupplierOrder & {
   pharmacyDisplayName: string;
 } {
   return {

@@ -32,8 +32,7 @@ const DOCTOR: PrescriptionActor = {
   tenantId: TENANT,
   membershipId: "mem-doc-1",
 };
-
-function baseRequest(): RefillRequest {
+function baseRequest(): RefillRequest {
   return {
     id: REQUEST_ID,
     recurringPlanId: PLAN_ID,
@@ -41,6 +40,13 @@ function baseRequest(): RefillRequest {
     patientId: PATIENT_ID,
     triggeredBy: "patient",
     status: "pending_doctor_approval",
+    reviewStatus: "pending_review",
+    reviewNote: null,
+    reviewedByUserId: null,
+    reviewedByMembershipId: null,
+    reviewedAt: null,
+    followUpRequestedAt: null,
+    manualReviewRequiredAt: null,
     pharmacyTenantId: PHARMACY,
     resultingOrderId: null,
     doctorDecisionUserId: null,
@@ -49,7 +55,7 @@ function baseRequest(): RefillRequest {
     securedArtifactId: null,
     createdAt: "2026-05-14T00:00:00.000Z",
     updatedAt: "2026-05-14T00:00:00.000Z",
-  };
+  } as RefillRequest;
 }
 
 function basePlan(
@@ -74,7 +80,7 @@ function basePlan(
     createdAt: "2026-05-13T08:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 function baseRx(): Prescription {

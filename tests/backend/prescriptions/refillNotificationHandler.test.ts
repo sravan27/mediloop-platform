@@ -60,7 +60,6 @@ interface TopicCall {
   topic: string;
   payload: UserCall["payload"];
 }
-
 function makeSenders(): {
   send: (
     userId: string,

@@ -20,8 +20,7 @@ const ORDER_ID = "55555555-5555-4555-8555-555555555555";
 const COURIER_USER = "99999999-9999-4999-8999-999999999999";
 const PATIENT_USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER_PATIENT = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-
-function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
+function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
   const future = new Date(Date.now() + 7 * 86400000).toISOString();
   return {
     id: DELIVERY_ID,

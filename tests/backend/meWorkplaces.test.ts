@@ -42,8 +42,7 @@ const workplaceTest = (
   name: string,
   fn: (t: Deno.TestContext) => void | Promise<void>,
 ) => Deno.test({ name, sanitizeResources: false, sanitizeOps: false }, fn);
-
-function authHeaders(extra?: Record<string, string>): Record<string, string> {
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
   const requestIp = `10.30.${runSeed}.${(requestCounter++ % 200) + 1}`;
   return {
     Authorization: `Bearer ${accessToken}`,

@@ -32,8 +32,7 @@ const RX_ID = "55555555-5555-4555-8555-555555555555";
 const PRESCRIBER_ID = "66666666-6666-4666-8666-666666666666";
 const OUTBOX_ID = "77777777-7777-4777-8777-777777777777";
 const DUE_CUTOFF = "2026-05-26";
-
-function schedulableItem(): PrescriptionItem {
+function schedulableItem(): PrescriptionItem {
   const structured = parseStructuredDosage({
     dose: { quantity: 1, unit: "tablet" },
     frequency: { type: "daily_count", count: 2 },
@@ -73,7 +72,7 @@ function fakePlan(
     createdAt: "2026-05-01T08:00:00.000Z",
     updatedAt: "2026-05-01T08:00:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 function fakePrescription(): Prescription {

@@ -42,8 +42,7 @@ const eligibleItem: PharmacyMarketplaceProductListItem = {
   hasListing: false,
   isParapharmacy: true,
 };
-
-function mockRepo(
+function mockRepo(
   overrides: Partial<PharmacyMarketplaceListingRepository> = {},
 ): PharmacyMarketplaceListingRepository {
   return {

@@ -97,6 +97,8 @@ Deno.test("adjust: received stock increases available and writes movement", test
   const service = new PharmacyStockService(
     stockRepo as never,
     movementRepo as never,
+    {} as never,
+    {} as never,
     auditFn,
     txRunner,
   );
@@ -126,8 +128,11 @@ Deno.test("adjust: rejects negative available", testOpts, async () => {
   const service = new PharmacyStockService(
     stockRepo as never,
     movementRepo as never,
+    {} as never,
+    {} as never,
     async () => {},
-    async (fn) => await fn({ query: async () => ({ rows: [] }) } as QueryRunner),
+    (async (fn: (r: QueryRunner) => Promise<unknown>) =>
+      await fn({ query: async () => ({ rows: [] }) } as QueryRunner)) as WithTransactionFn,
   );
 
   const err = await assertRejects(
@@ -244,6 +249,8 @@ Deno.test("adjust: movement insert failure aborts transaction", testOpts, async 
   const service = new PharmacyStockService(
     stockRepo as never,
     movementRepo as never,
+    {} as never,
+    {} as never,
     async () => {},
     txRunner,
   );

@@ -16,8 +16,7 @@ import {
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const CABINET_TENANT = "11111111-1111-4111-8111-111111111111";
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   activeContext?: {
     tenantId: string;

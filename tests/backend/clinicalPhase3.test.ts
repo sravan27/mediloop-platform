@@ -33,7 +33,6 @@ let otherTenantId = "";
 let patientEmail = "";
 
 const RUN_PHASE3 = Deno.env.get("RUN_PHASE3_CLINICAL_TESTS") === "1";
-
 function clinicalTest(
   name: string,
   fn: (t: Deno.TestContext) => void | Promise<void>,

@@ -6,8 +6,7 @@ type CapturedQuery = { sql: string; params: unknown[] };
 
 /**
  * Stub `postgresService.query` so audit-log writes don't hit a real DB.
- */
-function stubPostgresQuery(): { captured: CapturedQuery[]; restore: () => void } {
+ */function stubPostgresQuery(): { captured: CapturedQuery[]; restore: () => void } {
   const captured: CapturedQuery[] = [];
   const original = postgresService.query.bind(postgresService);
   (postgresService as unknown as {

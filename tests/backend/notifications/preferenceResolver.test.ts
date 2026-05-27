@@ -32,8 +32,7 @@ import {
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 
 const ALL_CHANNELS = { fcm: true, websocket: true, database: true } as const;
-
-function row(
+function row(
   partial: Partial<NotificationPreferenceRow> & {
     category: string;
     channel: NotificationPreferenceRow["channel"];

@@ -24,8 +24,7 @@ import {
   resolveRefillBuffer,
 } from "../../../backend/modules/adherence/services/refillBufferResolver.ts";
 import type { MedicationRefillPolicy } from "../../../backend/modules/adherence/types/index.ts";
-
-function policy(
+function policy(
   partial: Partial<MedicationRefillPolicy> = {},
 ): MedicationRefillPolicy {
   return {

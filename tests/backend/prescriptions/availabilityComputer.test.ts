@@ -38,8 +38,7 @@ import type {
   PreparationItemAvailability,
   PrescriptionItem,
 } from "../../../backend/modules/prescriptions/types/index.ts";
-
-function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
+function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
   return {
     id: "item-1",
     prescriptionId: "rx-1",
@@ -93,7 +92,7 @@ function fakeStock(
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 function defaultInput(

@@ -16,8 +16,7 @@ interface CapturedResponse {
   body: unknown;
   type?: string;
 }
-
-function fabricate(opts: {
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   limit?: string;
 } = {}) {

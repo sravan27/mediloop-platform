@@ -7,8 +7,7 @@ import {
 import type { NormalizedMedicationRecord } from "../../../backend/modules/medication/types/normalizedMedication.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function row(active: boolean): NormalizedMedicationRecord {
+function row(active: boolean): NormalizedMedicationRecord {
   return {
     code: "3400930000000",
     codeSystem: "CIP13",

@@ -24,8 +24,7 @@ import { registrationService } from "../../backend/modules/auth/services/registr
 // `resolveTenantTypeAndName` returns the registration-internal value
 // ("personal" / "cabinet" / "clinic" / "pharmacy") which is then mapped to
 // the actual `tenant_type` column value by `tenantsRowTenantType`. The pair
-// we assert below mirrors that pipeline.
-function expect(
+// we assert below mirrors that pipeline.function expect(
   args: {
     role: string;
     fullName: string;

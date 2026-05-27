@@ -110,8 +110,7 @@ export class PlatformStore {
   outbox: OutboxCapture[] = [];
   stages: LifecycleStage[] = [];
 }
-
-function stubTx(): WithTransactionFn {
+function stubTx(): WithTransactionFn {
   const runner: QueryRunner = {
     query: () => Promise.resolve({ rows: [] as Record<string, unknown>[] }),
   };
@@ -147,7 +146,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
@@ -196,9 +195,10 @@ function fakeInbox(overrides: Partial<PharmacyInboxItem> = {}): PharmacyInboxIte
     rejectionReason: null,
     preparationStartedAt: null,
     preparationStartedByMembershipId: null,
+    refillRequestId: null,
     updatedAt: "2026-05-13T02:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
@@ -273,7 +273,7 @@ function fakeStock(overrides: Partial<PharmacyStockItem> = {}): PharmacyStockIte
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 function fakePlan(): RecurringPrescriptionPlan {
@@ -297,7 +297,7 @@ function fakePlan(): RecurringPrescriptionPlan {
     lastReminderDueDate: null,
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 function fakePackage(overrides: Partial<Package> = {}): Package {

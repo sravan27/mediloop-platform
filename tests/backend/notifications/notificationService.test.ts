@@ -49,8 +49,7 @@ interface QueueCall {
 }
 
 const originalAdd = notificationQueue.add;
-
-function withFakeQueue<T>(fn: (calls: QueueCall[]) => Promise<T>): Promise<T> {
+function withFakeQueue<T>(fn: (calls: QueueCall[]) => Promise<T>): Promise<T> {
   const calls: QueueCall[] = [];
   notificationQueue.add = ((jobType: string, data: unknown) => {
     calls.push({ jobType, data: data as Record<string, unknown> });

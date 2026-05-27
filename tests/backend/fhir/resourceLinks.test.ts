@@ -7,8 +7,7 @@ import {
 import { postgresService } from "../../../backend/shared/services/postgresService.ts";
 
 type CapturedQuery = { sql: string; params: unknown[] };
-
-function stubPostgresQuery(
+function stubPostgresQuery(
   responseFor: (sql: string) => { rows: Record<string, unknown>[] },
 ): { captured: CapturedQuery[]; restore: () => void } {
   const captured: CapturedQuery[] = [];

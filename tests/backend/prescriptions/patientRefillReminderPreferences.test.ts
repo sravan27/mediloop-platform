@@ -10,8 +10,7 @@ import type { NotificationPreferenceRow } from "../../../backend/modules/notific
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const USER_ID = "33333333-3333-4333-8333-333333333333";
-
-function prefRow(
+function prefRow(
   overrides: Partial<NotificationPreferenceRow> = {},
 ): NotificationPreferenceRow {
   return {

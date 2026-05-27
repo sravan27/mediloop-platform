@@ -38,8 +38,7 @@ interface NotificationCall {
     data?: Record<string, unknown>;
   };
 }
-
-function makeSend(): {
+function makeSend(): {
   send: (
     userId: string,
     payload: NotificationCall["payload"],

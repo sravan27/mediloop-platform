@@ -27,8 +27,7 @@ import {
 import type { CreateCheckoutSessionInput } from "../../../backend/modules/prescriptions/types/index.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function makeClient(
+function makeClient(
   responder: (
     params: Record<string, unknown>,
     options?: { idempotencyKey?: string },

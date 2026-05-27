@@ -28,8 +28,7 @@ interface FakeCall {
   sql: string;
   params?: unknown[];
 }
-
-function makeRepo(
+function makeRepo(
   rowsFor: (call: FakeCall) => Record<string, unknown>[],
 ): { repo: MedicationRefillPolicyRepository; calls: FakeCall[] } {
   const calls: FakeCall[] = [];

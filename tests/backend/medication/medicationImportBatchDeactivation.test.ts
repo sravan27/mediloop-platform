@@ -64,8 +64,7 @@ type DeactivationMockState = {
   fhirLinksDeleted: boolean;
   sourceRecordsDeleted: boolean;
 };
-
-function createMocks(state: DeactivationMockState) {
+function createMocks(state: DeactivationMockState) {
   const repo = {
     getBatchById: async () => state.batch,
     listCatalogRowsForBatchRollback: async () => state.catalogRows,

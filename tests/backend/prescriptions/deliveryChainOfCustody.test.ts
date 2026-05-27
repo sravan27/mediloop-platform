@@ -6,8 +6,7 @@ import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/asser
 import { buildHandoverStatus } from "../../../backend/modules/prescriptions/services/deliveryHandoverService.ts";
 import type { Delivery } from "../../../backend/modules/prescriptions/types/delivery.ts";
 import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
-
-function baseDelivery(overrides: Partial<Delivery> = {}): Delivery {
+function baseDelivery(overrides: Partial<Delivery> = {}): Delivery {
   const future = new Date(Date.now() + 86400000).toISOString();
   return {
     id: "d1",

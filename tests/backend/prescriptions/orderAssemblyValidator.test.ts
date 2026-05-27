@@ -24,8 +24,7 @@ const RX_ITEM_1 = "11111111-1111-4111-8111-111111111111";
 const RX_ITEM_2 = "22222222-2222-4222-8222-222222222222";
 const STOCK_GENERIC_1 = "33333333-3333-4333-8333-333333333333";
 const STOCK_GENERIC_OTHER_GROUP = "44444444-4444-4444-8444-444444444444";
-
-function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
+function fakeItem(overrides: Partial<PrescriptionItem> = {}): PrescriptionItem {
   return {
     id: RX_ITEM_1,
     prescriptionId: "55555555-5555-4555-8555-555555555555",
@@ -59,6 +58,7 @@ function fakeStock(
   return {
     id: STOCK_GENERIC_1,
     pharmacyTenantId: "66666666-6666-4666-8666-666666666666",
+    medicationCatalogId: null,
     medicationCode: "MED-GENERIC",
     medicationCodeSystem: "CIS",
     medicationName: "Paracetamol Generic 1000mg",
@@ -78,7 +78,7 @@ function fakeStock(
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T00:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyStockItem;
 }
 
 function makeArgs(opts: {

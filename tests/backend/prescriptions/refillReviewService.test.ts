@@ -32,8 +32,7 @@ const DOCTOR: PrescriptionActor = {
   tenantId: TENANT,
   membershipId: "mem-1",
 };
-
-function fakeRequest(
+function fakeRequest(
   overrides: Partial<RefillRequest> = {},
 ): RefillRequest {
   return {
@@ -83,7 +82,7 @@ function fakePlan(): RecurringPrescriptionPlan {
     lastReminderDueDate: null,
     createdAt: "2026-05-01T08:00:00.000Z",
     updatedAt: "2026-05-01T08:00:00.000Z",
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 function makeService(opts: {

@@ -3,8 +3,7 @@ import { OutboxRepository } from "../../../backend/modules/shared/events/outboxR
 import { postgresService } from "../../../backend/shared/services/postgresService.ts";
 
 type CapturedQuery = { sql: string; params: unknown[] };
-
-function stubPostgresQuery(
+function stubPostgresQuery(
   responder: (sql: string, params: unknown[]) => { rows: Record<string, unknown>[] },
 ): { captured: CapturedQuery[]; restore: () => void } {
   const captured: CapturedQuery[] = [];

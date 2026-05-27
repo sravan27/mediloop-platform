@@ -43,8 +43,7 @@ interface CtxOpts {
   /** Throw when reading the body. */
   bodyThrows?: boolean;
 }
-
-function fabricate(opts: CtxOpts = {}) {
+function fabricate(opts: CtxOpts = {}) {
   const captured: CapturedResponse = { status: 0, body: null };
   const headers = new Headers();
   if (opts.signature !== null) {

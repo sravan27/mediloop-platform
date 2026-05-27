@@ -19,8 +19,7 @@ const testOpts = {
   sanitizeOps: false,
   permissions: { env: true },
 } as const;
-
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     countryCode: "LU",
@@ -49,7 +48,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-19T09:00:00.000Z",
     updatedAt: "2026-05-19T10:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 Deno.test({

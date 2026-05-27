@@ -7,8 +7,7 @@ import type {
 } from "../../../backend/modules/shared/events/outbox.types.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function makeRecord(overrides: Partial<OutboxRecord> = {}): OutboxRecord {
+function makeRecord(overrides: Partial<OutboxRecord> = {}): OutboxRecord {
   return {
     id: "evt-1",
     eventType: "prescription.signed",

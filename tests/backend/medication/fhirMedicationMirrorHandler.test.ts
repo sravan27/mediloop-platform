@@ -18,8 +18,7 @@ import type { FhirResource } from "../../../backend/modules/fhir/fhir.types.ts";
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const CATALOG_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-
-function fakeCatalog(
+function fakeCatalog(
   overrides: Partial<MedicationCatalogRow> = {},
 ): MedicationCatalogRow {
   return {

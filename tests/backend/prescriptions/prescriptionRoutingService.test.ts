@@ -62,8 +62,7 @@ const PATIENT_MEMBERSHIP = "55555555-5555-4555-8555-555555555555";
 const PHARMACY_OVERRIDE = "66666666-6666-4666-8666-666666666666";
 const PHARMACY_DEFAULT = "77777777-7777-4777-8777-777777777777";
 const PHARMACY_OTHER = "88888888-8888-4888-8888-888888888888";
-
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -78,6 +77,9 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     status: "signed",
     secureControlStatus: "not_secure",
     officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
     clinicalContext: null,
     officialPrescriptionId: null,
     officialPrescriptionQrPayloadRef: null,
@@ -89,7 +91,7 @@ function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
     createdAt: "2026-05-13T00:00:00.000Z",
     updatedAt: "2026-05-13T01:00:00.000Z",
     ...overrides,
-  };
+  } as Prescription;
 }
 
 function fakeInbox(overrides: Partial<PharmacyInboxItem> = {}): PharmacyInboxItem {
@@ -110,9 +112,10 @@ function fakeInbox(overrides: Partial<PharmacyInboxItem> = {}): PharmacyInboxIte
     rejectionReason: null,
     preparationStartedAt: null,
     preparationStartedByMembershipId: null,
+    refillRequestId: null,
     updatedAt: "2026-05-13T02:00:00.000Z",
     ...overrides,
-  };
+  } as PharmacyInboxItem;
 }
 
 const PATIENT_ACTOR: PrescriptionActor = {

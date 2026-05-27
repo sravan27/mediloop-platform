@@ -65,8 +65,7 @@ const ITEM_C = "cc000000-0000-4000-8000-000000000003";
 const RX_ITEM_A = "rx-item-a";
 const RX_ITEM_B = "rx-item-b";
 const RX_ITEM_C = "rx-item-c";
-
-function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
+function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
   return {
     id: ORDER_ID,
     prescriptionId: RX_ID,

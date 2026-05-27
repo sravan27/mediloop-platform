@@ -8,8 +8,7 @@ import { uploadBdpmImportHandler } from "../../../backend/modules/medication/rou
 import type { MedicationImportDashboardService } from "../../../backend/modules/medication/services/medicationImportDashboardService.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-
-function fabricate(user?: { id: string; role: string } | null) {
+function fabricate(user?: { id: string; role: string } | null) {
   const captured: { status: number; body: unknown } = { status: 0, body: null };
   const ctx = {
     state: {

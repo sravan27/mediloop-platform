@@ -47,8 +47,7 @@ const REQUEST_ID = "44444444-4444-4444-8444-444444444444";
 const RX_ID = "55555555-5555-4555-8555-555555555555";
 const PRESCRIBER_ID = "66666666-6666-4666-8666-666666666666";
 const PROFESSIONAL_TENANT_ID = "77777777-7777-4777-8777-777777777777";
-
-function fakePrescription(
+function fakePrescription(
   overrides: Partial<Prescription> = {},
 ): Prescription {
   // The repo type carries many fields the reminder service does not
@@ -81,11 +80,14 @@ function fakePlan(overrides: Partial<RecurringPrescriptionPlan> = {}): Recurring
     nextEligibleRefillDate: "2026-05-14",
     status: "active",
     requiresDoctorApprovalEachTime: true,
+    securedRefillMode: "inherit",
+    lastReminderSentAt: null,
+    lastReminderDueDate: null,
     notes: null,
     createdAt: "2026-05-13T08:00:00.000Z",
     updatedAt: "2026-05-13T08:00:00.000Z",
     ...overrides,
-  };
+  } as RecurringPrescriptionPlan;
 }
 
 function fakeRequest(overrides: Partial<RefillRequest> = {}): RefillRequest {

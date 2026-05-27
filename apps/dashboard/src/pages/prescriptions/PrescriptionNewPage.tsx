@@ -48,6 +48,8 @@ import {
   pageErrorMessage,
   type PrescriptionErrorField,
 } from "@/lib/prescriptions/prescriptionErrorMessages";
+import { fetchDoctorPrescriptionJurisdictionContext } from "@/services/doctorPrescriptionContextApi";
+import type { PrescriptionJurisdictionContext } from "@/lib/prescriptions/resolvePrescriptionJurisdiction";
 
 const PRESCRIBER_ROLES = new Set([
   "doctor",
@@ -66,6 +68,27 @@ function PrescriptionNewPageInner() {
     Partial<Record<PrescriptionErrorField, string | undefined>>
   >({});
   const [pageError, setPageError] = React.useState<string | null>(null);
+  const [jurisdictionContext, setJurisdictionContext] = React.useState<
+    PrescriptionJurisdictionContext | null
+  >(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void fetchDoctorPrescriptionJurisdictionContext()
+      .then((ctx) => {
+        if (cancelled) return;
+        setJurisdictionContext({
+          tenantCountryCode: ctx.tenantCountryCode,
+          doctorCity: ctx.doctorCity,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setJurisdictionContext(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSubmit(values: DraftPrescriptionFormValues) {
     setSubmitting(true);
@@ -81,6 +104,9 @@ function PrescriptionNewPageInner() {
         clinicalContext: values.clinicalContext.trim()
           ? values.clinicalContext.trim()
           : null,
+        jurisdictionSource: values.jurisdictionManuallyOverridden
+          ? "manual"
+          : values.jurisdictionSource,
       };
       const created = await createPrescriptionDraft(body);
       navigate(`/prescriptions/${created.id}/edit`, { replace: true });
@@ -155,6 +181,7 @@ function PrescriptionNewPageInner() {
             <DraftPrescriptionForm
               mode="create"
               actorRole={role}
+              jurisdictionContext={jurisdictionContext}
               submitting={submitting}
               fieldErrors={fieldErrors}
               onSubmit={handleSubmit}

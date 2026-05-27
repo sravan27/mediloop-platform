@@ -178,6 +178,10 @@ export function createDraftHandler(service: PrescriptionService = prescriptionSe
         recurrenceType: body.recurrenceType as never,
         clinicalContext: (body.clinicalContext as string | null | undefined) ??
           null,
+        jurisdictionSource:
+          typeof body.jurisdictionSource === "string"
+            ? body.jurisdictionSource
+            : null,
       });
 
       ctx.response.status = 201;

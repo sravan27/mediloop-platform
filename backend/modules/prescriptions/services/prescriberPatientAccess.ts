@@ -4,6 +4,7 @@
  */
 
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { normalizeSupportedCountryCode } from "./jurisdictionHints.ts";
 
 export const PRESCRIBER_PATIENT_LOOKUP_ROLES = new Set([
   "doctor",
@@ -25,6 +26,12 @@ export interface PrescriberPatientLookupRow {
   ageYears: number | null;
   patientReference: string | null;
   email: string | null;
+  /** LU when patient has a CNS number (Luxembourg healthcare id). */
+  healthcareCountryCode: string | null;
+  /** Normalized FR/LU from default saved address, when available. */
+  addressCountryCode: string | null;
+  /** Most recent prescription country for this patient in this workspace. */
+  lastPrescriptionCountryCode: string | null;
 }
 
 export function isPrescriberPatientLookupRole(role: string): boolean {
@@ -51,13 +58,25 @@ function mapLookupRow(row: Record<string, unknown>): PrescriberPatientLookupRow 
   const dateOfBirth = row.date_of_birth
     ? String(row.date_of_birth).slice(0, 10)
     : null;
+  const cns = (row.cns_number as string | null)?.trim() || null;
+  const healthcareCountryCode = cns ? "LU" : null;
+  const addressCountryCode = normalizeSupportedCountryCode(
+    row.address_country as string | null,
+  );
+  const lastPrescriptionCountryCode = normalizeSupportedCountryCode(
+    row.last_prescription_country as string | null,
+  );
+
   return {
     id: String(row.id),
     fullName: (row.full_name as string | null)?.trim() || "Unknown patient",
     dateOfBirth,
     ageYears: computeAgeYears(dateOfBirth),
-    patientReference: (row.cns_number as string | null)?.trim() || null,
+    patientReference: cns,
     email: (row.email as string | null)?.trim() || null,
+    healthcareCountryCode,
+    addressCountryCode,
+    lastPrescriptionCountryCode,
   };
 }
 
@@ -77,9 +96,11 @@ const LIST_PATIENTS_BASE_SQL = `
          u.date_of_birth,
          u.cns_number,
          u.email,
+         addr.address_country,
+         last_rx.last_prescription_country,
          GREATEST(
            c.updated_at,
-           COALESCE(rx.last_rx_at, TIMESTAMPTZ '1970-01-01'),
+           COALESCE(last_rx.last_rx_at, TIMESTAMPTZ '1970-01-01'),
            COALESCE(tc.last_tc_at, TIMESTAMPTZ '1970-01-01'),
            COALESCE(dm.last_msg_at, TIMESTAMPTZ '1970-01-01')
          ) AS last_interaction_at
@@ -87,12 +108,22 @@ const LIST_PATIENTS_BASE_SQL = `
   INNER JOIN public.doctor_patient_connections c
     ON c.patient_id = u.id
   LEFT JOIN LATERAL (
-    SELECT MAX(p.created_at) AS last_rx_at
-    FROM prescriptions p
-    WHERE p.patient_id = u.id
-      AND p.prescriber_user_id = $1::uuid
-      AND p.professional_tenant_id = $2::uuid
-  ) rx ON TRUE
+    SELECT a.country AS address_country
+      FROM public.addresses a
+     WHERE a.user_id = u.id
+     ORDER BY a.is_default DESC, a.updated_at DESC NULLS LAST
+     LIMIT 1
+  ) addr ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT p.country_code AS last_prescription_country,
+           p.created_at AS last_rx_at
+      FROM prescriptions p
+     WHERE p.patient_id = u.id
+       AND p.prescriber_user_id = $1::uuid
+       AND p.professional_tenant_id = $2::uuid
+     ORDER BY p.created_at DESC
+     LIMIT 1
+  ) last_rx ON TRUE
   LEFT JOIN LATERAL (
     SELECT MAX(t.updated_at) AS last_tc_at
     FROM public.teleconsultations t

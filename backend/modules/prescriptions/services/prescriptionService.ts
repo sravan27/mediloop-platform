@@ -71,6 +71,7 @@ import {
   withTransaction,
 } from "../../../shared/services/transaction.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import { jurisdictionFromCountryCode } from "./jurisdictionHints.ts";
 import { prescriberHasPatientAccess } from "./prescriberPatientAccess.ts";
 import {
   buildScopeForActor,
@@ -133,6 +134,8 @@ export interface CreateDraftBody {
   prescriptionType: PrescriptionType;
   recurrenceType: PrescriptionRecurrenceType;
   clinicalContext?: string | null;
+  /** Audit: how jurisdiction/country was chosen on the client (e.g. patient_address). */
+  jurisdictionSource?: string | null;
 }
 
 /**
@@ -312,6 +315,9 @@ export class PrescriptionService {
           tenantId: rx.professionalTenantId,
           payload: {
             countryCode: rx.countryCode,
+            jurisdiction: rx.jurisdiction ??
+              jurisdictionFromCountryCode(rx.countryCode),
+            jurisdictionSource: body.jurisdictionSource ?? null,
             patientId: rx.patientId,
             animalId: rx.animalId,
             prescriberUserId: rx.prescriberUserId,
@@ -348,6 +354,10 @@ export class PrescriptionService {
             prescriberType: rx.prescriberType,
             prescriptionType: rx.prescriptionType,
             selectedPatientId: rx.patientId,
+            countryCode: rx.countryCode,
+            jurisdiction: rx.jurisdiction ??
+              jurisdictionFromCountryCode(rx.countryCode),
+            jurisdictionSource: body.jurisdictionSource ?? "unspecified",
           },
         },
         // Inside the tx: failures bubble up so the whole commit aborts.

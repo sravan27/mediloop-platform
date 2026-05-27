@@ -42,6 +42,7 @@ import { medicationImportBatchRoutes } from "./modules/medication/routes/medicat
 import pharmacyMedicationCatalogRoutes from "./modules/medication/routes/pharmacyMedicationCatalog.ts";
 import { professionalWorkspaceRoutes } from "./modules/professional/routes/professionalWorkspace.ts";
 import { doctorPatientsRoutes } from "./modules/professional/routes/doctorPatients.ts";
+import { doctorPrescriptionContextRoutes } from "./modules/professional/routes/doctorPrescriptionContext.ts";
 import { meWorkplacesRoutes } from "./modules/professional/routes/meWorkplaces.ts";
 import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { professionalAssetsRoutes } from "./modules/auth/routes/professionalAssets.ts";
@@ -323,6 +324,8 @@ app.use(professionalWorkspaceRoutes.routes());
 app.use(professionalWorkspaceRoutes.allowedMethods());
 app.use(doctorPatientsRoutes.routes());
 app.use(doctorPatientsRoutes.allowedMethods());
+app.use(doctorPrescriptionContextRoutes.routes());
+app.use(doctorPrescriptionContextRoutes.allowedMethods());
 
 // Slice 9b — workplace cluster: list/set primary/leave a workplace.
 app.use(meWorkplacesRoutes.routes());

@@ -6,6 +6,7 @@ import {
   ClipboardList,
   CreditCard,
   FileSearch,
+  Handshake,
   Home,
   Pill,
   RefreshCw,
@@ -60,6 +61,12 @@ const ADMIN_ITEMS: NavItem[] = [
     label: "Admin settings",
     icon: Settings,
     isActive: (p) => p === "/admin-settings",
+  },
+  {
+    to: "/superadmin/supplier-applications",
+    label: "Supplier applications",
+    icon: Handshake,
+    isActive: (p) => p.startsWith("/superadmin/supplier-applications"),
   },
   {
     to: "/superadmin/tenants",

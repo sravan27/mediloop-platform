@@ -1,91 +1,181 @@
 
-import { useAuth } from "@/hooks/auth/useAuth";
-import { useWorkspaceContext } from "@/hooks/auth/useWorkspaceContext";
-import { useEffectiveWorkspaceRole } from "@/hooks/auth/useEffectiveWorkspaceRole";
-import { Navigate, useLocation } from "react-router-dom";
-import { buildLoginPathWithReturnTo } from "@/lib/auth/resolvePostLoginPath";
-import { ReactNode } from "react";
-import { Loader } from "lucide-react";
-import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
-import UnauthorizedPage from "@/pages/UnauthorizedPage";
-import {
-  roleIsAllowed,
-  roleIsAllowedViaMemberships,
-} from "@/utils/auth/roleGuards";
-
-interface ProtectedRouteProps {
-  /** When omitted, any authenticated user may access the route. */
-  allowedRoles?: string[];
-  children: ReactNode;
-  showUnauthorizedPage?: boolean;
-}
-
-const ProtectedRoute = ({
-  allowedRoles,
-  children,
-  showUnauthorizedPage = false,
-}: ProtectedRouteProps) => {
-  const { isAuthenticated, isLoading, profile } = useAuth();
-  const { memberships, isReady: workspaceReady } = useWorkspaceContext();
-  const { role: effectiveRole } = useEffectiveWorkspaceRole();
-  const location = useLocation();
-
-  const requiresRoleGate = Boolean(allowedRoles?.length);
-  const roleForGate =
-    (effectiveRole || profile?.role || "").trim().toLowerCase() || null;
-
-  if (isLoading) {
-    return (
-      <div className="h-screen w-full flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center space-y-4">
-          <Loader className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-muted-foreground">Checking permissions...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    const intended = `${location.pathname}${location.search}`;
-    return (
-      <Navigate to={buildLoginPathWithReturnTo(intended)} replace />
-    );
-  }
-
-  const allowedByJwt = requiresRoleGate
-    ? roleIsAllowed(roleForGate, allowedRoles!)
-    : true;
-  const allowedByMembership =
-    requiresRoleGate &&
-    workspaceReady &&
-    roleIsAllowedViaMemberships(memberships, allowedRoles!);
-  const allowed = allowedByJwt || allowedByMembership;
-
-  if (requiresRoleGate && !allowedByJwt && !workspaceReady) {
-    return (
-      <div className="h-screen w-full flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center space-y-4">
-          <Loader className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-muted-foreground">Checking permissions...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (requiresRoleGate && (!profile || !allowed)) {
-    if (showUnauthorizedPage) {
-      return <UnauthorizedPage />;
-    }
-    const fallback = getDashboardRouteByRole(roleForGate ?? profile?.role);
-    if (import.meta.env.DEV) {
-      console.warn(
-        `[ProtectedRoute] role "${roleForGate ?? profile?.role}" not in allowed set — redirecting to ${fallback}`,
-      );
-    }
-    return <Navigate to={fallback} replace />;
-  }
-
-  return <>{children}</>;
-};
-
-export default ProtectedRoute;
+import { useAuth } from "@/hooks/auth/useAuth";
+
+import { useWorkspaceContext } from "@/hooks/auth/useWorkspaceContext";
+
+import { useEffectiveWorkspaceRole } from "@/hooks/auth/useEffectiveWorkspaceRole";
+
+import { Navigate, useLocation } from "react-router-dom";
+
+import { buildLoginPathWithReturnTo } from "@/lib/auth/resolvePostLoginPath";
+
+import { ReactNode } from "react";
+
+import { Loader } from "lucide-react";
+
+import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
+
+import UnauthorizedPage from "@/pages/UnauthorizedPage";
+
+import {
+
+  roleIsAllowed,
+
+  roleIsAllowedViaMemberships,
+
+} from "@/utils/auth/roleGuards";
+
+
+
+interface ProtectedRouteProps {
+
+  /** When omitted, any authenticated user may access the route. */
+
+  allowedRoles?: string[];
+
+  children: ReactNode;
+
+  showUnauthorizedPage?: boolean;
+
+}
+
+
+
+const ProtectedRoute = ({
+
+  allowedRoles,
+
+  children,
+
+  showUnauthorizedPage = false,
+
+}: ProtectedRouteProps) => {
+
+  const { isAuthenticated, isLoading, profile } = useAuth();
+
+  const { memberships, isReady: workspaceReady } = useWorkspaceContext();
+
+  const { role: effectiveRole } = useEffectiveWorkspaceRole();
+
+  const location = useLocation();
+
+
+
+  const requiresRoleGate = Boolean(allowedRoles?.length);
+
+  const roleForGate =
+
+    (effectiveRole || profile?.role || "").trim().toLowerCase() || null;
+
+
+
+  if (isLoading) {
+
+    return (
+
+      <div className="h-screen w-full flex items-center justify-center bg-background">
+
+        <div className="flex flex-col items-center space-y-4">
+
+          <Loader className="h-8 w-8 animate-spin text-primary" />
+
+          <p className="text-muted-foreground">Checking permissions...</p>
+
+        </div>
+
+      </div>
+
+    );
+
+  }
+
+
+
+  if (!isAuthenticated) {
+
+    const intended = `${location.pathname}${location.search}`;
+
+    return (
+
+      <Navigate to={buildLoginPathWithReturnTo(intended)} replace />
+
+    );
+
+  }
+
+
+
+  const allowedByJwt = requiresRoleGate
+
+    ? roleIsAllowed(roleForGate, allowedRoles!)
+
+    : true;
+
+  const allowedByMembership =
+
+    requiresRoleGate &&
+
+    workspaceReady &&
+
+    roleIsAllowedViaMemberships(memberships, allowedRoles!);
+
+  const allowed = allowedByJwt || allowedByMembership;
+
+
+
+  if (requiresRoleGate && !allowedByJwt && !workspaceReady) {
+
+    return (
+
+      <div className="h-screen w-full flex items-center justify-center bg-background">
+
+        <div className="flex flex-col items-center space-y-4">
+
+          <Loader className="h-8 w-8 animate-spin text-primary" />
+
+          <p className="text-muted-foreground">Checking permissions...</p>
+
+        </div>
+
+      </div>
+
+    );
+
+  }
+
+
+
+  if (requiresRoleGate && (!profile || !allowed)) {
+
+    if (showUnauthorizedPage) {
+
+      return <UnauthorizedPage />;
+
+    }
+
+    const fallback = getDashboardRouteByRole(roleForGate ?? profile?.role);
+
+    if (import.meta.env.DEV) {
+
+      console.warn(
+
+        `[ProtectedRoute] role "${roleForGate ?? profile?.role}" not in allowed set — redirecting to ${fallback}`,
+
+      );
+
+    }
+
+    return <Navigate to={fallback} replace />;
+
+  }
+
+
+
+  return <>{children}</>;
+
+};
+
+
+
+export default ProtectedRoute;
+

@@ -39,7 +39,7 @@ export const useSessionPolling = () => {
       } catch (error) {
         console.error('Error in session polling:', error);
       }
-    }, 15000);
+    }, 60_000);
 
     return () => {
       if (sessionPollingRef.current) {

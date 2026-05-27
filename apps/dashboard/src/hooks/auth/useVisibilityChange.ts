@@ -2,6 +2,7 @@
 import { useCallback, useRef } from 'react';
 import { useSessionManagement } from './useSessionManagement';
 import { hasV2SessionStorage } from '@/lib/auth/bootstrapV2Profile';
+import { wasSessionHydratedRecently } from '@/lib/auth/sessionHydration';
 import { toast } from '@/components/ui/use-toast';
 
 export const useVisibilityChange = () => {
@@ -12,12 +13,16 @@ export const useVisibilityChange = () => {
     if (document.visibilityState !== 'visible') return;
 
     const now = Date.now();
-    if (now - lastSessionCheckRef.current < 2000) {
+    if (now - lastSessionCheckRef.current < 30_000) {
       return;
     }
     lastSessionCheckRef.current = now;
 
     if (!hasV2SessionStorage()) {
+      return;
+    }
+
+    if (wasSessionHydratedRecently()) {
       return;
     }
 

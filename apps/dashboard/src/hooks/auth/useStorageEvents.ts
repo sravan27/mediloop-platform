@@ -2,20 +2,19 @@
 import { useCallback } from 'react';
 import { useSessionManagement } from './useSessionManagement';
 import { hasV2SessionStorage } from '@/lib/auth/bootstrapV2Profile';
-
-const V2_STORAGE_PREFIXES = [
-  'mediloop_',
-  'auth_token',
-  'mediloop_session_sync',
-  'mediloop_v2_user',
-];
+import { getLastHydratedSessionKey } from '@/lib/auth/sessionHydration';
+import { V2_SESSION_STORAGE_KEYS } from '@/lib/auth/v2SessionStorage';
 
 function isV2AuthStorageKey(key: string | null): boolean {
   if (!key) return false;
-  if (key === 'auth_token' || key === 'mediloop_session_sync' || key === 'mediloop_v2_user') {
-    return true;
-  }
-  return V2_STORAGE_PREFIXES.some((p) => key.startsWith(p));
+  return (
+    key === V2_SESSION_STORAGE_KEYS.ACCESS_TOKEN ||
+    key === V2_SESSION_STORAGE_KEYS.REFRESH_TOKEN ||
+    key === V2_SESSION_STORAGE_KEYS.USER_ID ||
+    key === "auth_token" ||
+    key === "mediloop_session_sync" ||
+    key === "mediloop_v2_user"
+  );
 }
 
 export const useStorageEvents = () => {
@@ -48,10 +47,23 @@ export const useStorageEvents = () => {
     }
   }, [hydrateV2FromStorage]);
 
-  const handleTokenUpdate = useCallback((_e: Event) => {
-    if (hasV2SessionStorage()) {
-      void hydrateV2FromStorage();
+  const handleTokenUpdate = useCallback((e: Event) => {
+    if (!hasV2SessionStorage()) return;
+
+    const detail = (e as CustomEvent<{ accessToken?: string }>).detail;
+    const accessToken =
+      detail?.accessToken ||
+      localStorage.getItem(V2_SESSION_STORAGE_KEYS.ACCESS_TOKEN) ||
+      localStorage.getItem("auth_token");
+    const userId = localStorage.getItem(V2_SESSION_STORAGE_KEYS.USER_ID);
+    if (!accessToken || !userId) return;
+
+    const sessionKey = `${userId}|${accessToken}`;
+    if (sessionKey === getLastHydratedSessionKey()) {
+      return;
     }
+
+    void hydrateV2FromStorage();
   }, [hydrateV2FromStorage]);
 
   return {

@@ -10,6 +10,10 @@ import type {
   PositioningSearchContext,
 } from "../types/positioning.ts";
 import {
+  isPositioningApplyPharmacySearch,
+  isPositioningShadowMode,
+} from "../config/positioningFlags.ts";
+import {
   computePositioningScore,
   rankEntitiesByPositioningScore,
 } from "../services/positioningScoreService.ts";
@@ -33,7 +37,7 @@ export const POSITIONING_SURFACE_CONFIG: PositioningSurfaceConfig[] = [
   { surface: "public_supplier_directory", allowedWhenEnabled: false },
   { surface: "marketplace_products", allowedWhenEnabled: true },
   { surface: "pharmacy_supplier_ordering", allowedWhenEnabled: false },
-  { surface: "find_pharmacy_dashboard", allowedWhenEnabled: false },
+  { surface: "find_pharmacy_dashboard", allowedWhenEnabled: true },
   { surface: "find_supplier_dashboard", allowedWhenEnabled: false },
 ];
 

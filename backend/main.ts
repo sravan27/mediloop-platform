@@ -91,6 +91,7 @@ import {
   supplierApplicationPublicRoutes,
   supplierApplicationSuperadminRoutes,
 } from "./modules/supplier/routes/supplierApplications.ts";
+import { visibilityCampaignSuperadminRoutes } from "./modules/visibility/routes/visibilityCampaigns.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -325,6 +326,9 @@ app.use(superadminPlatformRoutes.routes());
 app.use(superadminPlatformRoutes.allowedMethods());
 app.use(supplierApplicationSuperadminRoutes.routes());
 app.use(supplierApplicationSuperadminRoutes.allowedMethods());
+
+app.use(visibilityCampaignSuperadminRoutes.routes());
+app.use(visibilityCampaignSuperadminRoutes.allowedMethods());
 
 app.use(medicationImportBatchRoutes.routes());
 app.use(medicationImportBatchRoutes.allowedMethods());

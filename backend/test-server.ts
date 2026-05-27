@@ -31,6 +31,7 @@ import {
   supplierApplicationPublicRoutes,
   supplierApplicationSuperadminRoutes,
 } from "./modules/supplier/routes/supplierApplications.ts";
+import { visibilityCampaignSuperadminRoutes } from "./modules/visibility/routes/visibilityCampaigns.ts";
 import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
@@ -172,6 +173,9 @@ app.use(superadminPlatformRoutes.routes());
 app.use(superadminPlatformRoutes.allowedMethods());
 app.use(supplierApplicationSuperadminRoutes.routes());
 app.use(supplierApplicationSuperadminRoutes.allowedMethods());
+
+app.use(visibilityCampaignSuperadminRoutes.routes());
+app.use(visibilityCampaignSuperadminRoutes.allowedMethods());
 
 app.use(meActivitiesRoutes.routes());
 app.use(meActivitiesRoutes.allowedMethods());

@@ -32,6 +32,10 @@ import {
   supplierApplicationSuperadminRoutes,
 } from "./modules/supplier/routes/supplierApplications.ts";
 import { visibilityCampaignSuperadminRoutes } from "./modules/visibility/routes/visibilityCampaigns.ts";
+import {
+  boostProductPublicRoutes,
+  boostProductSuperadminRoutes,
+} from "./modules/visibility/routes/boostProducts.ts";
 import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
@@ -135,6 +139,9 @@ app.use(publicClinicalRouter.allowedMethods());
 app.use(supplierApplicationPublicRoutes.routes());
 app.use(supplierApplicationPublicRoutes.allowedMethods());
 
+app.use(boostProductPublicRoutes.routes());
+app.use(boostProductPublicRoutes.allowedMethods());
+
 app.use(authMiddleware);
 app.use(activeContextMiddleware);
 
@@ -176,6 +183,9 @@ app.use(supplierApplicationSuperadminRoutes.allowedMethods());
 
 app.use(visibilityCampaignSuperadminRoutes.routes());
 app.use(visibilityCampaignSuperadminRoutes.allowedMethods());
+
+app.use(boostProductSuperadminRoutes.routes());
+app.use(boostProductSuperadminRoutes.allowedMethods());
 
 app.use(meActivitiesRoutes.routes());
 app.use(meActivitiesRoutes.allowedMethods());

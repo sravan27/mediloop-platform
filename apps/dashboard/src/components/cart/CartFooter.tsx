@@ -39,6 +39,19 @@ const CartFooter = () => {
       });
       return;
     }
+
+    const hasLegacyBoost = state.items.some(
+      (item) => "type" in item && item.type === "boost",
+    );
+    if (hasLegacyBoost) {
+      toast({
+        title: "Boost checkout unavailable",
+        description:
+          "Legacy Supabase boost purchases are deprecated. View the boost catalog under Upgrade → Boosts (activation coming soon).",
+        variant: "destructive",
+      });
+      return;
+    }
     
     try {
       // Transform items for API
@@ -46,16 +59,7 @@ const CartFooter = () => {
         // Handle different item types
         if ('type' in item) {
           if (item.type === 'boost') {
-            const boostItem = item as BoostCartItem;
-            return {
-              id: boostItem.id,
-              name: boostItem.name,
-              price: boostItem.price,
-              type: 'boost',
-              boost_type: boostItem.boost_type,
-              duration: boostItem.duration,
-              quantity: 1
-            };
+            throw new Error("Legacy boost cart items are deprecated");
           } else if (item.type === 'plan') {
             const planItem = item as PlanCartItem;
             return {

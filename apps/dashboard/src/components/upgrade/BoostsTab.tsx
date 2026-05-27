@@ -1,178 +1,157 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { ShoppingCart } from "lucide-react";
-import { useCart } from "@/contexts/CartContext";
-import { toast } from "@/components/ui/use-toast";
-import { BoostCartItem } from '@/types/cart';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/hooks/auth/useAuth';
+import { Mail } from "lucide-react";
+import { useAuth } from "@/hooks/auth/useAuth";
+import {
+  formatBillingPeriod,
+  formatBoostPrice,
+  labelBadgeVariant,
+  listBoostProducts,
+  type BoostProductDto,
+} from "@/services/boostProductsApi";
+import {
+  isDoctorLikeRole,
+  isPharmacistLikeRole,
+  isSupplierLikeRole,
+} from "@/utils/auth/professionalRoles";
+
+const GROUP_ORDER: Array<{ id: string; title: string; ownerType: BoostProductDto["ownerType"] }> = [
+  { id: "pharmacy", title: "Pharmacy boosts", ownerType: "pharmacy" },
+  { id: "supplier", title: "Supplier boosts", ownerType: "supplier" },
+  { id: "marketplace", title: "Marketplace product boosts", ownerType: "platform" },
+];
+
+function labelDisplay(label: BoostProductDto["label"]): string {
+  if (label === "sponsored") return "Sponsored";
+  if (label === "featured") return "Featured";
+  return "Promoted";
+}
 
 export function BoostsTab() {
-  const [selectedDurations, setSelectedDurations] = useState<{[key: string]: string | null}>({
-    'top-position': null,
-    'first-position': null
-  });
-  const [boostPrices, setBoostPrices] = useState<any[]>([]);
   const { profile } = useAuth();
-  const { addToCart } = useCart();
+  const isPharmacist = isPharmacistLikeRole(profile?.role);
+  const isSupplier = isSupplierLikeRole(profile?.role);
+  const isDoctor = isDoctorLikeRole(profile?.role);
 
-  useEffect(() => {
-    const fetchBoostPrices = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('boost_prices')
-          .select('*')
-          .order('price');
-        
-        if (error) throw error;
-        setBoostPrices(data || []);
-      } catch (err) {
-        console.error('Error fetching boost prices:', err);
-      }
-    };
+  const { data: products = [], isLoading, isError } = useQuery({
+    queryKey: ["boost-products"],
+    queryFn: () => listBoostProducts(),
+  });
 
-    fetchBoostPrices();
-  }, []);
-
-  const handleSelectDuration = (type: string, duration: string) => {
-    setSelectedDurations(prev => ({
-      ...prev,
-      [type]: duration
-    }));
-  };
-
-  const handleAddToCart = (type: 'top-position' | 'first-position') => {
-    const selectedDuration = selectedDurations[type];
-    if (!selectedDuration) {
-      toast({
-        title: "Select Duration",
-        description: "Please select a boost duration",
-        variant: "destructive"
-      });
-      return;
+  const grouped = useMemo(() => {
+    const map = new Map<string, BoostProductDto[]>();
+    for (const g of GROUP_ORDER) map.set(g.id, []);
+    for (const p of products) {
+      const group = GROUP_ORDER.find((g) => g.ownerType === p.ownerType);
+      if (group) map.get(group.id)!.push(p);
     }
+    return GROUP_ORDER.map((g) => ({ ...g, items: map.get(g.id) ?? [] }));
+  }, [products]);
 
-    // Find the price for the selected duration and type
-    const selectedPrice = boostPrices.find(
-      price => price.boost_type === type && price.duration === selectedDuration
+  const visibleGroups = grouped.filter((g) => {
+    if (isDoctor) return false;
+    if (isPharmacist) return g.id === "pharmacy" || g.id === "marketplace";
+    if (isSupplier) return g.id === "supplier";
+    return g.items.length > 0;
+  });
+
+  if (isDoctor) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Visibility boosts</CardTitle>
+          <CardDescription>
+            Doctor profile visibility products are not available for purchase yet. Mediloop does not
+            offer pay-to-rank clinical placement.
+          </CardDescription>
+        </CardHeader>
+      </Card>
     );
+  }
 
-    if (!selectedPrice) {
-      toast({
-        title: "Error",
-        description: "Could not find price for selected boost",
-        variant: "destructive"
-      });
-      return;
-    }
+  if (isLoading) {
+    return <p className="text-muted-foreground text-sm">Loading boost catalog…</p>;
+  }
 
-    const boostName = type === 'top-position' ? 'Top Position Boost' : 'First Position Boost';
-    const durationText = selectedDuration === '1w' ? '1 Week' : 
-                        selectedDuration === '2w' ? '2 Weeks' : 
-                        selectedDuration === '1m' ? '1 Month' : 
-                        selectedDuration === '2m' ? '2 Months' : 
-                        selectedDuration === '3m' ? '3 Months' : 
-                        '6 Months';
-
-    addToCart({
-      id: `${type}-${selectedDuration}`,
-      name: `${boostName} (${durationText})`,
-      price: selectedPrice.price,
-      type: 'boost' as const,
-      boost_type: type,
-      duration: selectedDuration,
-    } as BoostCartItem);
-
-    toast({
-      title: "Added to Cart",
-      description: `${boostName} for ${durationText} added to cart`
-    });
-
-    // Reset the selected duration
-    setSelectedDurations(prev => ({
-      ...prev,
-      [type]: null
-    }));
-  };
-
-  const formatDurationLabel = (duration: string) => {
-    return duration === '1w' ? '1 Week' : 
-           duration === '2w' ? '2 Weeks' : 
-           duration === '1m' ? '1 Month' : 
-           duration === '2m' ? '2 Months' : 
-           duration === '3m' ? '3 Months' : 
-           '6 Months';
-  };
-
-  const boostTypes = [
-    { 
-      type: 'top-position', 
-      title: 'Top Position Boost', 
-      description: profile?.role === 'pharmacist' 
-        ? "Boost your pharmacy's visibility in the top carousel" 
-        : "Boost your profile in the top doctor carousel"
-    },
-    { 
-      type: 'first-position', 
-      title: 'First Position Boost', 
-      description: profile?.role === 'pharmacist' 
-        ? "Secure the first position in pharmacy listings" 
-        : "Secure the first position in doctor listings"
-    }
-  ];
+  if (isError) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Could not load boosts</CardTitle>
+          <CardDescription>
+            The boost catalog is temporarily unavailable. Please try again later or contact Mediloop.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      {boostTypes.map((boostType) => (
-        <Card key={boostType.type}>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>{boostType.title}</CardTitle>
-              <Badge variant="success">Available</Badge>
-            </div>
-            <CardDescription>{boostType.description}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">
-                  Select Duration
-                </label>
-                <Select 
-                  value={selectedDurations[boostType.type] || undefined} 
-                  onValueChange={(value) => handleSelectDuration(boostType.type, value)}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose duration" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {boostPrices
-                      .filter(price => price.boost_type === boostType.type)
-                      .map(price => (
-                        <SelectItem key={price.duration} value={price.duration}>
-                          {formatDurationLabel(price.duration)} {` ($${price.price})`}
-                        </SelectItem>
-                      ))
-                    }
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <Button 
-                onClick={() => handleAddToCart(boostType.type as 'top-position' | 'first-position')}
-                className="w-full flex items-center justify-center gap-2"
-                disabled={!selectedDurations[boostType.type]}
-              >
-                <ShoppingCart className="h-4 w-4" />
-                Add to Cart
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+    <div className="space-y-8">
+      <p className="text-sm text-muted-foreground">
+        Boosts improve visibility within eligible results only. They never override compliance,
+        availability, geography, or safety rules. Sponsored and Featured labels are shown where
+        applicable.
+      </p>
+
+      {visibleGroups.map((group) => (
+        <section key={group.id} className="space-y-4">
+          <h3 className="text-lg font-semibold">{group.title}</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {group.items.map((product) => (
+              <Card key={product.key}>
+                <CardHeader>
+                  <div className="flex items-start justify-between gap-2">
+                    <CardTitle className="text-base">{product.name}</CardTitle>
+                    <Badge variant={labelBadgeVariant(product.label)}>
+                      {labelDisplay(product.label)}
+                    </Badge>
+                  </div>
+                  <CardDescription>{product.description}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="text-sm">
+                    <span className="font-medium">
+                      {formatBoostPrice(product.priceCents, product.currency)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      {formatBillingPeriod(product.billingPeriod, product.durationDays)}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled
+                    title="Activation and billing coming soon"
+                  >
+                    Activation coming soon
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="w-full text-muted-foreground"
+                    asChild
+                  >
+                    <a href="mailto:support@mediloop.com?subject=Boost%20product%20inquiry">
+                      <Mail className="h-4 w-4 mr-2 inline" />
+                      Contact Mediloop
+                    </a>
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          {group.items.length === 0 && (
+            <p className="text-sm text-muted-foreground">No products in this group.</p>
+          )}
+        </section>
       ))}
     </div>
   );

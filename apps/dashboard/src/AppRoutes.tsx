@@ -247,6 +247,14 @@ const AppRoutes = () => {
             element={<PharmacyInventoryListPage />}
           />
           <Route
+            path="/pharmacy/marketplace"
+            element={<PharmacyMarketplaceProductsPage />}
+          />
+          <Route
+            path="/pharmacy/marketplace/listings"
+            element={<PharmacyMarketplaceProductsPage />}
+          />
+          <Route
             path="/pharmacy/marketplace-products"
             element={<PharmacyMarketplaceProductsPage />}
           />

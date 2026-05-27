@@ -58,6 +58,7 @@ import prescriberMedicationCatalogRoutes from "./modules/medication/routes/presc
 import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
 import { pharmacyStockRoutes } from "./modules/prescriptions/routes/pharmacyStock.ts";
 import { pharmacyMarketplaceProductsRoutes } from "./modules/prescriptions/routes/pharmacyMarketplaceProducts.ts";
+import { pharmacyMarketplaceRoutes } from "./modules/prescriptions/routes/pharmacyMarketplace.ts";
 import { publicPharmacyMarketplaceListingsRoutes } from "./modules/prescriptions/routes/publicPharmacyMarketplaceListings.ts";
 import { securedPrescriptionRoutes } from "./modules/prescriptions/routes/securedPrescriptions.ts";
 import { pharmacySupplierRoutes } from "./modules/prescriptions/routes/pharmacySupplier.ts";
@@ -359,10 +360,12 @@ app.use(pharmacyStockRoutes.routes());
 app.use(pharmacyStockRoutes.allowedMethods());
 app.use(pharmacyMarketplaceProductsRoutes.routes());
 app.use(pharmacyMarketplaceProductsRoutes.allowedMethods());
+app.use(pharmacyMarketplaceRoutes.routes());
+app.use(pharmacyMarketplaceRoutes.allowedMethods());
 app.use(publicPharmacyMarketplaceListingsRoutes.routes());
 app.use(publicPharmacyMarketplaceListingsRoutes.allowedMethods());
 console.log(
-  "[startup] Pharmacy marketplace routes mounted: GET/PUT /api/pharmacy/marketplace-products, facets, publish",
+  "[startup] Pharmacy marketplace routes mounted: /api/pharmacy/marketplace-products, /api/pharmacy/marketplace",
 );
 app.use(pharmacyMedicationCatalogRoutes.routes());
 app.use(pharmacyMedicationCatalogRoutes.allowedMethods());

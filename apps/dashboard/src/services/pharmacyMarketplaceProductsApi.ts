@@ -51,6 +51,9 @@ export interface ApiPharmacyMarketplaceProduct {
   imageUrl: string | null;
   categoryLabel: string | null;
   isPubliclyVisible: boolean;
+  status?: string | null;
+  visibility?: string | null;
+  complianceStatus?: string | null;
   hasListing: boolean;
   isParapharmacy: boolean;
 }

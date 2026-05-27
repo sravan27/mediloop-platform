@@ -28,7 +28,9 @@ import type {
   UpsertPharmacyMarketplaceListingBody,
 } from "../types/pharmacyMarketplaceProduct.ts";
 import type { ProductRegulationType } from "../../supplier/types/b2bSupplierProduct.ts";
+import { canPublishStockItemToMarketplace } from "../compliance/pharmacyMarketplacePublishGuard.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import { PharmacyMarketplaceEntitlementService } from "./pharmacyMarketplaceEntitlementService.ts";
 import type { PrescriptionActor } from "./prescriptionService.ts";
 
 const UUID_RE =
@@ -55,6 +57,7 @@ export class PharmacyMarketplaceProductService {
   constructor(
     private readonly repo: PharmacyMarketplaceListingRepository =
       new PharmacyMarketplaceListingRepository(),
+    private readonly entitlementService = new PharmacyMarketplaceEntitlementService(),
   ) {}
 
   async list(
@@ -84,6 +87,7 @@ export class PharmacyMarketplaceProductService {
     actor: PrescriptionActor,
     stockItemId: string,
   ): Promise<PharmacyMarketplaceProductListItem> {
+    await this.entitlementService.assertPublishingEnabled(actor.tenantId);
     const id = parseStockItemId(stockItemId);
     const stock = await this.repo.findEligibleStockRow(id, actor.tenantId);
     if (!stock) {
@@ -148,6 +152,18 @@ export class PharmacyMarketplaceProductService {
     const isPubliclyVisible = body.isPubliclyVisible ?? existing?.isPubliclyVisible ??
       false;
 
+    if (isPubliclyVisible) {
+      await this.entitlementService.assertPublishingEnabled(actor.tenantId);
+      const guard = await canPublishStockItemToMarketplace(id, actor.tenantId);
+      if (!guard.allowed) {
+        throw PrescriptionServiceError.badRequest(
+          "marketplace_publish_compliance_blocked",
+          guard.reasons.join(" "),
+          { complianceStatus: guard.complianceStatus },
+        );
+      }
+    }
+
     await this.repo.upsertListing({
       pharmacyTenantId: actor.tenantId,
       stockItemId: id,
@@ -168,6 +184,11 @@ export class PharmacyMarketplaceProductService {
         existing?.categoryLabel ?? null,
       ),
       isPubliclyVisible,
+      medicationCatalogId: stock.medicationCatalogId,
+      status: isPubliclyVisible ? "published" : "draft",
+      visibility: isPubliclyVisible ? "public" : "hidden",
+      complianceStatus: isPubliclyVisible ? "eligible" : "blocked_missing_data",
+      createdByUserId: actor.userId,
     });
 
     const updated = await this.repo.findProductByStockItemId(id, actor.tenantId);

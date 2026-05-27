@@ -23,6 +23,9 @@ deno task seed-subscription-system
 
 # Patient / doctor / pharmacist / clinic tiers from workbook (requires Python + openpyxl)
 deno task seed-subscription-plans-xlsx
+
+# Pharmacy marketplace publishing on Pharma Max (idempotent; safe after xlsx reseed)
+deno task seed-pharmacy-marketplace-publishing
 ```
 
 After seeding, the **doctor** role should list **4** plans (Solo, Cabinet Pro, Cabinet AI, Cabinet Max). One card named "Doctor" means tiers were collapsed — re-run the xlsx seed (parser must use the **Plan** column, not **Role**).
@@ -60,9 +63,22 @@ GET /api/subscriptions/plans?role=doctor
 GET /api/subscriptions/plans?role=patient
 ```
 
+## Pharmacy marketplace publishing
+
+| Item | Detail |
+|------|--------|
+| Feature | `pharmacy_marketplace_publishing` (boolean) |
+| Default plan | **Pharma Max** (`pharmacist_pharma_max`) |
+| Seed | `deno task seed-pharmacy-marketplace-publishing` |
+| Migration | `migration_113_pharmacy_marketplace_listing_lifecycle.sql` |
+| Architecture | `docs/architecture/pharmacy-marketplace-publishing.md` |
+
+Pharma Stock may receive marketplace publishing later via manual `plan_features` — not seeded by default.
+
 ## Frontend
 
 - **Upgrade → Plans** (`PlansTab`) loads `GET /api/subscriptions/plans?role=…` from the signed-in user’s role.
+- **Pharmacy marketplace** (`/pharmacy/marketplace`) shows entitlement + upgrade CTA when the feature is missing.
 - Checkout / Stripe wiring is separate (`Billing`, pharmacy subscription routes).
 
 ## Troubleshooting

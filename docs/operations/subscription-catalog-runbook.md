@@ -73,6 +73,8 @@ GET /api/subscriptions/plans?role=patient
 | Migration | `migration_113_pharmacy_marketplace_listing_lifecycle.sql` |
 | Architecture | `docs/architecture/pharmacy-marketplace-publishing.md` |
 
+**Prerequisite:** subscription catalog migrations (`015` / `015a` + `031`) must be applied first. If the seed fails with `column "key" of relation "features" does not exist`, run the subscription catalog migrations and `seed-subscription-plans-xlsx`, then re-run the marketplace seed.
+
 Pharma Stock may receive marketplace publishing later via manual `plan_features` — not seeded by default.
 
 ## Frontend

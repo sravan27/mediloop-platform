@@ -34,6 +34,7 @@
     "seed-clinical-demo": "deno run -A scripts/apply-seed-clinical-demo.ts",
     "seed-subscription-system": "deno run -A scripts/seedSubscriptionSystem.ts",
     "seed-subscription-plans-xlsx": "deno run -A scripts/seedSubscriptionPlansFromXlsx.ts",
+    "verify-subscription-catalog": "deno run -A scripts/verifySubscriptionCatalog.ts",
     "start": "deno run --allow-run --allow-env --allow-read scripts/start-all-services.ts",
 
     "docker:up": "docker-compose up -d",

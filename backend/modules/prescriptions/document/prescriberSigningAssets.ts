@@ -4,9 +4,9 @@ import type { PrescriberSigningAssets } from "./prescriptionDocumentVerification
 export async function loadPrescriberSigningAssets(
   userId: string,
 ): Promise<PrescriberSigningAssets> {
+  // license_number is not on auth.users (Neon); professional ID barcodes stay null until stored elsewhere.
   const { rows } = await postgresService.query(
     `SELECT
-       license_number,
        doctor_logo_r2_key,
        doctor_signature_r2_key,
        updated_at
@@ -25,9 +25,7 @@ export async function loadPrescriberSigningAssets(
   }
   const row = rows[0] as Record<string, unknown>;
   return {
-    licenseNumber: row.license_number == null
-      ? null
-      : String(row.license_number),
+    licenseNumber: null,
     doctorLogoR2Key: row.doctor_logo_r2_key == null
       ? null
       : String(row.doctor_logo_r2_key),

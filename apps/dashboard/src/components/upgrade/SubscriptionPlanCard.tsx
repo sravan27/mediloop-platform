@@ -1,12 +1,11 @@
 import React from "react";
 import { Minus, Plus, RotateCcw, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import type { SubscriptionDisplayPlan } from "@/services/subscriptionPlansApi";
 import { cn } from "@/lib/utils";
 
-/** Fixed card height — lists scroll inside; avoids row stretch from long tiers (e.g. Cabinet Max). */
-const PLAN_CARD_HEIGHT = "h-[32rem]";
+/** 32rem — floor so a bad measure cannot squash cards to a header strip. */
+export const MIN_PLAN_CARD_HEIGHT_PX = 512;
 
 function formatMonthlyPrice(
   cents: number | null,
@@ -61,17 +60,107 @@ function PlanBulletList({
   );
 }
 
-function PlanListScroll({
-  children,
-  className,
+function PlanCardFooter({
+  side,
+  active,
+  hasTechnical,
+  technicalCount,
+  onFlipClick,
+  recommended,
+  quantity,
+  onQuantityChange,
+  onAddToCart,
+  contactSalesOnly,
 }: {
-  children: React.ReactNode;
-  className?: string;
+  side: "front" | "back";
+  active: boolean;
+  hasTechnical: boolean;
+  technicalCount: number;
+  onFlipClick: () => void;
+  recommended: boolean;
+  quantity: number;
+  onQuantityChange: (delta: number) => void;
+  onAddToCart: () => void;
+  contactSalesOnly: boolean;
 }) {
   return (
-    <ScrollArea className={cn("min-h-0 flex-1", className)}>
-      <div className="pr-3 pb-1">{children}</div>
-    </ScrollArea>
+    <div
+      className={cn("shrink-0 border-t border-border/60 pt-2", !active && "pointer-events-none")}
+      aria-hidden={!active}
+    >
+      {hasTechnical ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="mb-3 h-9 w-full text-xs text-muted-foreground"
+          onClick={onFlipClick}
+          tabIndex={active ? 0 : -1}
+        >
+          {side === "front" ? (
+            <>View technical entitlements ({technicalCount})</>
+          ) : (
+            <>
+              <RotateCcw className="mr-2 h-4 w-4" />
+              Back to plan overview
+            </>
+          )}
+        </Button>
+      ) : (
+        <div className="mb-3 h-9" aria-hidden />
+      )}
+
+      {side === "front" ? (
+        <div className="space-y-3">
+          <div className="flex h-10 items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground">Quantity</span>
+            <div className="flex h-10 w-28 items-center border rounded-md">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onQuantityChange(-1)}
+                disabled={quantity <= 1}
+                className="h-full"
+                tabIndex={active ? 0 : -1}
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
+              <div className="flex-1 text-center text-sm font-medium">{quantity}</div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onQuantityChange(1)}
+                className="h-full"
+                tabIndex={active ? 0 : -1}
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+          <Button
+            type="button"
+            className="flex h-10 w-full items-center justify-center gap-2"
+            variant={recommended ? "default" : "outline"}
+            disabled={contactSalesOnly}
+            onClick={onAddToCart}
+            tabIndex={active ? 0 : -1}
+          >
+            <ShoppingCart className="h-4 w-4" />
+            {contactSalesOnly ? "Contact sales" : "Add to cart"}
+          </Button>
+        </div>
+      ) : (
+        <div className="invisible space-y-3" aria-hidden>
+          <div className="flex h-10 items-center justify-between gap-2">
+            <span className="text-sm">Quantity</span>
+            <div className="h-10 w-28 border rounded-md" />
+          </div>
+          <div className="h-10 w-full rounded-md border" />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -81,6 +170,8 @@ export interface SubscriptionPlanCardProps {
   quantity: number;
   onQuantityChange: (delta: number) => void;
   onAddToCart: () => void;
+  rowSlotHeight?: number;
+  onReportFrontHeight?: (planId: string, height: number) => void;
 }
 
 export function SubscriptionPlanCard({
@@ -89,56 +180,142 @@ export function SubscriptionPlanCard({
   quantity,
   onQuantityChange,
   onAddToCart,
+  rowSlotHeight = 0,
+  onReportFrontHeight,
 }: SubscriptionPlanCardProps) {
   const [flipped, setFlipped] = React.useState(false);
+  const frontRef = React.useRef<HTMLDivElement>(null);
+  const overviewRef = React.useRef<HTMLDivElement>(null);
+  const technicalRef = React.useRef<HTMLDivElement>(null);
+  const lastReportedHeight = React.useRef(0);
+  const [overviewHeight, setOverviewHeight] = React.useState(0);
+  const [technicalHeight, setTechnicalHeight] = React.useState(0);
+
   const priceLabel = formatMonthlyPrice(plan.monthly_price_cents, plan.metadata);
   const technical = plan.technicalFeatures ?? [];
   const hasTechnical = technical.length > 0;
+  const contactSalesOnly = plan.metadata?.contact_sales_only === true;
+  const heightLocked = rowSlotHeight >= MIN_PLAN_CARD_HEIGHT_PX;
+
+  const shellVisual = recommended
+    ? "border-primary bg-primary/5 shadow-md"
+    : "border-border bg-white";
 
   const shellClass = cn(
-    "border rounded-lg p-6 flex flex-col shadow-sm h-full min-h-0 overflow-hidden",
-    recommended ? "bg-primary/5 border-primary shadow-md" : "bg-white",
+    "col-start-1 row-start-1 flex min-h-0 flex-col overflow-hidden rounded-lg border p-6 shadow-sm [backface-visibility:hidden]",
+    shellVisual,
+    heightLocked && "h-full",
+  );
+
+  React.useLayoutEffect(() => {
+    if (heightLocked || flipped || !onReportFrontHeight || !frontRef.current) return;
+    const height = Math.max(
+      MIN_PLAN_CARD_HEIGHT_PX,
+      Math.round(frontRef.current.offsetHeight),
+    );
+    if (height === lastReportedHeight.current) return;
+    lastReportedHeight.current = height;
+    onReportFrontHeight(plan.id, height);
+  }, [
+    heightLocked,
+    flipped,
+    onReportFrontHeight,
+    plan.id,
+    plan.displayFeatures,
+    plan.displayServices,
+    plan.description,
+    plan.monthly_price_cents,
+    hasTechnical,
+    recommended,
+  ]);
+
+  React.useLayoutEffect(() => {
+    if (!overviewRef.current || flipped) return;
+    setOverviewHeight(overviewRef.current.offsetHeight);
+  }, [plan.displayFeatures, plan.displayServices, heightLocked, flipped]);
+
+  React.useLayoutEffect(() => {
+    if (!hasTechnical || !technicalRef.current) return;
+    setTechnicalHeight(technicalRef.current.scrollHeight);
+  }, [hasTechnical, technical.length, heightLocked]);
+
+  const technicalScrolls =
+    overviewHeight > 0 && technicalHeight > overviewHeight;
+
+  const technicalList = (
+    <>
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        Technical entitlements
+      </p>
+      <ul className="space-y-2">
+        {technical.map((tf) => (
+          <li key={tf.key} className="flex items-start gap-2">
+            <span className="shrink-0 text-green-500">✓</span>
+            <span>{formatTechnicalLine(tf)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 
   return (
-    <div className={cn("relative w-full [perspective:1200px]", PLAN_CARD_HEIGHT)}>
+    <div
+      className={cn(
+        "relative w-full",
+        recommended && "z-10 pt-3",
+      )}
+    >
       {recommended && (
-        <div className="absolute -top-3 left-1/2 z-20 -translate-x-1/2 px-3 py-1 bg-primary text-white text-xs rounded-md pointer-events-none">
+        <div className="pointer-events-none absolute top-0 left-1/2 z-30 -translate-x-1/2 rounded-md bg-primary px-3 py-1 text-xs text-white shadow-sm">
           Recommended
         </div>
       )}
 
       <div
         className={cn(
-          "relative grid h-full min-h-0 transition-transform duration-700 ease-in-out [transform-style:preserve-3d] [&>*]:h-full [&>*]:min-h-0",
-          flipped && "[transform:rotateY(180deg)]",
+          "relative w-full overflow-hidden [perspective:1200px]",
+          !heightLocked && "min-h-[32rem]",
         )}
+        style={
+          heightLocked
+            ? { height: rowSlotHeight, minHeight: rowSlotHeight }
+            : undefined
+        }
       >
-        {/* Front */}
         <div
           className={cn(
-            shellClass,
-            "col-start-1 row-start-1 [backface-visibility:hidden]",
+            "grid h-full min-h-0 transition-transform duration-700 ease-in-out [transform-style:preserve-3d]",
+            "[&>*]:col-start-1 [&>*]:row-start-1",
+            flipped && "[transform:rotateY(180deg)]",
           )}
         >
-          <div className="shrink-0">
-            <h2 className="text-xl font-semibold mb-1">{plan.name}</h2>
-            {plan.description && (
-              <p className="text-sm text-muted-foreground mb-3">{plan.description}</p>
+          {/* Front */}
+          <div
+            ref={frontRef}
+            className={cn(
+              shellClass,
+              !flipped ? "z-10" : "z-0",
+              flipped && "pointer-events-none",
             )}
-            <div className="text-3xl font-bold mb-4">
-              {priceLabel}
-              {plan.monthly_price_cents != null && (
-                <span className="text-lg text-muted-foreground font-normal">/month</span>
+            aria-hidden={flipped}
+          >
+            <div className="shrink-0">
+              <h2 className="mb-1 text-xl font-semibold">{plan.name}</h2>
+              {plan.description && (
+                <p className="mb-3 text-sm text-muted-foreground">{plan.description}</p>
               )}
+              <div className="mb-4 text-3xl font-bold">
+                {priceLabel}
+                {plan.monthly_price_cents != null && (
+                  <span className="text-lg font-normal text-muted-foreground">/month</span>
+                )}
+              </div>
             </div>
-          </div>
 
-          <PlanListScroll className="mb-3 text-sm">
-            <div className="space-y-4">
+            <div ref={overviewRef} className="shrink-0 text-sm space-y-4">
               {plan.displayFeatures.length > 0 && (
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     Features
                   </p>
                   <PlanBulletList items={plan.displayFeatures} variant="feature" />
@@ -146,7 +323,7 @@ export function SubscriptionPlanCard({
               )}
               {plan.displayServices.length > 0 && (
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     Services
                   </p>
                   <PlanBulletList items={plan.displayServices} variant="service" />
@@ -156,102 +333,77 @@ export function SubscriptionPlanCard({
                 <p className="text-muted-foreground">See plan details in checkout.</p>
               )}
             </div>
-          </PlanListScroll>
 
-          <div className="shrink-0 space-y-3 pt-2 border-t border-border/60">
-            {hasTechnical && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full text-xs text-muted-foreground"
-                onClick={() => setFlipped(true)}
-              >
-                View technical entitlements ({technical.length})
-              </Button>
-            )}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm text-muted-foreground">Quantity</span>
-              <div className="flex items-center w-28 h-10 border rounded-md">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => onQuantityChange(-1)}
-                  disabled={quantity <= 1}
-                  className="h-full"
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <div className="flex-1 text-center font-medium text-sm">{quantity}</div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => onQuantityChange(1)}
-                  className="h-full"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-            <Button
-              type="button"
-              className="w-full flex items-center justify-center gap-2"
-              variant={recommended ? "default" : "outline"}
-              disabled={plan.metadata?.contact_sales_only === true}
-              onClick={onAddToCart}
+            <div className={cn(heightLocked ? "min-h-8 flex-1" : "min-h-8 shrink-0")} aria-hidden />
+
+            <PlanCardFooter
+              side="front"
+              active={!flipped}
+              hasTechnical={hasTechnical}
+              technicalCount={technical.length}
+              onFlipClick={() => setFlipped(true)}
+              recommended={recommended}
+              quantity={quantity}
+              onQuantityChange={onQuantityChange}
+              onAddToCart={onAddToCart}
+              contactSalesOnly={contactSalesOnly}
+            />
+          </div>
+
+          {/* Back */}
+          {hasTechnical && (
+            <div
+              className={cn(
+                shellClass,
+                "text-left [transform:rotateY(180deg)]",
+                flipped ? "z-10" : "z-0",
+                !flipped && "pointer-events-none",
+              )}
+              aria-hidden={!flipped}
             >
-              <ShoppingCart className="h-4 w-4" />
-              {plan.metadata?.contact_sales_only === true ? "Contact sales" : "Add to cart"}
-            </Button>
-          </div>
+              <div className="shrink-0">
+                <h2 className="mb-1 text-xl font-semibold">{plan.name}</h2>
+                <p className="mb-3 text-sm text-muted-foreground">
+                  Technical entitlements — rate limits, capacity, and platform configuration
+                  enforced by your subscription.
+                </p>
+              </div>
+
+              <div className="mb-3 min-h-0 flex-1 text-sm">
+                {technicalScrolls && overviewHeight > 0 ? (
+                  <div
+                    className={cn(
+                      "h-full overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]",
+                      "[scrollbar-width:thin]",
+                      "[scrollbar-color:hsl(var(--border))_hsl(var(--muted))]",
+                      "[&::-webkit-scrollbar]:w-2.5",
+                      "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border",
+                      "[&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-muted/40",
+                    )}
+                    style={{ maxHeight: overviewHeight }}
+                  >
+                    <div ref={technicalRef}>{technicalList}</div>
+                  </div>
+                ) : (
+                  <div ref={technicalRef}>{technicalList}</div>
+                )}
+              </div>
+
+              <PlanCardFooter
+                side="back"
+                active={flipped}
+                hasTechnical={hasTechnical}
+                technicalCount={technical.length}
+                onFlipClick={() => setFlipped(false)}
+                recommended={recommended}
+                quantity={quantity}
+                onQuantityChange={onQuantityChange}
+                onAddToCart={onAddToCart}
+                contactSalesOnly={contactSalesOnly}
+              />
+            </div>
+          )}
         </div>
-
-        {/* Back */}
-        {hasTechnical && (
-          <div
-            className={cn(
-              shellClass,
-              "col-start-1 row-start-1 text-left [backface-visibility:hidden] [transform:rotateY(180deg)]",
-            )}
-          >
-            <div className="shrink-0 mb-3">
-              <h2 className="text-xl font-semibold mb-1">{plan.name}</h2>
-              <p className="text-sm text-muted-foreground">
-                Technical entitlements — rate limits, capacity, and platform
-                configuration enforced by your subscription.
-              </p>
-            </div>
-
-            <PlanListScroll className="mb-3 text-sm">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
-                Technical entitlements
-              </p>
-              <ul className="space-y-2">
-                {technical.map((tf) => (
-                  <li key={tf.key} className="flex items-start gap-2">
-                    <span className="text-green-500 shrink-0">✓</span>
-                    <span>{formatTechnicalLine(tf)}</span>
-                  </li>
-                ))}
-              </ul>
-            </PlanListScroll>
-
-            <div className="shrink-0 pt-2 border-t border-border/60">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full text-xs text-muted-foreground"
-                onClick={() => setFlipped(false)}
-              >
-                <RotateCcw className="mr-2 h-4 w-4" />
-                Back to plan overview
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

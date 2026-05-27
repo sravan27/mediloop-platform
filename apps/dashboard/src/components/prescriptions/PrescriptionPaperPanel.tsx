@@ -54,6 +54,7 @@ export function PrescriptionPaperPanel({
     queryKey: ["prescriptions", "document-verification", prescription.id],
     queryFn: () => getPrescriptionDocumentVerification(prescription.id),
     enabled: visible && PAPER_ELIGIBLE_STATUSES.has(prescription.status),
+    retry: 1,
   });
 
   if (!visible || !PAPER_ELIGIBLE_STATUSES.has(prescription.status)) {
@@ -143,9 +144,23 @@ export function PrescriptionPaperPanel({
             Save as PDF
           </Button>
           {verificationQuery.isError ? (
-            <p className="w-full text-sm text-destructive">
-              Could not load verification metadata. Try again after refresh.
-            </p>
+            <div className="flex w-full flex-wrap items-center gap-2">
+              <p className="text-sm text-destructive">
+                Could not load verification metadata.
+                {verificationQuery.error instanceof Error &&
+                verificationQuery.error.message
+                  ? ` ${verificationQuery.error.message}`
+                  : " Try again after refresh."}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void verificationQuery.refetch()}
+              >
+                Retry
+              </Button>
+            </div>
           ) : null}
           {missingAssets ? (
             <p className="w-full text-sm text-amber-700" data-testid="paper-assets-hint">

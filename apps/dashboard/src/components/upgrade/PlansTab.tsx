@@ -13,7 +13,13 @@ import {
   resolveSubscriptionPlanRole,
   type SubscriptionDisplayPlan,
 } from "@/services/subscriptionPlansApi";
-import { SubscriptionPlanCard } from "@/components/upgrade/SubscriptionPlanCard";
+import {
+  MIN_PLAN_CARD_HEIGHT_PX,
+  SubscriptionPlanCard,
+} from "@/components/upgrade/SubscriptionPlanCard";
+import { cn } from "@/lib/utils";
+
+const EMPTY_PLANS: SubscriptionDisplayPlan[] = [];
 
 function isRecommendedPlan(
   plan: SubscriptionDisplayPlan,
@@ -30,6 +36,28 @@ function isRecommendedPlan(
   return false;
 }
 
+/** Tallest natural front-face height across plans — locks row so flip does not reflow siblings. */
+function usePlanRowSlotHeight(planIdsKey: string) {
+  const [rowSlotHeight, setRowSlotHeight] = React.useState(0);
+  const heightsRef = React.useRef<Record<string, number>>({});
+
+  React.useEffect(() => {
+    heightsRef.current = {};
+    setRowSlotHeight(0);
+  }, [planIdsKey]);
+
+  const reportFrontHeight = React.useCallback((planId: string, height: number) => {
+    if (height <= 0) return;
+    const safeHeight = Math.max(height, MIN_PLAN_CARD_HEIGHT_PX);
+    if (heightsRef.current[planId] === safeHeight) return;
+    heightsRef.current[planId] = safeHeight;
+    const max = Math.max(...Object.values(heightsRef.current));
+    setRowSlotHeight((prev) => (max > prev ? max : prev));
+  }, []);
+
+  return { rowSlotHeight, reportFrontHeight };
+}
+
 export function PlansTab() {
   const { profile } = useAuth();
   const { addToCart } = useCart();
@@ -42,7 +70,12 @@ export function PlansTab() {
     queryFn: () => listSubscriptionPlansByRole(catalogRole),
   });
 
-  const plans = plansQuery.data ?? [];
+  const plans = plansQuery.data ?? EMPTY_PLANS;
+  const planIdsKey = React.useMemo(
+    () => plans.map((p) => p.id).join(","),
+    [plans],
+  );
+  const { rowSlotHeight, reportFrontHeight } = usePlanRowSlotHeight(planIdsKey);
 
   React.useEffect(() => {
     if (!plans.length) return;
@@ -195,18 +228,35 @@ export function PlansTab() {
       {plans.length > 0 && (
         <div
           id="subscription-plans-grid"
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-start"
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 items-start gap-6 overflow-x-hidden pb-8"
         >
-          {plans.map((plan, index) => (
-            <SubscriptionPlanCard
-              key={plan.id}
-              plan={plan}
-              recommended={isRecommendedPlan(plan, index, plans.length)}
-              quantity={quantities[plan.key] ?? 1}
-              onQuantityChange={(delta) => handleQuantityChange(plan.key, delta)}
-              onAddToCart={() => handleAddToCart(plan)}
-            />
-          ))}
+          {plans.map((plan, index) => {
+            const recommended = isRecommendedPlan(plan, index, plans.length);
+            const slotHeight =
+              rowSlotHeight >= MIN_PLAN_CARD_HEIGHT_PX ? rowSlotHeight : undefined;
+
+            return (
+              <div
+                key={plan.id}
+                className={cn("min-h-0", recommended && "pb-6")}
+                style={
+                  slotHeight != null
+                    ? { height: slotHeight, minHeight: slotHeight }
+                    : undefined
+                }
+              >
+                <SubscriptionPlanCard
+                  plan={plan}
+                  recommended={recommended}
+                  quantity={quantities[plan.key] ?? 1}
+                  onQuantityChange={(delta) => handleQuantityChange(plan.key, delta)}
+                  onAddToCart={() => handleAddToCart(plan)}
+                  rowSlotHeight={rowSlotHeight}
+                  onReportFrontHeight={reportFrontHeight}
+                />
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

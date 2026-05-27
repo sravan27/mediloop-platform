@@ -1,7 +1,10 @@
 /* @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { SubscriptionPlanCard } from "./SubscriptionPlanCard";
+import {
+  MIN_PLAN_CARD_HEIGHT_PX,
+  SubscriptionPlanCard,
+} from "./SubscriptionPlanCard";
 
 const samplePlan = {
   id: "1",
@@ -47,6 +50,7 @@ describe("SubscriptionPlanCard", () => {
     render(
       <SubscriptionPlanCard
         plan={samplePlan}
+        rowSlotHeight={MIN_PLAN_CARD_HEIGHT_PX + 8}
         quantity={1}
         onQuantityChange={vi.fn()}
         onAddToCart={vi.fn()}

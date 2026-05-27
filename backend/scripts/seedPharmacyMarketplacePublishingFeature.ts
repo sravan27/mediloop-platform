@@ -74,6 +74,49 @@ const FEATURES: Array<{
   },
 ];
 
+/** Fails fast when dev DB still has legacy `features` / `plans` without `key`. */
+async function assertSubscriptionCatalogReady(): Promise<void> {
+  const { rows } = await postgresService.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'features'
+     ) AS has_features,
+     EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'features'
+         AND column_name = 'key'
+     ) AS has_feature_key,
+     EXISTS (
+       SELECT 1 FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'plan_features'
+     ) AS has_plan_features`,
+  );
+  const r = rows[0] as {
+    has_features: boolean;
+    has_feature_key: boolean;
+    has_plan_features: boolean;
+  };
+  if (!r.has_features || !r.has_feature_key || !r.has_plan_features) {
+    console.error(
+      "\n❌ Subscription catalog schema is missing on this database.\n" +
+        "   The `features` table must have a `key` column (migration_015).\n\n" +
+        "   Apply on Neon (in order):\n" +
+        "     1. migration_015a_rename_legacy_catalog_tables.sql  (only if features has no key)\n" +
+        "     2. migration_015_subscription_catalog.sql\n" +
+        "     3. migration_016_plan_junctions_repoint.sql         (if plan_features FK errors)\n" +
+        "     4. migration_031_plan_marketing_items.sql\n\n" +
+        "   Then seed:\n" +
+        "     deno task seed-subscription-system\n" +
+        "     deno task seed-subscription-plans-xlsx\n" +
+        "     deno task seed-pharmacy-marketplace-publishing\n\n" +
+        "   See docs/operations/subscription-catalog-runbook.md\n",
+    );
+    await postgresService.close();
+    Deno.exit(1);
+  }
+}
+
 async function upsertFeature(
   f: (typeof FEATURES)[number],
 ): Promise<string> {
@@ -119,6 +162,8 @@ async function upsertMarketingBullet(planId: string, text: string): Promise<void
 }
 
 async function main(): Promise<void> {
+  await assertSubscriptionCatalogReady();
+
   const featureIds: Record<string, string> = {};
   for (const f of FEATURES) {
     featureIds[f.key] = await upsertFeature(f);

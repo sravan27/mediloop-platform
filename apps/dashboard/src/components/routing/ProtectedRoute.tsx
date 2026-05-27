@@ -18,6 +18,8 @@ import { ReactNode } from "react";
 
 import { Loader } from "lucide-react";
 
+import { pickSupplierWorkspace } from "@/lib/activeContext";
+
 import { getDashboardRouteByRole } from "@/utils/auth/getDashboardRouteByRole";
 
 import UnauthorizedPage from "@/pages/UnauthorizedPage";
@@ -29,6 +31,17 @@ import {
   roleIsAllowedViaMemberships,
 
 } from "@/utils/auth/roleGuards";
+
+function isGatedSupplierPortalRoute(
+  pathname: string,
+  requiresRoleGate: boolean,
+): boolean {
+  return (
+    requiresRoleGate &&
+    isSupplierPortalPath(pathname) &&
+    pathname !== SUPPLIER_ACCESS_DENIED_PATH
+  );
+}
 
 
 
@@ -67,6 +80,11 @@ const ProtectedRoute = ({
 
 
   const requiresRoleGate = Boolean(allowedRoles?.length);
+
+  const gatedSupplierPortal = isGatedSupplierPortalRoute(
+    location.pathname,
+    requiresRoleGate,
+  );
 
   const roleForGate =
 
@@ -123,11 +141,25 @@ const ProtectedRoute = ({
 
     roleIsAllowedViaMemberships(memberships, allowedRoles!);
 
-  const allowed = allowedByJwt || allowedByMembership;
+  let allowed = allowedByJwt || allowedByMembership;
+
+  if (gatedSupplierPortal) {
+    if (!workspaceReady) {
+      return (
+        <div className="h-screen w-full flex items-center justify-center bg-background">
+          <div className="flex flex-col items-center space-y-4">
+            <Loader className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-muted-foreground">Checking permissions...</p>
+          </div>
+        </div>
+      );
+    }
+    allowed = pickSupplierWorkspace(memberships) !== null;
+  }
 
 
 
-  if (requiresRoleGate && !allowedByJwt && !workspaceReady) {
+  if (requiresRoleGate && !gatedSupplierPortal && !allowedByJwt && !workspaceReady) {
 
     return (
 

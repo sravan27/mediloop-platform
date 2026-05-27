@@ -246,12 +246,11 @@ export function resolvePostLoginPath(options: {
     : null;
   if (!path) return fallback;
 
-  if (isSupplierPortalPath(path) && !isSupplierLikeRole(landingRole)) {
-    const supplierWorkspace = pickSupplierWorkspace(memberships);
-    if (!supplierWorkspace) {
+  if (isSupplierPortalPath(path)) {
+    if (!pickSupplierWorkspace(memberships)) {
       return SUPPLIER_ACCESS_DENIED_PATH;
     }
-    return fallback;
+    return path;
   }
 
   if (isDeliveryPortalPath(path) && !isDeliveryLikeRole(landingRole)) {

@@ -23,18 +23,30 @@ describe("isSafeInternalReturnTo", () => {
   });
 });
 
+const supplierMembership = {
+  membership_id: "m-sup",
+  tenant_id: "t-sup",
+  role: "supplier_admin",
+  status: "active",
+  is_active: true,
+  is_default: false,
+  tenant: { id: "t-sup", name: "Acme Wholesale", tenant_type: "supplier" },
+};
+
 describe("resolvePostLoginPath", () => {
-  it("honors safe returnTo=/supplier/orders for supplier roles", () => {
+  it("honors safe returnTo=/supplier/orders when supplier workspace exists", () => {
     expect(
       resolvePostLoginPath({
         returnTo: "/supplier/orders",
         role: "supplier_admin",
+        memberships: [supplierMembership],
       }),
     ).toBe("/supplier/orders");
     expect(
       resolvePostLoginPath({
         returnTo: "/supplier/orders",
         role: "supplier_staff",
+        memberships: [{ ...supplierMembership, role: "supplier_staff" }],
       }),
     ).toBe("/supplier/orders");
   });
@@ -44,6 +56,7 @@ describe("resolvePostLoginPath", () => {
       resolvePostLoginPath({
         returnTo: "https://evil.example",
         role: "supplier_admin",
+        memberships: [supplierMembership],
       }),
     ).toBe("/supplier/orders");
     expect(
@@ -59,15 +72,19 @@ describe("resolvePostLoginPath", () => {
       resolvePostLoginPath({
         returnTo: "javascript:alert(1)",
         role: "supplier_admin",
+        memberships: [supplierMembership],
       }),
     ).toBe("/supplier/orders");
   });
 
   it("falls back to role landing when returnTo is omitted", () => {
     expect(resolvePostLoginPath({ role: "pharmacist" })).toBe("/dashboard");
-    expect(resolvePostLoginPath({ role: "supplier_admin" })).toBe(
-      "/supplier/orders",
-    );
+    expect(
+      resolvePostLoginPath({
+        role: "supplier_admin",
+        memberships: [supplierMembership],
+      }),
+    ).toBe("/supplier/orders");
     expect(resolvePostLoginPath({ role: "patient" })).toBe("/dashboard");
   });
 
@@ -161,6 +178,16 @@ describe("resolvePostLoginPath", () => {
       resolvePostLoginPath({
         intent: "supplier",
         role: "doctor",
+        memberships: [],
+      }),
+    ).toBe("/supplier/access-denied");
+  });
+
+  it("supplier-like JWT without supplier workspace still shows access denied", () => {
+    expect(
+      resolvePostLoginPath({
+        returnTo: "/supplier/orders",
+        role: "supplier_admin",
         memberships: [],
       }),
     ).toBe("/supplier/access-denied");

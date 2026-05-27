@@ -8,7 +8,7 @@ vi.mock("@/lib/websiteHomeUrl", () => ({
 }));
 
 describe("SupplierAccessDeniedPage", () => {
-  it("uses shared access-denied layout with supplier copy and website CTAs", () => {
+  it("uses shared access-denied layout with supplier copy and website-only CTAs", () => {
     render(<SupplierAccessDeniedPage />);
     expect(screen.getByTestId("supplier-access-denied")).toBeTruthy();
     expect(screen.getByText(/Supplier access not active/i)).toBeTruthy();
@@ -27,5 +27,12 @@ describe("SupplierAccessDeniedPage", () => {
     expect(homeLink.getAttribute("href")).toBe("http://localhost:3001/");
 
     expect(screen.getByText(/Your security and privacy/i)).toBeTruthy();
+
+    const links = screen.getAllByRole("link");
+    for (const link of links) {
+      const href = link.getAttribute("href") ?? "";
+      expect(href).not.toMatch(/\/doctor\//);
+      expect(href).not.toMatch(/\/dashboard/);
+    }
   });
 });

@@ -94,6 +94,7 @@ import {
   supplierApplicationSuperadminRoutes,
 } from "./modules/supplier/routes/supplierApplications.ts";
 import { supplierDiscoverRoutes } from "./modules/supplier/routes/supplierDiscover.ts";
+import { supplierCatalogImportRoutes } from "./modules/supplier/routes/supplierCatalogImport.ts";
 import { visibilityCampaignSuperadminRoutes } from "./modules/visibility/routes/visibilityCampaigns.ts";
 import {
   boostProductPublicRoutes,
@@ -399,6 +400,8 @@ app.use(supplierProcurementAliasRoutes.routes());
 app.use(supplierProcurementAliasRoutes.allowedMethods());
 app.use(supplierDiscoverRoutes.routes());
 app.use(supplierDiscoverRoutes.allowedMethods());
+app.use(supplierCatalogImportRoutes.routes());
+app.use(supplierCatalogImportRoutes.allowedMethods());
 app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyOrdersRoutes.routes());

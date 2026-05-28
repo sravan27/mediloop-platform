@@ -49,9 +49,14 @@ export default function SupplierProductsPage() {
           </p>
         </div>
         {canManage && (
-          <Button asChild data-testid="supplier-new-product">
-            <Link to="/supplier/products/new">New product</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild data-testid="supplier-import-catalog">
+              <Link to="/supplier/catalog/import">Import JSON</Link>
+            </Button>
+            <Button asChild data-testid="supplier-new-product">
+              <Link to="/supplier/products/new">New product</Link>
+            </Button>
+          </div>
         )}
       </div>
 

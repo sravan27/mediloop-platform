@@ -422,6 +422,8 @@ export type DomainEventType =
   | "stock.supplier_order_delivered"
   | "stock.supplier_order_cancelled"
   | "stock.supplier_order_received"
+  | "supplier_catalog.imported"
+  | "supplier_catalog.item_upserted"
   // Order
   | "order.created"
   | "order.awaiting_patient_confirmation"

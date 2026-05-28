@@ -29,6 +29,19 @@ AI procurement, automatic pharmacy stock receiving.
 Import requires scope **`supplier.catalog.import`** (API key) or membership capability
 **`supplier.catalog.import`** (supplier_admin session).
 
+### Self-service key management
+
+- Supplier dashboard route: `/supplier/settings/api-keys` (alias: `/supplier/integrations/api-keys`)
+- Supplier admins can create/revoke keys for their own supplier tenant.
+- Supplier staff can view key metadata but cannot create/revoke.
+- Raw key is shown once at creation, never returned by list/revoke responses.
+- List shows masked key representation (`key_prefix + "****"`), scopes, status,
+  created/revoked timestamps, `last_used_at`, and creator user id when available.
+- Rotation model: create a new key, switch integrations, then revoke the old key.
+- Audit purposes:
+  - `supplier_api_key.created`
+  - `supplier_api_key.revoked`
+
 ## Batch import
 
 **`POST /api/supplier/catalog/import`**

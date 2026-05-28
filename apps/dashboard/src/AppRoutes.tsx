@@ -89,6 +89,7 @@ import SupplierProductsPage from "@/pages/supplier/SupplierProductsPage";
 import SupplierProductDetailPage from "@/pages/supplier/SupplierProductDetailPage";
 import SupplierProductNewPage from "@/pages/supplier/SupplierProductNewPage";
 import SupplierCatalogImportPage from "@/pages/supplier/SupplierCatalogImportPage";
+import SupplierApiKeysPage from "@/pages/supplier/SupplierApiKeysPage";
 import SupplierAccessDeniedPage from "@/pages/supplier/SupplierAccessDeniedPage";
 import {
   DELIVERY_PORTAL_ROLES,
@@ -381,6 +382,14 @@ const AppRoutes = () => {
         <Route
           path="/supplier/catalog/import"
           element={<SupplierCatalogImportPage />}
+        />
+        <Route
+          path="/supplier/settings/api-keys"
+          element={<SupplierApiKeysPage />}
+        />
+        <Route
+          path="/supplier/integrations/api-keys"
+          element={<SupplierApiKeysPage />}
         />
       </Route>
       {/* Friendly paths → unified dashboard (role-specific sections resolved in DashboardRouter) */}

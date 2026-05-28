@@ -12,6 +12,8 @@ export interface SupplierApiKeyRecord {
   id: string;
   supplierTenantId: string;
   name: string;
+  keyPrefix: string | null;
+  maskedKey: string;
   scopes: SupplierApiKeyScope[];
   status: SupplierApiKeyStatus;
   revokedAt: string | null;

@@ -13,6 +13,7 @@ const COLUMNS = `
   id::text                   AS id,
   supplier_tenant_id::text   AS supplier_tenant_id,
   name,
+  key_prefix,
   scopes,
   status,
   revoked_at,
@@ -23,10 +24,13 @@ const COLUMNS = `
 
 function rowToRecord(row: Record<string, unknown>): SupplierApiKeyRecord {
   const scopes = row.scopes;
+  const keyPrefix = row.key_prefix != null ? String(row.key_prefix) : null;
   return {
     id: String(row.id),
     supplierTenantId: String(row.supplier_tenant_id),
     name: String(row.name),
+    keyPrefix,
+    maskedKey: `${keyPrefix ?? "mlsup_"}****`,
     scopes: Array.isArray(scopes)
       ? (scopes as string[]).map(String) as SupplierApiKeyScope[]
       : [],
@@ -105,6 +109,7 @@ export class SupplierApiKeyRepository {
     input: {
       supplierTenantId: string;
       name: string;
+      keyPrefix: string;
       apiKeyHash: string;
       scopes: SupplierApiKeyScope[];
       createdByUserId: string | null;
@@ -113,13 +118,14 @@ export class SupplierApiKeyRepository {
   ): Promise<SupplierApiKeyRecord> {
     const { rows } = await runner.query(
       `INSERT INTO supplier_api_keys (
-         supplier_tenant_id, name, api_key_hash, scopes, created_by_user_id
+         supplier_tenant_id, name, key_prefix, api_key_hash, scopes, created_by_user_id
        )
-       VALUES ($1, $2, $3, $4::text[], $5)
+       VALUES ($1, $2, $3, $4, $5::text[], $6)
        RETURNING ${COLUMNS}`,
       [
         input.supplierTenantId,
         input.name,
+        input.keyPrefix,
         input.apiKeyHash,
         input.scopes,
         input.createdByUserId,

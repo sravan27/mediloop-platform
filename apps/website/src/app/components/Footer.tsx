@@ -11,7 +11,8 @@ export function Footer() {
     { label: t('footer.careers'), href: "#/careers" },
     { label: t('footer.press'), href: "#/press" },
     { label: t('footer.blog'), href: "#/blog" },
-    { label: t('footer.rewards'), href: "#/rewards" }
+    { label: t('footer.rewards'), href: "#/rewards" },
+    { label: "Developers", href: "#/developers" }
   ];
 
   const supportLinks = [

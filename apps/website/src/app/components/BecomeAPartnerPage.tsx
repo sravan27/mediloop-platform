@@ -320,7 +320,13 @@ export function BecomeAPartnerPage() {
                   </div>
                 ))}
               </div>
-              <Button className="mt-8 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white px-8 py-6 rounded-xl">
+              <Button
+                className="mt-8 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white px-8 py-6 rounded-xl"
+                onClick={() => {
+                  window.location.href = "#/developers/supplier-api";
+                }}
+                data-testid="become-partner-api-docs-link"
+              >
                 View API Documentation
                 <ArrowRight className="ml-2 w-5 h-5" />
               </Button>

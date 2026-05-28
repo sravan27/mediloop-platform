@@ -62,6 +62,15 @@ function rowToItem(row: Record<string, unknown>): SupplierOrderItem {
     expectedDeliveryDate: row.expected_delivery_date != null
       ? String(row.expected_delivery_date)
       : null,
+    b2bSupplierProductId: row.b2b_supplier_product_id != null
+      ? String(row.b2b_supplier_product_id)
+      : null,
+    supplierSku: row.supplier_sku != null ? String(row.supplier_sku) : null,
+    packSize: row.pack_size != null ? Number(row.pack_size) : null,
+    currency: row.currency != null ? String(row.currency) : null,
+    regulatoryType: row.regulatory_type != null
+      ? String(row.regulatory_type)
+      : null,
     createdAt: String(row.created_at),
   };
 }

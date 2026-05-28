@@ -51,6 +51,7 @@ const supplierStaff: SupplierActor = {
     shipmentCarrier: null,
     shipmentTrackingNumber: null,
     receivedAt: null,
+    deliveredAt: null,
     cancelledAt: null,
     pharmacyDisplayName: "Pharmacy A",
   };

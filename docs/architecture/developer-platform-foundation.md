@@ -27,6 +27,7 @@ Current public routes:
 - `/developers/authentication`
 - `/developers/supplier-api`
 - `/developers/supplier-api/catalog-import`
+- `/developers/supplier-api/marketplace-publishing`
 - `/developers/supplier-api/api-keys`
 - `/developers/supplier-api/errors`
 - `/developers/changelog`
@@ -55,6 +56,55 @@ This boundary avoids blending supplier commerce integrations with sensitive clin
 
 No supplier developer doc should imply direct access to clinical PHI or operational medical flows.
 
+## Supplier marketplace APIs
+
+Supplier integrations now span two deliberately separated surfaces:
+
+| Surface | Purpose | Data store |
+| --- | --- | --- |
+| B2B catalog APIs | Pharmacy procurement visibility | `b2b_supplier_products` |
+| Marketplace publishing APIs | Patient-facing `/products` listings | `supplier_marketplace_listings` |
+
+**Compliance-first publication model**
+
+- Catalog import never publishes to the public marketplace.
+- Publication is opt-in per catalog item.
+- `supplier_marketplace_publishing` entitlement is required for create/publish flows.
+- Compliance guard blocks Rx, secured, controlled, restricted, and incomplete merchandising rows regardless of entitlement.
+
+**Public integration**
+
+Published supplier listings merge with pharmacy marketplace listings in `GET /api/public/marketplace/listings`. B2B procurement metadata (MOQ, pack size, B2B unit pricing) is excluded from public responses.
+
+Developer reference: `/developers/supplier-api/marketplace-publishing` in `apps/website`.
+
+Architecture detail: `docs/architecture/supplier-marketplace-publishing.md`.
+
+## Future marketplace ecosystem direction
+
+Incremental phases after UAT stabilization:
+
+- payment settlement and commission payout
+- Stripe marketplace checkout and supplier checkout ownership
+- external marketplace syndication
+- automatic publication during import (explicitly rejected in current phase)
+- CPC/boost activation and advanced marketplace analytics
+- webhook integrations and ERP synchronization
+- regulatory-gated publication of Rx/secured/controlled products
+
+## Future platform phases (deferred)
+
+Tracked in developer docs so roadmap items are not lost:
+
+- Swagger/OpenAPI generation
+- SDKs
+- webhook infrastructure
+- interactive API explorer
+- Stripe checkout and settlement systems
+- supplier payout systems
+- public marketplace order ownership
+- analytics dashboards
+
 ## OpenAPI strategy (future)
 
 This phase intentionally uses docs-first architecture (not Swagger-first UX).
@@ -75,9 +125,8 @@ Future developer environments:
 
 ## Out of scope in this foundation
 
+See **Future platform phases** above for the full deferred list. This foundation release additionally excludes:
+
 - OAuth apps
-- SDK generation
-- webhook infrastructure
-- interactive API explorer
 - API analytics and billing portal
 

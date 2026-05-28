@@ -1,295 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { AlertTriangle, Info } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { cn } from "../ui/utils";
 import { Menu } from "lucide-react";
+import {
+  DOC_LINKS,
+  DOC_PAGES,
+  type DocCallout,
+  type DocLink,
+  type DocPage,
+} from "./developerDocsContent";
 
-type DocLink = {
-  title: string;
-  path: string;
-};
+export { DOC_LINKS, DOC_PAGES };
 
-type DocPage = {
-  title: string;
-  description: string;
-  sections: Array<{
-    heading: string;
-    body: string;
-  }>;
-  snippets?: Array<{
-    title: string;
-    code: string;
-  }>;
-};
-
-export const DOC_LINKS: DocLink[] = [
-  { title: "Overview", path: "/developers" },
-  { title: "Getting started", path: "/developers/getting-started" },
-  { title: "Authentication", path: "/developers/authentication" },
-  { title: "Supplier APIs", path: "/developers/supplier-api" },
-  { title: "Catalog import", path: "/developers/supplier-api/catalog-import" },
-  { title: "Marketplace publishing (soon)", path: "/developers/supplier-api/marketplace-publishing" },
-  { title: "API keys", path: "/developers/supplier-api/api-keys" },
-  { title: "Errors", path: "/developers/supplier-api/errors" },
-  { title: "Changelog", path: "/developers/changelog" },
-  { title: "Sandbox (coming soon)", path: "/developers/sandbox" },
-  { title: "Webhooks (coming soon)", path: "/developers/webhooks" },
-];
-
-// Future-ready: docs can be moved to developer.mediloop.com with same IA/paths.
-export const DOC_PAGES: Record<string, DocPage> = {
-  "/developers": {
-    title: "Mediloop Developer Platform",
-    description:
-      "Build supplier and procurement integrations with Mediloop APIs.",
-    sections: [
-      {
-        heading: "Introduction",
-        body:
-          "The Mediloop Developer Platform helps supplier engineering teams integrate catalog ingestion and procurement workflows. Start with Supplier APIs today, then expand to procurement ordering, marketplace publication, delivery, and interoperability as APIs are released.",
-      },
-      {
-        heading: "Available now",
-        body:
-          "Supplier APIs: API key authentication and B2B catalog import foundation.",
-      },
-      {
-        heading: "Coming soon",
-        body:
-          "Procurement APIs, Marketplace APIs, Delivery APIs, warehouse and ERP integrations, inventory sync, webhooks, and AI procurement capabilities.",
-      },
-    ],
-  },
-  "/developers/getting-started": {
-    title: "Getting started",
-    description: "Partner onboarding and first API integration steps.",
-    sections: [
-      {
-        heading: "1) Become an approved supplier partner",
-        body:
-          "Submit partner onboarding, complete operational/compliance checks, and obtain supplier tenant activation.",
-      },
-      {
-        heading: "2) Create API keys",
-        body:
-          "A supplier_admin creates API keys from Supplier Portal > API keys.",
-      },
-      {
-        heading: "3) Import catalog",
-        body:
-          "Use POST /api/supplier/catalog/import to upsert B2B products by supplier SKU.",
-      },
-    ],
-  },
-  "/developers/authentication": {
-    title: "Authentication",
-    description: "API key model, scopes, and secure usage guidance.",
-    sections: [
-      {
-        heading: "API keys",
-        body:
-          "Supplier admins create keys. Raw keys are shown once only, hashed in storage, and can be revoked/rotated anytime.",
-      },
-      {
-        heading: "Scopes",
-        body:
-          "supplier.catalog.read, supplier.catalog.write, supplier.catalog.import",
-      },
-      {
-        heading: "Security best practices",
-        body:
-          "Never expose keys client-side, never commit keys to source control, rotate on schedule, and revoke on incident response.",
-      },
-    ],
-    snippets: [
-      {
-        title: "Authorization header",
-        code:
-          "Authorization: Bearer mlsup_your_key_here\nX-Supplier-Api-Key: mlsup_your_key_here",
-      },
-      {
-        title: "cURL auth example",
-        code:
-          "curl -X POST \"https://api.mediloop.com/api/supplier/catalog/import\" \\\n  -H \"Authorization: Bearer mlsup_your_key_here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"items\":[]}'",
-      },
-    ],
-  },
-  "/developers/supplier-api": {
-    title: "Supplier API",
-    description: "B2B supplier API surface for catalog ingestion.",
-    sections: [
-      {
-        heading: "Purpose",
-        body:
-          "Supplier APIs power pharmacy-facing B2B catalog visibility and procurement preparation. They do not automatically publish products to the public patient marketplace.",
-      },
-      {
-        heading: "Base endpoints",
-        body:
-          "POST /api/supplier/catalog/import\nGET /api/supplier/api-keys\nPOST /api/supplier/api-keys\nPOST /api/supplier/api-keys/:keyId/revoke",
-      },
-    ],
-  },
-  "/developers/supplier-api/catalog-import": {
-    title: "Catalog import API",
-    description: "Idempotent supplier catalog upsert endpoint.",
-    sections: [
-      {
-        heading: "Endpoint",
-        body:
-          "POST /api/supplier/catalog/import\nIdempotent upsert by (supplier_tenant_id, supplierSku).",
-      },
-      {
-        heading: "Behavior",
-        body:
-          "Rows are inserted/updated/skipped/rejected and returned with aggregate stats. Unchanged rows are skipped using fingerprint checks.",
-      },
-      {
-        heading: "Validation",
-        body:
-          "Required: supplierSku, title, category, productType, unitPriceCents>0. Currency constrained to EUR for current phase. B2B-only visibility enforced.",
-      },
-      {
-        heading: "Visibility model",
-        body:
-          "Active supplier products become visible to pharmacies in Find suppliers and supplier catalog browsing. No automatic public marketplace publication is performed.",
-      },
-    ],
-    snippets: [
-      {
-        title: "Sample payload",
-        code:
-          "{\n  \"items\": [\n    {\n      \"supplierSku\": \"WH-001\",\n      \"title\": \"Vitamin D3\",\n      \"category\": \"Supplements\",\n      \"productType\": \"otc\",\n      \"unitPriceCents\": 1299,\n      \"currency\": \"EUR\",\n      \"status\": \"active\"\n    }\n  ]\n}",
-      },
-      {
-        title: "Success response",
-        code:
-          "{\n  \"inserted\": 1,\n  \"updated\": 0,\n  \"skipped\": 0,\n  \"rejected\": 0,\n  \"errors\": []\n}",
-      },
-      {
-        title: "Validation error response",
-        code:
-          "{\n  \"inserted\": 0,\n  \"updated\": 0,\n  \"skipped\": 0,\n  \"rejected\": 1,\n  \"errors\": [\n    {\n      \"index\": 0,\n      \"supplierSku\": \"WH-001\",\n      \"code\": \"invalid_currency\",\n      \"message\": \"only EUR is supported\"\n    }\n  ]\n}",
-      },
-      {
-        title: "cURL example",
-        code:
-          "curl -X POST \"https://api.mediloop.com/api/supplier/catalog/import\" \\\n  -H \"Authorization: Bearer mlsup_your_key_here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d @payload.json",
-      },
-    ],
-  },
-  "/developers/supplier-api/marketplace-publishing": {
-    title: "Supplier marketplace publishing (coming soon)",
-    description: "Placeholder for supplier marketplace publication API documentation.",
-    sections: [
-      {
-        heading: "Planned scopes",
-        body:
-          "supplier.marketplace.read\nsupplier.marketplace.write\nsupplier.marketplace.publish",
-      },
-      {
-        heading: "Planned endpoints",
-        body:
-          "GET /api/supplier/marketplace/entitlement\nGET /api/supplier/marketplace/listings\nPOST /api/supplier/marketplace/listings/from-catalog\nPOST /api/supplier/marketplace/listings/:listingId/publish",
-      },
-      {
-        heading: "Compliance",
-        body:
-          "Import does not publish. Rx/secured/controlled/restricted products are blocked by compliance guard even when entitled.",
-      },
-    ],
-  },
-  "/developers/supplier-api/api-keys": {
-    title: "Supplier API keys",
-    description: "Create, rotate, and revoke supplier API keys.",
-    sections: [
-      {
-        heading: "How keys are managed",
-        body:
-          "Supplier admins create/revoke keys in supplier portal. Raw key is visible once only, hashed-only in database, and last_used_at updates on successful auth.",
-      },
-      {
-        heading: "Rotation and revocation",
-        body:
-          "Create a new key, deploy it to integrations, then revoke old keys. Revoked keys immediately fail authentication.",
-      },
-      {
-        heading: "Tenant isolation",
-        body:
-          "All key operations are scoped to supplier tenant context. Keys cannot be used to manage other supplier tenants.",
-      },
-    ],
-  },
-  "/developers/supplier-api/errors": {
-    title: "Error reference",
-    description: "Supplier API error codes and examples.",
-    sections: [
-      {
-        heading: "Common errors",
-        body:
-          "invalid_api_key, missing_api_key_scope (insufficient_scope), validation_failed, supplier_tenant_not_active (inactive_supplier), supplier_not_approved, rate_limited, malformed_payload",
-      },
-    ],
-    snippets: [
-      {
-        title: "Unauthorized",
-        code:
-          "{\n  \"error\": \"Supplier API key is invalid or revoked.\",\n  \"code\": \"invalid_api_key\"\n}",
-      },
-      {
-        title: "Insufficient scope",
-        code:
-          "{\n  \"error\": \"API key requires scope 'supplier.catalog.import'.\",\n  \"code\": \"missing_api_key_scope\"\n}",
-      },
-      {
-        title: "Malformed payload",
-        code:
-          "{\n  \"error\": \"Import batch must include at least one item.\",\n  \"code\": \"empty_import_batch\"\n}",
-      },
-    ],
-  },
-  "/developers/changelog": {
-    title: "Developer changelog",
-    description: "Version-ready API changelog foundation.",
-    sections: [
-      {
-        heading: "2026-05",
-        body:
-          "- Supplier product import API foundation\n- Supplier self-service API key management\n- Supplier procurement foundation aliases/lifecycle hardening",
-      },
-      {
-        heading: "Next",
-        body:
-          "Future entries will include version tags and compatibility notes.",
-      },
-    ],
-  },
-  "/developers/sandbox": {
-    title: "Sandbox (coming soon)",
-    description: "Sandbox/UAT docs placeholder.",
-    sections: [
-      {
-        heading: "Coming soon",
-        body:
-          "Sandbox environments and integration test credentials will be documented here in a future release.",
-      },
-    ],
-  },
-  "/developers/webhooks": {
-    title: "Webhooks (coming soon)",
-    description: "Webhook docs placeholder.",
-    sections: [
-      {
-        heading: "Coming soon",
-        body:
-          "Webhook eventing for supplier and procurement workflows will be published in this section.",
-      },
-    ],
-  },
-};
-
-function useDeveloperSeo(title: string, description: string, pathname: string) {
+function useDeveloperSeo(
+  title: string,
+  description: string,
+  pathname: string,
+  keywords?: string,
+) {
   useEffect(() => {
     const prevTitle = document.title;
     document.title = `${title} | Mediloop Developers`;
@@ -306,6 +37,19 @@ function useDeveloperSeo(title: string, description: string, pathname: string) {
     }
     meta.content = description;
 
+    let keywordsMeta = document.querySelector(
+      'meta[name="keywords"]',
+    ) as HTMLMetaElement | null;
+    const prevKeywords = keywordsMeta?.content ?? null;
+    if (keywords) {
+      if (!keywordsMeta) {
+        keywordsMeta = document.createElement("meta");
+        keywordsMeta.setAttribute("name", "keywords");
+        document.head.appendChild(keywordsMeta);
+      }
+      keywordsMeta.content = keywords;
+    }
+
     let canonical = document.querySelector(
       "link[rel='canonical']",
     ) as HTMLLinkElement | null;
@@ -320,9 +64,10 @@ function useDeveloperSeo(title: string, description: string, pathname: string) {
     return () => {
       document.title = prevTitle;
       if (meta && prevDescription != null) meta.content = prevDescription;
+      if (keywordsMeta && prevKeywords != null) keywordsMeta.content = prevKeywords;
       if (canonical && prevCanonical != null) canonical.href = prevCanonical;
     };
-  }, [title, description, pathname]);
+  }, [title, description, pathname, keywords]);
 }
 
 function CodeBlock({ title, code }: { title: string; code: string }) {
@@ -350,15 +95,123 @@ function CodeBlock({ title, code }: { title: string; code: string }) {
   );
 }
 
+function DocCalloutCard({ callout }: { callout: DocCallout }) {
+  const isWarning = callout.variant === "warning";
+  return (
+    <div
+      className={cn(
+        "flex gap-3 rounded-lg border p-4",
+        isWarning
+          ? "border-amber-200 bg-amber-50 text-amber-950"
+          : "border-sky-200 bg-sky-50 text-sky-950",
+      )}
+      data-testid={`doc-callout-${callout.variant}`}
+    >
+      {isWarning ? (
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden />
+      ) : (
+        <Info className="mt-0.5 h-5 w-5 shrink-0 text-sky-600" aria-hidden />
+      )}
+      <div>
+        <p className="font-semibold">{callout.title}</p>
+        <p className="mt-1 text-sm">{callout.body}</p>
+      </div>
+    </div>
+  );
+}
+
+function MarketplaceFlowDiagram() {
+  const steps = [
+    "Supplier catalog item",
+    "Compliance validation",
+    "Listing draft",
+    "Publish",
+    "Public marketplace",
+    "/products",
+  ];
+  return (
+    <div
+      className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
+      data-testid="marketplace-flow-diagram"
+    >
+      {steps.map((step, index) => (
+        <span key={step} className="flex items-center gap-2">
+          <span className="rounded-md border bg-white px-2 py-1 font-medium">{step}</span>
+          {index < steps.length - 1 ? (
+            <span className="text-slate-400" aria-hidden>
+              →
+            </span>
+          ) : null}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function DocsNav({
+  links,
+  pathname,
+  onNavigate,
+}: {
+  links: DocLink[];
+  pathname: string;
+  onNavigate?: () => void;
+}) {
+  const platform = links.filter(
+    (l) => l.sidebarSection === "platform" || !l.sidebarSection,
+  );
+  const supplier = links.filter((l) => l.sidebarSection === "supplier-api");
+  const resources = links.filter((l) => l.sidebarSection === "resources");
+
+  const renderLink = (link: DocLink) => (
+    <Link
+      key={link.path}
+      to={link.path}
+      onClick={onNavigate}
+      className={cn(
+        "block rounded-md px-3 py-2 text-sm",
+        pathname === link.path
+          ? "bg-slate-900 text-white"
+          : "text-slate-700 hover:bg-slate-100",
+      )}
+    >
+      {link.title}
+    </Link>
+  );
+
+  return (
+    <nav className="space-y-4">
+      <div className="space-y-1">{platform.map(renderLink)}</div>
+      <div>
+        <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Supplier API
+        </p>
+        <div className="space-y-1">{supplier.map(renderLink)}</div>
+      </div>
+      {resources.length ? (
+        <div className="space-y-1">{resources.map(renderLink)}</div>
+      ) : null}
+    </nav>
+  );
+}
+
 export function DeveloperDocsPage() {
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const page = useMemo(() => {
+  const page = useMemo((): DocPage => {
     return DOC_PAGES[location.pathname] ?? DOC_PAGES["/developers"];
   }, [location.pathname]);
 
-  useDeveloperSeo(page.title, page.description, location.pathname);
+  useDeveloperSeo(
+    page.title,
+    page.description,
+    location.pathname,
+    page.seoKeywords,
+  );
+
+  const isMarketplacePage =
+    location.pathname === "/developers/supplier-api/marketplace-publishing";
 
   return (
     <div className="bg-slate-50">
@@ -368,22 +221,7 @@ export function DeveloperDocsPage() {
             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Developer docs
             </p>
-            <nav className="space-y-1">
-              {DOC_LINKS.map((link) => (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  className={cn(
-                    "block rounded-md px-3 py-2 text-sm",
-                    location.pathname === link.path
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-700 hover:bg-slate-100",
-                  )}
-                >
-                  {link.title}
-                </Link>
-              ))}
-            </nav>
+            <DocsNav links={DOC_LINKS} pathname={location.pathname} />
           </div>
         </aside>
 
@@ -398,17 +236,15 @@ export function DeveloperDocsPage() {
               Toggle docs navigation
             </Button>
             {mobileNavOpen ? (
-              <div className="mt-2 rounded-md border bg-white p-2">
-                {DOC_LINKS.map((link) => (
-                  <Link
-                    key={link.path}
-                    to={link.path}
-                    className="block rounded-md px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
-                    onClick={() => setMobileNavOpen(false)}
-                  >
-                    {link.title}
-                  </Link>
-                ))}
+              <div
+                className="mt-2 rounded-md border bg-white p-2"
+                data-testid="developers-mobile-nav"
+              >
+                <DocsNav
+                  links={DOC_LINKS}
+                  pathname={location.pathname}
+                  onNavigate={() => setMobileNavOpen(false)}
+                />
               </div>
             ) : null}
           </div>
@@ -419,9 +255,19 @@ export function DeveloperDocsPage() {
             </h1>
             <p className="mt-2 text-slate-600">{page.description}</p>
 
+            {isMarketplacePage ? <MarketplaceFlowDiagram /> : null}
+
+            {page.callouts?.length ? (
+              <div className="mt-6 space-y-3">
+                {page.callouts.map((callout) => (
+                  <DocCalloutCard key={callout.title} callout={callout} />
+                ))}
+              </div>
+            ) : null}
+
             <div className="mt-6 space-y-8">
               {page.sections.map((section) => (
-                <section key={section.heading}>
+                <section key={section.heading} id={section.heading.replace(/\s+/g, "-").toLowerCase()}>
                   <h2 className="text-xl font-semibold text-slate-900">
                     {section.heading}
                   </h2>
@@ -454,10 +300,26 @@ export function DeveloperDocsPage() {
                 </Button>
               </div>
             ) : null}
+
+            {isMarketplacePage ? (
+              <div
+                className="mt-10 flex flex-wrap gap-3"
+                data-testid="marketplace-related-doc-links"
+              >
+                <Button asChild variant="outline">
+                  <Link to="/developers/supplier-api/catalog-import">Catalog import</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/developers/supplier-api/api-keys">API keys</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/developers/supplier-api/errors">Error reference</Link>
+                </Button>
+              </div>
+            ) : null}
           </article>
         </main>
       </div>
     </div>
   );
 }
-

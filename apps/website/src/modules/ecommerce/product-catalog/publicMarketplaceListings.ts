@@ -2,7 +2,7 @@
  * Live pharmacy marketplace listings for the public /products page.
  */
 
-import { mediloopFetchJson } from "../../lib/mediloopApi.ts";
+import { mediloopFetchJson } from "../lib/mediloopApi.ts";
 import type { CatalogProduct } from "./catalogCompliance.ts";
 
 export interface PublicMarketplaceListingDto {

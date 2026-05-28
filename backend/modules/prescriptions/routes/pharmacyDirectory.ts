@@ -49,6 +49,23 @@ function writeUnauthenticated(ctx: Context) {
   ctx.response.body = { error: "Authentication required." };
 }
 
+function isMissingPreferredPharmacyColumn(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /preferred_pharmacy_tenant_id/i.test(msg) &&
+    (/does not exist|undefined column/i.test(msg));
+}
+
+function writePreferredPharmacyMigrationRequired(ctx: Context) {
+  ctx.response.status = 503;
+  ctx.response.type = "json";
+  ctx.response.body = {
+    error:
+      "Default pharmacy is not available: apply migration_077 (preferred_pharmacy_tenant_id). " +
+      "Run: MEDILOOP_IGNORE_TEST_DATABASE_URL=1 deno task -c backend/deno.json apply-preferred-pharmacy-migration",
+    code: "preferred_pharmacy_migration_required",
+  };
+}
+
 function clampLimit(raw: string | null): number {
   const fallback = 20;
   if (raw == null || raw === "") return fallback;
@@ -220,6 +237,10 @@ export async function putMyPreferredPharmacyHandler(
       ctx.response.type = "json";
       ctx.response.body = { ok: true, pharmacy: null };
     } catch (err) {
+      if (isMissingPreferredPharmacyColumn(err)) {
+        writePreferredPharmacyMigrationRequired(ctx);
+        return;
+      }
       console.error("[PUT /api/me/preferred-pharmacy] clear failed", err);
       ctx.response.status = 500;
       ctx.response.type = "json";
@@ -251,7 +272,7 @@ export async function putMyPreferredPharmacyHandler(
          FROM public.tenants
         WHERE id = $1::uuid
           AND tenant_type = 'pharmacy'
-          AND is_active = true
+          AND COALESCE(is_active, true) = true
         LIMIT 1`,
       [tenantId],
     );
@@ -280,6 +301,10 @@ export async function putMyPreferredPharmacyHandler(
       },
     };
   } catch (err) {
+    if (isMissingPreferredPharmacyColumn(err)) {
+      writePreferredPharmacyMigrationRequired(ctx);
+      return;
+    }
     console.error("[PUT /api/me/preferred-pharmacy] failed", err);
     ctx.response.status = 500;
     ctx.response.type = "json";

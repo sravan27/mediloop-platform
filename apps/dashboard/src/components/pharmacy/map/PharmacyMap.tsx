@@ -25,7 +25,8 @@ export function PharmacyMap({
   return (
     <InteractiveMapComponent
       pharmacies={filteredPharmacies.length ? filteredPharmacies : pharmacies}
-      userLocation={showDefaultLocation ? coordinates : null}
+      userLocation={coordinates}
+      showUserLocation={showDefaultLocation}
       onPharmaciesInShape={onPharmaciesInShape}
     />
   );

@@ -1,11 +1,13 @@
 
 import React from "react";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MapPin, Phone, Clock, Send } from "lucide-react";
-import type { Pharmacy } from "@/lib/types/overpass.types";
-import { visibilityLabelDisplay } from "@/services/pharmacyFinderPositioningApi";
+import {
+  visibilityLabelDisplay,
+  type PharmacyWithPositioning,
+} from "@/services/pharmacyFinderPositioningApi";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation } from "@tanstack/react-query";
 import { putMyPreferredPharmacy } from "@/services/prescriptionsApi";
@@ -13,7 +15,7 @@ import { useAuth } from "@/hooks/auth/useAuth";
 import { toast } from "@/components/ui/use-toast";
 
 interface PharmacyFinderListProps {
-  pharmacies: Pharmacy[];
+  pharmacies: PharmacyWithPositioning[];
   isLoading: boolean;
   userLocation: { lat: number; lon: number } | null;
   onPreferredPharmacySet?: () => void;
@@ -84,6 +86,9 @@ export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {pharmacies.map((pharmacy) => {
         const isRegistered = pharmacy.source === "database";
+        const visibilityLabel = visibilityLabelDisplay(
+          pharmacy.positioning?.sponsoredLabel ?? null,
+        );
         const distanceLabel =
           typeof pharmacy.distance === "number"
             ? `${pharmacy.distance.toFixed(1)} km away`
@@ -111,11 +116,11 @@ export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
                 </div>
               </div>
               {distanceLabel && (
-                <CardDescription>
+                <div className="text-sm text-muted-foreground">
                   <Badge variant="outline" className="font-normal">
                     {distanceLabel}
                   </Badge>
-                </CardDescription>
+                </div>
               )}
             </CardHeader>
             <CardContent>

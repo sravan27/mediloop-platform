@@ -20,7 +20,10 @@ interface Pharmacy {
 
 interface InteractiveMapComponentProps {
   pharmacies: Pharmacy[];
-  userLocation: { lat: number; lon: number } | null;
+  /** Map center anchor (always set — defaults applied upstream). */
+  userLocation: { lat: number; lon: number };
+  /** When false, center on userLocation but do not show the blue user pin. */
+  showUserLocation?: boolean;
   onPharmaciesInShape: (pharmacies: Pharmacy[]) => void;
 }
 
@@ -30,7 +33,8 @@ interface InteractiveMapComponentProps {
 const InteractiveMapComponent: React.FC<InteractiveMapComponentProps> = ({
   pharmacies,
   userLocation,
-  onPharmaciesInShape
+  showUserLocation = true,
+  onPharmaciesInShape,
 }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [hoveredPharmacy, setHoveredPharmacy] = useState<string | null>(null);
@@ -207,8 +211,8 @@ const InteractiveMapComponent: React.FC<InteractiveMapComponentProps> = ({
       userLocationMarker.current = null;
     }
     
-    // Add user location marker if available
-    if (userLocation) {
+    // Add user location marker when the user opted into device/home location
+    if (showUserLocation && userLocation) {
       // Create a user location element
       const userEl = document.createElement('div');
       userEl.className = 'user-location-marker';
@@ -295,18 +299,20 @@ const InteractiveMapComponent: React.FC<InteractiveMapComponentProps> = ({
         console.error('Error adding pharmacy marker:', error);
       }
     }
-  }, [pharmacies, userLocation]);
+  }, [pharmacies, userLocation, showUserLocation]);
   
   // Update markers when data changes
   useEffect(() => {
     if (isMapLoaded && map.current) {
       updateMarkers();
     }
-  }, [pharmacies, userLocation, isMapLoaded, updateMarkers]);
+  }, [pharmacies, userLocation, showUserLocation, isMapLoaded, updateMarkers]);
   
-  // Fly to user location when it changes
+  // Fly to user location when the user opts into live/home location
   useEffect(() => {
-    if (!map.current || !userLocation || !mapInitialized.current || !isMapLoaded) return;
+    if (!showUserLocation || !map.current || !userLocation || !mapInitialized.current || !isMapLoaded) {
+      return;
+    }
     
     try {
       map.current.flyTo({
@@ -317,7 +323,7 @@ const InteractiveMapComponent: React.FC<InteractiveMapComponentProps> = ({
     } catch (error) {
       console.error("Error flying to user location:", error);
     }
-  }, [userLocation, isMapLoaded]);
+  }, [userLocation, showUserLocation, isMapLoaded]);
   
   // Handle retry button click
   const handleRetry = () => {

@@ -1,7 +1,8 @@
 import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import FindDoctor from "@/pages/FindDoctor";
-import FindPharmacy from "@/pages/FindPharmacy";
+import PharmacyFinderPage from "@/pages/PharmacyFinderPage";
+import PatientFindPharmacyPage from "@/pages/pharmacy/PatientFindPharmacyPage";
 import Products from "./pages/Products";
 import ProductDetail from "./pages/ProductDetail";
 import AuthSystemRouter from "./auth-v2/components/AuthSystemRouter";
@@ -77,6 +78,7 @@ import PharmacyMedicationCatalogPage from "@/pages/pharmacy/PharmacyMedicationCa
 import PharmacyMedicationCatalogDetailPage from "@/pages/pharmacy/PharmacyMedicationCatalogDetailPage";
 import PharmacyReorderProposalsPage from "@/pages/pharmacy/PharmacyReorderProposalsPage";
 import PharmacySupplierOrdersPage from "@/pages/pharmacy/PharmacySupplierOrdersPage";
+import FindSuppliersPage from "@/pages/pharmacy/FindSuppliers";
 import SupplierLayout from "@/layouts/SupplierLayout";
 import PharmacyOperationalShellLayout from "@/layouts/PharmacyOperationalShellLayout";
 import ProfessionalWorkspaceShellLayout from "@/layouts/ProfessionalWorkspaceShellLayout";
@@ -144,7 +146,7 @@ const AppRoutes = () => {
       {/* <Route path="/pharmacies/:id" element={<PharmacyDetailsPage />} /> */}
       <Route path="/find-doctor" element={<FindDoctor />} />
       <Route path="/doctors" element={<Navigate to="/find-doctor" replace />} />
-      <Route path="/search-pharmacy" element={<FindPharmacy />} />
+      <Route path="/search-pharmacy" element={<PharmacyFinderPage />} />
       <Route path="/find-pharmacy" element={<Navigate to="/search-pharmacy" replace />} />
       {/* <Route path="/doctors/:id" element={<DoctorDetailsPage />} /> */}
       {/* <Route path="/contact" element={<Contact />} /> */}
@@ -159,6 +161,18 @@ const AppRoutes = () => {
         }
       >
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route
+          path="/dashboard/find-pharmacy"
+          element={
+            <RequireRoleGuard allowedRoles={["patient", "superadmin"]}>
+              <PatientFindPharmacyPage />
+            </RequireRoleGuard>
+          }
+        />
+        <Route
+          path="/dashboard/search-pharmacy"
+          element={<Navigate to="/dashboard/find-pharmacy" replace />}
+        />
         <Route path="/doctor/doctor-dashboard" element={<DoctorDashboardPage />} />
         <Route path="/teleconsultation/workspace/:id" element={<TeleconsultationWorkspacePage />} />
         <Route
@@ -269,6 +283,14 @@ const AppRoutes = () => {
           <Route
             path="/pharmacy/supplier-orders"
             element={<PharmacySupplierOrdersPage />}
+          />
+          <Route
+            path="/pharmacy/find-suppliers"
+            element={<FindSuppliersPage />}
+          />
+          <Route
+            path="/suppliers/discover"
+            element={<Navigate to="/pharmacy/find-suppliers" replace />}
           />
           <Route
             path="/pharmacy/prescriptions"

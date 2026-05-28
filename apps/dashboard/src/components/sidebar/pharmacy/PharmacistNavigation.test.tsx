@@ -40,6 +40,7 @@ describe("PharmacistNavigation", () => {
     expect(screen.getByText("Inventory")).toBeTruthy();
     expect(screen.getByText("Marketplace products")).toBeTruthy();
     expect(screen.getByText("Reorder Proposals")).toBeTruthy();
+    expect(screen.getByText("Find suppliers")).toBeTruthy();
     expect(screen.getByText("Supplier Orders")).toBeTruthy();
     expect(screen.queryByText("Your profile")).toBeNull();
     expect(screen.queryByText(/^Products$/)).toBeNull();
@@ -55,11 +56,10 @@ describe("PharmacistNavigation", () => {
     expect(screen.getByText("Stamp & Signature")).toBeTruthy();
   });
 
-  it("does not duplicate supplier portal links", () => {
+  it("does not link to supplier tenant portal routes from pharmacy nav", () => {
     renderNav();
-    const supplierLabels = screen.getAllByText(/supplier/i);
-    expect(supplierLabels.length).toBe(1);
-    expect(supplierLabels[0].textContent).toBe("Supplier Orders");
+    expect(screen.queryByText("Supplier catalog")).toBeNull();
+    expect(screen.queryByText("Supplier portal")).toBeNull();
   });
 
   it("navigates to inventory on Operations sub-item click", async () => {
@@ -68,6 +68,14 @@ describe("PharmacistNavigation", () => {
     await user.click(screen.getByRole("button", { name: /^operations$/i }));
     await user.click(screen.getByText("Inventory"));
     expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/inventory");
+  });
+
+  it("navigates to find suppliers on Operations sub-item click", async () => {
+    const user = userEvent.setup();
+    renderNav("/dashboard?view=pharmacy&section=dashboard");
+    await user.click(screen.getByRole("button", { name: /^operations$/i }));
+    await user.click(screen.getByText("Find suppliers"));
+    expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/find-suppliers");
   });
 
   it("navigates to marketplace products instead of legacy /products", async () => {

@@ -20,6 +20,7 @@ import {
   Truck,
   Boxes,
   Pill,
+  Search,
 } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
@@ -185,6 +186,15 @@ const PharmacistNavigation = ({
             onClick={() => {
               setIsOperationsOpen(true);
               navigate(PHARMACY_OPERATIONAL_NAV.reorderProposals.path);
+            }}
+          />
+          <SidebarSubItem
+            icon={<Search className="h-4 w-4" />}
+            label={PHARMACY_OPERATIONAL_NAV.findSuppliers.label}
+            isActive={activeOperationsItem === "findSuppliers"}
+            onClick={() => {
+              setIsOperationsOpen(true);
+              navigate(PHARMACY_OPERATIONAL_NAV.findSuppliers.path);
             }}
           />
           <SidebarSubItem

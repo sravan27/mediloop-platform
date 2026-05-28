@@ -4,7 +4,7 @@
 
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAutoSupplierOperationalWorkspace } from "@/hooks/auth/useAutoSupplierOperationalWorkspace";
-import { Boxes, LogOut, Package } from "lucide-react";
+import { Boxes, KeyRound, LogOut, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarLogout } from "@/components/sidebar/hooks/useSidebarLogout";
 import { useWorkspaceContext } from "@/providers/WorkspaceContextProvider";
@@ -22,6 +22,7 @@ const NAV = [
   { to: "/supplier/orders", label: "Orders", icon: Package },
   { to: "/supplier/products", label: "Catalog", icon: Boxes },
   { to: "/supplier/catalog/import", label: "Import", icon: Boxes },
+  { to: "/supplier/settings/api-keys", label: "API keys", icon: KeyRound },
 ] as const;
 
 export default function SupplierLayout() {

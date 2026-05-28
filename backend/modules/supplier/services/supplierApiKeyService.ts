@@ -3,6 +3,7 @@
  */
 
 import { PrescriptionServiceError } from "../../prescriptions/services/errors.ts";
+import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
 import { requireSupplierCapability } from "../authorization/supplierAuthorization.ts";
 import {
   SupplierApiKeyRepository,
@@ -49,10 +50,11 @@ export class SupplierApiKeyService {
     private readonly keyRepo: SupplierApiKeyRepository = supplierApiKeyRepository,
     private readonly supplierTenantRepo: SupplierTenantRepository =
       supplierTenantRepository,
+    private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
   ) {}
 
-  private async assertActiveSupplier(actor: SupplierActor): Promise<void> {
-    requireSupplierCapability(actor, "supplier.catalog.manage");
+  private async assertActiveSupplier(actor: SupplierActor, required: "supplier.catalog.read" | "supplier.catalog.manage"): Promise<void> {
+    requireSupplierCapability(actor, required);
     const profile = await this.supplierTenantRepo.findByTenantId(
       actor.supplierTenantId,
     );
@@ -65,7 +67,7 @@ export class SupplierApiKeyService {
   }
 
   async listKeys(actor: SupplierActor): Promise<{ items: SupplierApiKeyRecord[] }> {
-    await this.assertActiveSupplier(actor);
+    await this.assertActiveSupplier(actor, "supplier.catalog.read");
     const items = await this.keyRepo.listForSupplier(actor.supplierTenantId);
     return { items };
   }
@@ -74,7 +76,7 @@ export class SupplierApiKeyService {
     actor: SupplierActor,
     body: { name: string; scopes: unknown },
   ): Promise<{ key: SupplierApiKeyRecord; apiKey: string }> {
-    await this.assertActiveSupplier(actor);
+    await this.assertActiveSupplier(actor, "supplier.catalog.manage");
     const name = body.name?.trim();
     if (!name) {
       throw PrescriptionServiceError.badRequest(
@@ -85,12 +87,26 @@ export class SupplierApiKeyService {
     const scopes = parseScopes(body.scopes);
     const raw = generateSupplierApiKeyRaw();
     const apiKeyHash = await hashSupplierApiKey(raw);
+    const keyPrefix = raw.slice(0, Math.min(raw.length, 12));
     const key = await this.keyRepo.create({
       supplierTenantId: actor.supplierTenantId,
       name,
+      keyPrefix,
       apiKeyHash,
       scopes,
       createdByUserId: actor.userId,
+    });
+    await this.auditFn({
+      actorUserId: actor.userId,
+      tenantId: actor.supplierTenantId,
+      actorTenantId: actor.supplierTenantId,
+      actorRole: actor.role,
+      action: "create",
+      resourceType: "SupplierApiKey",
+      resourceId: key.id,
+      purpose: "supplier_api_key.created",
+      outcome: "success",
+      metadata: { scopes: key.scopes, keyPrefix: key.keyPrefix },
     });
     return { key, apiKey: raw };
   }
@@ -99,7 +115,7 @@ export class SupplierApiKeyService {
     actor: SupplierActor,
     keyIdRaw: string,
   ): Promise<SupplierApiKeyRecord> {
-    await this.assertActiveSupplier(actor);
+    await this.assertActiveSupplier(actor, "supplier.catalog.manage");
     const keyId = keyIdRaw.trim();
     if (!UUID_RE.test(keyId)) {
       throw PrescriptionServiceError.badRequest(
@@ -114,6 +130,18 @@ export class SupplierApiKeyService {
         "API key does not exist or is already revoked.",
       );
     }
+    await this.auditFn({
+      actorUserId: actor.userId,
+      tenantId: actor.supplierTenantId,
+      actorTenantId: actor.supplierTenantId,
+      actorRole: actor.role,
+      action: "update",
+      resourceType: "SupplierApiKey",
+      resourceId: revoked.id,
+      purpose: "supplier_api_key.revoked",
+      outcome: "success",
+      metadata: { keyPrefix: revoked.keyPrefix },
+    });
     return revoked;
   }
 }

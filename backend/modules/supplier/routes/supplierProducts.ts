@@ -200,4 +200,69 @@ router.patch(
   patchSupplierProductHandler(),
 );
 
+export function activateSupplierProductHandler(
+  service: SupplierCatalogService = supplierCatalogService,
+) {
+  return async (
+    ctx: RouterContext<"/api/supplier/products/:productId/activate">,
+  ): Promise<void> => {
+    const actor = buildSupplierActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    if (!(await requireSupplierMembership(ctx))) return;
+    try {
+      const detail = await service.activateProduct(
+        actor,
+        ctx.params.productId ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = detail;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function deactivateSupplierProductHandler(
+  service: SupplierCatalogService = supplierCatalogService,
+) {
+  return async (
+    ctx: RouterContext<"/api/supplier/products/:productId/deactivate">,
+  ): Promise<void> => {
+    const actor = buildSupplierActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    if (!(await requireSupplierMembership(ctx))) return;
+    try {
+      const detail = await service.deactivateProduct(
+        actor,
+        ctx.params.productId ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = detail;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+router.post(
+  "/api/supplier/products/:productId/activate",
+  activateSupplierProductHandler(),
+);
+router.post(
+  "/api/supplier/products/:productId/deactivate",
+  deactivateSupplierProductHandler(),
+);
+
 export const supplierProductsRoutes = router;

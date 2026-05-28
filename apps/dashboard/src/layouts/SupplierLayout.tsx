@@ -20,7 +20,7 @@ import {
 
 const NAV = [
   { to: "/supplier/orders", label: "Orders", icon: Package },
-  { to: "/supplier/products", label: "Catalogue", icon: Boxes },
+  { to: "/supplier/products", label: "Catalog", icon: Boxes },
 ] as const;
 
 export default function SupplierLayout() {

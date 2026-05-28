@@ -44,6 +44,7 @@ function rowToOrder(row: Record<string, unknown>): SupplierOrder {
       ? String(row.shipment_tracking_number)
       : null,
     receivedAt: row.received_at != null ? String(row.received_at) : null,
+    deliveredAt: row.delivered_at != null ? String(row.delivered_at) : null,
     cancelledAt: row.cancelled_at != null ? String(row.cancelled_at) : null,
   };
 }
@@ -101,6 +102,7 @@ export class SupplierOrderReadRepository {
          so.shipment_carrier,
          so.shipment_tracking_number,
          so.received_at,
+         so.delivered_at,
          so.cancelled_at,
          t.name                         AS pharmacy_display_name,
          COUNT(soi.id)::int             AS line_count
@@ -146,6 +148,7 @@ export class SupplierOrderReadRepository {
          so.shipment_carrier,
          so.shipment_tracking_number,
          so.received_at,
+         so.delivered_at,
          so.cancelled_at,
          t.name                         AS pharmacy_display_name
        FROM supplier_orders so

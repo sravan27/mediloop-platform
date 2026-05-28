@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,13 +72,21 @@ export function SupplierFinderCard({ supplier }: Props) {
         </div>
       </CardContent>
       <CardFooter className="flex flex-col gap-2 sm:flex-row">
-        <Button type="button" variant="secondary" disabled className="flex-1">
-          Ordering — coming soon
-        </Button>
+        {supplier.marketplaceParticipation ? (
+          <Button type="button" variant="default" className="flex-1" asChild>
+            <Link to={`/pharmacy/supplier-catalog/${supplier.supplierId}`}>
+              Browse catalogue
+            </Link>
+          </Button>
+        ) : (
+          <Button type="button" variant="secondary" disabled className="flex-1">
+            Catalogue unavailable
+          </Button>
+        )}
         <Button type="button" variant="outline" className="flex-1" asChild>
           <a href={`mailto:${supplier.contactEmail}`}>
             <Mail className="h-4 w-4 mr-2" />
-            Contact supplier
+            Contact
           </a>
         </Button>
       </CardFooter>

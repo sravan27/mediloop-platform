@@ -419,6 +419,7 @@ export type DomainEventType =
   | "stock.supplier_order_submitted"
   | "stock.supplier_order_acknowledged"
   | "stock.supplier_order_shipped"
+  | "stock.supplier_order_delivered"
   | "stock.supplier_order_cancelled"
   | "stock.supplier_order_received"
   // Order

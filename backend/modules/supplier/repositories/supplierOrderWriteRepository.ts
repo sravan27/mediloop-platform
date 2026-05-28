@@ -21,6 +21,7 @@ const ORDER_RETURNING = `
   shipment_carrier,
   shipment_tracking_number,
   received_at,
+  delivered_at,
   cancelled_at`;
 
 function rowToOrder(row: Record<string, unknown>): SupplierOrder {
@@ -49,6 +50,7 @@ function rowToOrder(row: Record<string, unknown>): SupplierOrder {
       : null,
     receivedAt: row.received_at != null ? String(row.received_at) : null,
     cancelledAt: row.cancelled_at != null ? String(row.cancelled_at) : null,
+    deliveredAt: row.delivered_at != null ? String(row.delivered_at) : null,
   };
 }
 
@@ -126,6 +128,26 @@ export class SupplierOrderWriteRepository {
           )
        RETURNING ${ORDER_RETURNING}`,
       [orderId, supplierTenantId, cancelledAt],
+    );
+    if (rows.length === 0) return null;
+    return rowToOrder(rows[0] as Record<string, unknown>);
+  }
+
+  async markDelivered(
+    orderId: string,
+    supplierTenantId: string,
+    deliveredAt: string,
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrder | null> {
+    const { rows } = await runner.query(
+      `UPDATE supplier_orders
+          SET delivered_at = $3::timestamptz
+        WHERE id = $1
+          AND supplier_id = $2
+          AND status = 'shipped'
+          AND delivered_at IS NULL
+       RETURNING ${ORDER_RETURNING}`,
+      [orderId, supplierTenantId, deliveredAt],
     );
     if (rows.length === 0) return null;
     return rowToOrder(rows[0] as Record<string, unknown>);

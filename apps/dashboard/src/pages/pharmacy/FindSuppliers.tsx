@@ -46,8 +46,8 @@ function FindSuppliersContent() {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Find suppliers</h1>
         <p className="text-muted-foreground max-w-2xl">
-          Discover approved B2B wholesalers for your pharmacy. Online ordering is
-          not available yet — contact suppliers or request a catalog in the meantime.
+          Discover approved B2B wholesalers, browse their procurement catalogues,
+          and place supplier orders from Supplier orders (no payment or invoicing yet).
         </p>
       </header>
 

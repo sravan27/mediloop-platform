@@ -153,6 +153,26 @@ export class PharmacySupplierService {
     return { items };
   }
 
+  /** B2B catalogue for one supplier (active relationship + active supplier required). */
+  async getSupplierCatalog(
+    actor: PrescriptionActor,
+    supplierTenantIdRaw: string,
+    query: { search?: string | null; limit?: number | string | null } = {},
+  ): Promise<{ items: PharmacyB2bCatalogProduct[]; supplierTenantId: string }> {
+    requirePharmacyCapability(actor, "pharmacy.supplier_order.read");
+    const supplierTenantId = parseUuid(
+      supplierTenantIdRaw,
+      "invalid_supplier_tenant_id",
+      "supplierTenantId must be a UUID.",
+    );
+    const items = await this.catalogRepo.searchForPharmacy(actor.tenantId, {
+      search: query.search ?? null,
+      supplierTenantId,
+      limit: Math.min(parseLimit(query.limit), 100),
+    });
+    return { items, supplierTenantId };
+  }
+
   async listProposals(
     actor: PrescriptionActor,
     query: ListReorderProposalsQuery = {},
@@ -641,6 +661,93 @@ export class PharmacySupplierService {
 
       return minimalSupplierOrderDetail(order, lines, {
         submittedByUserId: actor.userId,
+      });
+    });
+  }
+
+  async cancelSupplierOrder(
+    actor: PrescriptionActor,
+    orderId: string,
+  ): Promise<SupplierOrderDetail> {
+    requirePharmacyCapability(actor, "pharmacy.supplier_order.create");
+    const id = parseUuid(
+      orderId,
+      "invalid_supplier_order_id",
+      "Supplier order id must be a UUID.",
+    );
+
+    const existing = await this.orderRepo.findByIdForPharmacy(id, actor.tenantId);
+    if (!existing) {
+      throw PrescriptionServiceError.notFound(
+        "supplier_order_not_found",
+        "Supplier order does not exist.",
+      );
+    }
+    if (existing.status !== "draft" && existing.status !== "submitted") {
+      throw PrescriptionServiceError.conflict(
+        "invalid_supplier_order_status",
+        `Order is "${existing.status}" and cannot be cancelled by the pharmacy.`,
+        { currentStatus: existing.status },
+      );
+    }
+
+    const cancelledAt = new Date().toISOString();
+    const lines = await this.orderRepo.listItemsForOrder(id);
+
+    return await this.txRunner(async (runner: QueryRunner) => {
+      const order = await this.orderRepo.markCancelledByPharmacy(
+        id,
+        actor.tenantId,
+        cancelledAt,
+        runner,
+      );
+      if (!order) {
+        throw PrescriptionServiceError.conflict(
+          "invalid_supplier_order_status",
+          "Order could not be cancelled.",
+        );
+      }
+
+      await this.outbox.appendEvent(
+        {
+          eventType: "stock.supplier_order_cancelled",
+          aggregateType: "supplier_order",
+          aggregateId: id,
+          tenantId: actor.tenantId,
+          payload: {
+            supplierOrderId: id,
+            pharmacyTenantId: actor.tenantId,
+            status: order.status,
+            cancelledAt,
+            cancelledBy: "pharmacy",
+          },
+          metadata: {
+            cancelledByUserId: actor.userId,
+            requestId: actor.requestId ?? null,
+          },
+          correlationId: actor.requestId ?? null,
+        },
+        runner,
+      );
+
+      await this.auditFn(
+        {
+          actorUserId: actor.userId,
+          tenantId: actor.tenantId,
+          actorTenantId: actor.tenantId,
+          actorRole: actor.role,
+          action: "update",
+          resourceType: "SupplierOrder",
+          resourceId: id,
+          purpose: "pharmacy.supplier_order_cancelled",
+          outcome: "success",
+          metadata: { cancelledAt },
+        },
+        { runner, propagateErrors: true },
+      );
+
+      return minimalSupplierOrderDetail(order, lines, {
+        createdByUserId: existing.createdByUserId,
       });
     });
   }

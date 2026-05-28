@@ -321,6 +321,26 @@ export class SupplierOrderRepository {
     if (rows.length === 0) return null;
     return rowToOrder(rows[0] as Record<string, unknown>);
   }
+
+  async markCancelledByPharmacy(
+    orderId: string,
+    pharmacyTenantId: string,
+    cancelledAt: string,
+    runner: Querier = postgresService,
+  ): Promise<SupplierOrder | null> {
+    const { rows } = await runner.query(
+      `UPDATE supplier_orders
+          SET status = 'cancelled',
+              cancelled_at = $3::timestamptz
+        WHERE id = $1
+          AND pharmacy_tenant_id = $2
+          AND status IN ('draft', 'submitted')
+       RETURNING ${ORDER_RETURNING}`,
+      [orderId, pharmacyTenantId, cancelledAt],
+    );
+    if (rows.length === 0) return null;
+    return rowToOrder(rows[0] as Record<string, unknown>);
+  }
 }
 
 const ORDER_RETURNING = `
@@ -339,6 +359,7 @@ const ORDER_RETURNING = `
   shipment_carrier,
   shipment_tracking_number,
   received_at,
+  delivered_at,
   cancelled_at`;
 
 function rowToOrder(row: Record<string, unknown>): SupplierOrder {
@@ -366,6 +387,7 @@ function rowToOrder(row: Record<string, unknown>): SupplierOrder {
       ? null
       : String(row.shipment_tracking_number),
     receivedAt: row.received_at == null ? null : String(row.received_at),
+    deliveredAt: row.delivered_at == null ? null : String(row.delivered_at),
     cancelledAt: row.cancelled_at == null ? null : String(row.cancelled_at),
   };
 }

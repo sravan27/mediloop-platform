@@ -79,6 +79,7 @@ import PharmacyMedicationCatalogDetailPage from "@/pages/pharmacy/PharmacyMedica
 import PharmacyReorderProposalsPage from "@/pages/pharmacy/PharmacyReorderProposalsPage";
 import PharmacySupplierOrdersPage from "@/pages/pharmacy/PharmacySupplierOrdersPage";
 import FindSuppliersPage from "@/pages/pharmacy/FindSuppliers";
+import PharmacySupplierCatalogPage from "@/pages/pharmacy/PharmacySupplierCatalogPage";
 import SupplierLayout from "@/layouts/SupplierLayout";
 import PharmacyOperationalShellLayout from "@/layouts/PharmacyOperationalShellLayout";
 import ProfessionalWorkspaceShellLayout from "@/layouts/ProfessionalWorkspaceShellLayout";
@@ -289,6 +290,14 @@ const AppRoutes = () => {
             element={<FindSuppliersPage />}
           />
           <Route
+            path="/pharmacy/supplier-catalog/:supplierId"
+            element={<PharmacySupplierCatalogPage />}
+          />
+          <Route
+            path="/pharmacy/supplier-catalog"
+            element={<Navigate to="/pharmacy/find-suppliers" replace />}
+          />
+          <Route
             path="/suppliers/discover"
             element={<Navigate to="/pharmacy/find-suppliers" replace />}
           />
@@ -360,6 +369,12 @@ const AppRoutes = () => {
         <Route path="/supplier/products/new" element={<SupplierProductNewPage />} />
         <Route
           path="/supplier/products/:productId"
+          element={<SupplierProductDetailPage />}
+        />
+        <Route path="/supplier/catalog" element={<SupplierProductsPage />} />
+        <Route path="/supplier/catalog/new" element={<SupplierProductNewPage />} />
+        <Route
+          path="/supplier/catalog/:productId"
           element={<SupplierProductDetailPage />}
         />
       </Route>

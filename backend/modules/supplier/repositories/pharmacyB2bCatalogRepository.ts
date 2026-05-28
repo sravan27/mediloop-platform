@@ -132,6 +132,62 @@ export class PharmacyB2bCatalogRepository {
     return (rows as Record<string, unknown>[]).map(rowToCatalogProduct);
   }
 
+  /**
+   * Browse-only catalogue for Find suppliers — active supplier tenant + active SKUs.
+   * Does not require `pharmacy_supplier_relationships` (ordering still does).
+   */
+  async searchForDiscoverableSupplier(
+    supplierTenantId: string,
+    filters: Omit<PharmacyB2bCatalogSearchFilters, "supplierTenantId"> = {},
+    runner: Querier = postgresService,
+  ): Promise<PharmacyB2bCatalogProduct[]> {
+    const limit = Math.min(Math.max(filters.limit ?? 50, 1), 100);
+    const params: unknown[] = [supplierTenantId];
+    const clauses: string[] = [];
+
+    if (filters.regulatoryType) {
+      params.push(filters.regulatoryType);
+      clauses.push(`AND p.regulatory_type = $${params.length}`);
+    }
+    if (filters.search?.trim()) {
+      params.push(`%${filters.search.trim()}%`);
+      clauses.push(
+        `AND (p.display_name ILIKE $${params.length} OR p.supplier_sku ILIKE $${params.length})`,
+      );
+    }
+    params.push(limit);
+
+    const { rows } = await runner.query(
+      `SELECT
+         p.id::text                    AS product_id,
+         p.supplier_tenant_id::text    AS supplier_tenant_id,
+         st.legal_name                 AS supplier_legal_name,
+         st.trading_name               AS supplier_trading_name,
+         p.supplier_sku,
+         p.display_name,
+         p.unit_price::text            AS unit_price,
+         p.currency,
+         p.pack_size,
+         p.minimum_order_quantity,
+         p.availability_status,
+         p.regulatory_type,
+         p.visibility,
+         p.medication_catalog_id::text AS medication_catalog_id
+       FROM b2b_supplier_products p
+       INNER JOIN supplier_tenants st
+         ON st.tenant_id = p.supplier_tenant_id
+        AND st.tenant_id = $1::uuid
+        AND ${ACTIVE_SUPPLIER}
+       WHERE ${ACTIVE_PRODUCT}
+         AND ${B2B_VISIBILITY}
+         ${clauses.join("\n         ")}
+       ORDER BY p.display_name ASC
+       LIMIT $${params.length}`,
+      params,
+    );
+    return (rows as Record<string, unknown>[]).map(rowToCatalogProduct);
+  }
+
   async findAccessibleProductForPharmacy(
     productId: string,
     pharmacyTenantId: string,

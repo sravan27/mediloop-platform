@@ -90,9 +90,11 @@ Deno.test("getSupplierCatalog requires supplierTenantId filter", async () => {
     undefined,
     undefined,
     {
-      searchForPharmacy: async (pharmacyId: string, filters: { supplierTenantId?: string | null }) => {
-        assertEquals(pharmacyId, PHARMACY);
-        assertEquals(filters.supplierTenantId, SUPPLIER_A);
+      searchForDiscoverableSupplier: async (
+        supplierTenantId: string,
+        _filters: { search?: string | null },
+      ) => {
+        assertEquals(supplierTenantId, SUPPLIER_A);
         return [];
       },
     } as never,

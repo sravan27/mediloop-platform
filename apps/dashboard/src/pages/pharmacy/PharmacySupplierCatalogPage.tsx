@@ -71,8 +71,10 @@ function PharmacySupplierCatalogContent() {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold">{supplierName} — B2B catalogue</h1>
         <p className="text-sm text-muted-foreground">
-          Procurement catalogue only — not shown on the patient marketplace. Create a
-          supplier order from the orders page to submit a purchase request.
+          Procurement catalogue only — not on the patient marketplace. To publish SKUs,
+          the supplier uses their workspace under Catalog (/supplier/products). Create
+          lines on Supplier orders to submit a purchase request (pharmacy–supplier link
+          may be required to order).
         </p>
         <Input
           placeholder="Search SKU or product name…"
@@ -84,8 +86,8 @@ function PharmacySupplierCatalogContent() {
 
       {items.length === 0 ? (
         <EmptyState
-          title="No catalogue items"
-          description="This supplier has no active B2B products, or your pharmacy is not linked yet."
+          title="No active catalogue items"
+          description="Ask the supplier to add and activate products in their supplier workspace (Catalog). You can still create a supplier order manually from Supplier orders if you are linked."
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">

@@ -153,7 +153,11 @@ export class PharmacySupplierService {
     return { items };
   }
 
-  /** B2B catalogue for one supplier (active relationship + active supplier required). */
+  /**
+   * B2B catalogue for one supplier from Find suppliers (browse).
+   * Lists active SKUs for approved active suppliers; does not require pharmacy–supplier link.
+   * Placing orders still requires an active `pharmacy_supplier_relationships` row.
+   */
   async getSupplierCatalog(
     actor: PrescriptionActor,
     supplierTenantIdRaw: string,
@@ -165,11 +169,13 @@ export class PharmacySupplierService {
       "invalid_supplier_tenant_id",
       "supplierTenantId must be a UUID.",
     );
-    const items = await this.catalogRepo.searchForPharmacy(actor.tenantId, {
-      search: query.search ?? null,
+    const items = await this.catalogRepo.searchForDiscoverableSupplier(
       supplierTenantId,
-      limit: Math.min(parseLimit(query.limit), 100),
-    });
+      {
+        search: query.search ?? null,
+        limit: Math.min(parseLimit(query.limit), 100),
+      },
+    );
     return { items, supplierTenantId };
   }
 

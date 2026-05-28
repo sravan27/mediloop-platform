@@ -2,14 +2,32 @@
 
 ## Purpose
 
-This document describes the **B2B supplier → pharmacy procurement** layer in Mediloop. It is
-foundation-only: no invoicing, payments, warehouse orchestration, or patient marketplace exposure.
+This document describes the **B2B supplier → pharmacy procurement** layer in Mediloop. This
+foundation covers catalogue browse, draft/submit supplier orders, and supplier fulfilment
+statuses — not invoicing, payments, or patient marketplace publication.
 
 The ecosystem loop:
 
 ```text
 Supplier (catalog + fulfilment) → Pharmacy (procurement + stock) → Patient (prescriptions / marketplace)
 ```
+
+## Who uses which workspace
+
+| Role | Workspace | Primary UI | What they do |
+|------|-----------|------------|--------------|
+| **Supplier** | Supplier portal (`tenant_type = supplier`) | **Catalog** → `/supplier/products` or `/supplier/catalog` | Create, edit, activate B2B SKUs |
+| **Supplier** | Same | **Orders** → `/supplier/orders` | Accept, ship, mark delivered on pharmacy POs |
+| **Pharmacy** | Pharmacy operational shell | **Find suppliers** → `/pharmacy/find-suppliers` | Discover wholesalers; **Browse catalogue** per supplier |
+| **Pharmacy** | Same | **Supplier orders** → `/pharmacy/supplier-orders` | Build draft PO from B2B lines, submit, receive stock |
+
+**Browse catalogue is a pharmacy action**, not a supplier action. Suppliers **publish** the
+catalogue; pharmacies **browse** it after switching to the pharmacy workspace (sidebar:
+Find suppliers → Browse catalogue on a card).
+
+If **Browse catalogue** shows an empty list, the supplier likely has no **active** products yet
+(status `active` in `b2b_supplier_products`). Empty catalogue is normal until the supplier
+publishes SKUs.
 
 ## Reused data model (do not duplicate)
 
@@ -22,7 +40,7 @@ Supplier (catalog + fulfilment) → Pharmacy (procurement + stock) → Patient (
 Supporting tables:
 
 - `supplier_tenants` — approved supplier workspace (`active` / `suspended`)
-- `pharmacy_supplier_relationships` — which pharmacies may buy from which supplier
+- `pharmacy_supplier_relationships` — which pharmacies may **place orders** with which supplier
 - `supplier_applications` — onboarding before tenant creation
 
 Migration `migration_116_supplier_procurement_foundation.sql` adds optional catalogue metadata
@@ -34,7 +52,7 @@ Migration `migration_116_supplier_procurement_foundation.sql` adds optional cata
 |---------|------------------------|---------------------|
 | Table | `b2b_supplier_products` | `pharmacy_marketplace_listings` + stock |
 | Visibility | Locked `b2b_supplier_catalogue` | Public / pharmacy-scoped publish flow |
-| Audience | Pharmacists with active relationship | Patients / public catalog |
+| Audience | Pharmacists (browse / order) | Patients / public catalog |
 | Rx / secured SKUs | Allowed as B2B reference (`regulatory_type`) | Blocked unless compliance allows |
 
 **Rule:** Supplier catalogue rows are never auto-published to the patient marketplace.
@@ -53,8 +71,11 @@ draft → submitted → acknowledged → shipped → (delivered_at) → received
 | `acknowledged` | Supplier | Accepted (API alias: `accept`) |
 | `shipped` | Supplier | Dispatched |
 | `delivered_at` set | Supplier | Dock delivery (API alias: `mark-delivered`) |
-| `received` | Pharmacy | Stock receipt (future: “Receive into pharmacy stock”) |
+| `received` | Pharmacy | Stock receipt (see Future phases — automation) |
 | `cancelled` | Either party | Early cancel / reject |
+
+**Browse** from Find suppliers uses active supplier tenants + active SKUs only.
+**Ordering** may still require an active `pharmacy_supplier_relationships` row.
 
 ## API surface
 
@@ -65,9 +86,10 @@ draft → submitted → acknowledged → shipped → (delivered_at) → received
 | Supplier catalogue CRUD | `GET/POST /api/supplier/products`, `PATCH …/:productId` |
 | Supplier orders | `GET /api/supplier/orders`, fulfilment `acknowledge` / `ship` / `cancel` |
 | Pharmacy catalogue search | `GET /api/pharmacy/suppliers/products?supplierTenantId=` |
-| Pharmacy orders | `GET/POST /api/pharmacy/supplier-orders`, `submit`, `receive` |
+| Pharmacy browse (Find suppliers) | `GET /api/pharmacy/suppliers/:supplierTenantId/catalog` |
+| Pharmacy orders | `GET/POST /api/pharmacy/supplier-orders`, `submit`, `receive`, `cancel` |
 
-### Procurement aliases (this foundation)
+### Procurement aliases
 
 | Alias | Maps to |
 |-------|---------|
@@ -78,24 +100,21 @@ draft → submitted → acknowledged → shipped → (delivered_at) → received
 | `POST …/mark-preparing` | `acknowledge` (placeholder) |
 | `POST …/mark-shipped` | `ship` |
 | `POST …/mark-delivered` | Sets `delivered_at` on shipped orders |
-| `GET /api/pharmacy/suppliers/:supplierTenantId/catalog` | Relationship-scoped active SKUs |
-| `POST /api/pharmacy/supplier-orders/:id/cancel` | Pharmacy cancel draft/submitted |
 
 ## Tenant scoping
 
 - Supplier catalog writes: active `supplier_tenant` + `supplier_admin` / `supplier_staff`
 - Supplier orders: `supplier_id` must match active workspace tenant
-- Pharmacy catalog read: `pharmacy_supplier_relationships.status = active` + supplier `active`
-- Pharmacy orders: `pharmacy_tenant_id` from active workspace
-- Suspended / unapproved suppliers: excluded from pharmacy catalogue and order submit
+- Pharmacy browse: active supplier + active B2B products
+- Pharmacy order lines: active `pharmacy_supplier_relationships` + supplier `active`
+- Suspended / unapproved suppliers: excluded from discover and catalogue
 
 ## Dashboard routes
 
 | Role | Routes |
 |------|--------|
-| Supplier | `/supplier/products` (catalogue), `/supplier/orders` |
-| Supplier aliases | `/supplier/catalog` → products, `/supplier/orders` |
-| Pharmacy | `/pharmacy/find-suppliers`, `/pharmacy/supplier-catalog/:supplierId`, `/pharmacy/supplier-orders` |
+| Supplier | `/supplier/products` or `/supplier/catalog` (catalogue), `/supplier/orders` |
+| Pharmacy | `/pharmacy/find-suppliers` → `/pharmacy/supplier-catalog/:supplierId`, `/pharmacy/supplier-orders` |
 
 ## Outbox events
 
@@ -108,17 +127,35 @@ draft → submitted → acknowledged → shipped → (delivered_at) → received
 | `stock.supplier_order_cancelled` | Cancel / reject |
 | `stock.supplier_order_received` | Pharmacy receives into stock |
 
-## Future work (explicitly out of scope)
+## Future phases (planned roadmap — not rejected)
 
-- Invoicing and Stripe settlement
-- Warehouse / pick-pack orchestration
-- External supplier ERP integrations
-- Auto-reorder AI and procurement analytics
-- Automatic stock row creation on receive (placeholder UX only)
-- Commission and delivery routing
+The following were **out of scope for the foundation PR** but remain on the product roadmap.
+They should be implemented as separate phases after UAT/stability on browse → order → fulfil
+→ receive.
 
-## Stock receiving (placeholder)
+### Phase P2 — Commercial settlement
+
+- **Invoices** — supplier and pharmacy invoice records tied to supplier orders
+- **Payments** — payment capture and reconciliation for B2B orders
+- **Stripe** (or equivalent) — card/SEPA flows where applicable
+- **Commission settlement** — platform fees on supplier–pharmacy trade
+
+### Phase P3 — Operations and integrations
+
+- **Warehouse management** — pick, pack, bin locations, partial shipments
+- **External supplier API integrations** — ERP/WMS webhooks and catalog sync
+- **Advanced delivery routing** — tie supplier ship events to delivery workspace / carriers
+
+### Phase P4 — Intelligence and automation
+
+- **Automatic reordering** — rules from stock thresholds and consumption
+- **AI procurement recommendations** — suggested lines and supplier choice (advisory)
+- **Stock receiving automation** — on `received`, auto-create/update `pharmacy_stock_items` with guards
+- **Public marketplace publication** — optional bridge from B2B SKU to pharmacy marketplace listing
+  (always explicit, never default-on)
+
+### Stock receiving (current placeholder)
 
 When a supplier order is `received`, pharmacists confirm quantities per line; stock movements use
-`movement_type = supplier_order_received`. A dedicated **“Receive into pharmacy stock”** action from
-the procurement UI may be added later without changing the B2B catalogue schema.
+`movement_type = supplier_order_received`. Full **“Receive into pharmacy stock”** UX and automation
+belong in Phase P4 above.

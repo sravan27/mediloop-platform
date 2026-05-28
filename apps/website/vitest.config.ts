@@ -1,11 +1,25 @@
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
+function figmaAssetResolver() {
+  return {
+    name: "figma-asset-resolver",
+    resolveId(id: string) {
+      if (id.startsWith("figma:asset/")) {
+        const filename = id.replace("figma:asset/", "");
+        return path.resolve(__dirname, "src/assets", filename);
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [figmaAssetResolver()],
   test: {
     globals: true,
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     passWithNoTests: true,
   },
   resolve: {

@@ -62,6 +62,11 @@ const PartnerApplicationFormPage = lazy(() =>
     default: m.PartnerApplicationFormPage,
   })),
 );
+const DeveloperDocsPage = lazy(() =>
+  import("./components/developers/DeveloperDocsPage").then((m) => ({
+    default: m.DeveloperDocsPage,
+  })),
+);
 const WhyWeCarePage = lazy(() => import('./components/WhyWeCarePage').then(m => ({ default: m.WhyWeCarePage })));
 const WhyMedloopPage = lazy(() => import('./components/WhyMedloopPage').then(m => ({ default: m.WhyMedloopPage })));
 const AboutUsPage = lazy(() => import('./components/AboutUsPage').then(m => ({ default: m.AboutUsPage })));
@@ -275,6 +280,16 @@ export default function App() {
                 <Route path="/for-organizations" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ForHealthOrganizationsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/become-partner" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><BecomeAPartnerPage /></PublicPageLayout></Suspense>} />
                 <Route path="/become-partner/apply" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PartnerApplicationFormPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/getting-started" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/authentication" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/catalog-import" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/api-keys" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/errors" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/changelog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/sandbox" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/webhooks" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/supplier-portal" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><SupplierPortalEntryPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/pharmacy-solutions" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PharmacySolutionsGatewayPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/clinics-hospitals" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ClinicsHospitalsGatewayPage /></PublicPageLayout></Suspense>} />

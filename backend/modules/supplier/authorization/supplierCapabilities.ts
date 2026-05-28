@@ -9,7 +9,8 @@ export type SupplierCapability =
   | "supplier.orders.read"
   | "supplier.orders.fulfil"
   | "supplier.catalog.read"
-  | "supplier.catalog.manage";
+  | "supplier.catalog.manage"
+  | "supplier.catalog.import";
 
 const SUPPLIER_STAFF_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
   "supplier.orders.read",
@@ -20,6 +21,7 @@ const SUPPLIER_STAFF_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
 const SUPPLIER_ADMIN_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
   ...SUPPLIER_STAFF_CAPABILITIES,
   "supplier.catalog.manage",
+  "supplier.catalog.import",
 ]);
 
 export function capabilitiesForSupplierRole(

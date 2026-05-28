@@ -94,6 +94,33 @@ export class B2bSupplierProductRepository {
     return (rows as Record<string, unknown>[]).map(rowToProduct);
   }
 
+  async findBySkuForSupplier(
+    supplierTenantId: string,
+    supplierSku: string,
+    runner: Querier = postgresService,
+  ): Promise<(B2bSupplierProduct & ImportMetadata) | null> {
+    const { rows } = await runner.query(
+      `SELECT ${RETURNING},
+              category,
+              subcategory,
+              product_type,
+              compliance_status,
+              ean,
+              cip13,
+              available_quantity::text AS available_quantity,
+              lead_time_days,
+              images_json,
+              brand,
+              content_fingerprint
+         FROM b2b_supplier_products
+        WHERE supplier_tenant_id = $1
+          AND supplier_sku = $2`,
+      [supplierTenantId, supplierSku],
+    );
+    if (rows.length === 0) return null;
+    return rowToProductWithImportMeta(rows[0] as Record<string, unknown>);
+  }
+
   async findByIdForSupplier(
     productId: string,
     supplierTenantId: string,
@@ -225,6 +252,161 @@ export class B2bSupplierProductRepository {
     if (rows.length === 0) return null;
     return rowToProduct(rows[0] as Record<string, unknown>);
   }
+
+  async upsertFromImport(
+    input: B2bProductImportUpsertInput,
+    runner: Querier = postgresService,
+  ): Promise<B2bSupplierProduct> {
+    const availability = input.availableQuantity != null &&
+        input.availableQuantity <= 0
+      ? "out_of_stock"
+      : input.availabilityStatus;
+
+    const { rows } = await runner.query(
+      `INSERT INTO b2b_supplier_products (
+         supplier_tenant_id,
+         medication_catalog_id,
+         supplier_sku,
+         display_name,
+         description,
+         brand,
+         category,
+         subcategory,
+         product_type,
+         ean,
+         cip13,
+         unit_price,
+         currency,
+         minimum_order_quantity,
+         pack_size,
+         available_quantity,
+         lead_time_days,
+         images_json,
+         availability_status,
+         regulatory_type,
+         visibility,
+         status,
+         content_fingerprint
+       )
+       VALUES (
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+         $12::numeric, $13, $14, $15, $16, $17, $18::jsonb,
+         $19, $20, $21, $22, $23
+       )
+       ON CONFLICT (supplier_tenant_id, supplier_sku)
+       DO UPDATE SET
+         medication_catalog_id = EXCLUDED.medication_catalog_id,
+         display_name = EXCLUDED.display_name,
+         description = EXCLUDED.description,
+         brand = EXCLUDED.brand,
+         category = EXCLUDED.category,
+         subcategory = EXCLUDED.subcategory,
+         product_type = EXCLUDED.product_type,
+         ean = EXCLUDED.ean,
+         cip13 = EXCLUDED.cip13,
+         unit_price = EXCLUDED.unit_price,
+         currency = EXCLUDED.currency,
+         minimum_order_quantity = EXCLUDED.minimum_order_quantity,
+         pack_size = EXCLUDED.pack_size,
+         available_quantity = EXCLUDED.available_quantity,
+         lead_time_days = EXCLUDED.lead_time_days,
+         images_json = EXCLUDED.images_json,
+         availability_status = EXCLUDED.availability_status,
+         regulatory_type = EXCLUDED.regulatory_type,
+         status = EXCLUDED.status,
+         content_fingerprint = EXCLUDED.content_fingerprint,
+         updated_at = now()
+       RETURNING ${RETURNING}`,
+      [
+        input.supplierTenantId,
+        input.medicationCatalogId,
+        input.supplierSku,
+        input.displayName,
+        input.description,
+        input.brand,
+        input.category,
+        input.subcategory,
+        input.productType,
+        input.ean,
+        input.cip13,
+        input.unitPrice,
+        input.currency,
+        input.minimumOrderQuantity,
+        input.packSize,
+        input.availableQuantity,
+        input.leadTimeDays,
+        input.imagesJson != null ? JSON.stringify(input.imagesJson) : null,
+        availability,
+        input.regulatoryType,
+        B2B_SUPPLIER_PRODUCT_VISIBILITY,
+        input.status,
+        input.contentFingerprint,
+      ],
+    );
+    return rowToProduct(rows[0] as Record<string, unknown>);
+  }
+}
+
+export interface ImportMetadata {
+  category: string | null;
+  subcategory: string | null;
+  productType: string | null;
+  complianceStatus: string;
+  ean: string | null;
+  cip13: string | null;
+  availableQuantity: string | null;
+  leadTimeDays: number | null;
+  imagesJson: unknown;
+  brand: string | null;
+  contentFingerprint: string | null;
+}
+
+function rowToProductWithImportMeta(
+  row: Record<string, unknown>,
+): B2bSupplierProduct & ImportMetadata {
+  return {
+    ...rowToProduct(row),
+    category: row.category != null ? String(row.category) : null,
+    subcategory: row.subcategory != null ? String(row.subcategory) : null,
+    productType: row.product_type != null ? String(row.product_type) : null,
+    complianceStatus: String(row.compliance_status ?? "eligible"),
+    ean: row.ean != null ? String(row.ean) : null,
+    cip13: row.cip13 != null ? String(row.cip13) : null,
+    availableQuantity: row.available_quantity != null
+      ? String(row.available_quantity)
+      : null,
+    leadTimeDays: row.lead_time_days != null ? Number(row.lead_time_days) : null,
+    imagesJson: row.images_json ?? null,
+    brand: row.brand != null ? String(row.brand) : null,
+    contentFingerprint: row.content_fingerprint != null
+      ? String(row.content_fingerprint)
+      : null,
+  };
+}
+
+export interface B2bProductImportUpsertInput {
+  supplierTenantId: string;
+  supplierSku: string;
+  displayName: string;
+  description: string | null;
+  brand: string | null;
+  category: string;
+  subcategory: string | null;
+  productType: string;
+  ean: string | null;
+  cip13: string | null;
+  unitPrice: string;
+  currency: string;
+  minimumOrderQuantity: number;
+  packSize: number;
+  availableQuantity: number | null;
+  leadTimeDays: number | null;
+  imagesJson: unknown;
+  availabilityStatus: B2bProductAvailabilityStatus;
+  regulatoryType: ProductRegulationType;
+  status: B2bSupplierProductStatus;
+  medicationCatalogId: string | null;
+  contentFingerprint: string;
 }
 
 export const b2bSupplierProductRepository = new B2bSupplierProductRepository();

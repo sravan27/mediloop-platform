@@ -21,6 +21,7 @@ import {
 const NAV = [
   { to: "/supplier/orders", label: "Orders", icon: Package },
   { to: "/supplier/products", label: "Catalog", icon: Boxes },
+  { to: "/supplier/catalog/import", label: "Import", icon: Boxes },
 ] as const;
 
 export default function SupplierLayout() {

@@ -180,7 +180,7 @@ const PharmacySelection = () => {
           <div className="space-y-4">
             <p className="text-muted-foreground">No default pharmacy selected</p>
             <Button asChild>
-              <Link to="/search-pharmacy">Add a default pharmacy</Link>
+              <Link to="/dashboard/find-pharmacy">Add a default pharmacy</Link>
             </Button>
           </div>
         )}

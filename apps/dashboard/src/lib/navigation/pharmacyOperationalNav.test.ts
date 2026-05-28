@@ -24,6 +24,7 @@ describe("pharmacyOperationalNav", () => {
     expect(
       isPharmacyOperationalPath("/pharmacy/supplier-orders?orderId=x"),
     ).toBe(true);
+    expect(isPharmacyOperationalPath("/pharmacy/find-suppliers")).toBe(true);
     expect(isPharmacyOperationalPath("/supplier/orders")).toBe(false);
     expect(isPharmacyOperationalPath("/dashboard")).toBe(false);
   });
@@ -47,6 +48,9 @@ describe("pharmacyOperationalNav", () => {
     expect(
       pharmacyOperationalNavItemForPath("/pharmacy/supplier-orders"),
     ).toBe("supplierOrders");
+    expect(
+      pharmacyOperationalNavItemForPath("/pharmacy/find-suppliers"),
+    ).toBe("findSuppliers");
   });
 
   it("uses consistent labels", () => {

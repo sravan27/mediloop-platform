@@ -116,6 +116,11 @@ export function PlatformSection() {
         icon: ShoppingCart,
       },
       {
+        title: "Find suppliers",
+        href: "/pharmacy/find-suppliers",
+        icon: ShoppingCart,
+      },
+      {
         title: "Activity",
         href: "/activity",
         icon: Activity,

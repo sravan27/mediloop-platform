@@ -90,6 +90,7 @@ import SupplierProductDetailPage from "@/pages/supplier/SupplierProductDetailPag
 import SupplierProductNewPage from "@/pages/supplier/SupplierProductNewPage";
 import SupplierCatalogImportPage from "@/pages/supplier/SupplierCatalogImportPage";
 import SupplierApiKeysPage from "@/pages/supplier/SupplierApiKeysPage";
+import SupplierMarketplacePage from "@/pages/supplier/SupplierMarketplacePage";
 import SupplierAccessDeniedPage from "@/pages/supplier/SupplierAccessDeniedPage";
 import {
   DELIVERY_PORTAL_ROLES,
@@ -382,6 +383,11 @@ const AppRoutes = () => {
         <Route
           path="/supplier/catalog/import"
           element={<SupplierCatalogImportPage />}
+        />
+        <Route path="/supplier/marketplace" element={<SupplierMarketplacePage />} />
+        <Route
+          path="/supplier/marketplace/listings"
+          element={<SupplierMarketplacePage />}
         />
         <Route
           path="/supplier/settings/api-keys"

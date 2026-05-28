@@ -12,6 +12,7 @@ import {
   PharmacyMarketplaceListingRepository,
   PUBLIC_MARKETPLACE_LISTING_SQL,
 } from "../repositories/pharmacyMarketplaceListingRepository.ts";
+import { SupplierMarketplaceListingRepository } from "../../supplier/repositories/supplierMarketplaceListingRepository.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import { MARKETPLACE_ELIGIBILITY_SQL } from "../repositories/marketplaceProductWhereClause.ts";
 
@@ -19,7 +20,8 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const router = new Router();
-const repo = new PharmacyMarketplaceListingRepository();
+const pharmacyRepo = new PharmacyMarketplaceListingRepository();
+const supplierRepo = new SupplierMarketplaceListingRepository();
 
 function parsePagination(ctx: { request: { url: URL } }) {
   const limit = Math.min(
@@ -33,9 +35,10 @@ function parsePagination(ctx: { request: { url: URL } }) {
   return { limit, offset };
 }
 
-function mapPublicRow(row: Record<string, unknown>) {
+function mapPharmacyPublicRow(row: Record<string, unknown>) {
   return {
     listingId: row.listing_id ? String(row.listing_id) : undefined,
+    sellerType: "pharmacy" as const,
     publicTitle: String(row.public_title),
     publicSubtitle: row.public_subtitle == null
       ? null
@@ -56,12 +59,58 @@ function mapPublicRow(row: Record<string, unknown>) {
     pharmacyTenantId: row.pharmacy_tenant_id == null
       ? undefined
       : String(row.pharmacy_tenant_id),
+    supplierDisplayName: undefined,
+    supplierTenantId: undefined,
+  };
+}
+
+function mapSupplierPublicItem(
+  item: Awaited<
+    ReturnType<SupplierMarketplaceListingRepository["listPublicPublishedListings"]>
+  >[number],
+) {
+  return {
+    listingId: item.listingId,
+    sellerType: "supplier" as const,
+    publicTitle: item.publicTitle,
+    publicSubtitle: item.publicSubtitle,
+    publicDescription: item.publicDescription,
+    publicPrice: item.publicPrice,
+    currency: item.currency,
+    imageUrl: item.imageUrl,
+    categoryLabel: item.categoryLabel,
+    regulatoryType: item.regulatoryType,
+    pharmacyDisplayName: undefined,
+    pharmacyTenantId: undefined,
+    supplierDisplayName: item.supplierDisplayName,
+    supplierTenantId: item.supplierTenantId,
   };
 }
 
 router.get("/api/public/marketplace/listings", async (ctx) => {
   const { limit, offset } = parsePagination(ctx);
-  const items = await repo.listPublicPublishedListings({ limit, offset });
+  const [pharmacyItems, supplierItems] = await Promise.all([
+    pharmacyRepo.listPublicPublishedListings({ limit, offset }),
+    supplierRepo.listPublicPublishedListings({ limit, offset }),
+  ]);
+  const items = [
+    ...pharmacyItems.map((row) =>
+      mapPharmacyPublicRow({
+        listing_id: row.listingId,
+        public_title: row.publicTitle,
+        public_subtitle: row.publicSubtitle,
+        public_description: row.publicDescription,
+        public_price: row.publicPrice,
+        currency: row.currency,
+        image_url: row.imageUrl,
+        category_label: row.categoryLabel,
+        regulatory_type: row.regulatoryType,
+        pharmacy_display_name: row.pharmacyDisplayName,
+        pharmacy_tenant_id: row.pharmacyTenantId,
+      })
+    ),
+    ...supplierItems.map(mapSupplierPublicItem),
+  ];
   ctx.response.status = 200;
   ctx.response.type = "json";
   ctx.response.body = { items, total: items.length };
@@ -108,7 +157,7 @@ router.get(
     ctx.response.status = 200;
     ctx.response.type = "json";
     ctx.response.body = {
-      items: rows.map((row) => mapPublicRow(row as Record<string, unknown>)),
+      items: rows.map((row) => mapPharmacyPublicRow(row as Record<string, unknown>)),
       total: rows.length,
     };
   },

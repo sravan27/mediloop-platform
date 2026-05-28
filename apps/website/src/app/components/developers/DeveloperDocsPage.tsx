@@ -29,6 +29,7 @@ export const DOC_LINKS: DocLink[] = [
   { title: "Authentication", path: "/developers/authentication" },
   { title: "Supplier APIs", path: "/developers/supplier-api" },
   { title: "Catalog import", path: "/developers/supplier-api/catalog-import" },
+  { title: "Marketplace publishing (soon)", path: "/developers/supplier-api/marketplace-publishing" },
   { title: "API keys", path: "/developers/supplier-api/api-keys" },
   { title: "Errors", path: "/developers/supplier-api/errors" },
   { title: "Changelog", path: "/developers/changelog" },
@@ -175,6 +176,27 @@ export const DOC_PAGES: Record<string, DocPage> = {
         title: "cURL example",
         code:
           "curl -X POST \"https://api.mediloop.com/api/supplier/catalog/import\" \\\n  -H \"Authorization: Bearer mlsup_your_key_here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d @payload.json",
+      },
+    ],
+  },
+  "/developers/supplier-api/marketplace-publishing": {
+    title: "Supplier marketplace publishing (coming soon)",
+    description: "Placeholder for supplier marketplace publication API documentation.",
+    sections: [
+      {
+        heading: "Planned scopes",
+        body:
+          "supplier.marketplace.read\nsupplier.marketplace.write\nsupplier.marketplace.publish",
+      },
+      {
+        heading: "Planned endpoints",
+        body:
+          "GET /api/supplier/marketplace/entitlement\nGET /api/supplier/marketplace/listings\nPOST /api/supplier/marketplace/listings/from-catalog\nPOST /api/supplier/marketplace/listings/:listingId/publish",
+      },
+      {
+        heading: "Compliance",
+        body:
+          "Import does not publish. Rx/secured/controlled/restricted products are blocked by compliance guard even when entitled.",
       },
     ],
   },

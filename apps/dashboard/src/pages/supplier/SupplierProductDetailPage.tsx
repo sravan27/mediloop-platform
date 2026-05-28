@@ -17,6 +17,7 @@ import {
   updateSupplierProduct,
 } from "@/services/supplierProductsApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+import { SupplierCatalogPublishPanel } from "@/components/supplier/SupplierCatalogPublishPanel";
 
 export default function SupplierProductDetailPage() {
   const { productId } = useParams<{ productId: string }>();
@@ -94,6 +95,13 @@ export default function SupplierProductDetailPage() {
               </p>
             </CardContent>
           </Card>
+
+          {productId ? (
+            <SupplierCatalogPublishPanel
+              catalogItemId={productId}
+              canManage={canManage}
+            />
+          ) : null}
 
           <SupplierProductForm
             initial={product}

@@ -2,6 +2,10 @@ export const SUPPLIER_API_KEY_SCOPES = [
   "supplier.catalog.read",
   "supplier.catalog.write",
   "supplier.catalog.import",
+  /** Prepared for future supplier marketplace API — not enabled on existing keys by default. */
+  "supplier.marketplace.read",
+  "supplier.marketplace.write",
+  "supplier.marketplace.publish",
 ] as const;
 
 export type SupplierApiKeyScope = (typeof SUPPLIER_API_KEY_SCOPES)[number];

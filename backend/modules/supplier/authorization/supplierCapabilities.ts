@@ -10,7 +10,9 @@ export type SupplierCapability =
   | "supplier.orders.fulfil"
   | "supplier.catalog.read"
   | "supplier.catalog.manage"
-  | "supplier.catalog.import";
+  | "supplier.catalog.import"
+  | "supplier.marketplace.read"
+  | "supplier.marketplace.manage";
 
 const SUPPLIER_STAFF_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
   "supplier.orders.read",
@@ -22,6 +24,13 @@ const SUPPLIER_ADMIN_CAPABILITIES: ReadonlySet<SupplierCapability> = new Set([
   ...SUPPLIER_STAFF_CAPABILITIES,
   "supplier.catalog.manage",
   "supplier.catalog.import",
+  "supplier.marketplace.read",
+  "supplier.marketplace.manage",
+]);
+
+const SUPPLIER_STAFF_WITH_MARKETPLACE_READ: ReadonlySet<SupplierCapability> = new Set([
+  ...SUPPLIER_STAFF_CAPABILITIES,
+  "supplier.marketplace.read",
 ]);
 
 export function capabilitiesForSupplierRole(
@@ -29,7 +38,7 @@ export function capabilitiesForSupplierRole(
 ): ReadonlySet<SupplierCapability> {
   const r = role.toLowerCase();
   if (r === "supplier_admin") return SUPPLIER_ADMIN_CAPABILITIES;
-  if (r === "supplier_staff") return SUPPLIER_STAFF_CAPABILITIES;
+  if (r === "supplier_staff") return SUPPLIER_STAFF_WITH_MARKETPLACE_READ;
   return new Set();
 }
 

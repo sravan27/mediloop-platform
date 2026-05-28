@@ -4,7 +4,7 @@
 
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAutoSupplierOperationalWorkspace } from "@/hooks/auth/useAutoSupplierOperationalWorkspace";
-import { Boxes, KeyRound, LogOut, Package } from "lucide-react";
+import { Boxes, KeyRound, LogOut, Package, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarLogout } from "@/components/sidebar/hooks/useSidebarLogout";
 import { useWorkspaceContext } from "@/providers/WorkspaceContextProvider";
@@ -21,6 +21,7 @@ import {
 const NAV = [
   { to: "/supplier/orders", label: "Orders", icon: Package },
   { to: "/supplier/products", label: "Catalog", icon: Boxes },
+  { to: "/supplier/marketplace", label: "Marketplace", icon: Store },
   { to: "/supplier/catalog/import", label: "Import", icon: Boxes },
   { to: "/supplier/settings/api-keys", label: "API keys", icon: KeyRound },
 ] as const;
@@ -67,7 +68,7 @@ export default function SupplierLayout() {
             })}
           </nav>
           <span className="text-xs text-muted-foreground">
-            B2B only — not public marketplace
+            B2B catalogue · marketplace publishing for eligible products
           </span>
           <div className="ml-auto">
             <DropdownMenu>

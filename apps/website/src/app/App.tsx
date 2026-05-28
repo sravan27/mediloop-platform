@@ -285,6 +285,7 @@ export default function App() {
                 <Route path="/developers/authentication" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/developers/supplier-api" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/developers/supplier-api/catalog-import" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/marketplace-publishing" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/developers/supplier-api/api-keys" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/developers/supplier-api/errors" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/developers/changelog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />

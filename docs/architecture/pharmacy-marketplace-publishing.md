@@ -2,6 +2,8 @@
 
 Pharmacies with the correct **subscription feature** may publish eligible OTC, wellness, and parapharmacy stock to the Mediloop public marketplace (`/products`). Billing entitlement and clinical/compliance rules are intentionally separate.
 
+**Shared public catalog:** `GET /api/public/marketplace/listings` merges pharmacy listings with supplier marketplace listings (see `docs/architecture/supplier-marketplace-publishing.md`). Each seller type uses its own publication overlay table; compliance and entitlement remain separate per seller type.
+
 ## Commercial model
 
 - No standalone “Marketplace Plan”.

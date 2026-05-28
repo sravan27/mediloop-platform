@@ -17,6 +17,9 @@ export interface PublicMarketplaceListingDto {
   regulatoryType: string;
   pharmacyDisplayName?: string;
   pharmacyTenantId?: string;
+  supplierDisplayName?: string;
+  supplierTenantId?: string;
+  sellerType?: "pharmacy" | "supplier";
 }
 
 export function mapPublicListingToCatalogProduct(
@@ -38,7 +41,7 @@ export function mapPublicListingToCatalogProduct(
     category: item.categoryLabel ?? "Parapharmacy",
     subcategory: item.categoryLabel ?? "Marketplace",
     type: regulationType ?? "parapharmacy",
-    brand: item.pharmacyDisplayName ?? "Mediloop Pharmacy",
+    brand: item.supplierDisplayName ?? item.pharmacyDisplayName ?? "Mediloop",
     stock: 1,
     regulationType: regulationType ?? "parapharmacy",
     visibility: "public_marketplace",

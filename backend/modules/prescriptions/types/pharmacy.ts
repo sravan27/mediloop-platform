@@ -455,6 +455,7 @@ export interface SupplierOrder {
   shipmentCarrier: string | null;
   shipmentTrackingNumber: string | null;
   receivedAt: string | null;
+  deliveredAt: string | null;
   cancelledAt: string | null;
 }
 

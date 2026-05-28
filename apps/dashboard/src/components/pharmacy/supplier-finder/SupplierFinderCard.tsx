@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,12 +54,12 @@ export function SupplierFinderCard({ supplier }: Props) {
           </div>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          {supplier.marketplaceParticipation ? (
-            <Badge variant="outline" className="gap-1">
-              <Package className="h-3 w-3" />
-              B2B catalog
-            </Badge>
-          ) : null}
+          <Badge variant="outline" className="gap-1">
+            <Package className="h-3 w-3" />
+            {supplier.marketplaceParticipation
+              ? "B2B catalog live"
+              : "B2B catalog (no active SKUs yet)"}
+          </Badge>
           {supplier.deliveryCapabilities.includes("express") ? (
             <Badge variant="outline" className="gap-1">
               <Truck className="h-3 w-3" />
@@ -71,13 +72,15 @@ export function SupplierFinderCard({ supplier }: Props) {
         </div>
       </CardContent>
       <CardFooter className="flex flex-col gap-2 sm:flex-row">
-        <Button type="button" variant="secondary" disabled className="flex-1">
-          Ordering — coming soon
+        <Button type="button" variant="default" className="flex-1" asChild>
+          <Link to={`/pharmacy/supplier-catalog/${supplier.supplierId}`}>
+            Browse catalogue
+          </Link>
         </Button>
         <Button type="button" variant="outline" className="flex-1" asChild>
           <a href={`mailto:${supplier.contactEmail}`}>
             <Mail className="h-4 w-4 mr-2" />
-            Contact supplier
+            Contact
           </a>
         </Button>
       </CardFooter>

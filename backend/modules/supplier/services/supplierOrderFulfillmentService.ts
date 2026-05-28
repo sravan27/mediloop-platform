@@ -2,6 +2,7 @@
  * Supplier order fulfilment — Track A P2 (acknowledge / ship / cancel).
  */
 
+import { postgresService } from "../../../shared/services/postgresService.ts";
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
 import { PrescriptionServiceError } from "../../prescriptions/services/errors.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
@@ -305,6 +306,73 @@ export class SupplierOrderFulfillmentService {
         eventType: "stock.supplier_order_cancelled",
         auditPurpose: "supplier.supplier_order_cancelled",
         payload: { cancelledAt },
+      });
+    });
+
+    return this.viewService.getOrder(actor, orderId);
+  }
+
+  async rejectOrder(
+    actor: SupplierActor,
+    orderIdRaw: string,
+    body: { reason?: string | null } = {},
+  ): Promise<SanitizedSupplierOrderDetail> {
+    const reason = body.reason?.trim();
+    if (reason) {
+      const orderId = parseUuid(orderIdRaw);
+      const existing = await this.loadOrderForFulfil(actor, orderId);
+      if (existing.notes) {
+        await postgresService.query(
+          `UPDATE supplier_orders SET notes = $2 WHERE id = $1`,
+          [orderId, `${existing.notes}\n[rejected] ${reason}`],
+        );
+      } else {
+        await postgresService.query(
+          `UPDATE supplier_orders SET notes = $2 WHERE id = $1`,
+          [orderId, `[rejected] ${reason}`],
+        );
+      }
+    }
+    return await this.cancelOrder(actor, orderIdRaw);
+  }
+
+  async markDelivered(
+    actor: SupplierActor,
+    orderIdRaw: string,
+  ): Promise<SanitizedSupplierOrderDetail> {
+    const orderId = parseUuid(orderIdRaw);
+    const existing = await this.loadOrderForFulfil(actor, orderId);
+
+    if (existing.deliveredAt) {
+      return this.viewService.getOrder(actor, orderId);
+    }
+    if (existing.status !== "shipped") {
+      this.conflictStatus(existing.status, "shipped");
+    }
+
+    const deliveredAt = new Date().toISOString();
+
+    await this.txRunner(async (runner) => {
+      const updated = await this.orderWriteRepo.markDelivered(
+        orderId,
+        actor.supplierTenantId,
+        deliveredAt,
+        runner,
+      );
+      if (!updated) {
+        throw PrescriptionServiceError.conflict(
+          "invalid_supplier_order_status",
+          "Order could not be marked delivered.",
+        );
+      }
+
+      await this.emitFulfilment(runner, actor, {
+        orderId,
+        pharmacyTenantId: existing.pharmacyTenantId,
+        status: updated.status,
+        eventType: "stock.supplier_order_delivered",
+        auditPurpose: "supplier.supplier_order_delivered",
+        payload: { deliveredAt },
       });
     });
 

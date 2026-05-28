@@ -44,7 +44,8 @@ export function isPharmacyOperationalPath(pathname: string): boolean {
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.marketplaceProducts.path) ||
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.reorderProposals.path) ||
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.supplierOrders.path) ||
-    pathname.startsWith(PHARMACY_OPERATIONAL_NAV.findSuppliers.path)
+    pathname.startsWith(PHARMACY_OPERATIONAL_NAV.findSuppliers.path) ||
+    pathname.startsWith("/pharmacy/supplier-catalog")
   );
 }
 
@@ -74,7 +75,10 @@ export function pharmacyOperationalNavItemForPath(
   if (pathname.startsWith(PHARMACY_OPERATIONAL_NAV.supplierOrders.path)) {
     return "supplierOrders";
   }
-  if (pathname.startsWith(PHARMACY_OPERATIONAL_NAV.findSuppliers.path)) {
+  if (
+    pathname.startsWith(PHARMACY_OPERATIONAL_NAV.findSuppliers.path) ||
+    pathname.startsWith("/pharmacy/supplier-catalog")
+  ) {
     return "findSuppliers";
   }
   return null;

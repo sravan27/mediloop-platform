@@ -83,6 +83,7 @@ import { doseConfirmationRoutes } from "./modules/adherence/routes/doseConfirmat
 import { pharmacyDirectoryRoutes } from "./modules/prescriptions/routes/pharmacyDirectory.ts";
 import { supplierOrdersRoutes } from "./modules/supplier/routes/supplierOrders.ts";
 import { supplierProductsRoutes } from "./modules/supplier/routes/supplierProducts.ts";
+import { supplierProcurementAliasRoutes } from "./modules/supplier/routes/supplierProcurementAliases.ts";
 import {
   createPrescriptionOutboxRuntime,
   installOutboxShutdownHooks,
@@ -394,6 +395,8 @@ app.use(supplierOrdersRoutes.routes());
 app.use(supplierOrdersRoutes.allowedMethods());
 app.use(supplierProductsRoutes.routes());
 app.use(supplierProductsRoutes.allowedMethods());
+app.use(supplierProcurementAliasRoutes.routes());
+app.use(supplierProcurementAliasRoutes.allowedMethods());
 app.use(supplierDiscoverRoutes.routes());
 app.use(supplierDiscoverRoutes.allowedMethods());
 app.use(pharmacyPreparationRoutes.routes());

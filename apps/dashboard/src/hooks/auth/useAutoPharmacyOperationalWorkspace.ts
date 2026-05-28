@@ -9,7 +9,7 @@ import { useWorkspaceContext } from "@/hooks/auth/useWorkspaceContext";
 
 /** Routes that require the operational pharmacy tenant (not personal health). */
 const PHARMACY_OPERATIONAL_PATH =
-  /^\/pharmacy\/(prescriptions|inventory|reorder-proposals|supplier-orders|find-suppliers|medication-catalog|marketplace-products)(\/|$)/;
+  /^\/pharmacy\/(prescriptions|inventory|reorder-proposals|supplier-orders|find-suppliers|supplier-catalog|medication-catalog|marketplace-products)(\/|$)/;
 
 /**
  * When a pharmacist opens inventory / supplier flows, ensure the active workspace

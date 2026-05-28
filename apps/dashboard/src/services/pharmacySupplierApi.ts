@@ -301,6 +301,31 @@ export async function receiveSupplierOrder(
   );
 }
 
+export async function fetchPharmacySupplierCatalog(
+  supplierTenantId: string,
+  params: { search?: string; limit?: number } = {},
+): Promise<{ items: ApiPharmacyB2bCatalogProduct[]; supplierTenantId: string }> {
+  const url = new URL(
+    `${MEDILOOP_API_BASE}/api/pharmacy/suppliers/${
+      encodeURIComponent(supplierTenantId)
+    }/catalog`,
+  );
+  if (params.search) url.searchParams.set("search", params.search);
+  if (params.limit != null) url.searchParams.set("limit", String(params.limit));
+  return await fetchJson(url.toString(), { method: "GET" });
+}
+
+export async function cancelSupplierOrder(
+  orderId: string,
+): Promise<SupplierOrderDetailResponse> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/pharmacy/supplier-orders/${
+      encodeURIComponent(orderId)
+    }/cancel`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+  );
+}
+
 export async function searchPharmacySupplierProducts(params: {
   search?: string;
   supplierTenantId?: string;

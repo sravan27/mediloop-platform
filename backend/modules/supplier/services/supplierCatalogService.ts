@@ -400,6 +400,20 @@ export class SupplierCatalogService {
       return toSanitizedProduct(updated);
     });
   }
+
+  async activateProduct(
+    actor: SupplierActor,
+    productIdRaw: string,
+  ): Promise<SanitizedB2bSupplierProduct> {
+    return await this.updateProduct(actor, productIdRaw, { status: "active" });
+  }
+
+  async deactivateProduct(
+    actor: SupplierActor,
+    productIdRaw: string,
+  ): Promise<SanitizedB2bSupplierProduct> {
+    return await this.updateProduct(actor, productIdRaw, { status: "suspended" });
+  }
 }
 
 export const supplierCatalogService = new SupplierCatalogService();

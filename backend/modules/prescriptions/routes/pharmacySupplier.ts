@@ -318,6 +318,73 @@ router.get(
   pharmacyGuard,
   searchPharmacySupplierProductsHandler(),
 );
+
+export function getPharmacySupplierCatalogHandler(
+  service: PharmacySupplierService = pharmacySupplierService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/suppliers/:supplierTenantId/catalog">,
+  ): Promise<void> => {
+    const actor = buildPrescriptionActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const sp = ctx.request.url.searchParams;
+      const result = await service.getSupplierCatalog(
+        actor,
+        ctx.params.supplierTenantId ?? "",
+        {
+          search: sp.get("search"),
+          limit: sp.get("limit"),
+        },
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function cancelSupplierOrderHandler(
+  service: PharmacySupplierService = pharmacySupplierService,
+) {
+  return async (
+    ctx: RouterContext<"/api/pharmacy/supplier-orders/:orderId/cancel">,
+  ): Promise<void> => {
+    const actor = buildPrescriptionActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const result = await service.cancelSupplierOrder(
+        actor,
+        ctx.params.orderId ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+router.get(
+  "/api/pharmacy/suppliers/:supplierTenantId/catalog",
+  pharmacyGuard,
+  getPharmacySupplierCatalogHandler(),
+);
 router.get(
   "/api/pharmacy/reorder-proposals",
   pharmacyGuard,
@@ -357,6 +424,11 @@ router.post(
   "/api/pharmacy/supplier-orders/:orderId/receive",
   pharmacyGuard,
   receiveSupplierOrderHandler(),
+);
+router.post(
+  "/api/pharmacy/supplier-orders/:orderId/cancel",
+  pharmacyGuard,
+  cancelSupplierOrderHandler(),
 );
 
 export const pharmacySupplierRoutes = router;

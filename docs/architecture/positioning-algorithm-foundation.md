@@ -73,20 +73,76 @@ Example `why`: "Nearby pharmacy", "Open now", "Featured visibility campaign".
 
 ## Integration and rollout
 
-**Default: off**
+### Feature flags
+
+| Flag | Default | Effect |
+|------|---------|--------|
+| `MEDILOOP_POSITIONING_SHADOW_MODE` | `false` | Compute scores + debug comparison; **keep visible legacy sort** |
+| `MEDILOOP_POSITIONING_APPLY_PHARMACY_SEARCH` | `false` | Sort registered pharmacies by `finalScore` (requires shadow or scoring path) |
+| `MEDILOOP_POSITIONING_ENGINE_ENABLED` | `false` | Legacy global flag; marketplace dev only |
+
+Recommended rollout sequence:
+
+1. Pharmacy finder shadow mode
+2. Review explanations / rank deltas
+3. Enable pharmacy apply flag
+4. Marketplace products
+5. Supplier finder
+6. Doctors — policy only, very careful
+
+### Pharmacy finder shadow mode (first integration)
+
+**Endpoint:** `POST /api/pharmacy-finder/position` (public; debug gated)
+
+**Dashboard:** `usePharmacyFinder` → `applyPharmacyFinderPositioning()` after legacy merge (Neon + Overpass).
+
+**Default visible sort (unchanged):**
+
+1. Mediloop registered pharmacies first
+2. Distance ascending
+3. Name A→Z
+
+**Shadow mode (`MEDILOOP_POSITIONING_SHADOW_MODE=true`):**
+
+- Computes `positioningScore` per row in parallel
+- Does **not** reorder the list
+- Attaches `positioning` metadata (labels when campaigns apply)
+- Server logs rank comparison (`currentRank` vs `proposedRank`)
+- Debug payload when `debugPositioning=true` and user is superadmin or `DENO_ENV=development`
+
+**Apply mode (`MEDILOOP_POSITIONING_APPLY_PHARMACY_SEARCH=true`):**
+
+- Reorders **registered** (`source=database`) pharmacies by `finalScore` desc
+- Tie-break: distance asc, name asc
+- OpenStreetMap rows stay in legacy tail order
+- UI shows Sponsored / Featured / Promoted badges when present
+
+**Compare rankings (staging):**
 
 ```bash
-MEDILOOP_POSITIONING_ENGINE_ENABLED=false
+MEDILOOP_POSITIONING_SHADOW_MODE=true
+# optional: MEDILOOP_POSITIONING_APPLY_PHARMACY_SEARCH=true
 ```
+
+Inspect server logs for `[pharmacy-finder-positioning] shadow comparison` or call API as superadmin with `?debugPositioning=true`.
+
+**Monitoring checklist before apply:**
+
+- [ ] Near pharmacies beat distant ones despite boosts
+- [ ] Inactive / out-of-region pharmacies score 0 / ineligible
+- [ ] Boost uplift ≤ 15% vs base
+- [ ] Labels only when campaigns active
+- [ ] No doctor SKUs involved
+
+### Other surfaces
 
 Placeholders: `positioningIntegrationPlaceholders.ts`
 
-| Surface | Allowed when enabled |
-|---------|---------------------|
-| `marketplace_products` | Yes (dev only) |
-| All others | No (legacy sort preserved) |
-
-`maybeRankDiscoveryResults()` returns `positioning: null` when disabled so existing find-pharmacy / public directory behavior is unchanged.
+| Surface | Status |
+|---------|--------|
+| `find_pharmacy_dashboard` | Wired (shadow/apply flags) |
+| `marketplace_products` | Placeholder (`MEDILOOP_POSITIONING_ENGINE_ENABLED`) |
+| Supplier / doctor | Not wired |
 
 ## Doctor caution policy
 

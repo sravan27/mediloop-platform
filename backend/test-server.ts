@@ -36,6 +36,7 @@ import {
   boostProductPublicRoutes,
   boostProductSuperadminRoutes,
 } from "./modules/visibility/routes/boostProducts.ts";
+import { pharmacyFinderPositioningRouter } from "./modules/positioning/routes/pharmacyFinderPositioning.ts";
 import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
@@ -141,6 +142,9 @@ app.use(supplierApplicationPublicRoutes.allowedMethods());
 
 app.use(boostProductPublicRoutes.routes());
 app.use(boostProductPublicRoutes.allowedMethods());
+
+app.use(pharmacyFinderPositioningRouter.routes());
+app.use(pharmacyFinderPositioningRouter.allowedMethods());
 
 app.use(authMiddleware);
 app.use(activeContextMiddleware);

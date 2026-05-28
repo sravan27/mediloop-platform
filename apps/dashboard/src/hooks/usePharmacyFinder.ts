@@ -12,6 +12,10 @@ import { useRecoilValue } from "recoil";
 import { selectedCountryState } from "@/store/location/atoms";
 import { useAuth } from "@/hooks/auth/useAuth";
 import type { Pharmacy } from "@/lib/types/overpass.types";
+import {
+  applyPharmacyFinderPositioning,
+  type PharmacyWithPositioning,
+} from "@/services/pharmacyFinderPositioningApi";
 
 function numericDistanceKm(p: Pharmacy): number {
   const x = p.distance;
@@ -116,7 +120,7 @@ export const usePharmacyFinder = (
   void _userLocation;
   const queryClient = useQueryClient();
   const selectedCountry = useRecoilValue(selectedCountryState);
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, profile } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [useLocationFilter, setUseLocationFilter] = useState(false);
 
@@ -200,10 +204,44 @@ export const usePharmacyFinder = (
     retryDelay: 1000,
   });
 
-  const filteredPharmacies = useMemo(() => {
-    if (!pharmacies) return [] as Pharmacy[];
+  const accessToken =
+    typeof window !== "undefined"
+      ? localStorage.getItem("access_token") ?? localStorage.getItem("accessToken")
+      : null;
 
-    let filtered = [...pharmacies];
+  const {
+    data: positioningResult,
+    isFetching: positioningFetching,
+  } = useQuery({
+    queryKey: [
+      "pharmacies-positioning",
+      pharmaciesQueryKey,
+      searchQuery,
+      countryCode,
+    ],
+    enabled: Boolean(pharmacies?.length),
+    staleTime: 60 * 1000,
+    queryFn: async () =>
+      applyPharmacyFinderPositioning(pharmacies as Pharmacy[], {
+        searchQuery,
+        countryCode,
+        authToken: accessToken,
+        debugPositioning:
+          import.meta.env.DEV ||
+          (profile?.role ?? "").toLowerCase() === "superadmin",
+      }),
+  });
+
+  const positioningSortMode = positioningResult?.sortMode ?? "legacy";
+  const displayPharmacies: PharmacyWithPositioning[] =
+    positioningResult?.pharmacies ??
+    (pharmacies as PharmacyWithPositioning[]) ??
+    [];
+
+  const filteredPharmacies = useMemo(() => {
+    if (!displayPharmacies.length) return [] as PharmacyWithPositioning[];
+
+    let filtered = [...displayPharmacies];
 
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
@@ -222,11 +260,22 @@ export const usePharmacyFinder = (
       });
     }
 
-    return sortPharmaciesMediloopFirst(filtered);
-  }, [pharmacies, searchQuery, useLocationFilter, _userLocation]);
+    if (positioningSortMode === "legacy") {
+      return sortPharmaciesMediloopFirst(filtered);
+    }
+    return filtered;
+  }, [
+    displayPharmacies,
+    searchQuery,
+    useLocationFilter,
+    _userLocation,
+    positioningSortMode,
+  ]);
 
   const isLoading =
-    (needsAddressAnchor && anchorPending) || pharmaciesQueryLoading;
+    (needsAddressAnchor && anchorPending) ||
+    pharmaciesQueryLoading ||
+    positioningFetching;
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["pharmacies-finder"] });

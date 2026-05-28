@@ -49,6 +49,7 @@ import { professionalAssetsRoutes } from "./modules/auth/routes/professionalAsse
 import { avatarAssetRoutes } from "./modules/auth/routes/avatarAsset.ts";
 import { catalogPublicRouter } from "./modules/catalog/routes/catalogPublic.ts";
 import { publicDiscoverRouter } from "./modules/catalog/routes/publicDiscover.ts";
+import { pharmacyFinderPositioningRouter } from "./modules/positioning/routes/pharmacyFinderPositioning.ts";
 import { requestTracingMiddleware } from "./shared/middleware/requestTracingMiddleware.ts";
 import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMiddleware.ts";
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
@@ -185,6 +186,9 @@ app.use(publicDiscoverRouter.allowedMethods());
 
 app.use(boostProductPublicRoutes.routes());
 app.use(boostProductPublicRoutes.allowedMethods());
+
+app.use(pharmacyFinderPositioningRouter.routes());
+app.use(pharmacyFinderPositioningRouter.allowedMethods());
 
 // Pre-auth operational endpoints — each verifies its own credential (not JWT).
 // Must mount before authMiddleware; paths are also listed in PRE_AUTH_EXACT_PATHS.

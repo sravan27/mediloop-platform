@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MapPin, Phone, Clock, Send } from "lucide-react";
 import type { Pharmacy } from "@/lib/types/overpass.types";
+import { visibilityLabelDisplay } from "@/services/pharmacyFinderPositioningApi";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMutation } from "@tanstack/react-query";
 import { putMyPreferredPharmacy } from "@/services/prescriptionsApi";
@@ -96,11 +97,18 @@ export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
             className="overflow-hidden hover:shadow-md transition-shadow"
           >
             <CardHeader className="pb-2">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
                 <CardTitle className="text-xl leading-snug">{pharmacy.name}</CardTitle>
-                <Badge variant={isRegistered ? "default" : "secondary"}>
-                  {isRegistered ? "Registered" : "Listed"}
-                </Badge>
+                <div className="flex flex-wrap gap-1 justify-end">
+                  {visibilityLabel && (
+                    <Badge variant="outline" className="shrink-0">
+                      {visibilityLabel}
+                    </Badge>
+                  )}
+                  <Badge variant={isRegistered ? "default" : "secondary"}>
+                    {isRegistered ? "Registered" : "Listed"}
+                  </Badge>
+                </div>
               </div>
               {distanceLabel && (
                 <CardDescription>

@@ -1,6 +1,8 @@
-# Pharmacy shortage communication (PR1)
+# Pharmacy shortage communication (PR1–PR3)
 
-Patient fulfilment communication when a pharmacy cannot fully prepare a prescription line.
+Patient fulfilment communication when a pharmacy cannot fully prepare a prescription line, through nearby stock discovery and patient-confirmed transfer of remaining items.
+
+> **Future work / out of scope:** [pharmacy-shortage-future-phases.md](./pharmacy-shortage-future-phases.md) — consolidated roadmap (external pharmacy APIs, stock reservation, payment split, delivery orchestration, etc.).
 
 ## Purpose
 
@@ -72,11 +74,11 @@ Table: `pharmacy_shortage_notifications` (migration 120)
 
 ## Future PRs
 
-| PR | Scope |
-|----|--------|
-| PR2 | Nearby pharmacy stock finder (see below) |
-| PR3 | Remaining-items transfer to second pharmacy |
-| PR4 | Multi-supplier restock orchestration |
+| PR | Scope | Status |
+|----|--------|--------|
+| PR2 | Nearby pharmacy stock finder | **Shipped** |
+| PR3 | Remaining-items transfer to second pharmacy | **Shipped** |
+| PR4+ | Payment split, reservation, delivery, external pharmacies | See [future phases](./pharmacy-shortage-future-phases.md) |
 
 ## PR2 — Nearby pharmacy stock finder
 
@@ -174,12 +176,14 @@ After PR2 candidate selection, the patient explicitly confirms transfer of **rem
 
 ### Payment limitation (PR3)
 
-No automatic refund or payment split across pharmacies. Original pharmacy payment flow unchanged; target pharmacy payment is a separate order when prepared (PR4 may extend).
+No automatic refund or payment split across pharmacies. Original pharmacy payment flow unchanged; target pharmacy payment is a separate order when prepared. See [future phases — payment split](./pharmacy-shortage-future-phases.md#pr3--deferred-items).
 
-## Out of scope (PR1)
+## Out of scope (historical — PR1)
 
-- Nearby pharmacy stock finder
-- Automatic second-pharmacy routing / split fulfilment
-- Notifying other pharmacies
+Deferred items from PR1 are consolidated in [pharmacy-shortage-future-phases.md](./pharmacy-shortage-future-phases.md). PR1-specific items included:
+
+- Nearby pharmacy stock finder → **PR2**
+- Automatic second-pharmacy routing / split fulfilment → **PR3** (partial; payment/delivery still future)
+- Notifying other pharmacies → **PR3** (after patient confirm)
 - SMS/email provider (uses existing notification queue for in-app/push)
 - Prescription or doctor content modification

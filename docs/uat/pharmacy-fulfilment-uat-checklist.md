@@ -7,6 +7,7 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 - Full scripted UAT: [mediloop-order-lifecycle-uat.md](./mediloop-order-lifecycle-uat.md)
 - Readiness (run first): `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts`
 - Compliance matrix: [prescription-lifecycle-compliance-matrix.md](./prescription-lifecycle-compliance-matrix.md)
+- **Future phases / out of scope:** [pharmacy-shortage-future-phases.md](../architecture/pharmacy-shortage-future-phases.md)
 
 ---
 
@@ -37,6 +38,7 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 | Role | Path |
 |------|------|
 | Pharmacy inbox | `/pharmacy/prescriptions` |
+| Transfer requests (target pharmacy) | `/pharmacy/transfer-requests` |
 | Preparation + basket + payment request | `/pharmacy/prescriptions/:inboxId/preparation` |
 | Stock | `/pharmacy/inventory` |
 | Medication databank | `/pharmacy/medication-catalog` |
@@ -155,8 +157,12 @@ Not part of Rx fulfilment UAT unless explicitly testing marketplace.
 | # | Gap | Workaround for UAT |
 |---|-----|-------------------|
 | G1 | One accepting pharmacy per prescription | Test routing **before** accept; use partial basket for split intent only |
-| G2 | ~~No nearby-pharmacy stock finder~~ | **PR2:** patient lookup after `request_other_pharmacy`; no transfer yet |
-| G3 | Prescription transfer to candidate pharmacy | **PR3:** patient confirms; target accepts/rejects; separate target order/payment when prepared (no split refund) |
+| G2 | ~~No nearby-pharmacy stock finder~~ | **PR2 (shipped):** patient lookup after `request_other_pharmacy` |
+| G3 | ~~Prescription transfer to candidate pharmacy~~ | **PR3 (shipped):** patient confirms; target accepts/rejects at `/pharmacy/transfer-requests` |
+| G3a | Multi-pharmacy payment split / refund for transferred lines | **Future:** [future phases](../architecture/pharmacy-shortage-future-phases.md) |
+| G3b | Stock reservation between lookup and acceptance | **Future (high priority):** [stock reservation](../architecture/pharmacy-shortage-future-phases.md#stock-reservation-cross-cutting--high-priority) |
+| G3c | Delivery orchestration across multiple pharmacies | **Future:** [future phases](../architecture/pharmacy-shortage-future-phases.md) |
+| G3d | Non-Mediloop / external pharmacy integrations | **Future:** [external pharmacy APIs](../architecture/pharmacy-shortage-future-phases.md#external-pharmacy-apis-future-integrations) |
 | G4 | No auto patient notify on OOS / restock / transfer | **PR1:** pharmacist sends shortage notification; patient responds on order detail | Manual if notification not received |
 | G5 | One supplier per B2B PO | Place multiple orders if ordering from multiple wholesalers |
 | G6 | B2B supplier orders: no payment | Procurement UAT stops at submit/receive |

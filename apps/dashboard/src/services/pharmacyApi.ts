@@ -490,3 +490,70 @@ export async function lockOrderForPayment(
     { method: "POST", body: JSON.stringify({}) },
   );
 }
+
+// ---------------------------------------------------------------------------
+// PR1 — pharmacy shortage notifications
+// ---------------------------------------------------------------------------
+
+export type PharmacyShortageReason =
+  | "out_of_stock"
+  | "partial_stock"
+  | "under_order"
+  | "discontinued"
+  | "unavailable"
+  | "generic_available";
+
+export type PatientShortageChoice =
+  | "wait_for_restock"
+  | "accept_generic"
+  | "request_other_pharmacy"
+  | "cancel_item";
+
+export interface ApiPharmacyShortageNotification {
+  id: string;
+  pharmacyTenantId: string;
+  prescriptionId: string;
+  pharmacyOrderId: string | null;
+  prescriptionItemId: string;
+  patientUserId: string;
+  status: "draft" | "sent" | "acknowledged" | "cancelled";
+  reason: PharmacyShortageReason;
+  pharmacistMessage: string | null;
+  expectedRestockDate: string | null;
+  patientChoiceRequested: boolean;
+  patientChoice: PatientShortageChoice | null;
+  sentAt: string | null;
+  acknowledgedAt: string | null;
+  createdAt: string;
+}
+
+export async function createPharmacyShortageNotification(
+  inboxId: string,
+  body: {
+    prescriptionItemId: string;
+    reason: PharmacyShortageReason;
+    pharmacistMessage?: string;
+    expectedRestockDate?: string;
+    patientChoiceRequested?: boolean;
+    pharmacyOrderId?: string;
+  },
+): Promise<ApiPharmacyShortageNotification> {
+  const res = await fetchJson<{ notification: ApiPharmacyShortageNotification }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/shortage-notifications`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return res.notification;
+}
+
+export async function listPharmacyShortageNotifications(
+  inboxId: string,
+): Promise<ApiPharmacyShortageNotification[]> {
+  const res = await fetchJson<{ items: ApiPharmacyShortageNotification[] }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/shortage-notifications`,
+  );
+  return res.items;
+}

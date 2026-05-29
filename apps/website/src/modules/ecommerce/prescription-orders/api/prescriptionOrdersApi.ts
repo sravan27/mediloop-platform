@@ -144,3 +144,49 @@ export async function requestPrescriptionOrderPayment(
     },
   );
 }
+
+export type PatientShortageChoice =
+  | "wait_for_restock"
+  | "accept_generic"
+  | "request_other_pharmacy"
+  | "cancel_item";
+
+export interface PatientShortageNotificationView {
+  id: string;
+  prescriptionId: string;
+  pharmacyOrderId: string | null;
+  prescriptionItemId: string;
+  status: "sent" | "acknowledged" | "cancelled" | "draft";
+  reason: string;
+  pharmacistMessage: string | null;
+  expectedRestockDate: string | null;
+  patientChoiceRequested: boolean;
+  patientChoice: PatientShortageChoice | null;
+  medicationName: string;
+  medicationCode: string;
+  medicationCodeSystem: string;
+}
+
+export async function listOrderShortageNotifications(
+  orderId: string,
+): Promise<PatientShortageNotificationView[]> {
+  const body = await mediloopFetchJson<{ items: PatientShortageNotificationView[] }>(
+    `/api/patient/prescription-orders/${encodeURIComponent(orderId)}/shortage-notifications`,
+    { method: "GET" },
+  );
+  return body.items;
+}
+
+export async function respondToShortageNotification(
+  notificationId: string,
+  patientChoice: PatientShortageChoice,
+): Promise<PatientShortageNotificationView> {
+  const body = await mediloopFetchJson<{ notification: PatientShortageNotificationView }>(
+    `/api/patient/shortage-notifications/${encodeURIComponent(notificationId)}/respond`,
+    {
+      method: "POST",
+      body: JSON.stringify({ patientChoice }),
+    },
+  );
+  return body.notification;
+}

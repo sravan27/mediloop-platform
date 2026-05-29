@@ -8,6 +8,7 @@ import { Footer } from "@/components/Footer";
 import { PrescriptionOrdersGuard } from "../components/PrescriptionOrdersGuard.tsx";
 import { StatusTimeline } from "../components/StatusTimeline.tsx";
 import { PaymentPanel } from "../components/PaymentPanel.tsx";
+import { ShortageNotificationsPanel } from "../components/ShortageNotificationsPanel.tsx";
 import { OrderStatusBadge } from "../components/OrderStatusBadge.tsx";
 import {
   getPrescriptionOrderPaymentInfo,
@@ -42,7 +43,6 @@ function PrescriptionOrderDetailPageInner() {
       ]);
       setStatus(statusRow);
       setPaymentInfo(payInfo);
-      setPharmacyName(null);
     } catch (e) {
       if (e instanceof MediloopApiError && (e.status === 404 || e.status === 403)) {
         setError("Order not found or not available.");
@@ -123,6 +123,8 @@ function PrescriptionOrderDetailPageInner() {
                 paymentInfo={paymentInfo}
                 onSessionUpdated={() => void load()}
               />
+
+              <ShortageNotificationsPanel orderId={orderId} />
 
               {paymentInfo?.items?.length ? (
                 <Card>

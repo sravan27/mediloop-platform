@@ -55,6 +55,10 @@ import { PharmacyInboxStatusBadge } from "@/components/prescriptions/PharmacyInb
 import { AssembleBasketForm } from "@/components/prescriptions/AssembleBasketForm";
 import { RequestPaymentModal } from "@/components/prescriptions/RequestPaymentModal";
 import {
+  itemNeedsShortageNotify,
+  ShortageNotifyModal,
+} from "@/components/prescriptions/ShortageNotifyModal";
+import {
   assemblePharmacyOrder,
   getPharmacyAssembledOrder,
   getPharmacyInboxRow,
@@ -64,6 +68,7 @@ import {
   type ApiAssembledOrderSummary,
   type ApiPaymentSessionSummary,
   type ApiPharmacyInboxItem,
+  type ApiPharmacyShortageNotification,
   type ApiPreparationItemAvailability,
   type ApiPreparationSummary,
   type AssembleOrderInput,
@@ -321,6 +326,14 @@ function PreparationBody(props: {
     onOpenRequestPayment,
   } = props;
 
+  const [notifyItem, setNotifyItem] = React.useState<
+    ApiPreparationItemAvailability | null
+  >(null);
+  const [notifyOpen, setNotifyOpen] = React.useState(false);
+  const [sentNotifications, setSentNotifications] = React.useState<
+    ApiPharmacyShortageNotification[]
+  >([]);
+
   // -- Accept → Start preparation
   if (isAccepted) {
     return (
@@ -506,6 +519,7 @@ function PreparationBody(props: {
                     <TableHead>Stock match</TableHead>
                     <TableHead>Availability</TableHead>
                     <TableHead>Restock</TableHead>
+                    <TableHead>Patient</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -562,6 +576,27 @@ function PreparationBody(props: {
                           {item.expectedRestockDate
                             ? formatDate(item.expectedRestockDate)
                             : "—"}
+                        </TableCell>
+                        <TableCell className="align-top">
+                          {itemNeedsShortageNotify(item) && !isOrderLocked
+                            ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                data-testid={`notify-patient-${item.prescriptionItemId}`}
+                                onClick={() => {
+                                  setNotifyItem(item);
+                                  setNotifyOpen(true);
+                                }}
+                              >
+                                Notify patient
+                              </Button>
+                            )
+                            : (
+                              <span className="text-xs text-muted-foreground">
+                                —
+                              </span>
+                            )}
                         </TableCell>
                       </TableRow>
                     ),
@@ -678,6 +713,36 @@ function PreparationBody(props: {
           </Card>
         )
         : null}
+
+      {sentNotifications.length > 0 ? (
+        <Card data-testid="shortage-notifications-sent">
+          <CardHeader>
+            <CardTitle className="text-lg">Patient notifications sent</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {sentNotifications.map((n) => (
+              <p key={n.id}>
+                Notification sent ({n.reason.replace(/_/g, " ")}) — status{" "}
+                {n.status}
+              </p>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <ShortageNotifyModal
+        open={notifyOpen}
+        inboxId={inbox.id}
+        item={notifyItem}
+        pharmacyOrderId={order?.order.id ?? null}
+        onClose={() => {
+          setNotifyOpen(false);
+          setNotifyItem(null);
+        }}
+        onSent={(notification) => {
+          setSentNotifications((prev) => [notification, ...prev]);
+        }}
+      />
     </>
   );
 }

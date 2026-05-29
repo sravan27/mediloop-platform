@@ -4,6 +4,7 @@ Operator and tester guide for **end-to-end validation** across doctor, patient, 
 
 **Pair this runbook with:**
 
+- **Minimal checklist (pass/fail + expected gaps):** [pharmacy-fulfilment-uat-checklist.md](./pharmacy-fulfilment-uat-checklist.md)
 - Readiness script (read-only): `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts`
 - Platform lifecycle tests: `deno test tests/backend/prescriptions/orderLifecycleUat.integration.test.ts --no-check`
 - Refill reminder ops (optional): `docs/operations/refill-reminder-notification-runbook.md`

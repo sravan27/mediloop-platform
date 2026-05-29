@@ -65,6 +65,7 @@ import { securedPrescriptionRoutes } from "./modules/prescriptions/routes/secure
 import { pharmacySupplierRoutes } from "./modules/prescriptions/routes/pharmacySupplier.ts";
 import { pharmacyPreparationRoutes } from "./modules/prescriptions/routes/pharmacyPreparation.ts";
 import { pharmacyShortageNotificationRoutes } from "./modules/prescriptions/routes/pharmacyShortageNotifications.ts";
+import { pharmacyShortageTransferRoutes } from "./modules/prescriptions/routes/pharmacyShortageTransferRequests.ts";
 import { pharmacyOrdersRoutes } from "./modules/prescriptions/routes/pharmacyOrders.ts";
 import { orderPaymentRoutes } from "./modules/prescriptions/routes/orderPayment.ts";
 import { patientPharmacyOrdersRoutes } from "./modules/prescriptions/routes/patientPharmacyOrders.ts";
@@ -410,6 +411,8 @@ app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyShortageNotificationRoutes.routes());
 app.use(pharmacyShortageNotificationRoutes.allowedMethods());
+app.use(pharmacyShortageTransferRoutes.routes());
+app.use(pharmacyShortageTransferRoutes.allowedMethods());
 app.use(pharmacyOrdersRoutes.routes());
 app.use(pharmacyOrdersRoutes.allowedMethods());
 app.use(orderPaymentRoutes.routes());

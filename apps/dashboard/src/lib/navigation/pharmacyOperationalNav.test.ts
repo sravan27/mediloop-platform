@@ -14,6 +14,7 @@ describe("pharmacyOperationalNav", () => {
     expect(
       isPharmacyOperationalPath("/pharmacy/prescriptions/inbox-1/preparation"),
     ).toBe(true);
+    expect(isPharmacyOperationalPath("/pharmacy/transfer-requests")).toBe(true);
     expect(isPharmacyOperationalPath("/pharmacy/inventory")).toBe(true);
     expect(
       isPharmacyOperationalPath("/pharmacy/marketplace-products"),
@@ -33,6 +34,9 @@ describe("pharmacyOperationalNav", () => {
     expect(
       pharmacyOperationalNavItemForPath("/pharmacy/prescriptions"),
     ).toBe("prescriptionInbox");
+    expect(
+      pharmacyOperationalNavItemForPath("/pharmacy/transfer-requests"),
+    ).toBe("transferRequests");
     expect(
       pharmacyOperationalNavItemForPath("/pharmacy/medication-catalog"),
     ).toBe("medicationCatalog");

@@ -93,6 +93,19 @@ describe("PharmacistNavigation", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/prescriptions");
   });
 
+  it("navigates to transfer requests from sidebar", async () => {
+    const user = userEvent.setup();
+    renderNav("/dashboard?view=pharmacy&section=dashboard");
+    await user.click(screen.getByText("Transfer requests"));
+    expect(mockNavigate).toHaveBeenCalledWith("/pharmacy/transfer-requests");
+  });
+
+  it("highlights transfer requests when on /pharmacy/transfer-requests", () => {
+    renderNav("/pharmacy/transfer-requests");
+    const transferBtn = screen.getByText("Transfer requests").closest("button");
+    expect(transferBtn?.className).toMatch(/bg-violet-50|text-violet-700/);
+  });
+
   it("highlights prescription inbox when on /pharmacy/prescriptions", () => {
     renderNav("/pharmacy/prescriptions");
     const inboxBtn = screen.getByText("Prescription inbox").closest("button");

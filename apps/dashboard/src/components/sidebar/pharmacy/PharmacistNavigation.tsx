@@ -21,6 +21,7 @@ import {
   Boxes,
   Pill,
   Search,
+  ArrowRightLeft,
 } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
@@ -109,16 +110,26 @@ const PharmacistNavigation = ({
         />
 
         {canViewPrescriptions && (
-          <SidebarLink
-            icon={<FileText className="h-4 w-4" />}
-            label="Prescription inbox"
-            onClick={() => navigate(PHARMACY_OPERATIONAL_NAV.prescriptionInbox.path)}
-            active={
-              activeOperationsItem === "prescriptionInbox" ||
-              (location.pathname === DASHBOARD_BASE &&
-                location.search.includes("section=prescriptions"))
-            }
-          />
+          <>
+            <SidebarLink
+              icon={<FileText className="h-4 w-4" />}
+              label="Prescription inbox"
+              onClick={() =>
+                navigate(PHARMACY_OPERATIONAL_NAV.prescriptionInbox.path)}
+              active={
+                activeOperationsItem === "prescriptionInbox" ||
+                (location.pathname === DASHBOARD_BASE &&
+                  location.search.includes("section=prescriptions"))
+              }
+            />
+            <SidebarLink
+              icon={<ArrowRightLeft className="h-4 w-4" />}
+              label={PHARMACY_OPERATIONAL_NAV.transferRequests.label}
+              onClick={() =>
+                navigate(PHARMACY_OPERATIONAL_NAV.transferRequests.path)}
+              active={activeOperationsItem === "transferRequests"}
+            />
+          </>
         )}
 
         <SidebarLink

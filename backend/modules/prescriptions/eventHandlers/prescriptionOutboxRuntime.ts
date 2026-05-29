@@ -33,6 +33,7 @@ import { createFhirMedicationDispenseHandler } from "./fhirMedicationDispenseHan
 import { createRecurringPlanNotificationHandler } from "./recurringPlanNotificationHandler.ts";
 import { createRefillNotificationHandler } from "./refillNotificationHandler.ts";
 import { createPharmacyShortageNotificationHandler } from "./pharmacyShortageNotificationHandler.ts";
+import { createPharmacyTransferRequestNotificationHandler } from "./pharmacyTransferRequestNotificationHandler.ts";
 import { createStockNotificationHandler } from "./stockNotificationHandler.ts";
 import { createAdherenceTriggerHandler } from "../../adherence/eventHandlers/adherenceTriggerHandler.ts";
 import { createFhirMedicationMirrorHandler } from "../../medication/eventHandlers/fhirMedicationMirrorHandler.ts";
@@ -90,6 +91,8 @@ export interface PrescriptionOutboxRuntimeOptions {
   refillNotificationHandler?: OutboxEventHandler;
   /** Override shortage notification handler (PR1). */
   pharmacyShortageNotificationHandler?: OutboxEventHandler;
+  /** Override transfer request notification handler (PR3). */
+  pharmacyTransferRequestNotificationHandler?: OutboxEventHandler;
   /** Override the low-stock notification handler (Phase 2 PR 11). */
   stockNotificationHandler?: OutboxEventHandler;
   /**
@@ -146,6 +149,8 @@ export function createPrescriptionOutboxRuntime(
     options.refillNotificationHandler ?? createRefillNotificationHandler(),
     options.pharmacyShortageNotificationHandler ??
       createPharmacyShortageNotificationHandler(),
+    options.pharmacyTransferRequestNotificationHandler ??
+      createPharmacyTransferRequestNotificationHandler(),
     options.stockNotificationHandler ?? createStockNotificationHandler(),
     options.adherenceTriggerHandler ?? createAdherenceTriggerHandler(),
     options.fhirMedicationMirrorHandler ?? createFhirMedicationMirrorHandler(),

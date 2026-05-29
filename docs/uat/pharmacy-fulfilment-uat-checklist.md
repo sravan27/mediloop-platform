@@ -81,6 +81,8 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 | A3.6 | Patient receives notification for shortage | In-app notification with cautious copy; order detail panel | [ ] | [ ] | |
 | A3.7 | Patient responds (wait / generic / other pharmacy / cancel) | Status `acknowledged`; `request_other_pharmacy` enables nearby stock finder (PR2) | [ ] | [ ] | |
 | A3.8 | Patient finds nearby pharmacies after `request_other_pharmacy` | Results grouped all vs partial; disclaimer shown; select stores intent only | [ ] | [ ] | |
+| A3.9 | Patient confirms transfer to selected pharmacy | Transfer request created; only remaining items shared; source order not cancelled | [ ] | [ ] | |
+| A3.10 | Target pharmacy accepts/rejects transfer | Dashboard `/pharmacy/transfer-requests`; patient notified of outcome | [ ] | [ ] | |
 
 ### A4 — Payment (patient)
 
@@ -154,7 +156,7 @@ Not part of Rx fulfilment UAT unless explicitly testing marketplace.
 |---|-----|-------------------|
 | G1 | One accepting pharmacy per prescription | Test routing **before** accept; use partial basket for split intent only |
 | G2 | ~~No nearby-pharmacy stock finder~~ | **PR2:** patient lookup after `request_other_pharmacy`; no transfer yet |
-| G3 | Prescription transfer to candidate pharmacy not automated | **PR2:** patient can select preferred candidate; **PR3:** explicit transfer confirmation |
+| G3 | Prescription transfer to candidate pharmacy | **PR3:** patient confirms; target accepts/rejects; separate target order/payment when prepared (no split refund) |
 | G4 | No auto patient notify on OOS / restock / transfer | **PR1:** pharmacist sends shortage notification; patient responds on order detail | Manual if notification not received |
 | G5 | One supplier per B2B PO | Place multiple orders if ordering from multiple wholesalers |
 | G6 | B2B supplier orders: no payment | Procurement UAT stops at submit/receive |

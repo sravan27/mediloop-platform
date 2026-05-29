@@ -9,10 +9,14 @@ vi.mock("../api/prescriptionOrdersApi.ts", () => ({
   respondToShortageNotification: vi.fn(),
   findNearbyPharmaciesForShortage: vi.fn(),
   selectNearbyPharmacyCandidate: vi.fn(),
+  getShortageTransferRequest: vi.fn(),
+  confirmShortageTransferRequest: vi.fn(),
 }));
 
 import {
+  confirmShortageTransferRequest,
   findNearbyPharmaciesForShortage,
+  getShortageTransferRequest,
   listOrderShortageNotifications,
   respondToShortageNotification,
   selectNearbyPharmacyCandidate,
@@ -22,6 +26,8 @@ const mockList = vi.mocked(listOrderShortageNotifications);
 const mockRespond = vi.mocked(respondToShortageNotification);
 const mockFindNearby = vi.mocked(findNearbyPharmaciesForShortage);
 const mockSelectCandidate = vi.mocked(selectNearbyPharmacyCandidate);
+const mockGetTransfer = vi.mocked(getShortageTransferRequest);
+const mockConfirmTransfer = vi.mocked(confirmShortageTransferRequest);
 
 describe("ShortageNotificationsPanel", () => {
   beforeEach(() => {
@@ -29,6 +35,9 @@ describe("ShortageNotificationsPanel", () => {
     mockRespond.mockReset();
     mockFindNearby.mockReset();
     mockSelectCandidate.mockReset();
+    mockGetTransfer.mockReset();
+    mockConfirmTransfer.mockReset();
+    mockGetTransfer.mockResolvedValue(null);
   });
 
   it("renders shortage notification with response buttons", async () => {
@@ -256,6 +265,80 @@ describe("ShortageNotificationsPanel", () => {
         expect.any(Object),
       );
       expect(screen.getByText(/Preferred pharmacy saved/)).toBeTruthy();
+    });
+  });
+
+  it("confirm transfer creates request", async () => {
+    mockList.mockResolvedValueOnce([
+      {
+        id: "notif-6",
+        prescriptionId: "rx-1",
+        pharmacyOrderId: "ord-1",
+        prescriptionItemId: "item-1",
+        status: "acknowledged",
+        reason: "out_of_stock",
+        pharmacistMessage: null,
+        expectedRestockDate: null,
+        patientChoiceRequested: true,
+        patientChoice: "request_other_pharmacy",
+        medicationName: "Ibuprofen",
+        medicationCode: "x",
+        medicationCodeSystem: "internal",
+      },
+    ]);
+    mockFindNearby.mockResolvedValueOnce({
+      notificationId: "notif-6",
+      searchRadiusKm: 10,
+      anchorLat: 49.6,
+      anchorLng: 6.12,
+      allItemsAvailable: [
+        {
+          pharmacyTenantId: "pharm-a",
+          pharmacyName: "Alpha Pharmacy",
+          distanceKm: 2.1,
+          matchType: "all_items_available",
+          availableItemCount: 1,
+          missingItemCount: 0,
+          totalItemCount: 1,
+          estimatedAvailability: "in_stock",
+          addressSummary: null,
+          openingStatus: null,
+          deliveryAvailable: null,
+          selectAction: "select_candidate_intent",
+        },
+      ],
+      partialItemsAvailable: [],
+      selectedCandidatePharmacyTenantId: "pharm-a",
+    });
+    mockConfirmTransfer.mockResolvedValueOnce({
+      id: "transfer-1",
+      shortageNotificationId: "notif-6",
+      prescriptionId: "rx-1",
+      sourcePharmacyTenantId: "src",
+      targetPharmacyTenantId: "pharm-a",
+      status: "sent_to_target_pharmacy",
+      matchType: "all_items_available",
+      distanceKm: 2.1,
+      targetPharmacyName: "Alpha Pharmacy",
+      sourcePharmacyName: "Source",
+      remainingItemCount: 1,
+      targetRejectionReason: null,
+      patientConfirmedAt: new Date().toISOString(),
+      sentToTargetAt: new Date().toISOString(),
+      targetResponseAt: null,
+    });
+
+    const user = userEvent.setup();
+    render(<ShortageNotificationsPanel orderId="ord-1" />);
+
+    await waitFor(() => screen.getByTestId("find-nearby-pharmacies-button"));
+    await user.click(screen.getByTestId("find-nearby-pharmacies-button"));
+    await waitFor(() => screen.getByTestId("confirm-transfer-button"));
+    await user.click(screen.getByTestId("confirm-transfer-button"));
+
+    await waitFor(() => {
+      expect(mockConfirmTransfer).toHaveBeenCalledWith("notif-6");
+      expect(screen.getByTestId("transfer-request-status-notif-6")).toBeTruthy();
     });
   });
 

@@ -7,6 +7,10 @@ export const PHARMACY_OPERATIONAL_NAV = {
     path: "/pharmacy/prescriptions",
     label: "Prescription inbox",
   },
+  transferRequests: {
+    path: "/pharmacy/transfer-requests",
+    label: "Transfer requests",
+  },
   medicationCatalog: {
     path: "/pharmacy/medication-catalog",
     label: "Medication databank",
@@ -39,6 +43,10 @@ export function isPharmacyOperationalPath(pathname: string): boolean {
     pathname.startsWith(
       `${PHARMACY_OPERATIONAL_NAV.prescriptionInbox.path}/`,
     ) ||
+    pathname === PHARMACY_OPERATIONAL_NAV.transferRequests.path ||
+    pathname.startsWith(
+      `${PHARMACY_OPERATIONAL_NAV.transferRequests.path}/`,
+    ) ||
     pathname === PHARMACY_OPERATIONAL_NAV.medicationCatalog.path ||
     pathname === PHARMACY_OPERATIONAL_NAV.inventory.path ||
     pathname.startsWith(PHARMACY_OPERATIONAL_NAV.marketplaceProducts.path) ||
@@ -59,6 +67,12 @@ export function pharmacyOperationalNavItemForPath(
     )
   ) {
     return "prescriptionInbox";
+  }
+  if (
+    pathname === PHARMACY_OPERATIONAL_NAV.transferRequests.path ||
+    pathname.startsWith(`${PHARMACY_OPERATIONAL_NAV.transferRequests.path}/`)
+  ) {
+    return "transferRequests";
   }
   if (pathname === PHARMACY_OPERATIONAL_NAV.medicationCatalog.path) {
     return "medicationCatalog";

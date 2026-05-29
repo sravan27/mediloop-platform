@@ -410,6 +410,10 @@ export type DomainEventType =
   | "pharmacy.shortage_notification.sent"
   | "pharmacy.shortage_notification.acknowledged"
   | "pharmacy.nearby_stock_lookup_performed"
+  | "pharmacy.transfer_request.confirmed_by_patient"
+  | "pharmacy.transfer_request.sent_to_target_pharmacy"
+  | "pharmacy.transfer_request.accepted"
+  | "pharmacy.transfer_request.rejected"
   // Stock
   | "stock.item_added"
   | "stock.item_reserved"
@@ -476,4 +480,5 @@ export type DomainAggregateType =
   | "package"
   | "delivery"
   | "medication_catalog"
-  | "pharmacy_shortage_notification";
+  | "pharmacy_shortage_notification"
+  | "pharmacy_shortage_transfer_request";

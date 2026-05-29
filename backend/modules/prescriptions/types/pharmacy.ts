@@ -206,6 +206,10 @@ export interface PharmacyInboxItem {
   preparationStartedByMembershipId: string | null;
   /** Set when this inbox row was created from an approved refill (migration_083). */
   refillRequestId: string | null;
+  /** How this inbox row was created (migration_122). */
+  inboxSource: "patient_routing" | "refill" | "shortage_transfer";
+  /** Linked patient-confirmed transfer request when inboxSource is shortage_transfer. */
+  shortageTransferRequestId: string | null;
   updatedAt: string;
 }
 
@@ -230,6 +234,8 @@ export interface CreatePharmacyInboxInput {
   patientId: string;
   routedByUserId: string;
   routedByMembershipId: string | null;
+  inboxSource?: "patient_routing" | "refill" | "shortage_transfer";
+  shortageTransferRequestId?: string | null;
 }
 
 /**

@@ -266,3 +266,52 @@ export async function selectNearbyPharmacyCandidate(
     },
   );
 }
+
+export type TransferRequestStatus =
+  | "pending_patient_confirmation"
+  | "confirmed_by_patient"
+  | "sent_to_target_pharmacy"
+  | "accepted_by_target_pharmacy"
+  | "rejected_by_target_pharmacy"
+  | "cancelled"
+  | "expired";
+
+export interface PatientTransferRequestView {
+  id: string;
+  shortageNotificationId: string;
+  prescriptionId: string;
+  sourcePharmacyTenantId: string;
+  targetPharmacyTenantId: string;
+  status: TransferRequestStatus;
+  matchType: NearbyPharmacyMatchType | null;
+  distanceKm: number | null;
+  targetPharmacyName: string | null;
+  sourcePharmacyName: string | null;
+  remainingItemCount: number;
+  targetRejectionReason: string | null;
+  patientConfirmedAt: string | null;
+  sentToTargetAt: string | null;
+  targetResponseAt: string | null;
+}
+
+export async function getShortageTransferRequest(
+  notificationId: string,
+): Promise<PatientTransferRequestView | null> {
+  const body = await mediloopFetchJson<{
+    transferRequest: PatientTransferRequestView | null;
+  }>(
+    `/api/patient/shortage-notifications/${encodeURIComponent(notificationId)}/transfer-requests`,
+    { method: "GET" },
+  );
+  return body.transferRequest;
+}
+
+export async function confirmShortageTransferRequest(
+  notificationId: string,
+): Promise<PatientTransferRequestView> {
+  const body = await mediloopFetchJson<{ transferRequest: PatientTransferRequestView }>(
+    `/api/patient/shortage-notifications/${encodeURIComponent(notificationId)}/transfer-requests`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return body.transferRequest;
+}

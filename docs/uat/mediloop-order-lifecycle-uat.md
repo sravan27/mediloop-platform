@@ -4,6 +4,7 @@ Operator and tester guide for **end-to-end validation** across doctor, patient, 
 
 **Pair this runbook with:**
 
+- **Pharmacy shortage → transfer smoke (PR1–PR3):** [pharmacy-shortage-smoke-uat.md](./pharmacy-shortage-smoke-uat.md)
 - **Minimal checklist (pass/fail + expected gaps):** [pharmacy-fulfilment-uat-checklist.md](./pharmacy-fulfilment-uat-checklist.md)
 - Readiness script (read-only): `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts`
 - Platform lifecycle tests: `deno test tests/backend/prescriptions/orderLifecycleUat.integration.test.ts --no-check`

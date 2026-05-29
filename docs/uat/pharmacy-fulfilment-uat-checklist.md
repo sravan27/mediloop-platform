@@ -4,6 +4,7 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 
 **Pair with:**
 
+- **Shortage → transfer smoke UAT (PR1–PR3):** [pharmacy-shortage-smoke-uat.md](./pharmacy-shortage-smoke-uat.md)
 - Full scripted UAT: [mediloop-order-lifecycle-uat.md](./mediloop-order-lifecycle-uat.md)
 - Readiness (run first): `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts`
 - Compliance matrix: [prescription-lifecycle-compliance-matrix.md](./prescription-lifecycle-compliance-matrix.md)

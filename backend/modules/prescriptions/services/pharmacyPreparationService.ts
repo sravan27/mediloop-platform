@@ -43,6 +43,7 @@ import { PharmacyInboxRepository } from "../repositories/pharmacyInboxRepository
 import { PharmacyStockRepository } from "../repositories/pharmacyStockRepository.ts";
 import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
 import { RefillRequestRepository } from "../repositories/refillRequestRepository.ts";
+import { pharmacyShortageTransferRequestRepository } from "../repositories/pharmacyShortageTransferRequestRepository.ts";
 import { SecuredPrescriptionArtifactRepository } from "../repositories/securedPrescriptionArtifactRepository.ts";
 import { resolveArtifactLifecycleStatus } from "./securedArtifactStatus.ts";
 import {
@@ -158,7 +159,8 @@ export class PharmacyPreparationService {
 
     await this.assertPreparationAllowed(existing, prescription);
 
-    const items = await this.prescriptionRepo.listItems(prescription.id);
+    const allItems = await this.prescriptionRepo.listItems(prescription.id);
+    const items = await this.filterItemsForTransferInbox(existing, allItems);
     const preparationStartedAt = new Date().toISOString();
 
     // Compute the snapshot first so we can include it in the audit
@@ -315,7 +317,8 @@ export class PharmacyPreparationService {
       );
     }
 
-    const items = await this.prescriptionRepo.listItems(prescription.id);
+    const allItems = await this.prescriptionRepo.listItems(prescription.id);
+    const items = await this.filterItemsForTransferInbox(inbox, allItems);
     const itemsAvailability = await this.computeItemsAvailability(
       actor.tenantId,
       items,
@@ -563,6 +566,24 @@ export class PharmacyPreparationService {
       securedArtifactId: refill.securedArtifactId,
       artifactLifecycleStatus,
     };
+  }
+
+  private async filterItemsForTransferInbox(
+    inbox: PharmacyInboxItem,
+    items: PrescriptionItem[],
+  ): Promise<PrescriptionItem[]> {
+    if (
+      inbox.inboxSource !== "shortage_transfer" ||
+      !inbox.shortageTransferRequestId
+    ) {
+      return items;
+    }
+    const transferItems = await pharmacyShortageTransferRequestRepository
+      .listItems(inbox.shortageTransferRequestId);
+    const allowed = new Set(
+      transferItems.map((row) => row.prescriptionItemId),
+    );
+    return items.filter((item) => allowed.has(item.id));
   }
 }
 

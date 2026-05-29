@@ -34,10 +34,15 @@
  * scope for PR 3.
  */
 
-import type { Prescription, PrescriptionItem } from "../types/index.ts";
-import type { PharmacyInboxItem, RejectPharmacyInboxBody } from "../types/index.ts";
+import type {
+  PharmacyInboxItem,
+  Prescription,
+  PrescriptionItem,
+  RejectPharmacyInboxBody,
+} from "../types/index.ts";
 import { PharmacyInboxRepository } from "../repositories/pharmacyInboxRepository.ts";
 import { PrescriptionRepository } from "../repositories/prescriptionRepository.ts";
+import { pharmacyShortageTransferRequestRepository } from "../repositories/pharmacyShortageTransferRequestRepository.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
 import {
@@ -149,8 +154,27 @@ export class PharmacyInboxService {
       );
     }
 
-    const items = await this.prescriptionRepo.listItems(prescription.id);
+    const allItems = await this.prescriptionRepo.listItems(prescription.id);
+    const items = await this.filterItemsForTransferInbox(inbox, allItems);
     return { inbox, prescription, items };
+  }
+
+  private async filterItemsForTransferInbox(
+    inbox: PharmacyInboxItem,
+    items: PrescriptionItem[],
+  ): Promise<PrescriptionItem[]> {
+    if (
+      inbox.inboxSource !== "shortage_transfer" ||
+      !inbox.shortageTransferRequestId
+    ) {
+      return items;
+    }
+    const transferItems = await pharmacyShortageTransferRequestRepository
+      .listItems(inbox.shortageTransferRequestId);
+    const allowed = new Set(
+      transferItems.map((row) => row.prescriptionItemId),
+    );
+    return items.filter((item) => allowed.has(item.id));
   }
 
   // ---------------------------------------------------------------------------

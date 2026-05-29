@@ -122,9 +122,59 @@ Statuses: `suggested`, `selected_by_patient`, `expired`. Selecting a pharmacy st
 - `pharmacy.nearby_stock_lookup_performed` — audit on each lookup
 - `pharmacy.transfer_candidate.selected` — audit when patient saves preferred candidate
 
-### Transfer boundary (PR3)
+### Transfer boundary (PR2)
 
-PR2 does **not** transfer the prescription. The original pharmacy remains responsible for the current accepted order until an explicit transfer confirmation workflow exists in PR3.
+PR2 does **not** transfer the prescription. The original pharmacy remains responsible for the current accepted order until explicit patient confirmation in PR3.
+
+## PR3 — Patient-confirmed remaining-items transfer
+
+After PR2 candidate selection, the patient explicitly confirms transfer of **remaining items only**.
+
+### Consent and sharing boundary
+
+- Transfer request created only when patient POSTs confirm (not on candidate selection alone).
+- **Minimum necessary** prescription line data shared with the **selected target pharmacy only** after confirmation.
+- Original pharmacy order/basket internals are **not** exposed to the target pharmacy.
+- Target pharmacy sees only transferred line IDs + medication display fields + estimated stock snapshot.
+- No non-Mediloop pharmacy transfer in PR3.
+
+### Data model
+
+- `pharmacy_shortage_transfer_requests` + `pharmacy_shortage_transfer_request_items` (migration 122)
+- Target inbox row: `inbox_source = shortage_transfer`, linked via `shortage_transfer_request_id`
+
+### APIs
+
+| Method | Path | Role |
+|--------|------|------|
+| POST | `/api/patient/shortage-notifications/:notificationId/transfer-requests` | patient confirm |
+| GET | `/api/patient/shortage-notifications/:notificationId/transfer-requests` | patient status |
+| GET | `/api/pharmacy/transfer-requests` | target pharmacy queue |
+| GET | `/api/pharmacy/transfer-requests/:transferRequestId` | target detail (filtered items) |
+| POST | `/api/pharmacy/transfer-requests/:transferRequestId/accept` | target accept |
+| POST | `/api/pharmacy/transfer-requests/:transferRequestId/reject` | target reject |
+| GET | `/api/pharmacy/prescriptions/:inboxId/transfer-requests` | source pharmacy info |
+
+### Outbox / notifications
+
+- `pharmacy.transfer_request.confirmed_by_patient` — source pharmacy informational topic
+- `pharmacy.transfer_request.sent_to_target_pharmacy` — target pharmacy topic notification
+- `pharmacy.transfer_request.accepted` / `.rejected` — patient notification
+
+### Source pharmacy behaviour
+
+- Keeps existing basket/order for fulfilled lines; whole prescription is **not** cancelled.
+- Can see that patient requested transfer for remaining item(s) via source inbox transfer-requests endpoint.
+
+### Target pharmacy behaviour
+
+- Accept creates `accepted` shortage-transfer inbox row (no duplicate prescription status flip).
+- Preparation/basket views filter to **transferred item IDs only**.
+- Separate target pharmacy order/payment for transferred items uses existing order flow when pharmacist prepares — **no multi-pharmacy payment split** in PR3.
+
+### Payment limitation (PR3)
+
+No automatic refund or payment split across pharmacies. Original pharmacy payment flow unchanged; target pharmacy payment is a separate order when prepared (PR4 may extend).
 
 ## Out of scope (PR1)
 

@@ -33,6 +33,7 @@ export class PharmacyInboxRepository {
     input: CreatePharmacyInboxInput,
     runner: Querier = postgresService,
   ): Promise<PharmacyInboxItem> {
+    const inboxSource = input.inboxSource ?? "patient_routing";
     const { rows } = await runner.query(
       `INSERT INTO pharmacy_prescription_inbox (
          prescription_id,
@@ -40,9 +41,11 @@ export class PharmacyInboxRepository {
          sent_by_user_id,
          routed_by_membership_id,
          patient_id,
-         status
+         status,
+         inbox_source,
+         shortage_transfer_request_id
        )
-       VALUES ($1, $2, $3, $4, $5, 'received')
+       VALUES ($1, $2, $3, $4, $5, 'received', $6, $7)
        RETURNING ${INBOX_COLUMNS}`,
       [
         input.prescriptionId,
@@ -50,9 +53,72 @@ export class PharmacyInboxRepository {
         input.routedByUserId,
         input.routedByMembershipId,
         input.patientId,
+        inboxSource,
+        input.shortageTransferRequestId ?? null,
       ],
     );
     return rowToInbox(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Create a shortage-transfer inbox row at the target pharmacy, or
+   * reactivate a previously rejected row for the same (Rx, pharmacy).
+   */
+  async createOrReactivateForShortageTransfer(
+    input: CreatePharmacyInboxInput & { shortageTransferRequestId: string },
+    runner: Querier = postgresService,
+  ): Promise<PharmacyInboxItem> {
+    const existing = await this.findByPrescriptionAndPharmacy(
+      input.prescriptionId,
+      input.pharmacyTenantId,
+    );
+    if (existing) {
+      if (existing.status === "rejected") {
+        const { rows } = await runner.query(
+          `UPDATE pharmacy_prescription_inbox
+              SET status = 'received',
+                  sent_by_user_id = $3,
+                  routed_by_membership_id = $4,
+                  patient_id = $5,
+                  inbox_source = 'shortage_transfer',
+                  shortage_transfer_request_id = $6,
+                  rejected_at = NULL,
+                  rejected_by_membership_id = NULL,
+                  rejection_reason = NULL,
+                  updated_at = now()
+            WHERE id = $1
+              AND pharmacy_tenant_id = $2
+              AND status = 'rejected'
+            RETURNING ${INBOX_COLUMNS}`,
+          [
+            existing.id,
+            input.pharmacyTenantId,
+            input.routedByUserId,
+            input.routedByMembershipId,
+            input.patientId,
+            input.shortageTransferRequestId,
+          ],
+        );
+        if (rows.length) {
+          return rowToInbox(rows[0] as Record<string, unknown>);
+        }
+      }
+      if (
+        existing.status === "received" &&
+        existing.inboxSource === "shortage_transfer"
+      ) {
+        return existing;
+      }
+      throw new Error("inbox_conflict_for_transfer");
+    }
+    return await this.create(
+      {
+        ...input,
+        inboxSource: "shortage_transfer",
+        shortageTransferRequestId: input.shortageTransferRequestId,
+      },
+      runner,
+    );
   }
 
   async findById(id: string): Promise<PharmacyInboxItem | null> {
@@ -251,6 +317,8 @@ const INBOX_COLUMNS = `
   preparation_started_at,
   preparation_started_by_membership_id::text     AS preparation_started_by_membership_id,
   refill_request_id::text                        AS refill_request_id,
+  inbox_source,
+  shortage_transfer_request_id::text             AS shortage_transfer_request_id,
   updated_at
 `;
 
@@ -288,6 +356,10 @@ function rowToInbox(row: Record<string, unknown>): PharmacyInboxItem {
     refillRequestId: row.refill_request_id == null
       ? null
       : String(row.refill_request_id),
+    inboxSource: (row.inbox_source ?? "patient_routing") as PharmacyInboxItem["inboxSource"],
+    shortageTransferRequestId: row.shortage_transfer_request_id == null
+      ? null
+      : String(row.shortage_transfer_request_id),
     updatedAt: toIso(row.updated_at) ?? "",
   };
 }

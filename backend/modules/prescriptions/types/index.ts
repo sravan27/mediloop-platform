@@ -13,3 +13,4 @@ export * from "./packaging.ts";
 export * from "./pharmacyShortageNotification.ts";
 export * from "./pharmacyShortageTransferCandidate.ts";
 export * from "./nearbyPharmacyStock.ts";
+export * from "./pharmacyShortageTransferRequest.ts";

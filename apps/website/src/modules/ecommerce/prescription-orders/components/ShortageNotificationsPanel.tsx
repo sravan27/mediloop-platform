@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  confirmShortageTransferRequest,
   findNearbyPharmaciesForShortage,
+  getShortageTransferRequest,
   listOrderShortageNotifications,
   respondToShortageNotification,
   selectNearbyPharmacyCandidate,
@@ -10,6 +12,7 @@ import {
   type NearbyPharmacyStockLookupResult,
   type PatientShortageChoice,
   type PatientShortageNotificationView,
+  type PatientTransferRequestView,
 } from "../api/prescriptionOrdersApi.ts";
 
 const REASON_COPY: Record<string, string> = {
@@ -43,6 +46,90 @@ async function resolveGeoAnchor(): Promise<{ lat: number; lng: number } | null> 
   });
 }
 
+function TransferConfirmationCard({
+  notificationId,
+  lookup,
+  transferRequest,
+  confirming,
+  onConfirm,
+  onCancel,
+}: {
+  notificationId: string;
+  lookup: NearbyPharmacyStockLookupResult;
+  transferRequest: PatientTransferRequestView | null;
+  confirming: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const selectedId = lookup.selectedCandidatePharmacyTenantId;
+  if (!selectedId && !transferRequest) return null;
+
+  const candidate = selectedId
+    ? [...lookup.allItemsAvailable, ...lookup.partialItemsAvailable].find(
+      (c) => c.pharmacyTenantId === selectedId,
+    )
+    : null;
+
+  if (transferRequest) {
+    const statusCopy: Record<string, string> = {
+      sent_to_target_pharmacy: "Waiting for the pharmacy to respond.",
+      accepted_by_target_pharmacy: "The pharmacy accepted your transfer request.",
+      rejected_by_target_pharmacy: transferRequest.targetRejectionReason
+        ? `The pharmacy declined: ${transferRequest.targetRejectionReason}`
+        : "The pharmacy declined your transfer request.",
+    };
+    return (
+      <div
+        className="rounded-md border border-blue-200 bg-blue-50/60 p-3 space-y-2"
+        data-testid={`transfer-request-status-${notificationId}`}
+      >
+        <p className="text-sm font-medium text-gray-900">
+          Transfer request: {transferRequest.targetPharmacyName ?? "Pharmacy"}
+        </p>
+        <p className="text-sm text-gray-700">
+          {statusCopy[transferRequest.status] ??
+            `Status: ${transferRequest.status}`}
+        </p>
+      </div>
+    );
+  }
+
+  if (!candidate) return null;
+
+  return (
+    <div
+      className="rounded-md border border-blue-200 bg-blue-50/60 p-3 space-y-3"
+      data-testid="transfer-confirmation-card"
+    >
+      <p className="text-sm font-medium text-gray-900">
+        Transfer remaining item(s) to {candidate.pharmacyName}?
+      </p>
+      <p className="text-sm text-gray-700">
+        {candidate.distanceKm} km · {candidate.matchType.replace(/_/g, " ")} ·{" "}
+        {candidate.availableItemCount} of {candidate.totalItemCount} items
+        estimated available
+      </p>
+      <p className="text-xs text-gray-600" data-testid="transfer-scope-disclaimer">
+        Only the remaining unavailable item(s) will be shared with this pharmacy.
+        Your original pharmacy keeps the items it can already prepare.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          disabled={confirming}
+          onClick={onConfirm}
+          data-testid="confirm-transfer-button"
+        >
+          {confirming ? "Sending…" : "Confirm transfer request"}
+        </Button>
+        <Button size="sm" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function NearbyPharmacyResults({
   notificationId,
   lookup,
@@ -73,8 +160,8 @@ function NearbyPharmacyResults({
         className="text-xs text-gray-600"
         data-testid="nearby-pharmacy-disclaimer"
       >
-        Stock availability is estimated and may change. The prescription is not
-        transferred until you confirm in a future step.
+        Stock availability is estimated and may change. Confirm transfer when
+        you are ready to share remaining items with your chosen pharmacy.
       </p>
 
       {lookup.allItemsAvailable.length > 0 ? (
@@ -169,12 +256,36 @@ export function ShortageNotificationsPanel({
   const [lookupByNotification, setLookupByNotification] = useState<
     Record<string, NearbyPharmacyStockLookupResult>
   >({});
+  const [transferByNotification, setTransferByNotification] = useState<
+    Record<string, PatientTransferRequestView | null>
+  >({});
   const [lookupLoadingId, setLookupLoadingId] = useState<string | null>(null);
   const [selectingId, setSelectingId] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [showConfirmFor, setShowConfirmFor] = useState<string | null>(null);
 
   useEffect(() => {
     void load();
   }, [orderId]);
+
+  async function loadTransferRequests(
+    rows: PatientShortageNotificationView[],
+  ) {
+    const transferEntries: Record<string, PatientTransferRequestView | null> =
+      {};
+    await Promise.all(
+      rows
+        .filter(
+          (n) =>
+            n.patientChoice === "request_other_pharmacy" &&
+            n.status === "acknowledged",
+        )
+        .map(async (n) => {
+          transferEntries[n.id] = await getShortageTransferRequest(n.id);
+        }),
+    );
+    setTransferByNotification(transferEntries);
+  }
 
   async function load() {
     setLoading(true);
@@ -182,6 +293,7 @@ export function ShortageNotificationsPanel({
     try {
       const rows = await listOrderShortageNotifications(orderId);
       setItems(rows);
+      await loadTransferRequests(rows);
       setLoaded(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load updates.");
@@ -262,12 +374,34 @@ export function ShortageNotificationsPanel({
           },
         };
       });
+      setShowConfirmFor(notificationId);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not save pharmacy preference.",
       );
     } finally {
       setSelectingId(null);
+    }
+  }
+
+  async function confirmTransfer(notificationId: string) {
+    setConfirmingId(notificationId);
+    setError(null);
+    try {
+      const transferRequest = await confirmShortageTransferRequest(
+        notificationId,
+      );
+      setTransferByNotification((prev) => ({
+        ...prev,
+        [notificationId]: transferRequest,
+      }));
+      setShowConfirmFor(null);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not confirm transfer request.",
+      );
+    } finally {
+      setConfirmingId(null);
     }
   }
 
@@ -354,31 +488,66 @@ export function ShortageNotificationsPanel({
             {n.patientChoice === "request_other_pharmacy" &&
                 n.status === "acknowledged" ? (
               <div className="space-y-3 pt-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={lookupLoadingId === n.id}
-                  onClick={() => void findNearby(n.id)}
-                  data-testid="find-nearby-pharmacies-button"
-                >
-                  {lookupLoadingId === n.id
-                    ? "Searching…"
-                    : "Find nearby pharmacies"}
-                </Button>
-
-                {lookupByNotification[n.id] ? (
-                  <NearbyPharmacyResults
+                {transferByNotification[n.id] ? (
+                  <TransferConfirmationCard
                     notificationId={n.id}
-                    lookup={lookupByNotification[n.id]}
-                    selectingId={selectingId}
-                    onSelect={(candidate) =>
-                      void selectCandidate(n.id, candidate)}
+                    lookup={lookupByNotification[n.id] ?? {
+                      notificationId: n.id,
+                      searchRadiusKm: 0,
+                      anchorLat: 0,
+                      anchorLng: 0,
+                      allItemsAvailable: [],
+                      partialItemsAvailable: [],
+                      selectedCandidatePharmacyTenantId: null,
+                    }}
+                    transferRequest={transferByNotification[n.id]}
+                    confirming={confirmingId === n.id}
+                    onConfirm={() => void confirmTransfer(n.id)}
+                    onCancel={() => setShowConfirmFor(null)}
                   />
                 ) : (
-                  <p className="text-xs text-gray-600">
-                    Search Mediloop pharmacies near you that may stock the
-                    missing item. No transfer starts until you confirm later.
-                  </p>
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={lookupLoadingId === n.id}
+                      onClick={() => void findNearby(n.id)}
+                      data-testid="find-nearby-pharmacies-button"
+                    >
+                      {lookupLoadingId === n.id
+                        ? "Searching…"
+                        : "Find nearby pharmacies"}
+                    </Button>
+
+                    {lookupByNotification[n.id] ? (
+                      <>
+                        <NearbyPharmacyResults
+                          notificationId={n.id}
+                          lookup={lookupByNotification[n.id]}
+                          selectingId={selectingId}
+                          onSelect={(candidate) =>
+                            void selectCandidate(n.id, candidate)}
+                        />
+                        {(showConfirmFor === n.id ||
+                          lookupByNotification[n.id]
+                            .selectedCandidatePharmacyTenantId) ? (
+                          <TransferConfirmationCard
+                            notificationId={n.id}
+                            lookup={lookupByNotification[n.id]}
+                            transferRequest={null}
+                            confirming={confirmingId === n.id}
+                            onConfirm={() => void confirmTransfer(n.id)}
+                            onCancel={() => setShowConfirmFor(null)}
+                          />
+                        ) : null}
+                      </>
+                    ) : (
+                      <p className="text-xs text-gray-600">
+                        Search Mediloop pharmacies near you that may stock the
+                        missing item. Transfer starts only after you confirm.
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             ) : null}

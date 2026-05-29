@@ -557,3 +557,83 @@ export async function listPharmacyShortageNotifications(
   );
   return res.items;
 }
+
+export type TransferRequestStatus =
+  | "sent_to_target_pharmacy"
+  | "accepted_by_target_pharmacy"
+  | "rejected_by_target_pharmacy";
+
+export interface ApiPharmacyTransferRequest {
+  id: string;
+  shortageNotificationId: string;
+  prescriptionId: string;
+  sourcePharmacyTenantId: string;
+  targetPharmacyTenantId: string;
+  patientUserId: string;
+  targetInboxId: string | null;
+  status: TransferRequestStatus | string;
+  matchType: string | null;
+  distanceKm: number | null;
+  sentToTargetAt?: string | null;
+  remainingItemCount?: number;
+}
+
+export interface ApiTargetTransferItemView {
+  prescriptionItemId: string;
+  medicationName: string;
+  medicationCode: string;
+  medicationCodeSystem: string;
+  requestedQuantity: number | null;
+  reason: string | null;
+  estimatedAvailability: string | null;
+}
+
+export interface ApiTargetTransferRequestDetail {
+  transferRequest: ApiPharmacyTransferRequest;
+  patientDisplayName: string | null;
+  transferredItems: ApiTargetTransferItemView[];
+}
+
+export async function listPharmacyTransferRequests(): Promise<
+  ApiPharmacyTransferRequest[]
+> {
+  const res = await fetchJson<{ items: ApiPharmacyTransferRequest[] }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/transfer-requests`,
+  );
+  return res.items;
+}
+
+export async function getPharmacyTransferRequest(
+  transferRequestId: string,
+): Promise<ApiTargetTransferRequestDetail> {
+  return await fetchJson<ApiTargetTransferRequestDetail>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/transfer-requests/${
+      encodeURIComponent(transferRequestId)
+    }`,
+  );
+}
+
+export async function acceptPharmacyTransferRequest(
+  transferRequestId: string,
+): Promise<ApiPharmacyTransferRequest> {
+  const res = await fetchJson<{ transferRequest: ApiPharmacyTransferRequest }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/transfer-requests/${
+      encodeURIComponent(transferRequestId)
+    }/accept`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return res.transferRequest;
+}
+
+export async function rejectPharmacyTransferRequest(
+  transferRequestId: string,
+  reason?: string,
+): Promise<ApiPharmacyTransferRequest> {
+  const res = await fetchJson<{ transferRequest: ApiPharmacyTransferRequest }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/transfer-requests/${
+      encodeURIComponent(transferRequestId)
+    }/reject`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+  return res.transferRequest;
+}

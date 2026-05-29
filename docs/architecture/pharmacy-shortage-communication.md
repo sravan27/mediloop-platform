@@ -74,9 +74,57 @@ Table: `pharmacy_shortage_notifications` (migration 120)
 
 | PR | Scope |
 |----|--------|
-| PR2 | Nearby pharmacy stock finder |
+| PR2 | Nearby pharmacy stock finder (see below) |
 | PR3 | Remaining-items transfer to second pharmacy |
 | PR4 | Multi-supplier restock orchestration |
+
+## PR2 — Nearby pharmacy stock finder
+
+After a patient acknowledges `request_other_pharmacy`, they may search Mediloop pharmacies near them for estimated stock of the missing item(s).
+
+### Consent gate
+
+Lookup is allowed only when:
+
+- `patient_choice = request_other_pharmacy`
+- `status = acknowledged`
+- notification belongs to the authenticated patient
+- linked order (when present) belongs to the patient
+- shortage reason is one of: `out_of_stock`, `partial_stock`, `under_order`, `discontinued`, `unavailable`
+
+Otherwise the API returns `403 consent_required`.
+
+### Data minimization
+
+- Patient sees **estimated** availability counts only (`availableItemCount` / `missingItemCount`) — not batch quantities, supplier refs, or inventory internals.
+- **No candidate pharmacy** receives prescription, patient identity, or line details in PR2.
+- Search is read-only across active Mediloop pharmacy tenants (`tenant_type = pharmacy`, `is_active = true`).
+- Original accepting pharmacy is excluded from candidates.
+- Non-Mediloop pharmacies are **not** included in automated matching (future external suggestions: “Call to check availability” only).
+
+### APIs (patient)
+
+| Method | Path |
+|--------|------|
+| GET | `/api/patient/shortage-notifications/:notificationId/nearby-pharmacies` |
+| POST | `/api/patient/shortage-notifications/:notificationId/select-candidate` |
+
+Query params: `radiusKm` (default 10, fallback 25), `includePartial`, optional `anchorLat` / `anchorLng`.
+
+### Candidate intent storage
+
+Table: `pharmacy_shortage_transfer_candidates` (migration 121)
+
+Statuses: `suggested`, `selected_by_patient`, `expired`. Selecting a pharmacy stores **intent only** — no transfer, no notification to the candidate pharmacy.
+
+### Outbox / audit
+
+- `pharmacy.nearby_stock_lookup_performed` — audit on each lookup
+- `pharmacy.transfer_candidate.selected` — audit when patient saves preferred candidate
+
+### Transfer boundary (PR3)
+
+PR2 does **not** transfer the prescription. The original pharmacy remains responsible for the current accepted order until an explicit transfer confirmation workflow exists in PR3.
 
 ## Out of scope (PR1)
 

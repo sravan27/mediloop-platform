@@ -9,6 +9,10 @@ import {
   PharmacyShortageNotificationService,
   pharmacyShortageNotificationService,
 } from "../services/pharmacyShortageNotificationService.ts";
+import {
+  NearbyPharmacyStockFinderService,
+  nearbyPharmacyStockFinderService,
+} from "../services/nearbyPharmacyStockFinderService.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 import type {
@@ -202,6 +206,87 @@ export function respondPatientShortageNotificationHandler(
   };
 }
 
+function parseLookupQuery(ctx: Context) {
+  const url = ctx.request.url;
+  const radiusRaw = url.searchParams.get("radiusKm");
+  const includePartialRaw = url.searchParams.get("includePartial");
+  const anchorLatRaw = url.searchParams.get("anchorLat");
+  const anchorLngRaw = url.searchParams.get("anchorLng");
+
+  return {
+    radiusKm: radiusRaw != null ? Number(radiusRaw) : undefined,
+    includePartial: includePartialRaw != null
+      ? includePartialRaw !== "false"
+      : undefined,
+    anchorLat: anchorLatRaw != null ? Number(anchorLatRaw) : undefined,
+    anchorLng: anchorLngRaw != null ? Number(anchorLngRaw) : undefined,
+  };
+}
+
+export function nearbyPharmaciesForShortageHandler(
+  service: NearbyPharmacyStockFinderService = nearbyPharmacyStockFinderService,
+) {
+  return async (
+    ctx: RouterContext<
+      "/api/patient/shortage-notifications/:notificationId/nearby-pharmacies"
+    >,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const result = await service.findNearbyPharmaciesForRemainingItems(
+        actor,
+        ctx.params.notificationId ?? "",
+        parseLookupQuery(ctx),
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function selectTransferCandidateHandler(
+  service: NearbyPharmacyStockFinderService = nearbyPharmacyStockFinderService,
+) {
+  return async (
+    ctx: RouterContext<
+      "/api/patient/shortage-notifications/:notificationId/select-candidate"
+    >,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+    try {
+      const body = (await readJsonBody(ctx)) as {
+        candidatePharmacyTenantId?: string;
+      };
+      const result = await service.selectTransferCandidate(
+        actor,
+        ctx.params.notificationId ?? "",
+        body.candidatePharmacyTenantId ?? "",
+        parseLookupQuery(ctx),
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
 router.post(
   "/api/pharmacy/prescriptions/:inboxId/shortage-notifications",
   pharmacyGuard,
@@ -221,6 +306,16 @@ router.post(
   "/api/patient/shortage-notifications/:notificationId/respond",
   patientGuard,
   respondPatientShortageNotificationHandler(),
+);
+router.get(
+  "/api/patient/shortage-notifications/:notificationId/nearby-pharmacies",
+  patientGuard,
+  nearbyPharmaciesForShortageHandler(),
+);
+router.post(
+  "/api/patient/shortage-notifications/:notificationId/select-candidate",
+  patientGuard,
+  selectTransferCandidateHandler(),
 );
 
 export const pharmacyShortageNotificationRoutes = router;

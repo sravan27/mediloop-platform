@@ -11,3 +11,5 @@ export * from "./payments.ts";
 export * from "./webhookEvents.ts";
 export * from "./packaging.ts";
 export * from "./pharmacyShortageNotification.ts";
+export * from "./pharmacyShortageTransferCandidate.ts";
+export * from "./nearbyPharmacyStock.ts";

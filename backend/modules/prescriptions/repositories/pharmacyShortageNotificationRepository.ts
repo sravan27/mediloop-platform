@@ -1,11 +1,13 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
-import type { Querier } from "../../../shared/services/transaction.ts";
+import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import type {
   PatientShortageChoice,
   PatientShortageNotificationView,
   PharmacyShortageNotification,
   PharmacyShortageReason,
 } from "../types/pharmacyShortageNotification.ts";
+
+type Querier = Pick<QueryRunner, "query">;
 
 const COLUMNS = `
   id,

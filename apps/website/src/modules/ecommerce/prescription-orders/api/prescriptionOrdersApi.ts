@@ -190,3 +190,79 @@ export async function respondToShortageNotification(
   );
   return body.notification;
 }
+
+export type NearbyPharmacyMatchType =
+  | "all_items_available"
+  | "partial_items_available"
+  | "unknown_stock";
+
+export interface NearbyPharmacyCandidate {
+  pharmacyTenantId: string;
+  pharmacyName: string;
+  distanceKm: number;
+  matchType: NearbyPharmacyMatchType;
+  availableItemCount: number;
+  missingItemCount: number;
+  totalItemCount: number;
+  estimatedAvailability: "in_stock" | "partial" | "unknown";
+  addressSummary: string | null;
+  openingStatus: string | null;
+  deliveryAvailable: boolean | null;
+  selectAction: "select_candidate_intent";
+}
+
+export interface NearbyPharmacyStockLookupResult {
+  notificationId: string;
+  searchRadiusKm: number;
+  anchorLat: number;
+  anchorLng: number;
+  allItemsAvailable: NearbyPharmacyCandidate[];
+  partialItemsAvailable: NearbyPharmacyCandidate[];
+  selectedCandidatePharmacyTenantId: string | null;
+}
+
+export async function findNearbyPharmaciesForShortage(
+  notificationId: string,
+  opts?: {
+    radiusKm?: number;
+    includePartial?: boolean;
+    anchorLat?: number;
+    anchorLng?: number;
+  },
+): Promise<NearbyPharmacyStockLookupResult> {
+  const params = new URLSearchParams();
+  if (opts?.radiusKm != null) params.set("radiusKm", String(opts.radiusKm));
+  if (opts?.includePartial === false) params.set("includePartial", "false");
+  if (opts?.anchorLat != null) params.set("anchorLat", String(opts.anchorLat));
+  if (opts?.anchorLng != null) params.set("anchorLng", String(opts.anchorLng));
+  const qs = params.toString();
+  return await mediloopFetchJson<NearbyPharmacyStockLookupResult>(
+    `/api/patient/shortage-notifications/${encodeURIComponent(notificationId)}/nearby-pharmacies${qs ? `?${qs}` : ""}`,
+    { method: "GET" },
+  );
+}
+
+export async function selectNearbyPharmacyCandidate(
+  notificationId: string,
+  candidatePharmacyTenantId: string,
+  opts?: {
+    radiusKm?: number;
+    includePartial?: boolean;
+    anchorLat?: number;
+    anchorLng?: number;
+  },
+): Promise<{ candidatePharmacyTenantId: string }> {
+  const params = new URLSearchParams();
+  if (opts?.radiusKm != null) params.set("radiusKm", String(opts.radiusKm));
+  if (opts?.includePartial === false) params.set("includePartial", "false");
+  if (opts?.anchorLat != null) params.set("anchorLat", String(opts.anchorLat));
+  if (opts?.anchorLng != null) params.set("anchorLng", String(opts.anchorLng));
+  const qs = params.toString();
+  return await mediloopFetchJson<{ candidatePharmacyTenantId: string }>(
+    `/api/patient/shortage-notifications/${encodeURIComponent(notificationId)}/select-candidate${qs ? `?${qs}` : ""}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ candidatePharmacyTenantId }),
+    },
+  );
+}

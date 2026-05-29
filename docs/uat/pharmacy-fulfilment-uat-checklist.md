@@ -55,7 +55,7 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 | A1.2 | Patient routes to pharmacy (default or picker) | Inbox row `received` at chosen pharmacy | [ ] | [ ] | |
 | A1.3 | Pharmacy accepts inbox | Status `accepted`; Rx `sent_to_pharmacy` | [ ] | [ ] | |
 | A1.4 | **GAP** Patient routes same Rx to a **second** pharmacy after first accepted | — | | | [ ] **Expected:** `409 already_accepted_elsewhere` — whole Rx locked to one accepting pharmacy |
-| A1.5 | **GAP** App suggests nearby pharmacies with stock for Rx lines | — | | | [ ] **Not built** |
+| A1.5 | Patient finds nearby Mediloop pharmacies with estimated stock after choosing “another pharmacy option” | Website order detail → Find nearby pharmacies | [ ] | [ ] | |
 
 ### A2 — Preparation & stock visibility
 
@@ -79,7 +79,8 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 | A3.4 | Re-assemble updates same draft | No duplicate orders for same (Rx, pharmacy) | [ ] | [ ] | |
 | A3.5 | **GAP** Choosing `transfer_remaining_to_other_pharmacy` auto-opens patient re-route UI | — | | | [ ] **Not built** — choice stored on basket only |
 | A3.6 | Patient receives notification for shortage | In-app notification with cautious copy; order detail panel | [ ] | [ ] | |
-| A3.7 | Patient responds (wait / generic / other pharmacy / cancel) | Status `acknowledged`; `request_other_pharmacy` shows future note only | [ ] | [ ] | |
+| A3.7 | Patient responds (wait / generic / other pharmacy / cancel) | Status `acknowledged`; `request_other_pharmacy` enables nearby stock finder (PR2) | [ ] | [ ] | |
+| A3.8 | Patient finds nearby pharmacies after `request_other_pharmacy` | Results grouped all vs partial; disclaimer shown; select stores intent only | [ ] | [ ] | |
 
 ### A4 — Payment (patient)
 
@@ -152,8 +153,8 @@ Not part of Rx fulfilment UAT unless explicitly testing marketplace.
 | # | Gap | Workaround for UAT |
 |---|-----|-------------------|
 | G1 | One accepting pharmacy per prescription | Test routing **before** accept; use partial basket for split intent only |
-| G2 | No nearby-pharmacy stock finder | Manual: patient calls another pharmacy; re-route only if Rx never accepted elsewhere |
-| G3 | `transfer_remaining_to_other_pharmacy` is data on basket, not automated handoff | Document pharmacist verbal/process instruction to patient |
+| G2 | ~~No nearby-pharmacy stock finder~~ | **PR2:** patient lookup after `request_other_pharmacy`; no transfer yet |
+| G3 | Prescription transfer to candidate pharmacy not automated | **PR2:** patient can select preferred candidate; **PR3:** explicit transfer confirmation |
 | G4 | No auto patient notify on OOS / restock / transfer | **PR1:** pharmacist sends shortage notification; patient responds on order detail | Manual if notification not received |
 | G5 | One supplier per B2B PO | Place multiple orders if ordering from multiple wholesalers |
 | G6 | B2B supplier orders: no payment | Procurement UAT stops at submit/receive |

@@ -406,6 +406,10 @@ export type DomainEventType =
   | "pharmacy.item_unavailable"
   | "pharmacy.order_basket_finalized"
   | "pharmacy.partial_fulfilment_created"
+  // Shortage communication (PR1) + nearby stock finder (PR2)
+  | "pharmacy.shortage_notification.sent"
+  | "pharmacy.shortage_notification.acknowledged"
+  | "pharmacy.nearby_stock_lookup_performed"
   // Stock
   | "stock.item_added"
   | "stock.item_reserved"
@@ -471,4 +475,5 @@ export type DomainAggregateType =
   | "supplier_order"
   | "package"
   | "delivery"
-  | "medication_catalog";
+  | "medication_catalog"
+  | "pharmacy_shortage_notification";

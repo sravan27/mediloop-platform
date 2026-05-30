@@ -30,6 +30,24 @@ export {
 } from "./catalogCompliance";
 
 export {
+  countCatalogProductsMatching,
+  filterAndSortCatalogProducts,
+  findCatalogProductById,
+  normalizeBrowseProduct,
+  paginateCatalogProducts,
+  uniqueCatalogBrands,
+  uniqueCatalogCategories,
+  type CatalogBrowseFilters,
+  type CatalogBrowseProduct,
+  type CatalogSortKey,
+} from "./browseLogic";
+
+export {
+  mapCatalogProductToPresentation,
+  type CatalogPresentationModel,
+} from "./presentationAdapter";
+
+export {
   DEFAULT_MEDILOOP_API_BASE,
   fetchPublicMarketplaceCatalog,
   fetchPublicMarketplaceListings,

@@ -132,7 +132,7 @@ Developer console API key creation (future) calls Mediloop backend and requires 
 | `/products` | Live public listings (pharmacy + supplier), filtered for public-safe products only |
 | `/products/[productId]` | Basic detail + placeholder for checkout phases |
 | `/categories` | Placeholder taxonomy |
-| `/cart` | Placeholder — website cart unchanged during UAT |
+| `/cart` | Marketplace-local cart (localStorage on shop subdomain); checkout/payment deferred — website cart is separate domain scope |
 | `sitemap.xml`, `robots.txt` | SEO preparation |
 
 - SEO-first product discovery

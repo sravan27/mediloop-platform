@@ -19,10 +19,11 @@ vi.mock("next/link", () => ({
 }));
 
 describe("JobsList", () => {
-  it("renders public job listings", () => {
+  it("renders migrated public job listings", () => {
     render(<JobsList />);
     expect(screen.getByTestId("careers-jobs-list")).toBeTruthy();
     expect(screen.getByText("Platform Engineer")).toBeTruthy();
     expect(screen.getByText("Pharmacy Partnerships Manager")).toBeTruthy();
+    expect(screen.getByText("Senior Full Stack Developer")).toBeTruthy();
   });
 });

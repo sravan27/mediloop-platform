@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { MarketplaceSiteFooter } from "@/components/MarketplaceSiteFooter";
 import { MarketplaceSiteHeader } from "@/components/MarketplaceSiteHeader";
+import { MarketplaceCartProvider } from "@/context/MarketplaceCartContext";
 import { getMarketplaceSiteUrl } from "@/lib/publicAppUrls";
 
 const siteUrl = getMarketplaceSiteUrl();
@@ -39,9 +40,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <MarketplaceSiteHeader />
-        {children}
-        <MarketplaceSiteFooter />
+        <MarketplaceCartProvider>
+          <MarketplaceSiteHeader />
+          {children}
+          <MarketplaceSiteFooter />
+        </MarketplaceCartProvider>
       </body>
     </html>
   );

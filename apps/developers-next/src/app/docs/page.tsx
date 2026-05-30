@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function DocsIndexPage() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16">
+    <main className="mx-auto max-w-3xl px-6 py-16" data-testid="developers-docs-page">
       <Link href="/" className="text-sm text-ml-teal-600 hover:underline">
         ← Developers home
       </Link>

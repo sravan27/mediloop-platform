@@ -1,5 +1,6 @@
 import {
   careersHomeUrl,
+  careersLoginUrl,
   dashboardUrl,
   developersDocsUrl,
   developersHomeUrl,
@@ -41,6 +42,14 @@ export function getMarketplaceHomeUrl(): string {
 
 export function getCareersHomeUrl(): string {
   return careersHomeUrl(getWebsitePublicAppUrls());
+}
+
+export function getDevelopersLoginUrl(): string {
+  return developersLoginUrl(getWebsitePublicAppUrls());
+}
+
+export function getCareersLoginUrl(): string {
+  return careersLoginUrl(getWebsitePublicAppUrls());
 }
 
 export function getDashboardBaseUrl(): string {

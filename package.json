@@ -10,12 +10,16 @@
     "dev:dashboard": "npm run dev --workspace=@mediloop/dashboard",
     "dev:website": "npm run dev --workspace=@mediloop/website",
     "dev:developers-next": "npm run dev --workspace=@mediloop/developers-next",
+    "dev:careers": "npm run dev --workspace=@mediloop/careers",
     "build:dashboard": "npm run build --workspace=@mediloop/dashboard",
     "build:website": "npm run build --workspace=@mediloop/website",
     "build:developers-next": "npm run build --workspace=@mediloop/developers-next",
+    "build:careers": "npm run build --workspace=@mediloop/careers",
     "test:public-app-urls": "npm run test --workspace=@mediloop/public-app-urls",
+    "test:public-supabase-auth": "npm run test --workspace=@mediloop/public-supabase-auth",
     "test:website": "npm run test --workspace=@mediloop/website",
     "test:developers-next": "npm run test --workspace=@mediloop/developers-next",
+    "test:careers": "npm run test --workspace=@mediloop/careers",
     "test:dashboard": "npm run test --workspace=@mediloop/dashboard",
     "lint:dashboard": "npm run lint --workspace=@mediloop/dashboard"
   }

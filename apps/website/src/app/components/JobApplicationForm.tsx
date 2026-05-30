@@ -15,6 +15,10 @@ import { projectId, publicAnonKey } from "../utils/supabase/client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { useNavigate } from "react-router-dom";
 import confetti from "canvas-confetti";
+import {
+  getCareersHomeUrl,
+  getCareersLoginUrl,
+} from "../../lib/publicAppUrls";
 
 interface JobApplicationFormProps {
   jobId: string;
@@ -1891,7 +1895,7 @@ export function JobApplicationForm({ jobId, jobTitle, onClose, onSuccess }: JobA
                         setShowSuccessModal(false);
                         // Set flag to redirect to candidate portal after login
                         localStorage.setItem('mediloop_post_login_action', 'candidate_portal');
-                        navigate('/recruitment/login');
+                        window.location.href = getCareersLoginUrl();
                       }}
                       className="flex-1 bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white rounded-xl py-6"
                     >
@@ -1901,7 +1905,7 @@ export function JobApplicationForm({ jobId, jobTitle, onClose, onSuccess }: JobA
                     <Button
                       onClick={() => {
                         setShowSuccessModal(false);
-                        navigate('/careers');
+                        window.location.href = getCareersHomeUrl();
                       }}
                       variant="outline"
                       className="flex-1 border-gray-300 text-gray-700 hover:bg-gray-50 rounded-xl py-6"
@@ -1914,7 +1918,7 @@ export function JobApplicationForm({ jobId, jobTitle, onClose, onSuccess }: JobA
                     <Button
                       onClick={() => {
                         setShowSuccessModal(false);
-                        navigate('/careers');
+                        window.location.href = getCareersHomeUrl();
                       }}
                       className="flex-1 bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white rounded-xl py-6"
                     >
@@ -1926,7 +1930,7 @@ export function JobApplicationForm({ jobId, jobTitle, onClose, onSuccess }: JobA
                         setShowSuccessModal(false);
                         // Set flag to redirect to candidate portal after login
                         localStorage.setItem('mediloop_post_login_action', 'candidate_portal');
-                        navigate('/recruitment/login');
+                        window.location.href = getCareersLoginUrl();
                       }}
                       variant="outline"
                       className="flex-1 border-gray-300 text-gray-700 hover:bg-gray-50 rounded-xl py-6"

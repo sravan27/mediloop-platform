@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+import { getCareersLoginUrl } from "../../lib/publicAppUrls";
 
 const hrTeamImageUrl = "https://images.unsplash.com/photo-1559523182-a284c3fb7cff?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBociUyMHRlYW0lMjBvZmZpY2V8ZW58MXx8fHwxNzY1NjYyODU3fDA&ixlib=rb-4.1.0&q=80&w=1080";
 
@@ -319,7 +320,9 @@ export function HRAuthPage() {
                         <div className="text-xs text-gray-500">
                           Not an HR staff member?{" "}
                           <button
-                            onClick={() => navigate('/recruitment/login')}
+                            onClick={() => {
+                              window.location.href = getCareersLoginUrl();
+                            }}
                             className="text-teal-600 hover:underline"
                           >
                             Candidate Login

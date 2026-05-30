@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   careersHomeUrl,
+  careersLoginUrl,
   dashboardUrl,
   developersDocsUrl,
   developersLoginUrl,
@@ -47,8 +48,12 @@ describe("cross-app link helpers", () => {
     expect(marketplaceHomeUrl(defaults)).toBe("http://localhost:3001/#/products");
   });
 
-  it("careers falls back to website hash route", () => {
-    expect(careersHomeUrl(defaults)).toBe("http://localhost:3001/#/careers");
+  it("careers uses dedicated app by default", () => {
+    expect(careersHomeUrl(defaults)).toBe("http://localhost:3005");
+  });
+
+  it("careers login URL", () => {
+    expect(careersLoginUrl(defaults)).toBe("http://localhost:3005/login");
   });
 
   it("developers supplier API docs URL", () => {

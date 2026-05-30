@@ -9,8 +9,8 @@ export const DEFAULT_PUBLIC_APP_URLS = {
   developers: "http://localhost:3003",
   /** Until marketplace app exists, defaults to website origin (/#/products fallback). */
   marketplace: "http://localhost:3001",
-  /** Until careers app exists, defaults to website origin (/#/careers fallback). */
-  careers: "http://localhost:3001",
+  /** Until careers app exists at localhost:3005, same as website for hash fallback when unset. */
+  careers: "http://localhost:3005",
 } as const;
 
 export type PublicAppKey = keyof typeof DEFAULT_PUBLIC_APP_URLS;
@@ -109,4 +109,11 @@ export const DEVELOPERS_LOGIN_PATH = "/login";
 
 export function developersLoginUrl(urls: PublicAppUrls): string {
   return `${developersHomeUrl(urls)}${DEVELOPERS_LOGIN_PATH}`;
+}
+
+/** Candidate login on careers public app. */
+export const CAREERS_LOGIN_PATH = "/login";
+
+export function careersLoginUrl(urls: PublicAppUrls): string {
+  return `${stripTrailingSlash(urls.careers)}${CAREERS_LOGIN_PATH}`;
 }

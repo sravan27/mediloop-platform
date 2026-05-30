@@ -38,12 +38,32 @@ export default async function JobDetailPage({
       </Link>
       <h1 className="mt-4 text-3xl font-semibold text-gray-900">{job.title}</h1>
       <p className="mt-2 text-sm text-gray-500">
-        {job.department} · {job.location}
+        {job.department} · {job.location} · {job.type}
       </p>
       <p className="mt-6 text-gray-700">{job.summary}</p>
+
+      <section className="mt-8 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">About the role</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+            {job.aboutRole.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">Requirements</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+            {job.requirements.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
       <p className="mt-8 rounded-lg border border-dashed border-gray-300 bg-white p-6 text-sm text-gray-600">
-        Application form placeholder — apply workflow and Neon HR backend are
-        planned for a follow-up PR.
+        Full application workflow remains on the marketing website during transition.
+        Sign in to track applications when the Neon HR backend is connected.
       </p>
       <Link
         href="/login?returnTo=/candidate/applications"

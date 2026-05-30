@@ -62,19 +62,27 @@ const PartnerApplicationFormPage = lazy(() =>
     default: m.PartnerApplicationFormPage,
   })),
 );
-const DeveloperDocsPage = lazy(() =>
-  import("./components/developers/DeveloperDocsPage").then((m) => ({
-    default: m.DeveloperDocsPage,
+const DevelopersTransitionPage = lazy(() =>
+  import("./components/PublicAppTransitionPage").then((m) => ({
+    default: m.DevelopersTransitionPage,
   })),
 );
 const WhyWeCarePage = lazy(() => import('./components/WhyWeCarePage').then(m => ({ default: m.WhyWeCarePage })));
 const WhyMedloopPage = lazy(() => import('./components/WhyMedloopPage').then(m => ({ default: m.WhyMedloopPage })));
 const AboutUsPage = lazy(() => import('./components/AboutUsPage').then(m => ({ default: m.AboutUsPage })));
-const CareersPage = lazy(() => import('./components/CareersPage').then(m => ({ default: m.CareersPage })));
+const CareersTransitionPage = lazy(() =>
+  import("./components/PublicAppTransitionPage").then((m) => ({
+    default: m.CareersTransitionPage,
+  })),
+);
 const CulturePage = lazy(() => import('./components/CulturePage').then(m => ({ default: m.CulturePage })));
 const BlogPage = lazy(() => import('./components/BlogPage').then(m => ({ default: m.BlogPage })));
 const ArticlePage = lazy(() => import('./components/ArticlePage').then(m => ({ default: m.ArticlePage })));
-const JobDetailsPage = lazy(() => import('./components/JobDetailsPage').then(m => ({ default: m.JobDetailsPage })));
+const JobDetailsTransitionPage = lazy(() =>
+  import("./components/PublicAppTransitionPage").then((m) => ({
+    default: m.JobDetailsTransitionPage,
+  })),
+);
 const JobApplicationPage = lazy(() => import('./components/JobApplicationPage').then(m => ({ default: m.JobApplicationPage })));
 const SafetyPage = lazy(() => import('./components/SafetyPage').then(m => ({ default: m.SafetyPage })));
 const GuidelinesPage = lazy(() => import('./components/GuidelinesPage').then(m => ({ default: m.GuidelinesPage })));
@@ -280,17 +288,17 @@ export default function App() {
                 <Route path="/for-organizations" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ForHealthOrganizationsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/become-partner" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><BecomeAPartnerPage /></PublicPageLayout></Suspense>} />
                 <Route path="/become-partner/apply" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PartnerApplicationFormPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/getting-started" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/authentication" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/catalog-import" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/marketplace-publishing" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/api-keys" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/errors" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/changelog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/sandbox" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/webhooks" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DeveloperDocsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/getting-started" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/authentication" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/catalog-import" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/marketplace-publishing" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/api-keys" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/errors" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/changelog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/sandbox" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/webhooks" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/supplier-portal" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><SupplierPortalEntryPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/pharmacy-solutions" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PharmacySolutionsGatewayPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/clinics-hospitals" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ClinicsHospitalsGatewayPage /></PublicPageLayout></Suspense>} />
@@ -298,11 +306,11 @@ export default function App() {
                 <Route path="/why-we-care" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><WhyWeCarePage /></PublicPageLayout></Suspense>} />
                 <Route path="/why-mediloop" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><WhyMedloopPage /></PublicPageLayout></Suspense>} />
                 <Route path="/about-us" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><AboutUsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/careers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><CareersPage /></PublicPageLayout></Suspense>} />
+                <Route path="/careers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><CareersTransitionPage /></PublicPageLayout></Suspense>} />
                 <Route path="/culture" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><CulturePage /></PublicPageLayout></Suspense>} />
                 <Route path="/blog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><BlogPage /></PublicPageLayout></Suspense>} />
                 <Route path="/blog/:slug" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ArticlePage /></PublicPageLayout></Suspense>} />
-                <Route path="/jobs/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><JobDetailsPage /></PublicPageLayout></Suspense>} />
+                <Route path="/jobs/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><JobDetailsTransitionPage /></PublicPageLayout></Suspense>} />
                 <Route path="/jobs/:id/apply" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><JobApplicationPage /></PublicPageLayout></Suspense>} />
                 <Route path="/safety" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><SafetyPage /></PublicPageLayout></Suspense>} />
                 <Route path="/guidelines" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><GuidelinesPage /></PublicPageLayout></Suspense>} />

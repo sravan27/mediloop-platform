@@ -302,4 +302,5 @@ Not wired in this PR — documented for post-UAT automation.
 | 2026-05-28 | `@mediloop/public-app-urls`, website + developers-next link boundaries |
 | 2026-05-28 | `@mediloop/public-supabase-auth`, developers + careers Supabase login foundation |
 | 2026-05-28 | Developer + careers page migration to dedicated apps; website transition CTAs |
+| 2026-05-30 | Public app content migration — marketplace browse/detail, careers job content, developer doc test coverage |
 | 2026-05-28 | Marketplace app foundation (`apps/marketplace`); website `/products` transition CTAs |

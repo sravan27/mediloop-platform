@@ -65,4 +65,42 @@ describe("DeveloperDocView", () => {
       "http://localhost:3003/login",
     );
   });
+
+  it("renders catalog import docs with code examples", () => {
+    const page = getDocPage(["supplier-api", "catalog-import"]);
+    render(
+      <DeveloperDocView
+        page={page}
+        slug={["supplier-api", "catalog-import"]}
+        loginUrl="http://localhost:3003/login"
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Catalog import API" })).toBeTruthy();
+    expect(screen.getByText(/Sample payload/)).toBeTruthy();
+  });
+
+  it("renders changelog release notes", () => {
+    const page = getDocPage(["changelog"]);
+    render(
+      <DeveloperDocView
+        page={page}
+        slug={["changelog"]}
+        loginUrl="http://localhost:3003/login"
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Developer changelog" })).toBeTruthy();
+    expect(screen.getByText(/Supplier marketplace publishing foundation/)).toBeTruthy();
+  });
+
+  it("renders authentication docs under supplier API path", () => {
+    const page = getDocPage(["supplier-api", "authentication"]);
+    render(
+      <DeveloperDocView
+        page={page}
+        slug={["supplier-api", "authentication"]}
+        loginUrl="http://localhost:3003/login"
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Authentication" })).toBeTruthy();
+  });
 });

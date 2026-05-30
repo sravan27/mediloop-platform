@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
-import { ProductsBrowse } from "@/components/ProductsBrowse";
+import { ProductsCatalogBrowse } from "@/components/ProductsCatalogBrowse";
 import { loadPublicProducts } from "@/lib/products";
 import { getMarketplaceSiteUrl } from "@/lib/publicAppUrls";
 
@@ -31,7 +31,7 @@ export default async function ProductsPage() {
       </div>
 
       <section className="mt-10" aria-label="Product listings">
-        <ProductsBrowse products={products} />
+        <ProductsCatalogBrowse products={products} />
       </section>
 
       <p className="mt-8 text-xs text-gray-500">

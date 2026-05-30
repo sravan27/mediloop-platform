@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { MarketplaceCartView } from "@/components/MarketplaceCartView";
 
 export const metadata: Metadata = {
   title: "Cart",
-  description: "Marketplace cart placeholder — checkout remains on website during transition.",
+  description: "Marketplace cart — checkout deferred to a later phase.",
   alternates: {
     canonical: "/cart",
   },
@@ -14,23 +14,13 @@ export default function CartPage() {
     <main className="mx-auto max-w-3xl px-6 py-12">
       <h1 className="text-3xl font-semibold text-gray-900">Cart</h1>
       <p className="mt-3 text-base text-gray-600">
-        Cart and checkout migration is out of scope for this foundation PR. Existing
-        website cart flows remain unchanged during UAT.
+        Marketplace cart state is stored on shop.mediloop.com. Checkout, payment, and prescription
+        fulfilment flows remain unchanged on the operational stack.
       </p>
 
-      <div
-        className="mt-8 rounded-lg border border-dashed border-gray-300 bg-white p-8 text-sm text-gray-600"
-        data-testid="marketplace-cart-placeholder"
-      >
-        Your cart will appear here once checkout is migrated to the marketplace app.
+      <div className="mt-8">
+        <MarketplaceCartView />
       </div>
-
-      <Link
-        href="/products"
-        className="mt-6 inline-flex text-sm text-ml-teal-600 hover:underline"
-      >
-        Continue browsing products
-      </Link>
     </main>
   );
 }

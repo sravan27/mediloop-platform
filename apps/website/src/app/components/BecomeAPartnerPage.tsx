@@ -4,12 +4,15 @@ import { Card } from "./ui/card";
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { useLanguage } from "../contexts/LanguageContext";
 import { buildSupplierPortalLoginUrl } from "../../lib/navigation/providerNav";
-
-const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "http://localhost:3000";
+import {
+  getDashboardBaseUrl,
+  getDevelopersSupplierApiDocsUrl,
+} from "../../lib/publicAppUrls";
 
 export function BecomeAPartnerPage() {
   const { t } = useLanguage();
-  const supplierLoginUrl = buildSupplierPortalLoginUrl(DASHBOARD_URL);
+  const supplierLoginUrl = buildSupplierPortalLoginUrl(getDashboardBaseUrl());
+  const apiDocsUrl = getDevelopersSupplierApiDocsUrl();
   
   const partnerTypes = [
     {
@@ -321,14 +324,18 @@ export function BecomeAPartnerPage() {
                 ))}
               </div>
               <Button
+                asChild
                 className="mt-8 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white px-8 py-6 rounded-xl"
-                onClick={() => {
-                  window.location.href = "#/developers/supplier-api";
-                }}
-                data-testid="become-partner-api-docs-link"
               >
-                View API Documentation
-                <ArrowRight className="ml-2 w-5 h-5" />
+                <a
+                  href={apiDocsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="become-partner-api-docs-link"
+                >
+                  View API Documentation
+                  <ArrowRight className="ml-2 w-5 h-5 inline" />
+                </a>
               </Button>
             </div>
             <div className="relative">

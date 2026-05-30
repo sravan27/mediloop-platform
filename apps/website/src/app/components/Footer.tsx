@@ -2,17 +2,21 @@ import { Facebook, Twitter, Instagram, Linkedin, CreditCard, Shield, Heart } fro
 import mediloopLogo from "figma:asset/d42e637aed9b95bedc02c3e1d6cca97f04e824fc.png";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { useLanguage } from "../contexts/LanguageContext";
+import {
+  getCareersHomeUrl,
+  getDevelopersHomeUrl,
+} from "../../lib/publicAppUrls";
 
 export function Footer() {
   const { t } = useLanguage();
 
   const companyLinks = [
     { label: t('footer.aboutUs'), href: "#/about-us" },
-    { label: t('footer.careers'), href: "#/careers" },
+    { label: t('footer.careers'), href: getCareersHomeUrl(), external: true, testId: "footer-careers-link" },
     { label: t('footer.press'), href: "#/press" },
     { label: t('footer.blog'), href: "#/blog" },
     { label: t('footer.rewards'), href: "#/rewards" },
-    { label: "Developers", href: "#/developers" }
+    { label: "Developers", href: getDevelopersHomeUrl(), external: true, testId: "footer-developers-link" }
   ];
 
   const supportLinks = [
@@ -114,7 +118,11 @@ export function Footer() {
               {companyLinks.map((link, index) => (
                 <li key={index}>
                   <a 
-                    href={link.href} 
+                    href={link.href}
+                    {...(link.external
+                      ? { target: "_blank", rel: "noopener noreferrer" }
+                      : {})}
+                    data-testid={"testId" in link ? link.testId : undefined}
                     className="text-sm text-gray-400 hover:text-teal-400 transition-colors"
                   >
                     {link.label}

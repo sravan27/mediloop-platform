@@ -30,6 +30,7 @@ dist-ssr
 .env
 *.env
 .env.*
+!.env.example
 auth-backend/.env
 
 *.ps1

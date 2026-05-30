@@ -12,10 +12,17 @@ vi.mock("../contexts/LanguageContext", () => ({
 }));
 
 describe("Footer", () => {
-  it("includes Developers link in footer navigation", () => {
+  it("includes Developers link pointing to developers app URL", () => {
     render(<Footer />);
-    const link = screen.getByText("Developers").closest("a");
-    expect(link?.getAttribute("href")).toBe("#/developers");
+    const link = screen.getByTestId("footer-developers-link");
+    expect(link.getAttribute("href")).toBe("http://localhost:3003");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("includes Careers link using configured careers URL", () => {
+    render(<Footer />);
+    const link = screen.getByTestId("footer-careers-link");
+    expect(link.getAttribute("href")).toBe("http://localhost:3001/#/careers");
   });
 });
 

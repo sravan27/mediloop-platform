@@ -1,7 +1,6 @@
 /* @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { BecomeAPartnerPage } from "./BecomeAPartnerPage";
 
 vi.mock("../contexts/LanguageContext", () => ({
@@ -13,11 +12,13 @@ vi.mock("../../lib/navigation/providerNav", () => ({
 }));
 
 describe("BecomeAPartnerPage", () => {
-  it("API documentation CTA points to supplier API docs", async () => {
-    const user = userEvent.setup();
+  it("API documentation CTA points to developers app supplier API docs", () => {
     render(<BecomeAPartnerPage />);
-    await user.click(screen.getByTestId("become-partner-api-docs-link"));
-    expect(window.location.href.includes("#/developers/supplier-api")).toBe(true);
+    const link = screen.getByTestId("become-partner-api-docs-link");
+    expect(link.getAttribute("href")).toBe(
+      "http://localhost:3003/docs/supplier-api",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
   });
 });
 

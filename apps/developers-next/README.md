@@ -21,4 +21,6 @@ npm run build:developers-next
 
 ## Architecture
 
-See [nextjs-public-app-migration-plan.md](../../docs/architecture/nextjs-public-app-migration-plan.md).
+See [nextjs-public-app-migration-plan.md](../../docs/architecture/nextjs-public-app-migration-plan.md) and [public-app-subdomain-strategy.md](../../docs/architecture/public-app-subdomain-strategy.md).
+
+Cross-app links use `@mediloop/public-app-urls` — configure via `.env` (see `.env.example`).

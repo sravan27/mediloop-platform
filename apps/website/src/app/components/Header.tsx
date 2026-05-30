@@ -63,8 +63,12 @@ import {
   buildProviderNavItems,
   type ProviderNavItemId,
 } from "../../lib/navigation/providerNav";
-
-const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "http://localhost:3000";
+import {
+  getCareersHomeUrl,
+  getDashboardLoginUrl,
+  getDashboardSignupUrl,
+  getMarketplaceHomeUrl,
+} from "../../lib/publicAppUrls";
 
 export function Header() {
   const { isAuthenticated, user, logout, switchRole } = useAuth();
@@ -315,7 +319,7 @@ export function Header() {
                                 <h3 className="text-2xl text-gray-900">Browse All Products</h3>
                                 <p className="text-gray-600">Explore our complete catalog</p>
                                 <Button 
-                                  onClick={() => window.location.href = "#/products"}
+                                  onClick={() => { window.location.href = getMarketplaceHomeUrl(); }}
                                   className="bg-teal-600 hover:bg-teal-700 text-white mt-4"
                                 >
                                   View All Products
@@ -595,13 +599,13 @@ export function Header() {
                   <Button 
                     variant="ghost" 
                     className="text-gray-700 hover:text-teal-600 hover:bg-teal-50 text-base"
-                    onClick={() => window.location.href = `${DASHBOARD_URL}/login`}
+                    onClick={() => window.location.href = getDashboardLoginUrl()}
                   >
                     {t('common.login')}
                   </Button>
                   <Button 
                     className="bg-teal-600 hover:bg-teal-700 text-white px-6 py-2.5 rounded-xl"
-                    onClick={() => window.location.href = `${DASHBOARD_URL}/signup`}
+                    onClick={() => window.location.href = getDashboardSignupUrl()}
                   >
                     {t('common.getStarted')}
                   </Button>
@@ -615,7 +619,7 @@ export function Header() {
         {mobileMenuOpen && (
           <div className="lg:hidden py-4 border-t border-gray-100">
             <div className="flex flex-col space-y-4">
-              <a href="#/products" className="text-gray-700 font-medium">{t('nav.products')}</a>
+              <a href={getMarketplaceHomeUrl()} className="text-gray-700 font-medium">{t('nav.products')}</a>
               <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 pt-2">
                 {t('nav.solutions')}
               </p>
@@ -637,7 +641,7 @@ export function Header() {
                 </a>
               ))}
               <a href="#/blog" className="text-gray-700 font-medium">Blog</a>
-              <a href="#/careers" className="text-gray-700 font-medium">{t('nav.careers')}</a>
+              <a href={getCareersHomeUrl()} className="text-gray-700 font-medium">{t('nav.careers')}</a>
               <a href="#/about" className="text-gray-700 font-medium">{t('nav.about')}</a>
               <a href="#/rewards" className="text-gray-700 font-medium">Rewards</a>
               <a href="#/contact" className="text-gray-700 font-medium">{t('nav.contact')}</a>
@@ -651,13 +655,13 @@ export function Header() {
                     <Button 
                       variant="ghost" 
                       className="justify-start text-gray-700"
-                      onClick={() => window.location.href = `${DASHBOARD_URL}/login`}
+                      onClick={() => window.location.href = getDashboardLoginUrl()}
                     >
                       Log in
                     </Button>
                     <Button 
                       className="bg-teal-600 hover:bg-teal-700 text-white"
-                      onClick={() => window.location.href = `${DASHBOARD_URL}/signup`}
+                      onClick={() => window.location.href = getDashboardSignupUrl()}
                     >
                       Get Started
                     </Button>

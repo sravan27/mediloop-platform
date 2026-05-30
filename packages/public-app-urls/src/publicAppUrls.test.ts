@@ -6,6 +6,8 @@ import {
   developersDocsUrl,
   developersLoginUrl,
   marketplaceHomeUrl,
+  marketplaceProductsUrl,
+  marketplaceProductUrl,
   resolvePublicAppUrls,
 } from "./resolve";
 
@@ -44,8 +46,21 @@ describe("resolvePublicAppUrls", () => {
 describe("cross-app link helpers", () => {
   const defaults = resolvePublicAppUrls({});
 
-  it("marketplace falls back to website hash route", () => {
-    expect(marketplaceHomeUrl(defaults)).toBe("http://localhost:3001/#/products");
+  it("marketplace uses dedicated app by default", () => {
+    expect(marketplaceHomeUrl(defaults)).toBe("http://localhost:3004");
+    expect(marketplaceProductsUrl(defaults)).toBe("http://localhost:3004/products");
+    expect(marketplaceProductUrl(defaults, "listing-123")).toBe(
+      "http://localhost:3004/products/listing-123",
+    );
+  });
+
+  it("marketplace falls back to website hash route when co-hosted", () => {
+    const urls = resolvePublicAppUrls({
+      VITE_MEDILOOP_MARKETPLACE_URL: "http://localhost:3001",
+      VITE_MEDILOOP_WEBSITE_URL: "http://localhost:3001",
+    });
+    expect(marketplaceHomeUrl(urls)).toBe("http://localhost:3001/#/products");
+    expect(marketplaceProductsUrl(urls)).toBe("http://localhost:3001/#/products");
   });
 
   it("careers uses dedicated app by default", () => {

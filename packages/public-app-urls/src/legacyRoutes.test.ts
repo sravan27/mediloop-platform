@@ -4,6 +4,8 @@ import {
   developersAppUrlForLegacyWebsitePath,
   legacyCareersWebsitePathToCareersPath,
   legacyDeveloperWebsitePathToDocsPath,
+  legacyMarketplaceWebsitePathToMarketplacePath,
+  marketplaceAppUrlForLegacyWebsitePath,
 } from "./legacyRoutes";
 import { DEFAULT_PUBLIC_APP_URLS } from "./resolve";
 
@@ -54,6 +56,24 @@ describe("careersAppUrlForLegacyWebsitePath", () => {
     );
     expect(careersAppUrlForLegacyWebsitePath(urls, "/jobs/platform-engineer")).toBe(
       "http://localhost:3005/jobs/platform-engineer",
+    );
+  });
+});
+
+describe("legacy marketplace routes", () => {
+  it("maps website /products paths", () => {
+    expect(legacyMarketplaceWebsitePathToMarketplacePath("/products")).toBe("/products");
+    expect(legacyMarketplaceWebsitePathToMarketplacePath("/products/abc-123")).toBe(
+      "/products/abc-123",
+    );
+  });
+
+  it("builds marketplace app URLs", () => {
+    expect(marketplaceAppUrlForLegacyWebsitePath(urls, "/products")).toBe(
+      "http://localhost:3004/products",
+    );
+    expect(marketplaceAppUrlForLegacyWebsitePath(urls, "/products/abc-123")).toBe(
+      "http://localhost:3004/products/abc-123",
     );
   });
 });

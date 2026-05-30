@@ -12,6 +12,8 @@ export {
   developersLoginUrl,
   isWebsiteHostedApp,
   marketplaceHomeUrl,
+  marketplaceProductUrl,
+  marketplaceProductsUrl,
   resolvePublicAppUrls,
   stripTrailingSlash,
 } from "./resolve";
@@ -20,4 +22,6 @@ export {
   developersAppUrlForLegacyWebsitePath,
   legacyCareersWebsitePathToCareersPath,
   legacyDeveloperWebsitePathToDocsPath,
+  legacyMarketplaceWebsitePathToMarketplacePath,
+  marketplaceAppUrlForLegacyWebsitePath,
 } from "./legacyRoutes";

@@ -1,6 +1,6 @@
 # Public app subdomain strategy
 
-**Status:** foundation — shared URL config and cross-app link boundaries (no DNS cutover, no app extraction yet).
+**Status:** foundation — marketplace app extraction in progress; shared URL config and cross-app link boundaries (no production DNS cutover yet).
 
 **Related:**
 
@@ -27,7 +27,7 @@ Prepare Mediloop for **independent public frontend apps** on subdomains while:
 | Marketing website | `apps/website` | `mediloop.com` | http://localhost:3001 |
 | Operational dashboard | `apps/dashboard` | `app.mediloop.com` | http://localhost:3000 |
 | Developer platform | `apps/developers-next` → `apps/developers` | `developers.mediloop.com` | http://localhost:3003 |
-| Marketplace | `apps/marketplace` (future) | `shop.mediloop.com` | http://localhost:3004 (placeholder) |
+| Marketplace | `apps/marketplace` | `shop.mediloop.com` | http://localhost:3004 |
 | Careers | `apps/careers` | `careers.mediloop.com` | http://localhost:3005 |
 
 **Dashboard stays React SPA** — not a public SEO app.
@@ -49,6 +49,7 @@ Per-app thin wrappers:
 | Website (Vite) | `apps/website/src/lib/publicAppUrls.ts` |
 | Developers (Next) | `apps/developers-next/src/lib/publicAppUrls.ts` |
 | Careers (Next) | `apps/careers/src/lib/publicAppUrls.ts` |
+| Marketplace (Next) | `apps/marketplace/src/lib/publicAppUrls.ts` |
 
 ---
 
@@ -61,7 +62,7 @@ Both `VITE_*` (Vite) and `NEXT_PUBLIC_*` (Next.js) prefixes are supported.
 | `*_MEDILOOP_WEBSITE_URL` | Marketing site origin |
 | `*_MEDILOOP_DASHBOARD_URL` | Operational dashboard origin |
 | `*_MEDILOOP_DEVELOPERS_URL` | Developer platform origin |
-| `*_MEDILOOP_MARKETPLACE_URL` | Marketplace origin (falls back to website `/#/products`) |
+| `*_MEDILOOP_MARKETPLACE_URL` | Marketplace origin (defaults to `http://localhost:3004`) |
 | `*_MEDILOOP_CAREERS_URL` | Careers origin (defaults to `http://localhost:3005`) |
 
 **Legacy:** `VITE_DASHBOARD_URL` still maps to dashboard when `VITE_MEDILOOP_DASHBOARD_URL` is unset.
@@ -72,10 +73,11 @@ Both `VITE_*` (Vite) and `NEXT_PUBLIC_*` (Next.js) prefixes are supported.
 website     → http://localhost:3001
 dashboard   → http://localhost:3000
 developers  → http://localhost:3003
-marketplace → http://localhost:3001  (+ /#/products until app extracted)
+marketplace → http://localhost:3004
 careers     → http://localhost:3005
 ```
 
+When `*_MEDILOOP_MARKETPLACE_URL` matches the website origin, marketplace links fall back to `/#/products` for UAT compatibility.
 When `*_MEDILOOP_CAREERS_URL` matches the website origin, careers links fall back to `/#/careers` for UAT compatibility.
 
 ---
@@ -167,12 +169,14 @@ Supabase is **temporary identity** for candidates. Application records and HR Sa
 | Marketing | `apps/website` | Owns `/`, `/about-us`, partner pages |
 | Developer docs/platform | `apps/developers-next` | `/developers/*` → CTA redirect to developers app |
 | Careers / jobs | `apps/careers` | `/careers`, `/jobs/:id` → CTA redirect to careers app |
-| Marketplace / products | `apps/website` (for now) | Owns `/products` until marketplace app extraction |
+| Marketplace / products | `apps/marketplace` | `/products`, `/products/:id` → CTA redirect to marketplace app |
 | Operational | `apps/dashboard` | Login links only — no public SEO content |
 
-**SEO canonical ownership:** developer docs and changelog on `developers.mediloop.com`; careers and job listings on `careers.mediloop.com`; marketing pages on `mediloop.com`.
+**SEO canonical ownership:** developer docs and changelog on `developers.mediloop.com`; careers and job listings on `careers.mediloop.com`; public product discovery on `shop.mediloop.com` (`apps/marketplace`); marketing pages on `mediloop.com`.
 
-**Remaining extraction:** `apps/marketplace` for `/products` (next PR track).
+**Dashboard still owns** pharmacy and supplier operational marketplace publishing (listing create/update, compliance review). Checkout, Stripe marketplace payments, commission settlement, and cart migration remain future phases.
+
+**Remaining extraction:** cart/checkout migration; full product detail UX; production DNS cutover for `shop.mediloop.com`.
 
 ---
 
@@ -185,12 +189,14 @@ Supabase is **temporary identity** for candidates. Application records and HR Sa
 | Website developer docs | Developer login | `{developers}/login` |
 | Website HR pages | Candidate login | `{careers}/login` |
 | Website Become Partner | View API Documentation | `{developers}/docs/supplier-api` |
-| Website header | Products | marketplace URL or website `/#/products` |
+| Website header | Products | `{marketplace}/products` (default `http://localhost:3004/products`) |
 | Website header | Login / Sign up | `{dashboard}/login`, `/signup` |
 | Developers-next header | Mediloop.com | website URL |
 | Developers-next header | Supplier portal | dashboard URL |
 | Developers-next header | Login | `/login` (same origin) |
 | Careers header | Candidate login | `/login` (same origin) |
+| Marketplace header | Products | `/products` (same origin) |
+| Marketplace header | Mediloop.com | website URL |
 
 **Unchanged:** `apps/website` `#/developers/*` and `#/recruitment/login` routes remain for UAT until content cutover.
 
@@ -234,7 +240,7 @@ Separate subdomains allow:
 | App | When | Notes |
 |-----|------|-------|
 | Developers | After Next.js content migration | Move docs from `apps/website` |
-| Marketplace | Next.js `apps/marketplace` | Extract `/products` |
+| Marketplace | **Shipped foundation** | `/`, `/products`, product detail placeholder, `/categories`, `/cart` placeholder; live public listings API only |
 | Careers | Next.js `apps/careers` | Extract jobs; Supabase identity now, Neon HR later |
 
 ---
@@ -296,3 +302,4 @@ Not wired in this PR — documented for post-UAT automation.
 | 2026-05-28 | `@mediloop/public-app-urls`, website + developers-next link boundaries |
 | 2026-05-28 | `@mediloop/public-supabase-auth`, developers + careers Supabase login foundation |
 | 2026-05-28 | Developer + careers page migration to dedicated apps; website transition CTAs |
+| 2026-05-28 | Marketplace app foundation (`apps/marketplace`); website `/products` transition CTAs |

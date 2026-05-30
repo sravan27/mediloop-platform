@@ -1,6 +1,9 @@
 import {
   careersHomeUrl,
   developersHomeUrl,
+  marketplaceHomeUrl,
+  marketplaceProductUrl,
+  marketplaceProductsUrl,
   type PublicAppUrls,
 } from "./resolve";
 
@@ -51,4 +54,34 @@ export function careersAppUrlForLegacyWebsitePath(
   const base = careersHomeUrl(urls);
   if (path === "/") return base;
   return `${base}${path}`;
+}
+
+/** Map legacy website product routes to marketplace app paths. */
+export function legacyMarketplaceWebsitePathToMarketplacePath(
+  websitePath: string,
+): string {
+  const normalized = websitePath.replace(/^\/+/, "").replace(/\/+$/, "");
+  if (!normalized || normalized === "products") {
+    return "/products";
+  }
+  if (normalized.startsWith("products/")) {
+    const id = normalized.slice("products/".length).split("/")[0];
+    return id ? `/products/${id}` : "/products";
+  }
+  return `/${normalized}`;
+}
+
+export function marketplaceAppUrlForLegacyWebsitePath(
+  urls: PublicAppUrls,
+  websitePath: string,
+): string {
+  const path = legacyMarketplaceWebsitePathToMarketplacePath(websitePath);
+  if (path === "/products") {
+    return marketplaceProductsUrl(urls);
+  }
+  const productMatch = path.match(/^\/products\/([^/]+)$/);
+  if (productMatch?.[1]) {
+    return marketplaceProductUrl(urls, decodeURIComponent(productMatch[1]));
+  }
+  return `${marketplaceHomeUrl(urls)}${path}`;
 }

@@ -67,7 +67,7 @@ import {
   getCareersHomeUrl,
   getDashboardLoginUrl,
   getDashboardSignupUrl,
-  getMarketplaceHomeUrl,
+  getMarketplaceProductsUrl,
 } from "../../lib/publicAppUrls";
 
 export function Header() {
@@ -319,7 +319,7 @@ export function Header() {
                                 <h3 className="text-2xl text-gray-900">Browse All Products</h3>
                                 <p className="text-gray-600">Explore our complete catalog</p>
                                 <Button 
-                                  onClick={() => { window.location.href = getMarketplaceHomeUrl(); }}
+                                  onClick={() => { window.location.href = getMarketplaceProductsUrl(); }}
                                   className="bg-teal-600 hover:bg-teal-700 text-white mt-4"
                                 >
                                   View All Products
@@ -619,7 +619,7 @@ export function Header() {
         {mobileMenuOpen && (
           <div className="lg:hidden py-4 border-t border-gray-100">
             <div className="flex flex-col space-y-4">
-              <a href={getMarketplaceHomeUrl()} className="text-gray-700 font-medium">{t('nav.products')}</a>
+              <a href={getMarketplaceProductsUrl()} className="text-gray-700 font-medium">{t('nav.products')}</a>
               <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 pt-2">
                 {t('nav.solutions')}
               </p>

@@ -1,0 +1,33 @@
+{
+  "name": "@mediloop/marketplace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Next.js marketplace app for shop.mediloop.com — public product discovery",
+  "scripts": {
+    "dev": "next dev --port 3004",
+    "build": "next build",
+    "start": "next start --port 3004",
+    "lint": "next lint",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mediloop/catalog-ui": "file:../../packages/catalog-ui",
+    "@mediloop/design-tokens": "file:../../packages/design-tokens",
+    "@mediloop/public-app-urls": "file:../../packages/public-app-urls",
+    "@mediloop/public-marketplace-catalog": "file:../../packages/public-marketplace-catalog",
+    "next": "^15.3.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.12",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^22.15.21",
+    "@types/react": "^18.3.20",
+    "@types/react-dom": "^18.3.6",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.12",
+    "typescript": "^5.5.3",
+    "vitest": "^4.1.2"
+  }
+}

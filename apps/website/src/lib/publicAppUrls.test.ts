@@ -6,6 +6,7 @@ import {
   getDevelopersLoginUrl,
   getDevelopersSupplierApiDocsUrl,
   getMarketplaceHomeUrl,
+  getMarketplaceProductsUrl,
   resetWebsitePublicAppUrlsCache,
 } from "./publicAppUrls";
 
@@ -47,8 +48,9 @@ describe("website publicAppUrls", () => {
     expect(getCareersLoginUrl()).toBe("http://localhost:3005/login");
   });
 
-  it("uses marketplace website fallback", () => {
-    expect(getMarketplaceHomeUrl()).toBe("http://localhost:3001/#/products");
+  it("uses default marketplace products URL", () => {
+    expect(getMarketplaceHomeUrl()).toBe("http://localhost:3004");
+    expect(getMarketplaceProductsUrl()).toBe("http://localhost:3004/products");
   });
 
   it("uses careers website fallback", () => {

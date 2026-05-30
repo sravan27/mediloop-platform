@@ -4,10 +4,11 @@ import { Card } from "./ui/card";
 import {
   getCareersAppUrlForWebsitePath,
   getDevelopersAppUrlForWebsitePath,
+  getMarketplaceAppUrlForWebsitePath,
 } from "../../lib/legacyAppRedirects";
 
 type PublicAppTransitionProps = {
-  appName: "developers" | "careers";
+  appName: "developers" | "careers" | "marketplace";
   title: string;
   description: string;
   resolveTargetUrl: (pathname: string) => string;
@@ -84,6 +85,31 @@ export function JobDetailsTransitionPage() {
       description="Job listings and details are canonical on careers.mediloop.com. Apply and track applications from the careers app."
       resolveTargetUrl={() => getCareersAppUrlForWebsitePath(location.pathname)}
       testId="website-job-transition"
+    />
+  );
+}
+
+export function MarketplaceTransitionPage() {
+  return (
+    <PublicAppTransitionPage
+      appName="marketplace"
+      title="Products moved"
+      description="Public product discovery now lives on the dedicated marketplace app. Browse eligible OTC, wellness, and parapharmacy listings there during transition."
+      resolveTargetUrl={getMarketplaceAppUrlForWebsitePath}
+      testId="website-marketplace-transition"
+    />
+  );
+}
+
+export function ProductDetailTransitionPage() {
+  const location = useLocation();
+  return (
+    <PublicAppTransitionPage
+      appName="marketplace"
+      title="Product details moved"
+      description="Product detail pages are canonical on the marketplace app. Prescription medicines are not sold on the public storefront."
+      resolveTargetUrl={() => getMarketplaceAppUrlForWebsitePath(location.pathname)}
+      testId="website-product-detail-transition"
     />
   );
 }

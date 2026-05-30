@@ -35,7 +35,9 @@ Prepare **SEO-facing** Mediloop frontends for Next.js migration without blocking
 |-----|------|-------|
 | `apps/developers-next` | POC + Supabase auth | Public docs, `/login`, `/console` placeholder |
 | `apps/careers` | Foundation | Public jobs, candidate `/login`, account/applications placeholders |
+| `apps/marketplace` | **Shipped foundation** | Public `/products` browse, SEO routes, live listings API; cart/checkout deferred |
 | `@mediloop/public-supabase-auth` | Shared package | Browser client, sign-in/out, env helpers |
+| `@mediloop/public-marketplace-catalog` | Shared package | Public marketplace listing client + compliance filters |
 
 **Does not replace** `apps/website` developer/careers routes yet — UAT paths remain until cutover.
 
@@ -49,6 +51,7 @@ All **public** apps must share visual foundations through monorepo packages — 
 |---------|--------|----------|
 | `@mediloop/design-tokens` | **Exists** | Colors, typography scale, radius, shadows, spacing, Tailwind v3/v4 bridges |
 | `@mediloop/catalog-ui` | **Exists** | Catalog browse/detail primitives (marketplace) |
+| `@mediloop/public-marketplace-catalog` | **Exists** | Public listing fetch, mapper, compliance filters (live API only) |
 | `@mediloop/ui` | **Planned** | Buttons, cards, layouts, navigation primitives shared across public apps |
 
 **Rules:**
@@ -121,11 +124,23 @@ Developer console API key creation (future) calls Mediloop backend and requires 
 
 ### Marketplace (`shop.mediloop.com`)
 
+**Shipped foundation (`apps/marketplace`, local port 3004):**
+
+| Route | Status |
+|-------|--------|
+| `/` | Marketplace home + compliance notice |
+| `/products` | Live public listings (pharmacy + supplier), filtered for public-safe products only |
+| `/products/[productId]` | Basic detail + placeholder for checkout phases |
+| `/categories` | Placeholder taxonomy |
+| `/cart` | Placeholder — website cart unchanged during UAT |
+| `sitemap.xml`, `robots.txt` | SEO preparation |
+
 - SEO-first product discovery
-- Public-safe commerce aggregation (pharmacy + supplier listings)
+- Public-safe commerce aggregation (pharmacy + supplier listings via `GET /api/public/marketplace/listings`)
+- **No mock products as purchasable stock** in marketplace app — live API is source of truth
 - **Prescription workflows stay in dashboard/backend**
-- Operational pharmacy preparation stays in dashboard
-- Sensitive healthcare operations stay operational
+- **Dashboard still owns** pharmacy/supplier operational marketplace publishing
+- Future phases: checkout/payment, Stripe marketplace payments, commission settlement, cart migration, production DNS cutover
 
 ### Careers (`careers.mediloop.com`)
 
@@ -141,8 +156,8 @@ Developer console API key creation (future) calls Mediloop backend and requires 
 
 - Marketing, trust, partner acquisition
 - Footer **Developers** → `developers.mediloop.com`
-- `/products` eventually moves to marketplace app
-- `/careers` eventually moves to careers app
+- `/products` → transition CTA to marketplace app (canonical on `shop.mediloop.com`)
+- `/careers` → transition CTA to careers app
 
 ---
 
@@ -154,8 +169,8 @@ Strategic order (docs/SEO value + subdomain extraction first):
 |-------|-----|-----------|
 | 1 | **developers** | Docs/blog/changelog are SEO-critical; subdomain already planned; POC in this PR |
 | 2 | **website** | Core marketing; migrate page-by-page after developers pattern proven |
-| 3 | **marketplace** | Product discovery SEO; reuse `@mediloop/catalog-ui` |
-| 4 | **careers** | Job listing SEO; Supabase → Neon HR later |
+| 3 | **marketplace** | **Foundation shipped** — product discovery SEO; `@mediloop/catalog-ui` + `@mediloop/public-marketplace-catalog` |
+| 4 | **careers** | **Foundation shipped** — job listing SEO; Supabase → Neon HR later |
 | — | **dashboard** | **No Next.js** unless business needs change |
 
 Alternative phasing (marketing-first) is possible for website homepage — but developers app should lead the Next.js toolchain validation.

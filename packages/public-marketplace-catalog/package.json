@@ -1,0 +1,20 @@
+{
+  "name": "@mediloop/public-marketplace-catalog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Public marketplace listing fetch, mapping, and compliance filters for Mediloop product discovery apps",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.3",
+    "vitest": "^4.1.2"
+  }
+}

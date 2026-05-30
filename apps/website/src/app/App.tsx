@@ -88,8 +88,16 @@ const SafetyPage = lazy(() => import('./components/SafetyPage').then(m => ({ def
 const GuidelinesPage = lazy(() => import('./components/GuidelinesPage').then(m => ({ default: m.GuidelinesPage })));
 const HelpCenterPage = lazy(() => import('./components/HelpCenterPage').then(m => ({ default: m.HelpCenterPage })));
 const HelpArticlePage = lazy(() => import('./components/HelpArticlePage').then(m => ({ default: m.HelpArticlePage })));
-const ProductsPage = lazy(() => import('./components/ProductsPage').then(m => ({ default: m.ProductsPage })));
-const ProductDetailPage = lazy(() => import('./components/ProductDetailPage').then(m => ({ default: m.ProductDetailPage })));
+const MarketplaceTransitionPage = lazy(() =>
+  import("./components/PublicAppTransitionPage").then((m) => ({
+    default: m.MarketplaceTransitionPage,
+  })),
+);
+const ProductDetailTransitionPage = lazy(() =>
+  import("./components/PublicAppTransitionPage").then((m) => ({
+    default: m.ProductDetailTransitionPage,
+  })),
+);
 const MyListsPage = lazy(() => import('./components/MyListsPage').then(m => ({ default: m.MyListsPage })));
 const MyPrescriptionOrdersPage = lazy(() =>
   import('../modules/ecommerce/prescription-orders/pages/MyPrescriptionOrdersPage').then(
@@ -316,8 +324,8 @@ export default function App() {
                 <Route path="/guidelines" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><GuidelinesPage /></PublicPageLayout></Suspense>} />
                 <Route path="/help" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><HelpCenterPage /></PublicPageLayout></Suspense>} />
                 <Route path="/help/:slug" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><HelpArticlePage /></PublicPageLayout></Suspense>} />
-                <Route path="/products" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ProductsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/products/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ProductDetailPage /></PublicPageLayout></Suspense>} />
+                <Route path="/products" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><MarketplaceTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/products/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ProductDetailTransitionPage /></PublicPageLayout></Suspense>} />
                 <Route path="/my-lists" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><MyListsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/my-prescription-orders" element={<Suspense fallback={<LoadingFallback />}><MyPrescriptionOrdersPage /></Suspense>} />
                 <Route path="/prescription-orders/:orderId" element={<Suspense fallback={<LoadingFallback />}><PrescriptionOrderDetailPage /></Suspense>} />

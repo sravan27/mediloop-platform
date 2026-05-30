@@ -6,6 +6,8 @@ import {
   developersHomeUrl,
   developersLoginUrl,
   marketplaceHomeUrl,
+  marketplaceProductUrl,
+  marketplaceProductsUrl,
   resolvePublicAppUrls,
   type PublicAppUrls,
 } from "@mediloop/public-app-urls";
@@ -38,6 +40,14 @@ export function getDevelopersSupplierApiDocsUrl(): string {
 
 export function getMarketplaceHomeUrl(): string {
   return marketplaceHomeUrl(getWebsitePublicAppUrls());
+}
+
+export function getMarketplaceProductsUrl(): string {
+  return marketplaceProductsUrl(getWebsitePublicAppUrls());
+}
+
+export function getMarketplaceProductUrl(productId: string): string {
+  return marketplaceProductUrl(getWebsitePublicAppUrls(), productId);
 }
 
 export function getCareersHomeUrl(): string {

@@ -7,8 +7,8 @@ export const DEFAULT_PUBLIC_APP_URLS = {
   website: "http://localhost:3001",
   dashboard: "http://localhost:3000",
   developers: "http://localhost:3003",
-  /** Until marketplace app exists, defaults to website origin (/#/products fallback). */
-  marketplace: "http://localhost:3001",
+  /** Dedicated marketplace app — local dev on port 3004. */
+  marketplace: "http://localhost:3004",
   /** Until careers app exists at localhost:3005, same as website for hash fallback when unset. */
   careers: "http://localhost:3005",
 } as const;
@@ -76,6 +76,24 @@ export function marketplaceHomeUrl(urls: PublicAppUrls): string {
     return `${stripTrailingSlash(urls.website)}/#/products`;
   }
   return stripTrailingSlash(urls.marketplace);
+}
+
+export function marketplaceProductsUrl(urls: PublicAppUrls): string {
+  if (isWebsiteHostedApp(urls, "marketplace")) {
+    return `${stripTrailingSlash(urls.website)}/#/products`;
+  }
+  return `${stripTrailingSlash(urls.marketplace)}/products`;
+}
+
+export function marketplaceProductUrl(
+  urls: PublicAppUrls,
+  productId: string,
+): string {
+  const encoded = encodeURIComponent(productId);
+  if (isWebsiteHostedApp(urls, "marketplace")) {
+    return `${stripTrailingSlash(urls.website)}/#/products/${encoded}`;
+  }
+  return `${stripTrailingSlash(urls.marketplace)}/products/${encoded}`;
 }
 
 export function careersHomeUrl(urls: PublicAppUrls): string {

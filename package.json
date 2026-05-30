@@ -9,8 +9,10 @@
   "scripts": {
     "dev:dashboard": "npm run dev --workspace=@mediloop/dashboard",
     "dev:website": "npm run dev --workspace=@mediloop/website",
+    "dev:developers-next": "npm run dev --workspace=@mediloop/developers-next",
     "build:dashboard": "npm run build --workspace=@mediloop/dashboard",
     "build:website": "npm run build --workspace=@mediloop/website",
+    "build:developers-next": "npm run build --workspace=@mediloop/developers-next",
     "test:dashboard": "npm run test --workspace=@mediloop/dashboard",
     "test:website": "npm run test --workspace=@mediloop/website",
     "lint:dashboard": "npm run lint --workspace=@mediloop/dashboard"

@@ -65,4 +65,10 @@ describe("DeveloperDocsPage", () => {
     expect(nav).toBeTruthy();
     expect(screen.getAllByText("Marketplace publishing").length).toBeGreaterThan(0);
   });
+
+  it("links developer login to developers app /login", () => {
+    renderAt("/developers");
+    const link = screen.getByTestId("developer-docs-login-link");
+    expect(link.getAttribute("href")).toBe("http://localhost:3003/login");
+  });
 });

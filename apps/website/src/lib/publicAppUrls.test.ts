@@ -1,7 +1,9 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import {
   getCareersHomeUrl,
+  getCareersLoginUrl,
   getDashboardLoginUrl,
+  getDevelopersLoginUrl,
   getDevelopersSupplierApiDocsUrl,
   getMarketplaceHomeUrl,
   resetWebsitePublicAppUrlsCache,
@@ -36,11 +38,20 @@ describe("website publicAppUrls", () => {
     expect(getDashboardLoginUrl()).toBe("http://localhost:3000/login");
   });
 
+  it("uses careers app URL when configured separately", () => {
+    expect(getCareersHomeUrl()).toBe("http://localhost:3005");
+  });
+
+  it("uses developers and careers login URLs", () => {
+    expect(getDevelopersLoginUrl()).toBe("http://localhost:3003/login");
+    expect(getCareersLoginUrl()).toBe("http://localhost:3005/login");
+  });
+
   it("uses marketplace website fallback", () => {
     expect(getMarketplaceHomeUrl()).toBe("http://localhost:3001/#/products");
   });
 
   it("uses careers website fallback", () => {
-    expect(getCareersHomeUrl()).toBe("http://localhost:3001/#/careers");
+    expect(getCareersHomeUrl()).toBe("http://localhost:3005");
   });
 });

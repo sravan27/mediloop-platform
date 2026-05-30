@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "../utils/supabase/client";
+import { getCareersLoginUrl } from "../../lib/publicAppUrls";
 
 export default function HRLoginPage() {
   const navigate = useNavigate();
@@ -267,7 +268,9 @@ export default function HRLoginPage() {
               <div className="text-xs text-gray-500">
                 Not an HR staff member?{" "}
                 <button
-                  onClick={() => navigate('/recruitment/login')}
+                  onClick={() => {
+                    window.location.href = getCareersLoginUrl();
+                  }}
                   className="text-teal-600 hover:underline"
                 >
                   Candidate Login

@@ -28,7 +28,7 @@ Prepare Mediloop for **independent public frontend apps** on subdomains while:
 | Operational dashboard | `apps/dashboard` | `app.mediloop.com` | http://localhost:3000 |
 | Developer platform | `apps/developers-next` → `apps/developers` | `developers.mediloop.com` | http://localhost:3003 |
 | Marketplace | `apps/marketplace` (future) | `shop.mediloop.com` | http://localhost:3004 (placeholder) |
-| Careers | `apps/careers` (future) | `careers.mediloop.com` | http://localhost:3005 (placeholder) |
+| Careers | `apps/careers` | `careers.mediloop.com` | http://localhost:3005 |
 
 **Dashboard stays React SPA** — not a public SEO app.
 
@@ -48,6 +48,7 @@ Per-app thin wrappers:
 |-----|--------|
 | Website (Vite) | `apps/website/src/lib/publicAppUrls.ts` |
 | Developers (Next) | `apps/developers-next/src/lib/publicAppUrls.ts` |
+| Careers (Next) | `apps/careers/src/lib/publicAppUrls.ts` |
 
 ---
 
@@ -61,7 +62,7 @@ Both `VITE_*` (Vite) and `NEXT_PUBLIC_*` (Next.js) prefixes are supported.
 | `*_MEDILOOP_DASHBOARD_URL` | Operational dashboard origin |
 | `*_MEDILOOP_DEVELOPERS_URL` | Developer platform origin |
 | `*_MEDILOOP_MARKETPLACE_URL` | Marketplace origin (falls back to website `/#/products`) |
-| `*_MEDILOOP_CAREERS_URL` | Careers origin (falls back to website `/#/careers`) |
+| `*_MEDILOOP_CAREERS_URL` | Careers origin (defaults to `http://localhost:3005`) |
 
 **Legacy:** `VITE_DASHBOARD_URL` still maps to dashboard when `VITE_MEDILOOP_DASHBOARD_URL` is unset.
 
@@ -72,25 +73,110 @@ website     → http://localhost:3001
 dashboard   → http://localhost:3000
 developers  → http://localhost:3003
 marketplace → http://localhost:3001  (+ /#/products until app extracted)
-careers     → http://localhost:3001  (+ /#/careers until app extracted)
+careers     → http://localhost:3005
 ```
+
+When `*_MEDILOOP_CAREERS_URL` matches the website origin, careers links fall back to `/#/careers` for UAT compatibility.
 
 ---
 
-## Link boundaries (this PR)
+## Shared Supabase auth package
+
+`@mediloop/public-supabase-auth` provides browser-only helpers for public apps:
+
+- Supabase browser client factory
+- Session getter, sign-in (password + magic link), sign-out
+- Env resolution for `NEXT_PUBLIC_SUPABASE_*` and `VITE_SUPABASE_*`
+
+**Env vars (developers + careers):**
+
+| Variable | Purpose |
+|----------|---------|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key (public) |
+
+Each Next.js app wraps `@supabase/ssr` for cookie sessions in middleware and route handlers.
+
+### One shared Supabase auth project
+
+**Do not create separate Supabase auth projects for developers and careers.**
+
+Both portals use the **same** `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. One `auth.users` record can sign into either app:
+
+| Portal | Login | Default post-login redirect |
+|--------|-------|----------------------------|
+| `developers.mediloop.com` | `/login` | `/console` (or `returnTo`) |
+| `careers.mediloop.com` | `/login` | `/candidate/account` (or `returnTo`) |
+
+Sessions are **per subdomain** (each app sets its own auth cookies). Identity is **shared** — the same email/password works on both apps; a user may be a developer, a candidate, or both.
+
+**App-specific profiles** (future Supabase tables, not operational RBAC):
+
+| Table | Scope |
+|-------|--------|
+| `developer_profiles` | Developer portal preferences, console UI state |
+| `candidate_profiles` | Careers candidate display data |
+
+Supplier tenant membership, roles, and API keys stay in **Neon/backend** — never duplicated in Supabase.
+
+---
+
+## Auth boundaries (Supabase vs Neon)
+
+```text
+Supabase (public apps)              Neon / Mediloop backend
+────────────────────────            ─────────────────────────
+Identity + session only             Supplier tenant membership
+developers.mediloop.com /login      supplier_admin | supplier_staff | supplier_developer
+careers.mediloop.com /login         API key authority
+                                    Marketplace entitlements
+                                    Operational RBAC
+                                    Prescription / clinical workflows
+```
+
+**Do not store supplier tenant authority in Supabase.**  
+**Do not create API keys in Supabase.**  
+**Dashboard auth is unchanged** — operational portal stays on Mediloop backend auth.
+
+### Developers app
+
+| Area | Auth |
+|------|------|
+| `/`, `/docs/*`, `/blog`, `/changelog`, `/community`, `/events` | Public — no login |
+| `/login`, `/auth/callback` | Supabase sign-in |
+| `/account`, `/console` | Supabase session required |
+
+Console placeholder shows developer email, “Link supplier account”, and documents that API keys are managed by Neon/backend.
+
+### Careers app
+
+| Area | Auth |
+|------|------|
+| `/`, `/jobs`, `/jobs/[slug]` | Public — no login |
+| `/login`, `/auth/callback` | Supabase candidate sign-in (temporary) |
+| `/candidate/account`, `/candidate/applications` | Supabase session required |
+
+Supabase is **temporary identity** for candidates. Application records and HR SaaS operations will migrate to a Neon recruitment backend later.
+
+---
+
+## Link boundaries
 
 | Source | Link | Target |
 |--------|------|--------|
 | Website footer | Developers | `{developers}/` |
-| Website footer | Careers | website `/#/careers` or careers app |
+| Website footer | Careers | `{careers}/` (default `http://localhost:3005`) |
+| Website developer docs | Developer login | `{developers}/login` |
+| Website HR pages | Candidate login | `{careers}/login` |
 | Website Become Partner | View API Documentation | `{developers}/docs/supplier-api` |
 | Website header | Products | marketplace URL or website `/#/products` |
 | Website header | Login / Sign up | `{dashboard}/login`, `/signup` |
 | Developers-next header | Mediloop.com | website URL |
 | Developers-next header | Supplier portal | dashboard URL |
-| Developers-next header | Login | `{developers}/login` (PR2 placeholder) |
+| Developers-next header | Login | `/login` (same origin) |
+| Careers header | Candidate login | `/login` (same origin) |
 
-**Unchanged:** `apps/website` `#/developers/*` routes remain for UAT until content migration.
+**Unchanged:** `apps/website` `#/developers/*` and `#/recruitment/login` routes remain for UAT until content cutover.
 
 ---
 
@@ -101,10 +187,8 @@ Public apps (SEO, discovery)          Operational dashboard
 ────────────────────────────          ───────────────────────
 website, developers, marketplace,     app.mediloop.com
 careers                               Neon/backend RBAC
-Supabase = identity only (PR2+)       API keys, tenants, clinical flows
+Supabase = identity only              API keys, tenants, clinical flows
 ```
-
-Do **not** duplicate operational RBAC in Supabase.
 
 ---
 
@@ -135,7 +219,7 @@ Separate subdomains allow:
 |-----|------|-------|
 | Developers | After Next.js content migration | Move docs from `apps/website` |
 | Marketplace | Next.js `apps/marketplace` | Extract `/products` |
-| Careers | Next.js `apps/careers` | Extract jobs; Supabase → Neon HR later |
+| Careers | Next.js `apps/careers` | Extract jobs; Supabase identity now, Neon HR later |
 
 ---
 
@@ -177,11 +261,13 @@ Not wired in this PR — documented for post-UAT automation.
 
 ---
 
-## Deferred (out of scope)
+## Deferred (out of scope for auth foundation PR)
 
-- Supabase login (PR2)
-- Full docs migration off website
-- Marketplace / careers app extraction
+- Linking Supabase developer identity to supplier tenant (Neon `supplier_developer`)
+- API key creation from developers app
+- OAuth apps, webhooks, usage analytics
+- Real job application workflow
+- Neon HR/recruitment backend
 - DNS + production cutover
 - Deployment automation
 
@@ -192,3 +278,4 @@ Not wired in this PR — documented for post-UAT automation.
 | Date | Change |
 |------|--------|
 | 2026-05-28 | `@mediloop/public-app-urls`, website + developers-next link boundaries |
+| 2026-05-28 | `@mediloop/public-supabase-auth`, developers + careers Supabase login foundation |

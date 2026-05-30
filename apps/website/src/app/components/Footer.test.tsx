@@ -22,7 +22,8 @@ describe("Footer", () => {
   it("includes Careers link using configured careers URL", () => {
     render(<Footer />);
     const link = screen.getByTestId("footer-careers-link");
-    expect(link.getAttribute("href")).toBe("http://localhost:3001/#/careers");
+    expect(link.getAttribute("href")).toBe("http://localhost:3005");
+    expect(link.getAttribute("target")).toBe("_blank");
   });
 });
 

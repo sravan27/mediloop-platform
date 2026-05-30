@@ -15,6 +15,7 @@ import {
   EyeOff, 
   ArrowRight 
 } from "lucide-react";
+import { getCareersHomeUrl } from "../../lib/publicAppUrls";
 
 export default function RecruitmentLoginPage() {
   const navigate = useNavigate();
@@ -267,7 +268,9 @@ export default function RecruitmentLoginPage() {
                   Don't have an account?
                 </p>
                 <Button
-                  onClick={() => navigate('/careers')}
+                  onClick={() => {
+                    window.location.href = getCareersHomeUrl();
+                  }}
                   variant="outline"
                   className="w-full rounded-xl border-teal-600 text-teal-600 hover:bg-teal-50"
                 >

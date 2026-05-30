@@ -4,6 +4,8 @@ export {
   type PublicAppKey,
   type PublicAppUrls,
   careersHomeUrl,
+  careersLoginUrl,
+  CAREERS_LOGIN_PATH,
   dashboardUrl,
   developersDocsUrl,
   developersHomeUrl,

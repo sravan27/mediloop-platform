@@ -12,6 +12,7 @@ import {
   type DocLink,
   type DocPage,
 } from "./developerDocsContent";
+import { getDevelopersLoginUrl } from "../../../lib/publicAppUrls";
 
 export { DOC_LINKS, DOC_PAGES };
 
@@ -212,9 +213,21 @@ export function DeveloperDocsPage() {
 
   const isMarketplacePage =
     location.pathname === "/developers/supplier-api/marketplace-publishing";
+  const developerLoginUrl = getDevelopersLoginUrl();
 
   return (
     <div className="bg-slate-50">
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-end gap-4 px-4 py-2 text-sm md:px-6">
+          <a
+            href={developerLoginUrl}
+            className="font-medium text-teal-700 hover:underline"
+            data-testid="developer-docs-login-link"
+          >
+            Developer login
+          </a>
+        </div>
+      </div>
       <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6 md:px-6">
         <aside className="hidden w-72 shrink-0 md:block">
           <div className="sticky top-24 rounded-xl border bg-white p-4">

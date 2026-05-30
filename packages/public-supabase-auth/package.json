@@ -1,0 +1,23 @@
+{
+  "name": "@mediloop/public-supabase-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Supabase browser auth for public Mediloop apps — one auth project for developers + careers (identity/session only)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.8"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.3",
+    "vitest": "^4.1.2"
+  }
+}

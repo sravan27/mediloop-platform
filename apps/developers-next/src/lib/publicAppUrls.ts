@@ -52,6 +52,10 @@ export function getDevelopersPortalLoginUrl(): string {
   return developersLoginUrl(getDevelopersPublicAppUrls());
 }
 
+export function getCareersHomeUrl(): string {
+  return careersHomeUrl(getDevelopersPublicAppUrls());
+}
+
 export {
   careersHomeUrl,
   developersDocsUrl,

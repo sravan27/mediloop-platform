@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { CareersSiteFooter } from "@/components/CareersSiteFooter";
 import { CareersSiteHeader } from "@/components/CareersSiteHeader";
 
 const siteUrl =
@@ -39,6 +40,7 @@ export default function RootLayout({
       <body>
         <CareersSiteHeader />
         {children}
+        <CareersSiteFooter />
       </body>
     </html>
   );

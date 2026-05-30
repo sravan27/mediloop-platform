@@ -4,17 +4,8 @@ import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
 const docSections = [
   { href: "/docs/getting-started", label: "Getting started" },
   { href: "/docs/supplier-api", label: "Supplier API" },
-  { href: "/docs/supplier-api/authentication", label: "Authentication" },
-  { href: "/docs/supplier-api/api-keys", label: "API keys" },
-  { href: "/docs/supplier-api/catalog-import", label: "Catalog import" },
-  {
-    href: "/docs/supplier-api/marketplace-publishing",
-    label: "Marketplace publishing",
-  },
-  { href: "/docs/supplier-api/errors", label: "Errors" },
+  { href: "/docs/supplier-api/marketplace-publishing", label: "Marketplace publishing" },
   { href: "/docs/changelog", label: "Changelog" },
-  { href: "/docs/sandbox", label: "Sandbox (coming soon)" },
-  { href: "/docs/webhooks", label: "Webhooks (coming soon)" },
 ];
 
 export default function HomePage() {
@@ -31,8 +22,7 @@ export default function HomePage() {
             Build on Mediloop
           </h1>
           <p className="mt-4 max-w-2xl text-lg opacity-95">
-            Supplier APIs, marketplace publishing, webhooks, and integration
-            guides — future home of{" "}
+            Supplier APIs, marketplace publishing, and integration guides at{" "}
             <code className="rounded bg-white/15 px-1.5 py-0.5 text-sm">
               developers.mediloop.com
             </code>
@@ -51,17 +41,19 @@ export default function HomePage() {
             >
               Supplier API
             </Link>
+            <Link
+              href="/login"
+              className="rounded-lg border border-white/40 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/10"
+            >
+              Developer login
+            </Link>
           </div>
         </section>
 
         <section className="mt-12">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Documentation (planned routes)
-          </h2>
+          <h2 className="text-lg font-semibold text-gray-900">Documentation</h2>
           <p className="mt-1 text-sm text-gray-600">
-            Mirrors current{" "}
-            <code className="text-xs">apps/website /developers/*</code> IA.
-            Content migration is a follow-up PR.
+            Canonical developer docs — migrated from the marketing website.
           </p>
           <ul className="mt-6 grid gap-2 sm:grid-cols-2">
             {docSections.map((item) => (
@@ -77,16 +69,13 @@ export default function HomePage() {
           </ul>
         </section>
 
-        <section className="mt-12 rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
-          <p className="font-medium">Foundation only</p>
-          <p className="mt-1 text-amber-900/90">
-            This app is a Next.js proof-of-concept. Production developer docs
-            remain in <code>apps/website</code> until subdomain extraction and
-            page migration complete. Return to{" "}
-            <a href={websiteUrl} className="underline">
-              {websiteUrl}
+        <section className="mt-12 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">
+          <p>
+            Marketing pages remain on{" "}
+            <a href={websiteUrl} className="text-ml-teal-700 underline">
+              mediloop.com
             </a>
-            .
+            . Legacy <code>/developers/*</code> routes on the website redirect here during transition.
           </p>
         </section>
       </main>

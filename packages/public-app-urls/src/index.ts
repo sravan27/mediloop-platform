@@ -15,3 +15,9 @@ export {
   resolvePublicAppUrls,
   stripTrailingSlash,
 } from "./resolve";
+export {
+  careersAppUrlForLegacyWebsitePath,
+  developersAppUrlForLegacyWebsitePath,
+  legacyCareersWebsitePathToCareersPath,
+  legacyDeveloperWebsitePathToDocsPath,
+} from "./legacyRoutes";

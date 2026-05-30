@@ -26,6 +26,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 1,
     },
+    { url: `${siteUrl}/blog`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${siteUrl}/community`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${siteUrl}/events`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${siteUrl}/changelog`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     ...docPaths.map((path) => ({
       url: `${siteUrl}/docs${path}`,
       lastModified: now,

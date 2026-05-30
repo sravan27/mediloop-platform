@@ -160,6 +160,22 @@ Supabase is **temporary identity** for candidates. Application records and HR Sa
 
 ---
 
+## App ownership matrix (migration status)
+
+| Domain | Canonical app | Website during transition |
+|--------|---------------|-------------------------|
+| Marketing | `apps/website` | Owns `/`, `/about-us`, partner pages |
+| Developer docs/platform | `apps/developers-next` | `/developers/*` → CTA redirect to developers app |
+| Careers / jobs | `apps/careers` | `/careers`, `/jobs/:id` → CTA redirect to careers app |
+| Marketplace / products | `apps/website` (for now) | Owns `/products` until marketplace app extraction |
+| Operational | `apps/dashboard` | Login links only — no public SEO content |
+
+**SEO canonical ownership:** developer docs and changelog on `developers.mediloop.com`; careers and job listings on `careers.mediloop.com`; marketing pages on `mediloop.com`.
+
+**Remaining extraction:** `apps/marketplace` for `/products` (next PR track).
+
+---
+
 ## Link boundaries
 
 | Source | Link | Target |
@@ -279,3 +295,4 @@ Not wired in this PR — documented for post-UAT automation.
 |------|--------|
 | 2026-05-28 | `@mediloop/public-app-urls`, website + developers-next link boundaries |
 | 2026-05-28 | `@mediloop/public-supabase-auth`, developers + careers Supabase login foundation |
+| 2026-05-28 | Developer + careers page migration to dedicated apps; website transition CTAs |

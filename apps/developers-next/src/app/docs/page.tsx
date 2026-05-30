@@ -1,23 +1,22 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { DeveloperDocView } from "@/components/docs/DeveloperDocView";
+import { getDocPage } from "@/lib/docRoutes";
+import { getDevelopersPortalLoginUrl } from "@/lib/publicAppUrls";
 
 export const metadata: Metadata = {
   title: "Documentation",
-  description: "Mediloop developer documentation index.",
+  description:
+    "Mediloop developer documentation — supplier APIs, marketplace publishing, and integration guides.",
   alternates: { canonical: "/docs" },
 };
 
 export default function DocsIndexPage() {
+  const page = getDocPage([]);
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16" data-testid="developers-docs-page">
-      <Link href="/" className="text-sm text-ml-teal-600 hover:underline">
-        ← Developers home
-      </Link>
-      <h1 className="mt-4 text-3xl font-semibold">Developer docs</h1>
-      <p className="mt-2 text-gray-600">
-        Placeholder route — content migrates from apps/website in a follow-up
-        PR.
-      </p>
-    </main>
+    <DeveloperDocView
+      page={page}
+      slug={[]}
+      loginUrl={getDevelopersPortalLoginUrl()}
+    />
   );
 }

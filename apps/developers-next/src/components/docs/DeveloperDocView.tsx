@@ -1,98 +1,43 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { AlertTriangle, Info } from "lucide-react";
-import { Button } from "../ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
-import { cn } from "../ui/utils";
-import { Menu } from "lucide-react";
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import type { DocCallout, DocLink, DocPage } from "@/lib/developerDocsContent";
+import { DOC_LINKS } from "@/lib/developerDocsContent";
 import {
-  DOC_LINKS,
-  DOC_PAGES,
-  type DocCallout,
-  type DocLink,
-  type DocPage,
-} from "./developerDocsContent";
-import { getDevelopersLoginUrl } from "../../../lib/publicAppUrls";
+  isDocsOverview,
+  isMarketplacePublishingDoc,
+} from "@/lib/docRoutes";
+import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
 
-export { DOC_LINKS, DOC_PAGES };
-
-function useDeveloperSeo(
-  title: string,
-  description: string,
-  pathname: string,
-  keywords?: string,
-) {
-  useEffect(() => {
-    const prevTitle = document.title;
-    document.title = `${title} | Mediloop Developers`;
-
-    const metaName = "description";
-    let meta = document.querySelector(
-      `meta[name="${metaName}"]`,
-    ) as HTMLMetaElement | null;
-    const prevDescription = meta?.content ?? null;
-    if (!meta) {
-      meta = document.createElement("meta");
-      meta.setAttribute("name", metaName);
-      document.head.appendChild(meta);
-    }
-    meta.content = description;
-
-    let keywordsMeta = document.querySelector(
-      'meta[name="keywords"]',
-    ) as HTMLMetaElement | null;
-    const prevKeywords = keywordsMeta?.content ?? null;
-    if (keywords) {
-      if (!keywordsMeta) {
-        keywordsMeta = document.createElement("meta");
-        keywordsMeta.setAttribute("name", "keywords");
-        document.head.appendChild(keywordsMeta);
-      }
-      keywordsMeta.content = keywords;
-    }
-
-    let canonical = document.querySelector(
-      "link[rel='canonical']",
-    ) as HTMLLinkElement | null;
-    const prevCanonical = canonical?.href ?? null;
-    if (!canonical) {
-      canonical = document.createElement("link");
-      canonical.rel = "canonical";
-      document.head.appendChild(canonical);
-    }
-    canonical.href = `https://www.mediloop.com/#${pathname}`;
-
-    return () => {
-      document.title = prevTitle;
-      if (meta && prevDescription != null) meta.content = prevDescription;
-      if (keywordsMeta && prevKeywords != null) keywordsMeta.content = prevKeywords;
-      if (canonical && prevCanonical != null) canonical.href = prevCanonical;
-    };
-  }, [title, description, pathname, keywords]);
+function cn(...parts: Array<string | false | undefined>) {
+  return parts.filter(Boolean).join(" ");
 }
 
 function CodeBlock({ title, code }: { title: string; code: string }) {
   const [copied, setCopied] = useState(false);
-  const handleCopy = async () => {
+  async function handleCopy() {
     await navigator.clipboard.writeText(code);
     setCopied(true);
     setTimeout(() => setCopied(false), 1000);
-  };
+  }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-sm">{title}</CardTitle>
-        <Button size="sm" variant="outline" onClick={handleCopy}>
+    <div className="rounded-lg border border-gray-200 bg-white">
+      <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2">
+        <p className="text-sm font-medium text-gray-900">{title}</p>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50"
+        >
           {copied ? "Copied" : "Copy"}
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <pre className="overflow-x-auto rounded-md bg-slate-950 p-4 text-xs text-slate-100">
-          <code>{code}</code>
-        </pre>
-      </CardContent>
-    </Card>
+        </button>
+      </div>
+      <pre className="overflow-x-auto rounded-b-lg bg-slate-950 p-4 text-xs text-slate-100">
+        <code>{code}</code>
+      </pre>
+    </div>
   );
 }
 
@@ -108,11 +53,6 @@ function DocCalloutCard({ callout }: { callout: DocCallout }) {
       )}
       data-testid={`doc-callout-${callout.variant}`}
     >
-      {isWarning ? (
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden />
-      ) : (
-        <Info className="mt-0.5 h-5 w-5 shrink-0 text-sky-600" aria-hidden />
-      )}
       <div>
         <p className="font-semibold">{callout.title}</p>
         <p className="mt-1 text-sm">{callout.body}</p>
@@ -149,13 +89,13 @@ function MarketplaceFlowDiagram() {
   );
 }
 
-function DocsNav({
+export function DocsSidebar({
   links,
-  pathname,
+  activePath,
   onNavigate,
 }: {
   links: DocLink[];
-  pathname: string;
+  activePath: string;
   onNavigate?: () => void;
 }) {
   const platform = links.filter(
@@ -167,11 +107,11 @@ function DocsNav({
   const renderLink = (link: DocLink) => (
     <Link
       key={link.path}
-      to={link.path}
+      href={link.path}
       onClick={onNavigate}
       className={cn(
         "block rounded-md px-3 py-2 text-sm",
-        pathname === link.path
+        activePath === link.path
           ? "bg-slate-900 text-white"
           : "text-slate-700 hover:bg-slate-100",
       )}
@@ -181,7 +121,7 @@ function DocsNav({
   );
 
   return (
-    <nav className="space-y-4">
+    <nav className="space-y-4" data-testid="developers-docs-sidebar">
       <div className="space-y-1">{platform.map(renderLink)}</div>
       <div>
         <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -196,32 +136,28 @@ function DocsNav({
   );
 }
 
-export function DeveloperDocsPage() {
-  const location = useLocation();
+export function DeveloperDocView({
+  page,
+  slug,
+  loginUrl,
+}: {
+  page: DocPage;
+  slug: string[];
+  loginUrl: string;
+}) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-
-  const page = useMemo((): DocPage => {
-    return DOC_PAGES[location.pathname] ?? DOC_PAGES["/developers"];
-  }, [location.pathname]);
-
-  useDeveloperSeo(
-    page.title,
-    page.description,
-    location.pathname,
-    page.seoKeywords,
-  );
-
-  const isMarketplacePage =
-    location.pathname === "/developers/supplier-api/marketplace-publishing";
-  const developerLoginUrl = getDevelopersLoginUrl();
+  const activePath = slug.length ? `/docs/${slug.join("/")}` : "/docs";
+  const websiteUrl = getWebsiteHomeUrl();
+  const isMarketplace = isMarketplacePublishingDoc(slug);
+  const isOverview = isDocsOverview(slug);
 
   return (
-    <div className="bg-slate-50">
+    <div className="bg-slate-50" data-testid="developers-doc-view">
       <div className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-end gap-4 px-4 py-2 text-sm md:px-6">
           <a
-            href={developerLoginUrl}
-            className="font-medium text-teal-700 hover:underline"
+            href={loginUrl}
+            className="font-medium text-ml-teal-700 hover:underline"
             data-testid="developer-docs-login-link"
           >
             Developer login
@@ -234,41 +170,44 @@ export function DeveloperDocsPage() {
             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Developer docs
             </p>
-            <DocsNav links={DOC_LINKS} pathname={location.pathname} />
+            <DocsSidebar links={DOC_LINKS} activePath={activePath} />
           </div>
         </aside>
 
         <main className="min-w-0 flex-1">
           <div className="mb-4 md:hidden">
-            <Button
-              variant="outline"
+            <button
+              type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
+              className="rounded-md border border-gray-300 px-3 py-2 text-sm"
               data-testid="developers-mobile-nav-toggle"
             >
-              <Menu className="mr-2 h-4 w-4" />
               Toggle docs navigation
-            </Button>
+            </button>
             {mobileNavOpen ? (
               <div
                 className="mt-2 rounded-md border bg-white p-2"
                 data-testid="developers-mobile-nav"
               >
-                <DocsNav
+                <DocsSidebar
                   links={DOC_LINKS}
-                  pathname={location.pathname}
+                  activePath={activePath}
                   onNavigate={() => setMobileNavOpen(false)}
                 />
               </div>
             ) : null}
           </div>
 
-          <article className="rounded-xl border bg-white p-6">
+          <article
+            className="rounded-xl border bg-white p-6"
+            data-testid="developers-docs-page"
+          >
             <h1 className="text-3xl font-semibold tracking-tight text-slate-900">
               {page.title}
             </h1>
             <p className="mt-2 text-slate-600">{page.description}</p>
 
-            {isMarketplacePage ? <MarketplaceFlowDiagram /> : null}
+            {isMarketplace ? <MarketplaceFlowDiagram /> : null}
 
             {page.callouts?.length ? (
               <div className="mt-6 space-y-3">
@@ -280,7 +219,7 @@ export function DeveloperDocsPage() {
 
             <div className="mt-6 space-y-8">
               {page.sections.map((section) => (
-                <section key={section.heading} id={section.heading.replace(/\s+/g, "-").toLowerCase()}>
+                <section key={section.heading}>
                   <h2 className="text-xl font-semibold text-slate-900">
                     {section.heading}
                   </h2>
@@ -303,31 +242,46 @@ export function DeveloperDocsPage() {
               </div>
             ) : null}
 
-            {location.pathname === "/developers" ? (
+            {isOverview ? (
               <div className="mt-10 flex flex-wrap gap-3">
-                <Button asChild>
-                  <Link to="/become-partner">Become a partner</Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link to="/developers/supplier-api">View supplier APIs</Link>
-                </Button>
+                <a
+                  href={`${websiteUrl}/#/become-partner`}
+                  className="rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white"
+                >
+                  Become a partner
+                </a>
+                <Link
+                  href="/docs/supplier-api"
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700"
+                >
+                  View supplier APIs
+                </Link>
               </div>
             ) : null}
 
-            {isMarketplacePage ? (
+            {isMarketplace ? (
               <div
                 className="mt-10 flex flex-wrap gap-3"
                 data-testid="marketplace-related-doc-links"
               >
-                <Button asChild variant="outline">
-                  <Link to="/developers/supplier-api/catalog-import">Catalog import</Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link to="/developers/supplier-api/api-keys">API keys</Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link to="/developers/supplier-api/errors">Error reference</Link>
-                </Button>
+                <Link
+                  href="/docs/supplier-api/catalog-import"
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
+                >
+                  Catalog import
+                </Link>
+                <Link
+                  href="/docs/supplier-api/api-keys"
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
+                >
+                  API keys
+                </Link>
+                <Link
+                  href="/docs/supplier-api/errors"
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
+                >
+                  Error reference
+                </Link>
               </div>
             ) : null}
           </article>

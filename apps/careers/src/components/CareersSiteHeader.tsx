@@ -4,6 +4,12 @@ import {
   getWebsiteHomeUrl,
 } from "@/lib/publicAppUrls";
 
+const navItems = [
+  { href: "/jobs", label: "Jobs", testId: "careers-nav-jobs" },
+  { href: "/login", label: "Candidate login", testId: "careers-nav-login" },
+  { href: "/candidate/account", label: "My account", testId: "careers-nav-account" },
+];
+
 export function CareersSiteHeader() {
   const websiteUrl = getWebsiteHomeUrl();
   const developersUrl = getDevelopersHomeUrl();
@@ -21,9 +27,16 @@ export function CareersSiteHeader() {
           className="flex flex-wrap items-center gap-4 text-sm"
           data-testid="careers-site-nav"
         >
-          <Link href="/jobs" className="text-ml-teal-700 hover:underline">
-            Jobs
-          </Link>
+          {navItems.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="text-gray-600 hover:text-ml-teal-700"
+              data-testid={item.testId}
+            >
+              {item.label}
+            </Link>
+          ))}
           <a
             href={websiteUrl}
             className="text-gray-600 hover:text-ml-teal-700"
@@ -38,13 +51,6 @@ export function CareersSiteHeader() {
           >
             Developers
           </a>
-          <Link
-            href="/login"
-            className="text-ml-teal-700 hover:underline"
-            data-testid="careers-nav-login"
-          >
-            Candidate login
-          </Link>
         </nav>
       </div>
     </header>

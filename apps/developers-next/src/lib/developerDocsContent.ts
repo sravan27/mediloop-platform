@@ -27,26 +27,26 @@ export type DocPage = {
 };
 
 export const DOC_LINKS: DocLink[] = [
-  { title: "Overview", path: "/developers", sidebarSection: "platform" },
-  { title: "Getting started", path: "/developers/getting-started", sidebarSection: "platform" },
-  { title: "Supplier API overview", path: "/developers/supplier-api", sidebarSection: "supplier-api" },
-  { title: "Authentication", path: "/developers/authentication", sidebarSection: "supplier-api" },
-  { title: "API keys", path: "/developers/supplier-api/api-keys", sidebarSection: "supplier-api" },
-  { title: "Catalog import", path: "/developers/supplier-api/catalog-import", sidebarSection: "supplier-api" },
+  { title: "Overview", path: "/docs", sidebarSection: "platform" },
+  { title: "Getting started", path: "/docs/getting-started", sidebarSection: "platform" },
+  { title: "Supplier API overview", path: "/docs/supplier-api", sidebarSection: "supplier-api" },
+  { title: "Authentication", path: "/docs/supplier-api/authentication", sidebarSection: "supplier-api" },
+  { title: "API keys", path: "/docs/supplier-api/api-keys", sidebarSection: "supplier-api" },
+  { title: "Catalog import", path: "/docs/supplier-api/catalog-import", sidebarSection: "supplier-api" },
   {
     title: "Marketplace publishing",
-    path: "/developers/supplier-api/marketplace-publishing",
+    path: "/docs/supplier-api/marketplace-publishing",
     sidebarSection: "supplier-api",
   },
-  { title: "Errors", path: "/developers/supplier-api/errors", sidebarSection: "supplier-api" },
-  { title: "Changelog", path: "/developers/changelog", sidebarSection: "resources" },
-  { title: "Sandbox (coming soon)", path: "/developers/sandbox", sidebarSection: "resources" },
-  { title: "Webhooks (coming soon)", path: "/developers/webhooks", sidebarSection: "resources" },
+  { title: "Errors", path: "/docs/supplier-api/errors", sidebarSection: "supplier-api" },
+  { title: "Changelog", path: "/docs/changelog", sidebarSection: "resources" },
+  { title: "Sandbox (coming soon)", path: "/docs/sandbox", sidebarSection: "resources" },
+  { title: "Webhooks (coming soon)", path: "/docs/webhooks", sidebarSection: "resources" },
 ];
 
-// Future-ready: docs can be moved to developer.mediloop.com with same IA/paths.
+/** Canonical developer docs — owned by apps/developers-next. */
 export const DOC_PAGES: Record<string, DocPage> = {
-  "/developers": {
+  "/docs": {
     title: "Mediloop Developer Platform",
     description:
       "Build supplier marketplace, catalog, and procurement integrations with Mediloop APIs.",
@@ -70,7 +70,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/getting-started": {
+  "/docs/getting-started": {
     title: "Getting started",
     description: "Partner onboarding and first supplier API integration steps.",
     sections: [
@@ -96,7 +96,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/authentication": {
+  "/docs/supplier-api/authentication": {
     title: "Authentication",
     description: "API key model, scopes, and secure usage for supplier integrations.",
     seoKeywords: "supplier API authentication, Mediloop API keys, healthcare API security",
@@ -130,7 +130,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/supplier-api": {
+  "/docs/supplier-api": {
     title: "Supplier API overview",
     description:
       "Supplier B2B catalog and public marketplace publication APIs for pharmacy procurement and patient-facing listings.",
@@ -154,7 +154,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/supplier-api/catalog-import": {
+  "/docs/supplier-api/catalog-import": {
     title: "Catalog import API",
     description: "Idempotent B2B supplier catalog upsert — pharmacy visibility only.",
     seoKeywords: "supplier catalog import API, B2B product API, Mediloop catalog sync",
@@ -197,7 +197,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/supplier-api/marketplace-publishing": {
+  "/docs/supplier-api/marketplace-publishing": {
     title: "Supplier marketplace publishing API",
     description:
       "Publish eligible public-safe supplier catalog items to the Mediloop marketplace with entitlement and compliance gates.",
@@ -367,7 +367,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/supplier-api/api-keys": {
+  "/docs/supplier-api/api-keys": {
     title: "Supplier API keys",
     description: "Create, rotate, and revoke supplier API keys with scoped access.",
     sections: [
@@ -393,7 +393,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/supplier-api/errors": {
+  "/docs/supplier-api/errors": {
     title: "Error reference",
     description: "Supplier API error codes for catalog and marketplace endpoints.",
     sections: [
@@ -431,7 +431,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/changelog": {
+  "/docs/changelog": {
     title: "Developer changelog",
     description: "Mediloop Developer Platform API changelog.",
     sections: [
@@ -452,7 +452,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/sandbox": {
+  "/docs/sandbox": {
     title: "Sandbox (coming soon)",
     description: "Sandbox/UAT environment documentation placeholder.",
     sections: [
@@ -462,7 +462,7 @@ export const DOC_PAGES: Record<string, DocPage> = {
       },
     ],
   },
-  "/developers/webhooks": {
+  "/docs/webhooks": {
     title: "Webhooks (coming soon)",
     description: "Webhook documentation placeholder.",
     sections: [

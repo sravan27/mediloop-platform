@@ -274,9 +274,11 @@ GitHub Actions today: `backend-ci.yml` only — frontend matrix is **future work
 | PR | Scope | Status |
 |----|--------|--------|
 | PR #159 | Next.js migration plan + `developers-next` POC | **Shipped** |
-| **Supabase auth foundation** | `@mediloop/public-supabase-auth`, developers + careers login | **Shipped (this PR)** |
+| **Supabase auth foundation** | `@mediloop/public-supabase-auth`, developers + careers login | **Shipped** |
+| **Page migration** | Developer docs + careers content → dedicated apps; website CTAs | **Shipped** |
 | Public app subdomain URL config | `@mediloop/public-app-urls` link boundaries | **Shipped** |
-| **Later** | Next.js page-by-page migration per app | Planned |
+| **Next** | Marketplace app extraction foundation (`/products`) | Planned |
+| **Later** | Full website Next.js migration | Planned |
 
 > Note: PR numbering in planning docs may differ from GitHub PR numbers for pharmacy shortage work.
 
@@ -286,11 +288,13 @@ GitHub Actions today: `backend-ci.yml` only — frontend matrix is **future work
 
 ```bash
 npm install
-npm run test:public-supabase-auth
+npm run test:public-app-urls
 npm run test:developers-next
 npm run test:careers
+npm run test:website
 npm run build:developers-next
 npm run build:careers
+npm run build:website
 ```
 
 POC builds should not affect `npm run build:website` or `npm run build:dashboard`.
@@ -303,3 +307,4 @@ POC builds should not affect `npm run build:website` or `npm run build:dashboard
 |------|--------|
 | 2026-05-28 | Initial migration plan + `apps/developers-next` POC |
 | 2026-05-28 | Supabase auth foundation for developers + careers apps |
+| 2026-05-28 | Migrate developer/careers pages to dedicated apps; website transition CTAs |

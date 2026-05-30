@@ -79,5 +79,8 @@ Optional: import tokens in new code with `import { mediloopColors } from '@medil
 
 ## Related
 
+- [nextjs-public-app-migration-plan.md](./nextjs-public-app-migration-plan.md) — public app split + Next.js migration
+- [developer-platform-foundation.md](./developer-platform-foundation.md) — developer docs IA
+
 - `packages/catalog-ui` — marketplace/catalog surfaces; align with `ml-catalog-*` tokens next.
 - `docs/uat/mediloop-order-lifecycle-uat.md` — UAT routes unaffected by this PR.

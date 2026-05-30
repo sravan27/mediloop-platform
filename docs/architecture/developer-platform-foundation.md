@@ -37,7 +37,7 @@ Current public routes:
 
 The docs IA is path-stable and future-ready for migration to:
 
-- `developer.mediloop.com`
+- `developers.mediloop.com` via `apps/developers-next` (Next.js POC) — see [nextjs-public-app-migration-plan.md](./nextjs-public-app-migration-plan.md)
 
 without breaking document hierarchy or section boundaries.
 

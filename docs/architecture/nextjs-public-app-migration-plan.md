@@ -1,0 +1,277 @@
+# Next.js public app migration plan
+
+**Status:** foundation / planning (does not replace production frontends yet).
+
+**Related:**
+
+- [developer-platform-foundation.md](./developer-platform-foundation.md) — current developer docs in `apps/website`
+- [shared-design-tokens.md](./shared-design-tokens.md) — `@mediloop/design-tokens`
+- [pharmacy-shortage-future-phases.md](./pharmacy-shortage-future-phases.md) — fulfilment work continues in parallel
+
+---
+
+## Purpose
+
+Prepare **SEO-facing** Mediloop frontends for Next.js migration without blocking UAT or operational dashboard work.
+
+**Operational dashboard stays React SPA** — SEO is not a requirement there.
+
+---
+
+## Target app topology
+
+| App | Current | Target domain | Next.js target | Auth (public layer) |
+|-----|---------|---------------|----------------|---------------------|
+| `apps/website` | React (Vite) | `mediloop.com` | Migrate in place or `website-next` | Public marketing |
+| `apps/marketplace` | Routes in website (`/products`) | `shop.mediloop.com` | **New Next.js app** | Public browse; checkout TBD |
+| `apps/developers` | Routes in website (`/developers/*`) | `developers.mediloop.com` | **New Next.js app** | Supabase login (PR2); public docs without login |
+| `apps/careers` | Routes in website (careers/jobs) | `careers.mediloop.com` | **New Next.js app** | Supabase login (PR2) → Neon HR later |
+| `apps/dashboard` | React (Vite) SPA | `app.mediloop.com` | **No migration** | Mediloop backend auth |
+
+### POC in this PR
+
+`apps/developers-next` — proof-of-concept Next.js shell (homepage, metadata, sitemap/robots). **Does not replace** `apps/website` developer routes yet.
+
+---
+
+## Shared design system (avoid drift)
+
+All **public** apps must share visual foundations through monorepo packages — not copy-paste UI.
+
+| Package | Status | Contents |
+|---------|--------|----------|
+| `@mediloop/design-tokens` | **Exists** | Colors, typography scale, radius, shadows, spacing, Tailwind v3/v4 bridges |
+| `@mediloop/catalog-ui` | **Exists** | Catalog browse/detail primitives (marketplace) |
+| `@mediloop/ui` | **Planned** | Buttons, cards, layouts, navigation primitives shared across public apps |
+
+**Rules:**
+
+- Public apps (`website`, `developers`, `marketplace`, `careers`) consume tokens + `@mediloop/ui` progressively.
+- **Dashboard** may consume tokens/primitives but keeps **operational layouts independent** (sidebar, workspace shells, clinical flows).
+- Do not duplicate button/card/nav implementations per app.
+
+---
+
+## Auth boundary (critical)
+
+```text
+Supabase (public apps)          Neon / Mediloop backend
+─────────────────────          ─────────────────────────
+Identity / session             Supplier tenant membership
+Developer portal login         supplier_admin | supplier_staff | supplier_developer
+Careers candidate login        API key authority
+Community/blog comments (later) Marketplace entitlements
+                               Operational RBAC
+                               Prescription / clinical workflows
+```
+
+**Do not duplicate operational RBAC in Supabase.**
+
+| Layer | Responsibility |
+|-------|----------------|
+| **Supabase** | Public/community/developer/candidate **identity and session** only |
+| **Backend (Neon)** | Tenant membership, roles, API keys, marketplace permissions, all operational authority |
+
+Developer console API key creation (future) calls Mediloop backend and requires linked supplier tenant membership — keys are never authoritative in Supabase.
+
+---
+
+## Per-app direction
+
+### Developers (`developers.mediloop.com`)
+
+**Evolve toward:** docs · blog · changelog · events/community · API console · webhooks · integration logs.
+
+**Current docs IA** (migrating from `apps/website`):
+
+| Section | Routes |
+|---------|--------|
+| Overview | `/`, `/docs` |
+| Getting started | `/docs/getting-started` |
+| Supplier API | `/docs/supplier-api`, authentication, API keys, catalog import, marketplace publishing, errors |
+| Changelog | `/docs/changelog` |
+| Coming soon | sandbox, webhooks |
+| Future | `/blog`, `/events`, `/community`, `/console` (authenticated) |
+
+- **Public:** docs, blog, changelog, events — no login required (SEO, discovery).
+- **Protected:** `/console` — supplier membership required (PR2+).
+
+### Marketplace (`shop.mediloop.com`)
+
+- SEO-first product discovery
+- Public-safe commerce aggregation (pharmacy + supplier listings)
+- **Prescription workflows stay in dashboard/backend**
+- Operational pharmacy preparation stays in dashboard
+- Sensitive healthcare operations stay operational
+
+### Careers (`careers.mediloop.com`)
+
+**Isolated from future HR SaaS operational backend** at the public layer.
+
+| Phase | Scope |
+|-------|--------|
+| **Now (PR2+)** | Public job pages, candidate login (Supabase), profile, applications |
+| **Later** | Operational recruitment engine on Neon schema-based multi-tenant backend |
+| **Always** | Careers **public site** remains SEO/public-facing layer |
+
+### Website (`mediloop.com`)
+
+- Marketing, trust, partner acquisition
+- Footer **Developers** → `developers.mediloop.com`
+- `/products` eventually moves to marketplace app
+- `/careers` eventually moves to careers app
+
+---
+
+## Next.js migration priority
+
+Strategic order (docs/SEO value + subdomain extraction first):
+
+| Order | App | Rationale |
+|-------|-----|-----------|
+| 1 | **developers** | Docs/blog/changelog are SEO-critical; subdomain already planned; POC in this PR |
+| 2 | **website** | Core marketing; migrate page-by-page after developers pattern proven |
+| 3 | **marketplace** | Product discovery SEO; reuse `@mediloop/catalog-ui` |
+| 4 | **careers** | Job listing SEO; Supabase → Neon HR later |
+| — | **dashboard** | **No Next.js** unless business needs change |
+
+Alternative phasing (marketing-first) is possible for website homepage — but developers app should lead the Next.js toolchain validation.
+
+---
+
+## Migration strategy
+
+### Principles
+
+1. **Do not block UAT** — existing Vite apps remain production until cutover per app.
+2. **Page-by-page** — migrate routes incrementally; preserve URL paths where possible.
+3. **Preserve URLs** — use redirects from old paths during transition (`/developers/*` → developers subdomain).
+4. **Independent deployability** — each app builds and deploys separately.
+5. **Shared packages** — tokens and UI primitives, not duplicated components.
+
+### In-place vs `-next` suffix
+
+| Approach | When |
+|----------|------|
+| `apps/developers-next` → rename to `apps/developers` | **Preferred for POC** — parallel app until cutover |
+| Migrate `apps/website` in place | Only when Next.js toolchain is proven and CI updated |
+| Extract `apps/marketplace` fresh | Clean boundary from `/products` |
+
+### SEO deliverables (each public app)
+
+- `metadata` / `generateMetadata` per route
+- Canonical URLs
+- `sitemap.xml` / `robots.txt`
+- Open Graph + Twitter cards
+- Structured data (JSON-LD) where applicable — products, jobs, docs breadcrumbs
+- i18n strategy (defer full i18n until app boundary stable)
+
+### What stays unchanged during migration
+
+- `apps/dashboard` — React SPA
+- Backend APIs and Neon schema
+- Prescription / clinical / pharmacy operational flows
+- Current UAT smoke paths on existing website routes until explicit cutover
+
+---
+
+## Developer docs route mapping (website → developers app)
+
+| Current (`apps/website`) | Target (`developers.mediloop.com`) |
+|--------------------------|-------------------------------------|
+| `/developers` | `/` or `/docs` |
+| `/developers/getting-started` | `/docs/getting-started` |
+| `/developers/authentication` | `/docs/supplier-api/authentication` |
+| `/developers/supplier-api` | `/docs/supplier-api` |
+| `/developers/supplier-api/catalog-import` | `/docs/supplier-api/catalog-import` |
+| `/developers/supplier-api/marketplace-publishing` | `/docs/supplier-api/marketplace-publishing` |
+| `/developers/supplier-api/api-keys` | `/docs/supplier-api/api-keys` |
+| `/developers/supplier-api/errors` | `/docs/supplier-api/errors` |
+| `/developers/changelog` | `/docs/changelog` |
+| `/developers/sandbox` | `/docs/sandbox` (coming soon) |
+| `/developers/webhooks` | `/docs/webhooks` (coming soon) |
+
+Become Partner **View API Documentation** → `https://developers.mediloop.com/docs/supplier-api`
+
+---
+
+## Deployment (future — not required for this PR)
+
+### Subdomain routing
+
+| Host | App | Port (local dev) |
+|------|-----|------------------|
+| `mediloop.com` | website | 5173 (current Vite) |
+| `developers.mediloop.com` | developers-next → developers | 3003 |
+| `shop.mediloop.com` | marketplace | TBD |
+| `careers.mediloop.com` | careers | TBD |
+| `app.mediloop.com` | dashboard | 5174 |
+
+Local dev: use port-per-app or reverse proxy (Caddy/nginx) — no production domain required yet.
+
+### Cloud targets
+
+- **AWS** — S3 + CloudFront or Amplify per static/SSR app; ECS/Lambda for SSR if needed
+- **OVHcloud** — Object storage + CDN or Kubernetes ingress per subdomain
+- **Both** — possible split (e.g. EU data residency on OVH, global CDN on AWS)
+
+### Environment variables (pattern)
+
+| Variable | Apps | Purpose |
+|----------|------|---------|
+| `NEXT_PUBLIC_MEDILOOP_API_BASE` | developers, marketplace, careers | Backend API |
+| `NEXT_PUBLIC_SUPABASE_URL` | developers, careers | Public auth (identity only) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | developers, careers | Public auth |
+| `NEXT_PUBLIC_SITE_URL` | all public Next apps | Canonical URLs, sitemap |
+| `MEDILOOP_API_BASE` | dashboard | Operational API (existing) |
+
+**Never** put API key secrets or service role keys in `NEXT_PUBLIC_*`.
+
+### CI/CD build matrix (target)
+
+```yaml
+# Illustrative — not wired in this PR
+matrix:
+  app: [website, dashboard, developers-next, marketplace, careers]
+  include:
+    - app: dashboard
+      framework: vite
+    - app: developers-next
+      framework: nextjs
+```
+
+Each app: `npm ci` → lint → test → build → deploy artifact independently.
+
+GitHub Actions today: `backend-ci.yml` only — frontend matrix is **future work**.
+
+---
+
+## PR sequence (platform split)
+
+| PR | Scope | Status |
+|----|--------|--------|
+| **This PR** | Next.js migration plan + `developers-next` POC | In progress |
+| **PR2 (next)** | Subdomain app boundaries — extract `apps/developers`, `apps/marketplace`, `apps/careers` shells; website footer links | Planned |
+| **PR3** | Supabase login for developers + careers public apps | Planned |
+| **PR4+** | Next.js page-by-page migration per app | Planned |
+
+> Note: PR numbering in planning docs may differ from GitHub PR numbers for pharmacy shortage work.
+
+---
+
+## Verification (this PR)
+
+```bash
+npm install
+npm run build:developers-next
+```
+
+POC should build without affecting `npm run build:website` or `npm run build:dashboard`.
+
+---
+
+## Changelog
+
+| Date | Change |
+|------|--------|
+| 2026-05-28 | Initial migration plan + `apps/developers-next` POC |

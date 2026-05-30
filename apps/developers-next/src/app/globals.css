@@ -1,0 +1,10 @@
+@import "@mediloop/design-tokens/css/variables.css";
+@import "@mediloop/design-tokens/css/utilities.css";
+@import "@mediloop/design-tokens/tailwind/theme-v4.css";
+@import "tailwindcss";
+
+body {
+  font-family: var(--ml-font-sans, system-ui, sans-serif);
+  color: rgb(var(--ml-gray-900, 17 24 39));
+  background: rgb(var(--ml-gray-50, 249 250 251));
+}

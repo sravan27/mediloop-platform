@@ -34,7 +34,6 @@ import {
 import { CatalogProductCard } from "../components/CatalogProductCard";
 import { MOCK_PUBLIC_CATALOG_PRODUCTS } from "../mockPublicCatalogProducts.ts";
 import { fetchPublicMarketplaceListings } from "../publicMarketplaceListings.ts";
-import { fetchPublicMarketplaceListings } from "../publicMarketplaceListings.ts";
 import {
   countCatalogProductsMatching,
   filterAndSortCatalogProducts,

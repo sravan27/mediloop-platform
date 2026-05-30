@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
 
 const docSections = [
   { href: "/docs/getting-started", label: "Getting started" },
@@ -17,26 +18,10 @@ const docSections = [
 ];
 
 export default function HomePage() {
+  const websiteUrl = getWebsiteHomeUrl();
+
   return (
     <div className="min-h-screen" data-testid="developers-next-home">
-      <header className="border-b border-ml-teal-100 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div>
-            <p className="text-sm font-medium text-ml-teal-600">
-              Mediloop Developers
-            </p>
-            <p className="text-xs text-gray-500">Next.js POC · not production</p>
-          </div>
-          <nav className="flex gap-4 text-sm">
-            <Link href="/docs" className="text-ml-teal-700 hover:underline">
-              Docs
-            </Link>
-            <span className="text-gray-400">Blog (soon)</span>
-            <span className="text-gray-400">Login (PR2)</span>
-          </nav>
-        </div>
-      </header>
-
       <main className="mx-auto max-w-5xl px-6 py-16">
         <section className="rounded-2xl ml-gradient-brand p-10 text-white shadow-ml-elevated">
           <p className="text-sm font-medium uppercase tracking-wide opacity-90">
@@ -97,8 +82,11 @@ export default function HomePage() {
           <p className="mt-1 text-amber-900/90">
             This app is a Next.js proof-of-concept. Production developer docs
             remain in <code>apps/website</code> until subdomain extraction and
-            page migration complete. See{" "}
-            <code>docs/architecture/nextjs-public-app-migration-plan.md</code>.
+            page migration complete. Return to{" "}
+            <a href={websiteUrl} className="underline">
+              {websiteUrl}
+            </a>
+            .
           </p>
         </section>
       </main>

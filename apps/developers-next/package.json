@@ -7,10 +7,12 @@
     "dev": "next dev --port 3003",
     "build": "next build",
     "start": "next start --port 3003",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "vitest run"
   },
   "dependencies": {
     "@mediloop/design-tokens": "file:../../packages/design-tokens",
+    "@mediloop/public-app-urls": "file:../../packages/public-app-urls",
     "next": "^15.3.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
@@ -21,6 +23,7 @@
     "@types/react": "^18.3.20",
     "@types/react-dom": "^18.3.6",
     "tailwindcss": "^4.1.12",
-    "typescript": "^5.5.3"
+    "typescript": "^5.5.3",
+    "vitest": "^4.1.2"
   }
 }

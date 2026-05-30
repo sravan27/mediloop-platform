@@ -13,6 +13,7 @@
   "dependencies": {
     "@mediloop/catalog-ui": "file:../../packages/catalog-ui",
     "@mediloop/design-tokens": "file:../../packages/design-tokens",
+    "@mediloop/public-app-urls": "file:../../packages/public-app-urls",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^7.3.5",

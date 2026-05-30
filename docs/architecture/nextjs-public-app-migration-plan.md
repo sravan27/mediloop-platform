@@ -4,6 +4,7 @@
 
 **Related:**
 
+- [public-app-subdomain-strategy.md](./public-app-subdomain-strategy.md) — shared URL config and subdomain boundaries
 - [developer-platform-foundation.md](./developer-platform-foundation.md) — current developer docs in `apps/website`
 - [shared-design-tokens.md](./shared-design-tokens.md) — `@mediloop/design-tokens`
 - [pharmacy-shortage-future-phases.md](./pharmacy-shortage-future-phases.md) — fulfilment work continues in parallel
@@ -250,10 +251,10 @@ GitHub Actions today: `backend-ci.yml` only — frontend matrix is **future work
 
 | PR | Scope | Status |
 |----|--------|--------|
-| **This PR** | Next.js migration plan + `developers-next` POC | In progress |
-| **PR2 (next)** | Subdomain app boundaries — extract `apps/developers`, `apps/marketplace`, `apps/careers` shells; website footer links | Planned |
-| **PR3** | Supabase login for developers + careers public apps | Planned |
-| **PR4+** | Next.js page-by-page migration per app | Planned |
+| PR #159 | Next.js migration plan + `developers-next` POC | **Shipped** |
+| **This track** | Public app subdomain URL config + link boundaries | In progress |
+| **Next** | Supabase login for developers + careers | Planned |
+| **Later** | Next.js page-by-page migration per app | Planned |
 
 > Note: PR numbering in planning docs may differ from GitHub PR numbers for pharmacy shortage work.
 

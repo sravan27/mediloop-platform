@@ -1,0 +1,20 @@
+{
+  "name": "@mediloop/public-app-urls",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared public app base URLs for Mediloop subdomain boundaries (website, dashboard, developers, marketplace, careers)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.3",
+    "vitest": "^4.1.2"
+  }
+}

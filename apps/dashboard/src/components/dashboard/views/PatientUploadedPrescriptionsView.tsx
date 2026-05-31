@@ -144,7 +144,7 @@ function DoctorAttestationPanel({
     onSuccess: () => {
       toast({
         title: "Doctor email confirmed",
-        description: "The prescriber email has been saved for this upload.",
+        description: "An attestation request email was sent to the doctor.",
       });
       onUpdated();
     },

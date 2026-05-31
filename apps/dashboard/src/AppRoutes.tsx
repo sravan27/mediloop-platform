@@ -55,6 +55,7 @@ import ProtectedBillingDetails from "@/router/roles/ProtectedBillingDetails";
 import ProtectedUpgradePage from "@/router/roles/ProtectedUpgradePage";
 import Account from "@/pages/Account";
 import AcceptInvite from "@/pages/AcceptInvite";
+import PrescriptionAttestPage from "@/pages/PrescriptionAttestPage";
 import VerifyEmailSystemRouter from "@/auth-v2/components/VerifyEmailSystemRouter";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import RequireRoleGuard from "@/components/auth/RequireRoleGuard";
@@ -142,6 +143,7 @@ const AppRoutes = () => {
       <Route path="/" element={<RootRedirect />} />
       <Route path="/products" element={<Products />} />
       <Route path="/accept-invite" element={<AcceptInvite />} />
+      <Route path="/prescription-attest" element={<PrescriptionAttestPage />} />
       <Route path="/products/:id" element={<ProductDetail />} />
       <Route path="/login" element={<AuthSystemRouter type="login" />} />
       <Route path="/signup" element={<AuthSystemRouter type="signup" />} />

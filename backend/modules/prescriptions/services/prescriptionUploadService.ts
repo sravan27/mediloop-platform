@@ -10,6 +10,7 @@ import {
 } from "../../auth/services/auditEventService.ts";
 import { prescriptionDocumentRepository } from "../repositories/prescriptionDocumentRepository.ts";
 import { prescriptionOcrRepository } from "../repositories/prescriptionOcrRepository.ts";
+import { prescriptionDoctorAttestationRepository } from "../repositories/prescriptionDoctorAttestationRepository.ts";
 import { PrescriptionTrustStatus } from "../types/prescriptionTrust.types.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MiB
@@ -231,6 +232,8 @@ export const prescriptionUploadService = {
     );
     const doctorEmailLookup = await prescriptionOcrRepository
       .getLatestDoctorEmailLookup(documentId);
-    return { document, events, ocrResult, doctorEmailLookup, doctorAttestation: null };
+    const doctorAttestation = await prescriptionDoctorAttestationRepository
+      .getLatestByDocumentId(documentId);
+    return { document, events, ocrResult, doctorEmailLookup, doctorAttestation };
   },
 };

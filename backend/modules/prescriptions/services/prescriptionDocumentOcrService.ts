@@ -270,6 +270,15 @@ export const prescriptionDocumentOcrService = {
       },
     });
 
+    const { prescriptionDoctorAttestationService } = await import(
+      "./prescriptionDoctorAttestationService.ts"
+    );
+    await prescriptionDoctorAttestationService.requestAttestation({
+      documentId: input.documentId,
+      patientId: input.patientId,
+      confirmedLookup: confirmed,
+    });
+
     return confirmed;
   },
 

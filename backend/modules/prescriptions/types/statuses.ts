@@ -460,7 +460,10 @@ export type DomainEventType =
   // Medication catalog (platform reference data — Phase 2 PR 3 FHIR mirror)
   | "medication.catalog.created"
   | "medication.catalog.updated"
-  | "medication.catalog.deactivated";
+  | "medication.catalog.deactivated"
+  // Patient-uploaded prescription documents (PR C)
+  | "prescription.doctor_attested"
+  | "prescription.doctor_attestation_declined";
 
 /**
  * Aggregate types referenced by domain events. Keep aligned with the table
@@ -481,4 +484,5 @@ export type DomainAggregateType =
   | "delivery"
   | "medication_catalog"
   | "pharmacy_shortage_notification"
-  | "pharmacy_shortage_transfer_request";
+  | "pharmacy_shortage_transfer_request"
+  | "prescription_document";

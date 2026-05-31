@@ -953,6 +953,10 @@ export class PrescriptionService {
           aggregateId: updated.id,
           tenantId: updated.professionalTenantId,
           payload: {
+            prescriptionId: updated.id,
+            patientId: updated.patientId,
+            prescriptionType: updated.prescriptionType,
+            recurrenceType: updated.recurrenceType,
             previousStatus: "clinically_validated",
             newStatus: "signed",
             signedAt,

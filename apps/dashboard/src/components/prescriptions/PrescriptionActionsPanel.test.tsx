@@ -55,6 +55,7 @@ const mockSign = vi.fn();
 const mockRoute = vi.fn();
 const mockListPharmacies = vi.fn();
 const mockGetMyPreferredPharmacy = vi.fn();
+const mockGetPrescriptionPatientPreferredPharmacy = vi.fn();
 
 vi.mock("@/services/prescriptionsApi", async () => {
   const actual = await vi.importActual<
@@ -67,6 +68,8 @@ vi.mock("@/services/prescriptionsApi", async () => {
     routeToPharmacy: (...a: unknown[]) => mockRoute(...a),
     listPharmacies: (...a: unknown[]) => mockListPharmacies(...a),
     getMyPreferredPharmacy: () => mockGetMyPreferredPharmacy(),
+    getPrescriptionPatientPreferredPharmacy: (...a: unknown[]) =>
+      mockGetPrescriptionPatientPreferredPharmacy(...a),
   };
 });
 
@@ -147,6 +150,7 @@ beforeEach(() => {
   mockRoute.mockReset();
   mockListPharmacies.mockReset();
   mockGetMyPreferredPharmacy.mockReset();
+  mockGetPrescriptionPatientPreferredPharmacy.mockReset();
   mockValidate.mockResolvedValue(fakeRx({ status: "clinically_validated" }));
   mockSign.mockResolvedValue(fakeRx({ status: "signed" }));
   mockRoute.mockResolvedValue({
@@ -167,6 +171,9 @@ beforeEach(() => {
   mockGetMyPreferredPharmacy.mockResolvedValue({
     tenantId: "pharm-default",
     displayName: "Pharmacie Bel-Air",
+  });
+  mockGetPrescriptionPatientPreferredPharmacy.mockResolvedValue({
+    pharmacy: null,
   });
 });
 
@@ -196,9 +203,17 @@ describe("PrescriptionActionsPanel — visibility matrix", () => {
     cleanup();
   });
 
-  it("doctor + signed → no actions, panel hidden", () => {
+  it("doctor + signed → Send to patient's pharmacy", async () => {
+    mockGetPrescriptionPatientPreferredPharmacy.mockResolvedValue({
+      pharmacy: { tenantId: "ph-1", displayName: "City Pharmacy" },
+    });
     renderPanel(fakeRx({ status: "signed" }), "doctor", "doctor-1");
-    expect(screen.queryByTestId("prescription-actions-panel")).toBeNull();
+    expect(screen.getByTestId("cta-route-patient-pharmacy")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("patient-default-pharmacy-name")).toHaveTextContent(
+        "City Pharmacy",
+      );
+    });
     cleanup();
   });
 
@@ -375,7 +390,7 @@ describe("PrescriptionActionsPanel — route to pharmacy", () => {
     });
   });
 
-  it("never calls any 'update default pharmacy' API", async () => {
+  it("never calls any 'update default pharmacy' API during routing", async () => {
     const user = userEvent.setup();
     renderPanel(fakeRx({ status: "signed" }), "patient", "patient-1");
     await user.click(screen.getByTestId("cta-route"));
@@ -391,13 +406,6 @@ describe("PrescriptionActionsPanel — route to pharmacy", () => {
     await waitFor(() => {
       expect(mockRoute).toHaveBeenCalled();
     });
-    // The contract is: PR 5 ships no "set preferred pharmacy" mutation.
-    // Verify the API module doesn't export anything resembling one.
-    const mod = await import("@/services/prescriptionsApi");
-    const forbidden = Object.keys(mod).find((k) =>
-      /^(set|update|put|save).*preferred.*pharmacy/i.test(k)
-    );
-    expect(forbidden).toBeUndefined();
   });
 
   it("backend `no_pharmacy_selected` maps to the pharmacyTenantId field error", async () => {

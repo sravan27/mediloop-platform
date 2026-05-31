@@ -176,7 +176,7 @@ export function PatientElectronicPrescriptionsPageInner() {
                       data-prescription-id={rx.id}
                       className="cursor-pointer"
                       onClick={() =>
-                        navigate(`/patient/prescriptions/electronic/${rx.id}`)
+                        navigate(`/my-prescriptions/${rx.id}`)
                       }
                     >
                       <TableCell className="font-medium">
@@ -196,7 +196,7 @@ export function PatientElectronicPrescriptionsPageInner() {
                       </TableCell>
                       <TableCell className="text-right">
                         <Link
-                          to={`/patient/prescriptions/electronic/${rx.id}`}
+                          to={`/my-prescriptions/${rx.id}`}
                           className="text-sm text-primary hover:underline"
                           onClick={(e) => e.stopPropagation()}
                         >

@@ -5,6 +5,7 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 **Pair with:**
 
 - **Shortage → transfer smoke UAT (PR1–PR3):** [pharmacy-shortage-smoke-uat.md](./pharmacy-shortage-smoke-uat.md)
+- **Patient upload trust & e-Rx link (PR #170–#172):** [prescription-upload-trust-uat.md](./prescription-upload-trust-uat.md)
 - Full scripted UAT: [mediloop-order-lifecycle-uat.md](./mediloop-order-lifecycle-uat.md)
 - Readiness (run first): `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts`
 - Compliance matrix: [prescription-lifecycle-compliance-matrix.md](./prescription-lifecycle-compliance-matrix.md)
@@ -71,6 +72,10 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 | A2.5 | Generic alternative (if applicable) | Alternatives listed; pharmacist can choose generic in basket | [ ] | [ ] | |
 | A2.6 | Batch expiry warning | Warning when matched batch expired | [ ] | [ ] | |
 | A2.7 | **GAP** Screen shows **other pharmacies’** stock for same items | — | | | [ ] **Not built** — this pharmacy’s stock only |
+| A2.8 | Patient-uploaded prescription trust panel (linked) | Panel on prep page; no amber warning when upload linked to this e-Rx | [ ] | [ ] | |
+| A2.9 | Patient-uploaded prescription trust panel (unlinked) | Amber warning when showing latest upload not linked to this e-Rx | [ ] | [ ] | |
+
+See [prescription-upload-trust-uat.md](./prescription-upload-trust-uat.md) for full upload → link → pharmacy trust script.
 
 ### A3 — Basket assembly (pharmacist “cart”)
 

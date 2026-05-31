@@ -62,7 +62,8 @@ const PATIENT_MEMBERSHIP = "55555555-5555-4555-8555-555555555555";
 const PHARMACY_OVERRIDE = "66666666-6666-4666-8666-666666666666";
 const PHARMACY_DEFAULT = "77777777-7777-4777-8777-777777777777";
 const PHARMACY_OTHER = "88888888-8888-4888-8888-888888888888";
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -198,13 +199,6 @@ function makeService(opts: {
     },
   } as unknown as ConstructorParameters<typeof PrescriptionRoutingService>[2];
 
-  const tenantsRepo = {
-    isActivePharmacyTenant: (id: string) => {
-      calls.tenantsCheck.push(id);
-      return Promise.resolve(opts.activePharmacies?.has(id) ?? false);
-    },
-  } as unknown as ConstructorParameters<typeof PrescriptionRoutingService>[3];
-
   const outbox = {
     appendEvent: (input: unknown, _runner?: QueryRunner) => {
       calls.outbox.push(input);
@@ -232,6 +226,14 @@ function makeService(opts: {
       throw err;
     }
   };
+
+  const tenantsRepo = {
+    isActivePharmacyTenant: (id: string) => {
+      calls.tenantsCheck.push(id);
+      return Promise.resolve(opts.activePharmacies?.has(id) ?? false);
+    },
+    findPharmacyDisplayName: () => Promise.resolve("Test Pharmacy"),
+  } as unknown as ConstructorParameters<typeof PrescriptionRoutingService>[3];
 
   const service = new PrescriptionRoutingService(
     prescriptionRepo,
@@ -404,7 +406,7 @@ Deno.test({
 
 Deno.test({
   ...testOpts,
-  name: "routeToPharmacy — non-patient role → 403 role_cannot_route",
+  name: "routeToPharmacy — pharmacist role → 403 role_cannot_route",
   async fn() {
     const { service } = makeService({
       rx: fakeRx({ status: "signed" }),
@@ -413,7 +415,7 @@ Deno.test({
     const err = await assertRejects(
       () =>
         service.routeToPharmacy(
-          { ...PATIENT_ACTOR, role: "doctor" },
+          { ...PATIENT_ACTOR, role: "pharmacist", userId: PRESCRIBER_ID },
           RX_ID,
           { pharmacyTenantId: PHARMACY_OVERRIDE },
         ),
@@ -421,6 +423,30 @@ Deno.test({
     );
     assertEquals(err.status, 403);
     assertEquals(err.code, "role_cannot_route");
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "routeToPharmacy — prescriber uses patient default pharmacy",
+  async fn() {
+    const DOCTOR_ACTOR: PrescriptionActor = {
+      userId: PRESCRIBER_ID,
+      role: "doctor",
+      tenantId: PROFESSIONAL_TENANT,
+      membershipId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    };
+    const { service, calls } = makeService({
+      rx: fakeRx({ status: "signed" }),
+      preferredPharmacy: PHARMACY_DEFAULT,
+      activePharmacies: new Set([PHARMACY_DEFAULT]),
+    });
+
+    const inbox = await service.routeToPharmacy(DOCTOR_ACTOR, RX_ID, {});
+
+    assertEquals(calls.prefsLookup, [PATIENT_ID]);
+    const createInput = calls.inboxCreate[0] as { pharmacyTenantId: string };
+    assertEquals(createInput.pharmacyTenantId, PHARMACY_DEFAULT);
   },
 });
 

@@ -779,12 +779,21 @@ export interface ApiPharmacyInboxItemSlim {
   updatedAt: string;
 }
 
+export async function getPrescriptionPatientPreferredPharmacy(
+  prescriptionId: string,
+): Promise<{ pharmacy: { tenantId: string; displayName: string } | null }> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/prescriptions/${
+      encodeURIComponent(prescriptionId)
+    }/patient-preferred-pharmacy`,
+    { method: "GET" },
+  );
+}
+
 /**
  * POST /api/prescriptions/:id/route-to-pharmacy
  *
- * Patient-only on the backend (`patientGuard`). Returns the new
- * pharmacy-inbox row. We surface it as a slim shape — the full
- * inbox view is fetched separately on the pharmacy side.
+ * Patient or prescriber. Returns the new pharmacy-inbox row.
  */
 export async function routeToPharmacy(
   prescriptionId: string,

@@ -38,6 +38,7 @@ import { createStockNotificationHandler } from "./stockNotificationHandler.ts";
 import { createAdherenceTriggerHandler } from "../../adherence/eventHandlers/adherenceTriggerHandler.ts";
 import { createFhirMedicationMirrorHandler } from "../../medication/eventHandlers/fhirMedicationMirrorHandler.ts";
 import { createPrescriptionDocumentNotificationHandler } from "./prescriptionDocumentNotificationHandler.ts";
+import { createPrescriptionLifecycleNotificationHandler } from "./prescriptionLifecycleNotificationHandler.ts";
 import type { OutboxEventHandler } from "../../shared/events/outbox.types.ts";
 
 export interface PrescriptionOutboxRuntimeOptions {
@@ -109,6 +110,8 @@ export interface PrescriptionOutboxRuntimeOptions {
   fhirMedicationMirrorHandler?: OutboxEventHandler;
   /** Override uploaded-prescription attestation notification handler. */
   prescriptionDocumentNotificationHandler?: OutboxEventHandler;
+  /** Override signed / routed prescription notification handler. */
+  prescriptionLifecycleNotificationHandler?: OutboxEventHandler;
 }
 
 export interface PrescriptionOutboxRuntime {
@@ -159,6 +162,8 @@ export function createPrescriptionOutboxRuntime(
     options.fhirMedicationMirrorHandler ?? createFhirMedicationMirrorHandler(),
     options.prescriptionDocumentNotificationHandler ??
       createPrescriptionDocumentNotificationHandler(),
+    options.prescriptionLifecycleNotificationHandler ??
+      createPrescriptionLifecycleNotificationHandler(),
     ...(options.extraHandlers ?? []),
   ];
   for (const handler of handlers) {

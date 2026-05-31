@@ -76,7 +76,12 @@ import {
 import { PrescriptionServiceError } from "./errors.ts";
 import type { PrescriptionActor, WithTransactionFn } from "./prescriptionService.ts";
 import { tryAutoLinkSingleRecentUpload } from "./prescriptionDocumentLinkService.ts";
-
+import {
+  canActorRoutePrescription,
+  isPatientRoutingActor,
+  isPrescriberRoutingActor,
+  routingPatientUserId,
+} from "./prescriptionRoutingPolicy.ts";
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -97,6 +102,8 @@ export class PrescriptionRoutingService {
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly notifyPatientOfPrescriberRouting: NotifyPatientOfRoutingFn =
+      defaultNotifyPatientOfPrescriberRouting,
   ) {}
 
   async routeToPharmacy(
@@ -104,7 +111,7 @@ export class PrescriptionRoutingService {
     prescriptionId: string,
     body: RouteToPharmacyBody = {},
   ): Promise<PharmacyInboxItem> {
-    this.requirePatientActor(actor);
+    this.requireRoutingActor(actor);
 
     if (!isUuid(prescriptionId)) {
       throw PrescriptionServiceError.badRequest(
@@ -132,14 +139,14 @@ export class PrescriptionRoutingService {
       );
     }
 
-    if (rx.patientId !== actor.userId) {
-      // 403, not 404, because the patient role check has already
-      // narrowed by role — leaking "exists but not yours" here is
-      // acceptable since the patient role can't enumerate. If we
-      // ever expand routing to other roles, switch to 404.
+    if (!canActorRoutePrescription(rx, actor)) {
       throw PrescriptionServiceError.forbidden(
-        "not_patient_of_prescription",
-        "Only the patient on the prescription may route it.",
+        isPatientRoutingActor(actor)
+          ? "not_patient_of_prescription"
+          : "not_prescriber_of_prescription",
+        isPatientRoutingActor(actor)
+          ? "Only the patient on the prescription may route it."
+          : "You may only route prescriptions from your professional workspace.",
       );
     }
 
@@ -156,9 +163,11 @@ export class PrescriptionRoutingService {
       body && body.pharmacyTenantId ? body.pharmacyTenantId : null;
     const usedDefault = targetPharmacyTenantId == null;
 
+    const routingPatientId = routingPatientUserId(rx, actor);
+
     if (!targetPharmacyTenantId) {
       targetPharmacyTenantId = await this.userPrefsRepo
-        .findPreferredPharmacyTenantId(actor.userId);
+        .findPreferredPharmacyTenantId(routingPatientId);
     }
 
     if (!targetPharmacyTenantId) {
@@ -239,6 +248,8 @@ export class PrescriptionRoutingService {
           payload: {
             prescriptionId: rx.id,
             patientId: rx.patientId,
+            prescriptionType: rx.prescriptionType,
+            recurrenceType: rx.recurrenceType,
             pharmacyTenantId: targetPharmacyTenantId,
             inboxId: created.id,
             usedDefaultPharmacy: usedDefault,
@@ -246,6 +257,7 @@ export class PrescriptionRoutingService {
           metadata: {
             routedByUserId: actor.userId,
             routedByMembershipId: actor.membershipId ?? null,
+            routedByRole: actor.role,
             requestId: actor.requestId ?? null,
           },
           correlationId: actor.requestId ?? null,
@@ -289,27 +301,72 @@ export class PrescriptionRoutingService {
     return inboxRow;
   }
 
+  /**
+   * Resolve the patient's default pharmacy for routing UI (patient or
+   * prescriber with visibility on the prescription).
+   */
+  async getPatientPreferredPharmacy(
+    actor: PrescriptionActor,
+    prescriptionId: string,
+  ): Promise<{ pharmacy: { tenantId: string; displayName: string } | null }> {
+    this.requireRoutingActor(actor);
+
+    if (!isUuid(prescriptionId)) {
+      throw PrescriptionServiceError.badRequest(
+        "invalid_prescription_id",
+        "Prescription id must be a UUID.",
+      );
+    }
+
+    const rx = await this.prescriptionRepo.findById(prescriptionId);
+    if (!rx || !canActorRoutePrescription(rx, actor)) {
+      throw PrescriptionServiceError.notFound(
+        "prescription_not_found",
+        "Prescription not found.",
+      );
+    }
+
+    const tenantId = await this.userPrefsRepo.findPreferredPharmacyTenantId(
+      rx.patientId,
+    );
+    if (!tenantId) {
+      return { pharmacy: null };
+    }
+
+    const isValid = await this.tenantsRepo.isActivePharmacyTenant(tenantId);
+    if (!isValid) {
+      return { pharmacy: null };
+    }
+
+    const displayName = await this.tenantsRepo.findPharmacyDisplayName(tenantId);
+    return {
+      pharmacy: displayName
+        ? { tenantId, displayName }
+        : { tenantId, displayName: "Pharmacy" },
+    };
+  }
+
   // ---------------------------------------------------------------------------
   // Guards
   // ---------------------------------------------------------------------------
 
   /**
-   * Only the patient on the prescription may route it. We accept
-   * `role === 'patient'` here; the membership might be null on patients
-   * (depending on tenant wiring) so we don't 403 on missing membership.
-   * `tenantId` is required so the audit log can attribute the action.
+   * Patients route their own prescriptions; prescribers route on behalf
+   * of the patient to the patient's default pharmacy.
    */
-  private requirePatientActor(actor: PrescriptionActor): void {
+  private requireRoutingActor(actor: PrescriptionActor): void {
     if (!actor || !actor.userId || !actor.role) {
       throw PrescriptionServiceError.unauthorized(
         "missing_actor",
         "Authenticated user is required.",
       );
     }
-    if (actor.role.toLowerCase() !== "patient") {
+    if (
+      !isPatientRoutingActor(actor) && !isPrescriberRoutingActor(actor)
+    ) {
       throw PrescriptionServiceError.forbidden(
         "role_cannot_route",
-        "Only the patient on a prescription may route it to a pharmacy.",
+        "Only the patient or the prescribing clinician may route this prescription.",
         { role: actor.role },
       );
     }

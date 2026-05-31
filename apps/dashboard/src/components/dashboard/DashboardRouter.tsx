@@ -7,7 +7,6 @@ import {
   ProfileView, 
   SettingsView, 
   OrdersView, 
-  PrescriptionsView,
   HomeView,
   PharmacyView,
   WorkplacesView
@@ -23,6 +22,7 @@ import MedicalImagingWebPage from "@/components/clinical/imaging/MedicalImagingW
 import ReferralLettersPatientList from "@/components/clinical/referral/ReferralLettersPatientList";
 import MessagesWorkspace from "@/components/messages/MessagesWorkspace";
 import PatientUploadedPrescriptionsView from "@/components/dashboard/views/PatientUploadedPrescriptionsView";
+import { PatientElectronicPrescriptionsPageInner } from "@/pages/patient/prescriptions/PatientElectronicPrescriptionsPage";
 import {
   isDoctorLikeRole,
   isPharmacistLikeRole,
@@ -192,7 +192,11 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
     case "orders":
       return <OrdersView activeTab={ordersTab} userRole={patientViewRole} />;
     case "prescriptions":
-      return <PrescriptionsView userRole={patientViewRole} />;
+      return (
+        <div className="container max-w-5xl px-4 py-6">
+          <PatientElectronicPrescriptionsPageInner />
+        </div>
+      );
     case "uploaded-prescriptions":
       return (
         <div className="container max-w-5xl px-4 py-6">

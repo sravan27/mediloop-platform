@@ -5,7 +5,9 @@ import { Bell, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { ConsultationRequestNotificationActions } from "./ConsultationRequestNotificationActions";
+import { PrescriptionNotificationActions } from "./PrescriptionNotificationActions";
 import { RescheduleNotificationActions } from "./RescheduleNotificationActions";
+import { isPrescriptionLifecycleNotification } from "@/lib/notifications/notificationInbox";
 import { teleconsultationIdFromNotificationMeta } from "@/lib/notifications/notificationInbox";
 
 interface NotificationListProps {
@@ -76,6 +78,8 @@ const NotificationList = ({
             rescheduleRid.length > 0 &&
             ((userRole === "doctor" && requestedBy === "patient") ||
               (userRole === "patient" && requestedBy === "doctor"));
+          const showPrescriptionView =
+            isPrescriptionLifecycleNotification(notification.type, meta);
 
           const summary = (
             <>
@@ -138,6 +142,18 @@ const NotificationList = ({
                     }
                     onMarkRead={onMarkRead}
                     onComplete={() => onConsultationActionComplete?.()}
+                    compact={variant === "popover"}
+                    onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
+                  />
+                )}
+                {showPrescriptionView && (
+                  <PrescriptionNotificationActions
+                    notificationId={notification.id}
+                    notificationType={notification.type}
+                    meta={meta}
+                    userRole={userRole}
+                    isPharmacist={Boolean(isPharmacist)}
+                    onMarkRead={onMarkRead}
                     compact={variant === "popover"}
                     onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
                   />

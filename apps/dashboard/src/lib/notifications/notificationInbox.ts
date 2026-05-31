@@ -40,6 +40,43 @@ function parseNotificationDataField(raw: unknown): Record<string, unknown> {
   return {};
 }
 
+const PRESCRIPTION_LIFECYCLE_TYPES = new Set([
+  "prescription.signed",
+  "prescription.routed_to_pharmacy",
+]);
+
+/** Resolve prescription UUID from persisted notification `data` / `meta`. */
+export function prescriptionIdFromNotificationMeta(
+  meta: Record<string, unknown> | undefined,
+): string {
+  if (!meta) return "";
+  const v = meta.prescriptionId ?? meta.prescription_id;
+  if (typeof v === "string" && v.trim().length > 0) return v.trim();
+  return "";
+}
+
+/** Resolve pharmacy inbox UUID from notification `data` / `meta`. */
+export function inboxIdFromNotificationMeta(
+  meta: Record<string, unknown> | undefined,
+): string {
+  if (!meta) return "";
+  const v = meta.inboxId ?? meta.inbox_id;
+  if (typeof v === "string" && v.trim().length > 0) return v.trim();
+  return "";
+}
+
+export function isPrescriptionLifecycleNotification(
+  notificationType: string,
+  meta: Record<string, unknown> | undefined,
+): boolean {
+  if (PRESCRIPTION_LIFECYCLE_TYPES.has(notificationType)) return true;
+  const eventType =
+    typeof meta?.eventType === "string" ? meta.eventType.trim() : "";
+  if (PRESCRIPTION_LIFECYCLE_TYPES.has(eventType)) return true;
+  const kind = typeof meta?.kind === "string" ? meta.kind.trim() : "";
+  return PRESCRIPTION_LIFECYCLE_TYPES.has(kind);
+}
+
 /** Resolve teleconsultation UUID from persisted notification `data` / `meta`. */
 export function teleconsultationIdFromNotificationMeta(
   meta: Record<string, unknown> | undefined,

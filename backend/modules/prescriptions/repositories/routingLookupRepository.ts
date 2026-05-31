@@ -62,6 +62,20 @@ export class TenantsLookupRepository {
     );
     return rows.length > 0;
   }
+
+  async findPharmacyDisplayName(tenantId: string): Promise<string | null> {
+    const { rows } = await postgresService.query(
+      `SELECT name
+         FROM public.tenants
+        WHERE id = $1
+          AND tenant_type = 'pharmacy'
+        LIMIT 1`,
+      [tenantId],
+    );
+    if (!rows.length) return null;
+    const name = (rows[0] as { name?: string | null }).name;
+    return name?.trim() ? name.trim() : null;
+  }
 }
 
 export const userPreferencesRepository = new UserPreferencesRepository();

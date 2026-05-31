@@ -12,6 +12,7 @@
     "dev:developers-next": "npm run dev --workspace=@mediloop/developers-next",
     "dev:careers": "npm run dev --workspace=@mediloop/careers",
     "dev:marketplace": "npm run dev --workspace=@mediloop/marketplace",
+    "dev:public-apps": "concurrently -n website,developers,marketplace,careers -c blue,cyan,yellow,magenta \"npm run dev:website\" \"npm run dev:developers-next\" \"npm run dev:marketplace\" \"npm run dev:careers\"",
     "build:dashboard": "npm run build --workspace=@mediloop/dashboard",
     "build:website": "npm run build --workspace=@mediloop/website",
     "build:developers-next": "npm run build --workspace=@mediloop/developers-next",
@@ -19,12 +20,16 @@
     "build:marketplace": "npm run build --workspace=@mediloop/marketplace",
     "test:public-app-urls": "npm run test --workspace=@mediloop/public-app-urls",
     "test:public-supabase-auth": "npm run test --workspace=@mediloop/public-supabase-auth",
-    "test:public-marketplace-catalog": "npm run test --workspace=@mediloop/public-marketplace-catalog",
+    "test:public-jobs-api": "npm run test --workspace=@mediloop/public-jobs-api",
+    "test:ui": "npm run test --workspace=@mediloop/ui",
     "test:website": "npm run test --workspace=@mediloop/website",
     "test:developers-next": "npm run test --workspace=@mediloop/developers-next",
     "test:careers": "npm run test --workspace=@mediloop/careers",
     "test:marketplace": "npm run test --workspace=@mediloop/marketplace",
     "test:dashboard": "npm run test --workspace=@mediloop/dashboard",
     "lint:dashboard": "npm run lint --workspace=@mediloop/dashboard"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
   }
 }

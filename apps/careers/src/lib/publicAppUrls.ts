@@ -8,6 +8,10 @@ export function getWebsiteHomeUrl(): string {
   return getCareersPublicAppUrls().website;
 }
 
+export function getCareersHomeUrl(): string {
+  return getCareersPublicAppUrls().careers;
+}
+
 export function getDevelopersHomeUrl(): string {
   return getCareersPublicAppUrls().developers;
 }

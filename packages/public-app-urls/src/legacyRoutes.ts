@@ -40,8 +40,16 @@ export function legacyCareersWebsitePathToCareersPath(
     return "/";
   }
   if (normalized.startsWith("jobs/")) {
-    const id = normalized.slice("jobs/".length).split("/")[0];
-    return id ? `/jobs/${id}` : "/jobs";
+    const rest = normalized.slice("jobs/".length);
+    const segments = rest.split("/").filter(Boolean);
+    if (segments.length === 0) {
+      return "/jobs";
+    }
+    const jobId = segments[0];
+    if (segments[1] === "apply") {
+      return `/jobs/${jobId}/apply`;
+    }
+    return `/jobs/${jobId}`;
   }
   return `/${normalized.replace(/^careers\/?/, "")}`;
 }

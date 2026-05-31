@@ -48,6 +48,10 @@ export function getDevelopersPortalHomeUrl(): string {
   return developersHomeUrl(getDevelopersPublicAppUrls());
 }
 
+export function getDevelopersHomeUrl(): string {
+  return getDevelopersPortalHomeUrl();
+}
+
 export function getDevelopersPortalLoginUrl(): string {
   return developersLoginUrl(getDevelopersPublicAppUrls());
 }

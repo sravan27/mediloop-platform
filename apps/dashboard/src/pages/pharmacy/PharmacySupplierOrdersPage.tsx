@@ -56,6 +56,7 @@ import {
   type SupplierOrderStatus,
 } from "@/services/pharmacySupplierApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+import { invalidatePharmacyStockQueries } from "@/lib/pharmacy/pharmacyStockQueries";
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -164,7 +165,7 @@ function PharmacySupplierOrdersInner() {
       await queryClient.invalidateQueries({
         queryKey: ["pharmacy-supplier-order-detail", selectedOrderId],
       });
-      await queryClient.invalidateQueries({ queryKey: ["pharmacy", "stock"] });
+      await invalidatePharmacyStockQueries(queryClient);
     },
     onError: (e: unknown) => {
       setActionError(

@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@mediloop/design-tokens": "file:../../packages/design-tokens",
+    "@mediloop/ui": "file:../../packages/ui",
+    "tw-animate-css": "^1.3.8",
     "@mediloop/public-app-urls": "file:../../packages/public-app-urls",
     "@mediloop/public-supabase-auth": "file:../../packages/public-supabase-auth",
     "@supabase/ssr": "^0.6.1",

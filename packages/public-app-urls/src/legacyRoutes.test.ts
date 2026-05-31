@@ -47,6 +47,12 @@ describe("legacyCareersWebsitePathToCareersPath", () => {
       "/jobs/platform-engineer",
     );
   });
+
+  it("maps job application path", () => {
+    expect(legacyCareersWebsitePathToCareersPath("/jobs/platform-engineer/apply")).toBe(
+      "/jobs/platform-engineer/apply",
+    );
+  });
 });
 
 describe("careersAppUrlForLegacyWebsitePath", () => {
@@ -56,6 +62,9 @@ describe("careersAppUrlForLegacyWebsitePath", () => {
     );
     expect(careersAppUrlForLegacyWebsitePath(urls, "/jobs/platform-engineer")).toBe(
       "http://localhost:3005/jobs/platform-engineer",
+    );
+    expect(careersAppUrlForLegacyWebsitePath(urls, "/jobs/platform-engineer/apply")).toBe(
+      "http://localhost:3005/jobs/platform-engineer/apply",
     );
   });
 });

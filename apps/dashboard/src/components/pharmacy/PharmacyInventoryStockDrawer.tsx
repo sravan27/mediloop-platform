@@ -52,6 +52,7 @@ import {
   type ApiPharmacyStockListItem,
   type PharmacyStockAdjustKind,
 } from "@/services/pharmacyInventoryApi";
+import { invalidatePharmacyStockQueries } from "@/lib/pharmacy/pharmacyStockQueries";
 
 const ADJUST_KIND_OPTIONS: { value: PharmacyStockAdjustKind; label: string }[] =
   [
@@ -112,12 +113,12 @@ export function PharmacyInventoryStockDrawer({
             };
       return adjustPharmacyStock(stockItemId!, body);
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setConfirmOpen(false);
       setNote("");
       setQuantity("");
       setQuantityDelta("");
-      void queryClient.invalidateQueries({ queryKey: ["pharmacy", "stock"] });
+      await invalidatePharmacyStockQueries(queryClient);
       void refetch();
     },
   });

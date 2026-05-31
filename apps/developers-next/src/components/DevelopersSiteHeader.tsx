@@ -24,7 +24,7 @@ export function DevelopersSiteHeader() {
     <header className="border-b border-ml-teal-100 bg-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-4">
         <div>
-          <Link href="/" className="text-sm font-medium text-ml-teal-600 hover:underline">
+          <Link href="/docs" className="text-sm font-medium text-ml-teal-600 hover:underline">
             Mediloop Developers
           </Link>
           <p className="text-xs text-gray-500">developers.mediloop.com</p>

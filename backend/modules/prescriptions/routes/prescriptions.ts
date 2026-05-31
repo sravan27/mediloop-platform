@@ -46,6 +46,21 @@ import { PrescriptionServiceError } from "../services/errors.ts";
 import { prescriptionUploadRoutes } from "./prescriptionUploadRoutes.ts";
 
 const PRESCRIBER_ROLES = ["doctor", "veterinarian", "dentist", "midwife"];
+const ROUTING_ROLES = [
+  "patient",
+  "doctor",
+  "veterinarian",
+  "dentist",
+  "midwife",
+  "cabinet_owner",
+  "doctor_owner",
+  "superadmin",
+];
+
+const router = new Router();
+const prescriberGuard = requireRole(PRESCRIBER_ROLES);
+const patientGuard = requireRole(["patient"]);
+const routingGuard = requireRole(ROUTING_ROLES);
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -53,10 +68,6 @@ const UUID_RE =
 function isPrescriptionIdParam(value: string): boolean {
   return UUID_RE.test(value.trim());
 }
-
-const router = new Router();
-const prescriberGuard = requireRole(PRESCRIBER_ROLES);
-const patientGuard = requireRole(["patient"]);
 
 /**
  * Pulls `(userId, role, tenantId, membershipId, ...)` out of the request
@@ -515,16 +526,49 @@ export function listPrescriptionItemsHandler(
   };
 }
 
+/**
+ * Patient or prescriber reads the patient's default pharmacy for routing UI.
+ */
+export function getPatientPreferredPharmacyHandler(
+  service: PrescriptionRoutingService = prescriptionRoutingService,
+) {
+  return async (
+    ctx: RouterContext<"/api/prescriptions/:id/patient-preferred-pharmacy">,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    const prescriptionId = ctx.params.id ?? "";
+    try {
+      const result = await service.getPatientPreferredPharmacy(
+        actor,
+        prescriptionId,
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = result;
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/prescriptions/:id/route-to-pharmacy  (Phase 2 PR 3)
 // ---------------------------------------------------------------------------
 
 /**
- * Patient picks a fulfilment pharmacy for a signed prescription.
+ * Patient or prescriber routes a signed prescription to a pharmacy.
  *
  *   body: { pharmacyTenantId?: string }
  *
- * No body (or `{}`) falls back to `auth.users.preferred_pharmacy_tenant_id`.
+ * No body (or `{}`) falls back to the **patient's**
+ * `auth.users.preferred_pharmacy_tenant_id`.
  * Returns 201 with the new inbox row. Service handles all validation
  * and surfaces typed errors via `PrescriptionServiceError`.
  */
@@ -607,8 +651,13 @@ router.post(
 );
 router.post(
   "/api/prescriptions/:id/route-to-pharmacy",
-  patientGuard,
+  routingGuard,
   routeToPharmacyHandler(),
+);
+router.get(
+  "/api/prescriptions/:id/patient-preferred-pharmacy",
+  routingGuard,
+  getPatientPreferredPharmacyHandler(),
 );
 
 // GET routes have NO role guard — visibility is enforced by the service,

@@ -205,7 +205,7 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
   },
   no_pharmacy_selected: {
     message:
-      "Please choose a pharmacy. You haven't set a default pharmacy yet.",
+      "No default pharmacy is on file. Choose a pharmacy or set a default in Settings.",
     field: "pharmacyTenantId",
   },
   invalid_target_pharmacy: {
@@ -228,11 +228,17 @@ const ERROR_MESSAGES: Record<string, PrescriptionErrorEntry> = {
     field: "_form",
   },
   role_cannot_route: {
-    message: "Only the patient on the prescription can send it to a pharmacy.",
+    message:
+      "Only the patient or the prescribing clinician can send this prescription to a pharmacy.",
     field: "_form",
   },
   not_patient_of_prescription: {
     message: "Only the patient on the prescription can send it to a pharmacy.",
+    field: "_form",
+  },
+  not_prescriber_of_prescription: {
+    message:
+      "You can only send prescriptions that belong to your professional workspace.",
     field: "_form",
   },
 

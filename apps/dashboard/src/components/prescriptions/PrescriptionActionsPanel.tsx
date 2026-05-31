@@ -8,6 +8,7 @@
  *                    superadmin)
  *     status === "draft"                   → "Mark as clinically validated"
  *     status === "clinically_validated"    → "Sign prescription"
+ *     status === "signed"                  → "Send to patient's pharmacy"
  *     all other statuses                   → no actions
  *
  *   role: patient (and they own this prescription)
@@ -49,6 +50,7 @@ import {
 
 import {
   getMyPreferredPharmacy,
+  getPrescriptionPatientPreferredPharmacy,
   routeToPharmacy,
   signPrescription,
   validatePrescription,
@@ -102,13 +104,25 @@ export function PrescriptionActionsPanel(
   const canValidate = prescriber && prescription.status === "draft";
   const canSign = prescriber &&
     prescription.status === "clinically_validated";
-  const canRoute = patient && prescription.status === "signed";
+  const canRouteAsPatient = patient && prescription.status === "signed";
+  const canRouteAsPrescriber = prescriber && prescription.status === "signed";
 
   // Patient-only side-data: their default pharmacy display name.
   const preferredQuery = useQuery({
     queryKey: ["me", "preferred-pharmacy"],
     queryFn: () => getMyPreferredPharmacy(),
-    enabled: canRoute,
+    enabled: canRouteAsPatient,
+    staleTime: 5 * 60_000,
+  });
+
+  const patientPharmacyQuery = useQuery({
+    queryKey: [
+      "prescriptions",
+      prescription.id,
+      "patient-preferred-pharmacy",
+    ],
+    queryFn: () => getPrescriptionPatientPreferredPharmacy(prescription.id),
+    enabled: canRouteAsPrescriber,
     staleTime: 5 * 60_000,
   });
 
@@ -128,9 +142,14 @@ export function PrescriptionActionsPanel(
     null,
   );
 
+  const [prescriberRouteBusy, setPrescriberRouteBusy] = React.useState(false);
+  const [prescriberRouteError, setPrescriberRouteError] = React.useState<
+    string | null
+  >(null);
+
   // Hide the whole panel rather than render an empty card when there
   // is nothing actionable for this user / status.
-  if (!canValidate && !canSign && !canRoute) {
+  if (!canValidate && !canSign && !canRouteAsPatient && !canRouteAsPrescriber) {
     return null;
   }
 
@@ -197,6 +216,25 @@ export function PrescriptionActionsPanel(
     }
   }
 
+  async function handlePrescriberRoute() {
+    setPrescriberRouteBusy(true);
+    setPrescriberRouteError(null);
+    try {
+      await routeToPharmacy(prescription.id, {});
+      toast.success("Sent to patient's pharmacy");
+      await qc.invalidateQueries({
+        queryKey: ["prescriptions", "detail", prescription.id],
+      });
+      onMutated(null);
+    } catch (err) {
+      setPrescriberRouteError(pageErrorMessage(err));
+    } finally {
+      setPrescriberRouteBusy(false);
+    }
+  }
+
+  const patientDefaultPharmacy = patientPharmacyQuery.data?.pharmacy ?? null;
+
   return (
     <Card data-testid="prescription-actions-panel">
       <CardHeader>
@@ -250,7 +288,7 @@ export function PrescriptionActionsPanel(
           )
           : null}
 
-        {canRoute
+        {canRouteAsPatient
           ? (
             <div className="flex flex-wrap items-center gap-3">
               <Button
@@ -265,6 +303,56 @@ export function PrescriptionActionsPanel(
                 Choose your default pharmacy, or pick a different one just for
                 this prescription.
               </p>
+            </div>
+          )
+          : null}
+
+        {canRouteAsPrescriber
+          ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  onClick={() => void handlePrescriberRoute()}
+                  disabled={prescriberRouteBusy || patientPharmacyQuery.isLoading}
+                  data-testid="cta-route-patient-pharmacy"
+                >
+                  <Truck className="mr-2 h-4 w-4" />
+                  {prescriberRouteBusy
+                    ? "Sending…"
+                    : "Send to patient's pharmacy"}
+                </Button>
+                <p className="text-sm text-muted-foreground">
+                  Routes to the patient&apos;s default pharmacy and notifies
+                  them in the app.
+                </p>
+              </div>
+              {patientPharmacyQuery.isLoading ? (
+                <p className="text-sm text-muted-foreground">
+                  Loading patient&apos;s default pharmacy…
+                </p>
+              ) : patientDefaultPharmacy ? (
+                <p className="text-sm" data-testid="patient-default-pharmacy-name">
+                  Default pharmacy:{" "}
+                  <span className="font-medium">
+                    {patientDefaultPharmacy.displayName}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-sm text-amber-800">
+                  This patient has no default pharmacy on file. Ask them to set
+                  one under Settings → Pharmacy, or they can send the
+                  prescription themselves.
+                </p>
+              )}
+              {prescriberRouteError ? (
+                <p
+                  role="alert"
+                  className="text-sm text-destructive"
+                  data-testid="prescriber-route-error"
+                >
+                  {prescriberRouteError}
+                </p>
+              ) : null}
             </div>
           )
           : null}
@@ -285,7 +373,7 @@ export function PrescriptionActionsPanel(
         )
         : null}
 
-      {canRoute
+      {canRouteAsPatient
         ? (
           <RouteToPharmacyModal
             open={routeOpen}

@@ -42,14 +42,20 @@ vi.mock("@/components/dashboard/views", () => ({
   WorkplacesView: () => <div>workplaces</div>,
 }));
 
+vi.mock("@/pages/patient/prescriptions/PatientElectronicPrescriptionsPage", () => ({
+  PatientElectronicPrescriptionsPageInner: () => (
+    <div>patient-electronic-prescriptions</div>
+  ),
+}));
+
 vi.mock("@/components/dashboard/views/PatientUploadedPrescriptionsView", () => ({
   default: () => <div>uploaded-prescriptions-view</div>,
 }));
 
 describe("DashboardRouter patient prescriptions", () => {
-  it("renders legacy PrescriptionsView for ?view=prescriptions", () => {
+  it("renders modern e-prescriptions list for ?view=prescriptions", () => {
     render(<DashboardRouter userRole="patient" />);
-    expect(screen.getByText("prescriptions-patient")).toBeTruthy();
+    expect(screen.getByText("patient-electronic-prescriptions")).toBeTruthy();
   });
 
   it("renders uploaded prescriptions view for ?view=uploaded-prescriptions", () => {

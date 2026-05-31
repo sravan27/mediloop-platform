@@ -152,6 +152,29 @@ export interface ApiPreparationSummary {
       | "expired"
       | "unavailable";
   } | null;
+  uploadedDocumentTrust?: ApiUploadedDocumentTrust | null;
+}
+
+export interface ApiUploadedDocumentTrust {
+  documentId: string;
+  linkSource: "prescription" | "patient_latest";
+  trustStatus: string;
+  ocrStatus: string;
+  originalFileHash: string;
+  mimeType: string;
+  uploadedAt: string;
+  originalFileUrl: string;
+  pharmacyReviewed: boolean;
+  doctorAttestation: {
+    status: string;
+    doctorEmail: string;
+    attestedAt: string | null;
+    declinedAt: string | null;
+  } | null;
+  ocrExtract: {
+    doctorName: string | null;
+    doctorEmail: string | null;
+  } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -255,6 +278,30 @@ export async function getPreparationSnapshot(
     }/preparation`,
     { method: "GET" },
   );
+}
+
+export async function getUploadedDocumentTrust(
+  inboxId: string,
+): Promise<ApiUploadedDocumentTrust | null> {
+  const body = await fetchJson<{ trust: ApiUploadedDocumentTrust | null }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/uploaded-document-trust`,
+    { method: "GET" },
+  );
+  return body.trust ?? null;
+}
+
+export async function acknowledgeUploadedDocumentTrust(
+  inboxId: string,
+): Promise<ApiUploadedDocumentTrust> {
+  const body = await fetchJson<{ trust: ApiUploadedDocumentTrust }>(
+    `${MEDILOOP_API_BASE}/api/pharmacy/prescriptions/${
+      encodeURIComponent(inboxId)
+    }/uploaded-document-trust/acknowledge`,
+    { method: "POST" },
+  );
+  return body.trust;
 }
 
 // ---------------------------------------------------------------------------

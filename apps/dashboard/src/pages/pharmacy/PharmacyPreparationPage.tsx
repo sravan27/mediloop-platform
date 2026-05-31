@@ -76,6 +76,7 @@ import {
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
 import { pageErrorMessage } from "@/lib/prescriptions/prescriptionErrorMessages";
 import { SecuredPrescriptionPharmacyPanel } from "@/components/prescriptions/SecuredPrescriptionPharmacyPanel";
+import { PrescriptionUploadTrustPharmacyPanel } from "@/components/prescriptions/PrescriptionUploadTrustPharmacyPanel";
 import { PharmacyOrderKindBadge } from "@/components/prescriptions/PharmacyOrderKindBadge";
 import { PharmacyStockMatchLabel } from "@/components/prescriptions/PharmacyStockMatchLabel";
 import { PharmacyBatchExpiryWarning } from "@/components/prescriptions/PharmacyBatchExpiryWarning";
@@ -256,6 +257,7 @@ function PreparationPageInner() {
           )
           : (
             <PreparationBody
+              inboxId={inboxId}
               inbox={inbox}
               isPreparing={isPreparing}
               isAccepted={isAccepted}
@@ -298,6 +300,7 @@ function PreparationPageInner() {
 // ---------------------------------------------------------------------------
 
 function PreparationBody(props: {
+  inboxId: string;
   inbox: ApiPharmacyInboxItem;
   isPreparing: boolean;
   isAccepted: boolean;
@@ -312,6 +315,7 @@ function PreparationBody(props: {
   onOpenRequestPayment: () => void;
 }) {
   const {
+    inboxId,
     inbox,
     isPreparing,
     isAccepted,
@@ -346,6 +350,7 @@ function PreparationBody(props: {
             orderLocked: false,
           })}
         />
+        <PrescriptionUploadTrustPharmacyPanel inboxId={inboxId} />
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -424,6 +429,10 @@ function PreparationBody(props: {
   return (
     <>
       <PharmacyNextActionCard action={nextAction} />
+      <PrescriptionUploadTrustPharmacyPanel
+        inboxId={inboxId}
+        initialTrust={prepQuery.data.uploadedDocumentTrust ?? null}
+      />
       <SecuredPrescriptionPharmacyPanel
         prescriptionId={prepQuery.data.prescription.id}
         prescriptionSecurityLevel={

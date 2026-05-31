@@ -812,6 +812,8 @@ export interface PreparationSummary {
   overallStatus: "ready_to_assemble" | "needs_attention";
   /** Present when inbox row is linked to a refill with secured metadata. */
   securedRefill: PreparationSecuredRefillInfo | null;
+  /** Patient-uploaded document trust (informational; null when none linked). */
+  uploadedDocumentTrust: PreparationUploadedDocumentTrust | null;
 }
 
 export interface PreparationSecuredRefillInfo {
@@ -823,4 +825,28 @@ export interface PreparationSecuredRefillInfo {
     | "superseded"
     | "expired"
     | "unavailable";
+}
+
+/** Informational trust summary for a patient-uploaded prescription document. */
+export interface PreparationUploadedDocumentTrust {
+  documentId: string;
+  /** Whether the document FK or latest patient upload was used. */
+  linkSource: "prescription" | "patient_latest";
+  trustStatus: string;
+  ocrStatus: string;
+  originalFileHash: string;
+  mimeType: string;
+  uploadedAt: string;
+  originalFileUrl: string;
+  pharmacyReviewed: boolean;
+  doctorAttestation: {
+    status: string;
+    doctorEmail: string;
+    attestedAt: string | null;
+    declinedAt: string | null;
+  } | null;
+  ocrExtract: {
+    doctorName: string | null;
+    doctorEmail: string | null;
+  } | null;
 }

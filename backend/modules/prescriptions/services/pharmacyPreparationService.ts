@@ -47,6 +47,10 @@ import { pharmacyShortageTransferRequestRepository } from "../repositories/pharm
 import { SecuredPrescriptionArtifactRepository } from "../repositories/securedPrescriptionArtifactRepository.ts";
 import { resolveArtifactLifecycleStatus } from "./securedArtifactStatus.ts";
 import {
+  PrescriptionDocumentPharmacyService,
+  prescriptionDocumentPharmacyService,
+} from "./prescriptionDocumentPharmacyService.ts";
+import {
   type QueryRunner,
   withTransaction,
 } from "../../../shared/services/transaction.ts";
@@ -93,6 +97,8 @@ export class PharmacyPreparationService {
       new RefillRequestRepository(),
     private readonly securedArtifactRepo: SecuredPrescriptionArtifactRepository =
       new SecuredPrescriptionArtifactRepository(),
+    private readonly documentTrustService: PrescriptionDocumentPharmacyService =
+      prescriptionDocumentPharmacyService,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
@@ -517,6 +523,8 @@ export class PharmacyPreparationService {
       );
     }
     const securedRefill = await this.loadSecuredRefillInfo(inbox);
+    const uploadedDocumentTrust = await this.documentTrustService
+      .buildTrustSummaryForInbox(inbox);
 
     return {
       inbox,
@@ -536,6 +544,7 @@ export class PharmacyPreparationService {
       items,
       overallStatus,
       securedRefill,
+      uploadedDocumentTrust,
     };
   }
 

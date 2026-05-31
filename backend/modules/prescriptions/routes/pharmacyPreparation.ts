@@ -29,6 +29,10 @@ import {
   PharmacyPreparationService,
   pharmacyPreparationService,
 } from "../services/pharmacyPreparationService.ts";
+import {
+  PrescriptionDocumentPharmacyService,
+  prescriptionDocumentPharmacyService,
+} from "../services/prescriptionDocumentPharmacyService.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
 import type { PrescriptionActor } from "../services/prescriptionService.ts";
 
@@ -166,6 +170,79 @@ router.get(
   "/api/pharmacy/prescriptions/:inboxId/preparation",
   pharmacyGuard,
   getPreparationHandler(),
+);
+
+export function getUploadedDocumentTrustHandler(
+  service: PrescriptionDocumentPharmacyService =
+    prescriptionDocumentPharmacyService,
+) {
+  return async (
+    ctx: RouterContext<
+      "/api/pharmacy/prescriptions/:inboxId/uploaded-document-trust"
+    >,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const trust = await service.getTrustForInbox(
+        actor,
+        ctx.params.inboxId ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { trust };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+export function acknowledgeUploadedDocumentTrustHandler(
+  service: PrescriptionDocumentPharmacyService =
+    prescriptionDocumentPharmacyService,
+) {
+  return async (
+    ctx: RouterContext<
+      "/api/pharmacy/prescriptions/:inboxId/uploaded-document-trust/acknowledge"
+    >,
+  ): Promise<void> => {
+    const actor = buildActor(ctx);
+    if (!actor) {
+      ctx.response.status = 401;
+      ctx.response.type = "json";
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    try {
+      const trust = await service.acknowledgePharmacyReview(
+        actor,
+        ctx.params.inboxId ?? "",
+      );
+      ctx.response.status = 200;
+      ctx.response.type = "json";
+      ctx.response.body = { trust };
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
+router.get(
+  "/api/pharmacy/prescriptions/:inboxId/uploaded-document-trust",
+  pharmacyGuard,
+  getUploadedDocumentTrustHandler(),
+);
+router.post(
+  "/api/pharmacy/prescriptions/:inboxId/uploaded-document-trust/acknowledge",
+  pharmacyGuard,
+  acknowledgeUploadedDocumentTrustHandler(),
 );
 
 export const pharmacyPreparationRoutes = router;

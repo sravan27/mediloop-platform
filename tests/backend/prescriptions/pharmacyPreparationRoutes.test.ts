@@ -157,6 +157,8 @@ function fakeSummary(
     preparationStartedByMembershipId: PHARMACIST_MEMBERSHIP,
     items: [],
     overallStatus: "ready_to_assemble",
+    securedRefill: null,
+    uploadedDocumentTrust: null,
     ...overrides,
   } as PreparationSummary;
 }

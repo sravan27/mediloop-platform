@@ -228,3 +228,54 @@ Deno.test({
       });
   },
 });
+
+Deno.test({
+  name: "acknowledgePharmacyReview — allowed while inbox status is received",
+  ...testOpts,
+  fn: async () => {
+    let updatedStatus: string | null = null;
+
+    await withDocumentRepoMocks((repos) => {
+      const doc = fakeDocument();
+      repos.prescriptionDocumentRepository.findByPrescriptionId = async () =>
+        doc;
+      repos.prescriptionDocumentRepository.findLatestByPatientId = async () =>
+        null;
+      repos.prescriptionDocumentRepository.getById = async () => doc;
+      repos.prescriptionDocumentRepository.updateTrustStatus = async (
+        _id,
+        status,
+      ) => {
+        updatedStatus = status;
+      };
+      repos.prescriptionDocumentRepository.insertTrustEvent = async (
+        input,
+      ) => ({
+        id: "evt-received",
+        prescriptionDocumentId: DOC_ID,
+        eventType: input.eventType,
+        actorType: input.actorType,
+        actorId: input.actorId ?? null,
+        actorEmail: null,
+        provider: null,
+        metadata: input.metadata ?? null,
+        createdAt: "2026-05-13T01:00:00.000Z",
+      });
+      repos.prescriptionDocumentRepository.listTrustEvents = async () => [];
+      repos.prescriptionOcrRepository.getOcrResultByDocumentId = async () =>
+        null;
+      repos.prescriptionDoctorAttestationRepository.getLatestByDocumentId =
+        async () => null;
+    }, async () => {
+      const inboxRepo = {
+        findById: async () => fakeInbox({ status: "received" }),
+      };
+      const service = new PrescriptionDocumentPharmacyService(
+        inboxRepo as never,
+        async () => {},
+      );
+      await service.acknowledgePharmacyReview(actor, INBOX_ID);
+      assertEquals(updatedStatus, PrescriptionTrustStatus.PHARMACY_VERIFIED);
+    });
+  },
+});

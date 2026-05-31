@@ -45,6 +45,21 @@ const PRESCRIPTION_LIFECYCLE_TYPES = new Set([
   "prescription.routed_to_pharmacy",
 ]);
 
+const PRESCRIPTION_DOCUMENT_TYPES = new Set([
+  "prescription.doctor_attested",
+  "prescription.doctor_attestation_declined",
+]);
+
+/** Resolve prescription document UUID from persisted notification `data` / `meta`. */
+export function prescriptionDocumentIdFromNotificationMeta(
+  meta: Record<string, unknown> | undefined,
+): string {
+  if (!meta) return "";
+  const v = meta.prescriptionDocumentId ?? meta.prescription_document_id;
+  if (typeof v === "string" && v.trim().length > 0) return v.trim();
+  return "";
+}
+
 /** Resolve prescription UUID from persisted notification `data` / `meta`. */
 export function prescriptionIdFromNotificationMeta(
   meta: Record<string, unknown> | undefined,
@@ -70,11 +85,26 @@ export function isPrescriptionLifecycleNotification(
   meta: Record<string, unknown> | undefined,
 ): boolean {
   if (PRESCRIPTION_LIFECYCLE_TYPES.has(notificationType)) return true;
+  if (PRESCRIPTION_DOCUMENT_TYPES.has(notificationType)) return true;
   const eventType =
     typeof meta?.eventType === "string" ? meta.eventType.trim() : "";
   if (PRESCRIPTION_LIFECYCLE_TYPES.has(eventType)) return true;
+  if (PRESCRIPTION_DOCUMENT_TYPES.has(eventType)) return true;
   const kind = typeof meta?.kind === "string" ? meta.kind.trim() : "";
-  return PRESCRIPTION_LIFECYCLE_TYPES.has(kind);
+  return PRESCRIPTION_LIFECYCLE_TYPES.has(kind) ||
+    PRESCRIPTION_DOCUMENT_TYPES.has(kind);
+}
+
+export function isPrescriptionDocumentNotification(
+  notificationType: string,
+  meta: Record<string, unknown> | undefined,
+): boolean {
+  if (PRESCRIPTION_DOCUMENT_TYPES.has(notificationType)) return true;
+  const eventType =
+    typeof meta?.eventType === "string" ? meta.eventType.trim() : "";
+  if (PRESCRIPTION_DOCUMENT_TYPES.has(eventType)) return true;
+  const kind = typeof meta?.type === "string" ? meta.type.trim() : "";
+  return PRESCRIPTION_DOCUMENT_TYPES.has(kind);
 }
 
 /** Resolve teleconsultation UUID from persisted notification `data` / `meta`. */

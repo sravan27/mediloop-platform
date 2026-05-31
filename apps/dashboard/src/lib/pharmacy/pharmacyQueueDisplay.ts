@@ -5,21 +5,17 @@ import type {
   PreparationAvailabilityTag,
 } from "@/services/pharmacyApi";
 
+export {
+  formatPharmacyPatientReference,
+  formatPrescriberReference,
+} from "@/lib/pharmacy/partyDisplayFormat";
+
 export type PharmacyOrderKind = "refill" | "first_prescription";
 
 export function pharmacyOrderKind(
   inbox: Pick<ApiPharmacyInboxItem, "refillRequestId">,
 ): PharmacyOrderKind {
   return inbox.refillRequestId ? "refill" : "first_prescription";
-}
-
-/** Patient-safe reference — no full clinical narrative, truncated id only. */
-export function formatPharmacyPatientReference(
-  patientId: string | null | undefined,
-): string {
-  if (!patientId) return "Patient reference unavailable";
-  const tail = patientId.replace(/-/g, "").slice(-8).toUpperCase();
-  return `Patient ····${tail}`;
 }
 
 export type PreparationStockMatchSource =

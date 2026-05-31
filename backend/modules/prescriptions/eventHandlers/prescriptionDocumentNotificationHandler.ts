@@ -1,4 +1,5 @@
-import { sendNotification } from "../../notifications/services/notificationService.ts";
+import { resolvePersonalHealthNotificationScope } from "../../notifications/services/patientPersonalHealthScope.ts";
+import { persistNotificationAndPush } from "../../notifications/services/persistNotificationAndPush.ts";
 import type {
   OutboxEventHandler,
   OutboxRecord,
@@ -10,13 +11,16 @@ const RELEVANT_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export interface PrescriptionDocumentNotificationHandlerOptions {
-  send?: typeof sendNotification;
+  persist?: typeof persistNotificationAndPush;
+  resolveScope?: typeof resolvePersonalHealthNotificationScope;
 }
 
 export function createPrescriptionDocumentNotificationHandler(
   options: PrescriptionDocumentNotificationHandlerOptions = {},
 ): OutboxEventHandler {
-  const dispatch = options.send ?? sendNotification;
+  const persist = options.persist ?? persistNotificationAndPush;
+  const resolveScope = options.resolveScope ??
+    resolvePersonalHealthNotificationScope;
 
   return {
     name: "prescription-document-notification",
@@ -32,29 +36,50 @@ export function createPrescriptionDocumentNotificationHandler(
         );
       }
 
+      const scope = await resolveScope(patientId);
+      if (!scope) {
+        console.warn(
+          "[prescription-document-notification] no personal_health scope for patient",
+          patientId,
+        );
+        return;
+      }
+
       if (record.eventType === "prescription.doctor_attested") {
-        await dispatch(patientId, {
-          category: "prescription_document",
-          title: "Doctor attestation received",
-          body: "Your doctor confirmed the uploaded prescription via Mediloop.",
+        await persist({
+          recipientUserId: patientId,
+          title: "Doctor confirmed your prescription",
+          body:
+            "Your doctor confirmed the uploaded prescription via Mediloop. You can now send it to your pharmacy.",
           data: {
+            type: "prescription.doctor_attested",
             prescriptionDocumentId: documentId,
             outboxEventId: record.id,
             eventType: record.eventType,
+            recipient: "patient",
           },
+          event_type: "prescription.doctor_attested",
+          scope,
+          contains_sensitive_health_data: true,
         });
         return;
       }
 
-      await dispatch(patientId, {
-        category: "prescription_document",
+      await persist({
+        recipientUserId: patientId,
         title: "Doctor declined attestation",
-        body: "The doctor declined to attest your uploaded prescription. You can continue without attestation or contact your pharmacy.",
+        body:
+          "The doctor declined to attest your uploaded prescription. You can continue without attestation or contact your pharmacy.",
         data: {
+          type: "prescription.doctor_attestation_declined",
           prescriptionDocumentId: documentId,
           outboxEventId: record.id,
           eventType: record.eventType,
+          recipient: "patient",
         },
+        event_type: "prescription.doctor_attestation_declined",
+        scope,
+        contains_sensitive_health_data: true,
       });
     },
   };

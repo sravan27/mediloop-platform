@@ -72,6 +72,7 @@ import {
   type ApiPreparationItemAvailability,
   type ApiPreparationSummary,
   type AssembleOrderInput,
+  type InboxDetailResponse,
 } from "@/services/pharmacyApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
 import { pageErrorMessage } from "@/lib/prescriptions/prescriptionErrorMessages";
@@ -83,6 +84,7 @@ import { PharmacyBatchExpiryWarning } from "@/components/prescriptions/PharmacyB
 import { PharmacyNextActionCard } from "@/components/prescriptions/PharmacyNextActionCard";
 import {
   formatPharmacyPatientReference,
+  formatPrescriberReference,
   pharmacyPreparationNextAction,
 } from "@/lib/pharmacy/pharmacyQueueDisplay";
 
@@ -115,6 +117,7 @@ function PreparationPageInner() {
   const status = inbox?.status ?? null;
   const isPreparing = status === "preparing" || status === "ready";
   const isAccepted = status === "accepted";
+  const isReceived = status === "received";
 
   // -- 2) Conditionally load preparation snapshot once preparing.
   const prepQuery = useQuery<ApiPreparationSummary>({
@@ -259,8 +262,10 @@ function PreparationPageInner() {
             <PreparationBody
               inboxId={inboxId}
               inbox={inbox}
+              inboxDetail={inboxQuery.data ?? null}
               isPreparing={isPreparing}
               isAccepted={isAccepted}
+              isReceived={isReceived}
               prepQuery={prepQuery}
               orderQuery={orderQuery}
               paymentSession={paymentSession}
@@ -302,8 +307,10 @@ function PreparationPageInner() {
 function PreparationBody(props: {
   inboxId: string;
   inbox: ApiPharmacyInboxItem;
+  inboxDetail: InboxDetailResponse | null;
   isPreparing: boolean;
   isAccepted: boolean;
+  isReceived: boolean;
   prepQuery: ReturnType<typeof useQuery<ApiPreparationSummary>>;
   orderQuery: ReturnType<typeof useQuery<ApiAssembledOrderSummary | null>>;
   paymentSession: ApiPaymentSessionSummary | null;
@@ -317,8 +324,10 @@ function PreparationBody(props: {
   const {
     inboxId,
     inbox,
+    inboxDetail,
     isPreparing,
     isAccepted,
+    isReceived,
     prepQuery,
     orderQuery,
     paymentSession,
@@ -338,6 +347,96 @@ function PreparationBody(props: {
     ApiPharmacyShortageNotification[]
   >([]);
 
+  const patientDisplayName = inboxDetail?.prescription?.patientDisplayName ?? null;
+
+  // -- Received → review prescription + upload trust before accept/reject.
+  if (isReceived) {
+    const prescription = inboxDetail?.prescription;
+    const items = inboxDetail?.items ?? [];
+    return (
+      <>
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <PharmacyOrderKindBadge refillRequestId={inbox.refillRequestId} />
+                  <PharmacyInboxStatusBadge status={inbox.status} />
+                </div>
+                <CardTitle className="text-xl">Review prescription</CardTitle>
+                <p className="text-sm font-medium">
+                  {formatPharmacyPatientReference(
+                    inbox.patientId,
+                    patientDisplayName,
+                  )}
+                </p>
+                {formatPrescriberReference({
+                  displayName: prescription?.prescriberDisplayName,
+                  professionalTitle: prescription?.prescriberProfessionalTitle,
+                }) ? (
+                  <p className="text-sm text-muted-foreground">
+                    Prescriber:{" "}
+                    {formatPrescriberReference({
+                      displayName: prescription?.prescriberDisplayName,
+                      professionalTitle: prescription?.prescriberProfessionalTitle,
+                    })}
+                  </p>
+                ) : null}
+                {prescription?.clinicalContext ? (
+                  <p className="text-sm text-muted-foreground">
+                    {prescription.clinicalContext}
+                  </p>
+                ) : null}
+                <p className="text-sm text-muted-foreground">
+                  Return to the inbox to accept or reject after review.
+                </p>
+              </div>
+            </div>
+          </CardHeader>
+        </Card>
+        <PrescriptionUploadTrustPharmacyPanel inboxId={inboxId} />
+        <SecuredPrescriptionPharmacyPanel
+          prescriptionId={inbox.prescriptionId}
+          prescriptionSecurityLevel={prescription?.prescriptionSecurityLevel}
+        />
+        {items.length > 0 ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Prescribed items</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Medication</TableHead>
+                    <TableHead>Quantity</TableHead>
+                    <TableHead>Instructions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-medium">
+                        {item.medicationName}
+                      </TableCell>
+                      <TableCell>
+                        {item.prescribedQuantity}
+                        {item.unit ? ` ${item.unit}` : ""}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {item.instructions ?? "—"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        ) : null}
+      </>
+    );
+  }
+
   // -- Accept → Start preparation
   if (isAccepted) {
     return (
@@ -350,7 +449,6 @@ function PreparationBody(props: {
             orderLocked: false,
           })}
         />
-        <PrescriptionUploadTrustPharmacyPanel inboxId={inboxId} />
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -365,7 +463,10 @@ function PreparationBody(props: {
                   Ready to start preparation
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  {formatPharmacyPatientReference(inbox.patientId)}
+                  {formatPharmacyPatientReference(
+                    inbox.patientId,
+                    patientDisplayName,
+                  )}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   Move this order into preparation to load stock
@@ -429,10 +530,6 @@ function PreparationBody(props: {
   return (
     <>
       <PharmacyNextActionCard action={nextAction} />
-      <PrescriptionUploadTrustPharmacyPanel
-        inboxId={inboxId}
-        initialTrust={prepQuery.data.uploadedDocumentTrust ?? null}
-      />
       <SecuredPrescriptionPharmacyPanel
         prescriptionId={prepQuery.data.prescription.id}
         prescriptionSecurityLevel={
@@ -457,6 +554,7 @@ function PreparationBody(props: {
               <p className="text-sm text-muted-foreground">
                 {formatPharmacyPatientReference(
                   prepQuery.data.prescription.patientId,
+                  patientDisplayName,
                 )}
               </p>
             </div>
@@ -509,6 +607,11 @@ function PreparationBody(props: {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Items</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Availability reflects your pharmacy&apos;s live stock (on-hand
+            quantities and pending supplier orders). It updates each time you
+            open this screen.
+          </p>
         </CardHeader>
         <CardContent>
           {prepQuery.data.items.length === 0

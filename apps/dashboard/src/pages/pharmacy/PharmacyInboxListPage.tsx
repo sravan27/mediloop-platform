@@ -45,6 +45,7 @@ import { ErrorPanel } from "@/components/prescriptions/ErrorPanel";
 import { LoadingPanel } from "@/components/prescriptions/LoadingPanel";
 import { PharmacyInboxStatusBadge } from "@/components/prescriptions/PharmacyInboxStatusBadge";
 import { PharmacyInboxRowActions } from "@/components/prescriptions/PharmacyInboxRowActions";
+import { PharmacyDoctorAttestationBadge } from "@/components/prescriptions/PharmacyDoctorAttestationBadge";
 import { PharmacyOrderKindBadge } from "@/components/prescriptions/PharmacyOrderKindBadge";
 import {
   formatPharmacyPatientReference,
@@ -179,6 +180,7 @@ function PharmacyInboxListInner() {
                     <TableHead>Type</TableHead>
                     <TableHead>Patient</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Doctor approval</TableHead>
                     <TableHead>Next step</TableHead>
                     <TableHead>Routed</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
@@ -193,10 +195,18 @@ function PharmacyInboxListInner() {
                         />
                       </TableCell>
                       <TableCell className="text-sm">
-                        {formatPharmacyPatientReference(row.patientId)}
+                        {formatPharmacyPatientReference(
+                          row.patientId,
+                          row.patientDisplayName,
+                        )}
                       </TableCell>
                       <TableCell>
                         <PharmacyInboxStatusBadge status={row.status} />
+                      </TableCell>
+                      <TableCell>
+                        <PharmacyDoctorAttestationBadge
+                          summary={row.uploadTrustSummary}
+                        />
                       </TableCell>
                       <TableCell className="max-w-[200px] text-xs text-muted-foreground">
                         {

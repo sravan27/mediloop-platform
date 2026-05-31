@@ -37,6 +37,7 @@ const TRUST_READ_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 const TRUST_ACK_STATUSES: ReadonlySet<string> = new Set([
+  "received",
   "accepted",
   "preparing",
   "ready",
@@ -76,7 +77,7 @@ export class PrescriptionDocumentPharmacyService {
     if (!TRUST_ACK_STATUSES.has(inbox.status)) {
       throw PrescriptionServiceError.conflict(
         "invalid_inbox_status",
-        `Pharmacy review can only be recorded for accepted or in-progress inbox rows.`,
+        `Pharmacy review can only be recorded while the inbox row is open for review (received, accepted, preparing, or ready).`,
         { currentStatus: inbox.status },
       );
     }
@@ -277,7 +278,6 @@ function mapTrustSummary(input: {
     linkSource,
     trustStatus: document.trustStatus,
     ocrStatus: document.ocrStatus,
-    originalFileHash: document.originalFileHash,
     mimeType: document.mimeType,
     uploadedAt: document.createdAt,
     originalFileUrl: document.originalFileUrl,
@@ -285,16 +285,12 @@ function mapTrustSummary(input: {
     doctorAttestation: doctorAttestation
       ? {
         status: doctorAttestation.status,
-        doctorEmail: doctorAttestation.doctorEmail,
         attestedAt: doctorAttestation.attestedAt,
         declinedAt: doctorAttestation.declinedAt,
       }
       : null,
-    ocrExtract: ocrResult
-      ? {
-        doctorName: ocrResult.extractedDoctorName,
-        doctorEmail: ocrResult.extractedDoctorEmail,
-      }
+    ocrExtract: ocrResult?.extractedDoctorName
+      ? { doctorName: ocrResult.extractedDoctorName }
       : null,
   };
 }

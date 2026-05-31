@@ -193,6 +193,7 @@ export class DatabaseService {
         cns_number?: string | null;
         cns_card_front_url?: string | null;
         cns_card_back_url?: string | null;
+        professional_title?: string | null;
       };
       let uResult: { rows: ConsolidatedRow[] };
       try {
@@ -223,6 +224,7 @@ export class DatabaseService {
              u.cns_number,
              u.cns_card_front_url,
              u.cns_card_back_url,
+             u.professional_title,
              u.avatar_r2_key,
              u.doctor_logo_r2_key,
              u.doctor_signature_r2_key,
@@ -331,6 +333,7 @@ export class DatabaseService {
         cns_card_front: u.cns_card_front_url ?? null,
         cns_card_back: u.cns_card_back_url ?? null,
         cns_number: u.cns_number ?? null,
+        professional_title: u.professional_title ?? null,
         doctor_logo_url: null,
         doctor_signature_url: null,
         pharmacist_stamp_url: null,
@@ -433,6 +436,7 @@ export class DatabaseService {
       cns_number?: string | null;
       cns_card_front_url?: string | null;
       cns_card_back_url?: string | null;
+      professional_title?: string | null;
     },
   ): Promise<{ profile: Record<string, unknown>; permissions: string[] }> {
     const client = await this.postgresService.getClient();
@@ -473,6 +477,13 @@ export class DatabaseService {
           : String(patch.cns_card_back_url).trim().slice(0, 2048);
         fragments.push(`cns_card_back_url = $${n++}`);
         params.push(u);
+      }
+      if (patch.professional_title !== undefined) {
+        const title = patch.professional_title === null
+          ? null
+          : String(patch.professional_title).trim().slice(0, 32);
+        fragments.push(`professional_title = $${n++}`);
+        params.push(title);
       }
 
       if (fragments.length === 0) {

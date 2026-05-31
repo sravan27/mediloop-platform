@@ -117,6 +117,15 @@ export function PharmacyInboxRowActions(props: PharmacyInboxRowActionsProps) {
         <Button
           size="sm"
           variant="outline"
+          onClick={() =>
+            navigate(`/pharmacy/prescriptions/${inbox.id}/preparation`)}
+          data-testid="inbox-review"
+        >
+          Review
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
           onClick={() => setRejectOpen(true)}
           data-testid="inbox-reject-open"
         >

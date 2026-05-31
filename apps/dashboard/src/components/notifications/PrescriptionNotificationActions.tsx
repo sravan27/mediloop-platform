@@ -3,7 +3,9 @@ import { Button } from "@/components/ui/button";
 import {
   prescriptionIdFromNotificationMeta,
   inboxIdFromNotificationMeta,
+  prescriptionDocumentIdFromNotificationMeta,
   isPrescriptionLifecycleNotification,
+  isPrescriptionDocumentNotification,
 } from "@/lib/notifications/notificationInbox";
 
 interface PrescriptionNotificationActionsProps {
@@ -39,15 +41,22 @@ export function PrescriptionNotificationActions({
 
   const prescriptionId = prescriptionIdFromNotificationMeta(meta);
   const inboxId = inboxIdFromNotificationMeta(meta);
+  const documentId = prescriptionDocumentIdFromNotificationMeta(meta);
   const recipient =
     typeof meta?.recipient === "string" ? meta.recipient : "";
 
   const pharmacistView = userRole === "pharmacist" || isPharmacist ||
     recipient === "pharmacy";
   const patientView = userRole === "patient" || recipient === "patient";
+  const isDocumentNotification = isPrescriptionDocumentNotification(
+    notificationType,
+    meta,
+  );
 
   const canNavigate = pharmacistView
     ? inboxId.length > 0
+    : isDocumentNotification
+    ? documentId.length > 0
     : prescriptionId.length > 0;
 
   if (!canNavigate) {
@@ -66,6 +75,16 @@ export function PrescriptionNotificationActions({
       navigate(`/pharmacy/prescriptions/${inboxId}/preparation`, {
         state: { preserveAuth: true, keepSidebar: true },
       });
+      return;
+    }
+
+    if (patientView && documentId.length > 0) {
+      navigate(
+        `/dashboard?view=uploaded-prescriptions&documentId=${
+          encodeURIComponent(documentId)
+        }`,
+        { state: { preserveAuth: true, keepSidebar: true } },
+      );
       return;
     }
 
@@ -97,7 +116,7 @@ export function PrescriptionNotificationActions({
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => void openPrescription()}
       >
-        View prescription
+        View {isDocumentNotification ? "upload" : "prescription"}
       </Button>
     </div>
   );

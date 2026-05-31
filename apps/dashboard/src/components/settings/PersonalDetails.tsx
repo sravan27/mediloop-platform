@@ -8,6 +8,7 @@ import CNSCardScanner from "./CNSCardScanner";
 import { patchAppProfile } from "@/services/profileApi";
 import { fetchProfileForV2Jwt } from "@/hooks/auth/useProfileFetch";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
+import { useAuth } from "@/hooks/auth/useAuth";
 import type { UserProfile } from "@/types/user";
 
 /**
@@ -19,6 +20,7 @@ const PersonalDetails = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const queryClient = useQueryClient();
+  const { profile: authProfile } = useAuth();
 
   const { data: profile, isLoading, error } = useQuery({
     queryKey: ["profile"],
@@ -100,7 +102,10 @@ const PersonalDetails = () => {
     full_name: profile?.full_name || "",
     email: profile?.email || "",
     date_of_birth: profile?.date_of_birth ? new Date(profile.date_of_birth) : null,
+    professional_title: profile?.professional_title || "",
   };
+
+  const userRole = authProfile?.role ?? profile?.role ?? null;
 
   // When image is updated, we need to invalidate the profile query
   const handleAvatarUpdate = async (url: string) => {
@@ -117,6 +122,7 @@ const PersonalDetails = () => {
       {isEditing ? (
         <ProfileForm
           initialData={initialFormData}
+          userRole={userRole}
           onCancel={() => setIsEditing(false)}
           onSaved={() => setIsEditing(false)}
         />
@@ -124,6 +130,7 @@ const PersonalDetails = () => {
         <>
           <ProfileDisplay
             profile={profile}
+            userRole={userRole}
             onEdit={() => setIsEditing(true)}
             onScanCNS={() => setIsScanning(true)}
             onAvatarUpdate={handleAvatarUpdate}

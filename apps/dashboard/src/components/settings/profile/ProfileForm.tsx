@@ -10,6 +10,17 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { patchAppProfile } from "@/services/profileApi";
+import {
+  isMedicalStaffRole,
+  MEDICAL_PROFESSIONAL_TITLE_OPTIONS,
+} from "@/lib/medicalProfessionalTitles";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 /**
  * Slice 7b — profile edits persist to Neon via `PATCH /api/auth/profile`
@@ -21,7 +32,9 @@ interface ProfileFormProps {
     full_name: string;
     email: string;
     date_of_birth: Date | null;
+    professional_title: string;
   };
+  userRole?: string | null;
   onCancel: () => void;
   /** Called after a successful save (e.g. exit edit mode). */
   onSaved?: () => void;
@@ -36,11 +49,13 @@ function toIsoDateOnly(d: Date): string {
 
 export const ProfileForm = ({
   initialData,
+  userRole,
   onCancel,
   onSaved,
 }: ProfileFormProps) => {
   const [formData, setFormData] = useState(initialData);
   const queryClient = useQueryClient();
+  const showProfessionalTitle = isMedicalStaffRole(userRole);
 
   const updateProfileMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
@@ -50,6 +65,13 @@ export const ProfileForm = ({
       return patchAppProfile({
         full_name: data.full_name.trim(),
         date_of_birth: toIsoDateOnly(data.date_of_birth),
+        ...(showProfessionalTitle
+          ? {
+            professional_title: data.professional_title.trim().length > 0
+              ? data.professional_title
+              : null,
+          }
+          : {}),
       });
     },
     onSuccess: async () => {
@@ -97,6 +119,37 @@ export const ProfileForm = ({
           required
         />
       </div>
+      {showProfessionalTitle ? (
+        <div>
+          <Label htmlFor="professional_title">Professional title</Label>
+          <Select
+            value={formData.professional_title || "none"}
+            onValueChange={(value) =>
+              setFormData((prev) => ({
+                ...prev,
+                professional_title: value === "none" ? "" : value,
+              }))
+            }
+          >
+            <SelectTrigger id="professional_title">
+              <SelectValue placeholder="Select a title" />
+            </SelectTrigger>
+            <SelectContent>
+              {MEDICAL_PROFESSIONAL_TITLE_OPTIONS.map((option) => (
+                <SelectItem
+                  key={option.value || "none"}
+                  value={option.value || "none"}
+                >
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground mt-1">
+            Shown to patients and pharmacies on prescriptions you issue.
+          </p>
+        </div>
+      ) : null}
       <div>
         <Label htmlFor="email">Email</Label>
         <Input

@@ -19,6 +19,7 @@
 
 import { buildAuthHeaders, MEDILOOP_API_BASE } from "@/lib/activeContext";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+import type { ApiPrescriptionItem } from "@/services/prescriptionsApi";
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -53,6 +54,15 @@ export interface ApiPharmacyInboxItem {
   /** Set when inbox row originates from an approved refill (migration_083). */
   refillRequestId: string | null;
   updatedAt: string;
+  /** Enriched on list endpoint when a patient upload is linked. */
+  uploadTrustSummary?: ApiPharmacyInboxUploadTrustSummary | null;
+  /** Patient full name when available (list endpoint). */
+  patientDisplayName?: string | null;
+}
+
+export interface ApiPharmacyInboxUploadTrustSummary {
+  trustStatus: string;
+  doctorAttestationStatus: "attested" | "declined" | "pending" | null;
 }
 
 /**
@@ -160,20 +170,17 @@ export interface ApiUploadedDocumentTrust {
   linkSource: "prescription" | "patient_latest";
   trustStatus: string;
   ocrStatus: string;
-  originalFileHash: string;
   mimeType: string;
   uploadedAt: string;
   originalFileUrl: string;
   pharmacyReviewed: boolean;
   doctorAttestation: {
     status: string;
-    doctorEmail: string;
     attestedAt: string | null;
     declinedAt: string | null;
   } | null;
   ocrExtract: {
     doctorName: string | null;
-    doctorEmail: string | null;
   } | null;
 }
 
@@ -239,12 +246,22 @@ export async function listPharmacyInbox(
  * only consume the `inbox` part on the list page; the preparation
  * page goes through `getPreparationSnapshot` instead.
  */
+export interface ApiInboxPrescriptionSummary {
+  id: string;
+  patientId: string;
+  status: string;
+  signedAt: string | null;
+  clinicalContext: string | null;
+  patientDisplayName?: string | null;
+  prescriberDisplayName?: string | null;
+  prescriberProfessionalTitle?: string | null;
+  prescriptionSecurityLevel?: string | null;
+}
+
 export interface InboxDetailResponse {
   inbox: ApiPharmacyInboxItem;
-  /** Additional fields the backend ships with the inbox detail — left
-   *  as unknown to keep this client agnostic to future enrichments. */
-  prescription?: unknown;
-  items?: unknown;
+  prescription?: ApiInboxPrescriptionSummary;
+  items?: ApiPrescriptionItem[];
 }
 
 export async function getPharmacyInboxRow(

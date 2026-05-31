@@ -213,6 +213,18 @@ export interface PharmacyInboxItem {
   updatedAt: string;
 }
 
+/** Minimal upload-trust summary for pharmacy inbox list rows. */
+export interface PharmacyInboxUploadTrustSummary {
+  trustStatus: string;
+  doctorAttestationStatus: "attested" | "declined" | "pending" | null;
+}
+
+/** Inbox list row enriched with upload-trust attestation context. */
+export interface PharmacyInboxListItem extends PharmacyInboxItem {
+  uploadTrustSummary: PharmacyInboxUploadTrustSummary | null;
+  patientDisplayName: string | null;
+}
+
 /**
  * Request body for `POST /api/prescriptions/:id/route-to-pharmacy`.
  * Both fields optional — `pharmacyTenantId` overrides the patient's
@@ -834,19 +846,16 @@ export interface PreparationUploadedDocumentTrust {
   linkSource: "prescription" | "patient_latest";
   trustStatus: string;
   ocrStatus: string;
-  originalFileHash: string;
   mimeType: string;
   uploadedAt: string;
   originalFileUrl: string;
   pharmacyReviewed: boolean;
   doctorAttestation: {
     status: string;
-    doctorEmail: string;
     attestedAt: string | null;
     declinedAt: string | null;
   } | null;
   ocrExtract: {
     doctorName: string | null;
-    doctorEmail: string | null;
   } | null;
 }

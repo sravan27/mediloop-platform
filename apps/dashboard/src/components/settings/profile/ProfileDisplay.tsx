@@ -4,16 +4,30 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { UserProfile } from "@/types/user";
 import AvatarUpload from "./AvatarUpload";
 import CNSCardDisplay from "../CNSCardDisplay";
+import {
+  formatMedicalProfessionalTitle,
+  isMedicalStaffRole,
+} from "@/lib/medicalProfessionalTitles";
 
 interface ProfileDisplayProps {
   profile: UserProfile | null;
+  userRole?: string | null;
   onEdit: () => void;
   onScanCNS: () => void;
   onAvatarUpdate?: (url: string) => void;
 }
 
-export function ProfileDisplay({ profile, onEdit, onScanCNS, onAvatarUpdate }: ProfileDisplayProps) {
+export function ProfileDisplay({
+  profile,
+  userRole,
+  onEdit,
+  onScanCNS,
+  onAvatarUpdate,
+}: ProfileDisplayProps) {
   if (!profile) return null;
+
+  const titleLabel = formatMedicalProfessionalTitle(profile.professional_title);
+  const showTitle = isMedicalStaffRole(userRole ?? profile.role);
 
   console.log('Profile Display - CNS card data:', {
     front: profile.cns_card_front,
@@ -52,6 +66,12 @@ export function ProfileDisplay({ profile, onEdit, onScanCNS, onAvatarUpdate }: P
                     ? new Date(profile.date_of_birth).toLocaleDateString()
                     : "Not set"}
                 </div>
+                {showTitle ? (
+                  <div>
+                    <span className="font-medium">Professional title:</span>{" "}
+                    {titleLabel ?? "Not set"}
+                  </div>
+                ) : null}
                 <div>
                   <span className="font-medium">CNS Number:</span>{" "}
                   {profile.cns_number || "Not set"}

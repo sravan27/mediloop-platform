@@ -30,6 +30,10 @@ import {
   type ApiPrescriptionDocument,
 } from "@/services/prescriptionDocumentsApi";
 import { pageErrorMessage } from "@/lib/prescriptions/prescriptionErrorMessages";
+import {
+  formatLinkedPrescriptionLabel,
+  formatPrescriptionOptionLabel,
+} from "@/lib/prescriptions/formatPrescriptionLabel";
 import { toast } from "@/components/ui/use-toast";
 
 const LINKABLE_STATUSES = new Set(["signed", "sent_to_pharmacy", "active"]);
@@ -133,11 +137,9 @@ export function UploadPrescriptionLinkPanel({
           {linkedPrescription ? (
             <div className="space-y-3">
               <p>
-                Linked to e-prescription{" "}
-                <code className="text-xs">{linkedPrescription.id.slice(0, 8)}…</code>
-                {" "}
-                <span className="text-muted-foreground">
-                  ({linkedPrescription.status.replace(/_/g, " ")})
+                Linked to{" "}
+                <span className="font-medium">
+                  {formatLinkedPrescriptionLabel(linkedPrescription)}
                 </span>
               </p>
               {linkedPrescription.status === "signed" ? (
@@ -187,7 +189,7 @@ export function UploadPrescriptionLinkPanel({
                     <SelectContent>
                       {linkableItems.map((rx) => (
                         <SelectItem key={rx.id} value={rx.id}>
-                          {rx.id.slice(0, 8)}… — {rx.status}
+                          {formatPrescriptionOptionLabel(rx)}
                         </SelectItem>
                       ))}
                     </SelectContent>

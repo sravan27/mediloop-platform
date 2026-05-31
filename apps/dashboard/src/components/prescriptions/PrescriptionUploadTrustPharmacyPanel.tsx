@@ -119,29 +119,12 @@ export function PrescriptionUploadTrustPharmacyPanel({
             </dt>
             <dd>{format(new Date(trust.uploadedAt), "PPp")}</dd>
           </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-muted-foreground">
-              SHA-256
-            </dt>
-            <dd>
-              <code className="break-all text-xs">{trust.originalFileHash}</code>
-            </dd>
-          </div>
-          {trust.ocrExtract?.doctorName || trust.ocrExtract?.doctorEmail ? (
-            <div className="sm:col-span-2">
+          {trust.ocrExtract?.doctorName ? (
+            <div>
               <dt className="text-xs uppercase tracking-wide text-muted-foreground">
                 OCR prescriber hint
               </dt>
-              <dd className="space-y-1">
-                {trust.ocrExtract.doctorName ? (
-                  <p>{trust.ocrExtract.doctorName}</p>
-                ) : null}
-                {trust.ocrExtract.doctorEmail ? (
-                  <p className="text-muted-foreground">
-                    {trust.ocrExtract.doctorEmail}
-                  </p>
-                ) : null}
-              </dd>
+              <dd>{trust.ocrExtract.doctorName}</dd>
             </div>
           ) : null}
           {trust.doctorAttestation ? (
@@ -155,9 +138,6 @@ export function PrescriptionUploadTrustPharmacyPanel({
                 ) : (
                   <Badge variant="outline">{trust.doctorAttestation.status}</Badge>
                 )}
-                <span className="text-muted-foreground">
-                  {trust.doctorAttestation.doctorEmail}
-                </span>
                 {trust.doctorAttestation.attestedAt ? (
                   <span className="text-xs text-muted-foreground">
                     {format(new Date(trust.doctorAttestation.attestedAt), "PPp")}

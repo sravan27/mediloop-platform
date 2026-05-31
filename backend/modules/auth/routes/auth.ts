@@ -12,6 +12,9 @@
 import { Router } from "oak";
 import { enhancedJwtService } from "../services/enhancedJwtService.ts";
 import { databaseService } from "../../../shared/services/databaseService.ts";
+import {
+  isMedicalProfessionalTitleSlug,
+} from "../constants/medicalProfessionalTitles.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import { registrationService } from "../services/registrationService.ts";
 import { kvStore } from "../../../shared/services/kvStore.ts";
@@ -830,7 +833,7 @@ authRoutes.get("/api/auth/profile", async (ctx) => {
 /**
  * PATCH /api/auth/profile
  * Body: { full_name?, date_of_birth? (YYYY-MM-DD | null), cns_number?,
- *         cns_card_front_url?, cns_card_back_url? }
+ *         cns_card_front_url?, cns_card_back_url?, professional_title? }
  * Email cannot be changed here.
  */
 authRoutes.patch("/api/auth/profile", async (ctx) => {
@@ -868,6 +871,7 @@ authRoutes.patch("/api/auth/profile", async (ctx) => {
       cns_number?: string | null;
       cns_card_front_url?: string | null;
       cns_card_back_url?: string | null;
+      professional_title?: string | null;
     } = {};
 
     if (body.full_name !== undefined) {
@@ -953,6 +957,25 @@ authRoutes.patch("/api/auth/profile", async (ctx) => {
       patch.cns_card_back_url = body.cns_card_back_url === null
         ? null
         : String(body.cns_card_back_url);
+    }
+    if (body.professional_title !== undefined) {
+      if (body.professional_title === null || body.professional_title === "") {
+        patch.professional_title = null;
+      } else if (typeof body.professional_title === "string") {
+        const title = body.professional_title.trim();
+        if (!isMedicalProfessionalTitleSlug(title)) {
+          ctx.response.status = 400;
+          ctx.response.body = { error: "Invalid professional_title" };
+          return;
+        }
+        patch.professional_title = title;
+      } else {
+        ctx.response.status = 400;
+        ctx.response.body = {
+          error: "professional_title must be a string or null",
+        };
+        return;
+      }
     }
 
     try {

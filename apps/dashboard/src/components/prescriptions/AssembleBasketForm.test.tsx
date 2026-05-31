@@ -139,7 +139,7 @@ describe("AssembleBasketForm", () => {
       <AssembleBasketForm items={[fakeItem()]} onSubmit={() => {}} />,
     );
     await user.click(screen.getByTestId("kind-it-1"));
-    await user.click(screen.getByRole("option", { name: /deferred/i }));
+    await user.click(screen.getByRole("option", { name: /hold for later/i }));
     const qty = screen.getByTestId("qty-it-1") as HTMLInputElement;
     expect(qty.value).toBe("0");
     expect(qty.disabled).toBe(true);
@@ -235,7 +235,7 @@ describe("AssembleBasketForm", () => {
       <AssembleBasketForm items={[fakeItem()]} onSubmit={onSubmit} />,
     );
     await user.click(screen.getByTestId("kind-it-1"));
-    await user.click(screen.getByRole("option", { name: /deferred/i }));
+    await user.click(screen.getByRole("option", { name: /hold for later/i }));
     await user.click(screen.getByTestId("assemble-submit"));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0]?.[0].items[0].fulfilmentKind).toBe(

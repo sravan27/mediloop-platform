@@ -22,6 +22,15 @@ describe("pharmacyQueueDisplay", () => {
     expect(ref).not.toContain("22222222-2222-4222-8222-222222222222");
   });
 
+  it("prefers patient display name when provided", () => {
+    expect(
+      formatPharmacyPatientReference(
+        "22222222-2222-4222-8222-222222222222",
+        "Jane Patient",
+      ),
+    ).toBe("Jane Patient");
+  });
+
   it("labels stock match sources", () => {
     expect(stockMatchSourceLabel("medication_catalog")).toBe(
       "Medication catalog",

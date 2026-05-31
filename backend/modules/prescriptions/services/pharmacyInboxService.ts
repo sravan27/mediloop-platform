@@ -36,6 +36,9 @@
 
 import type {
   PharmacyInboxItem,
+  PharmacyInboxListItem,
+  PharmacyInboxUploadTrustSummary,
+  PreparationUploadedDocumentTrust,
   Prescription,
   PrescriptionItem,
   RejectPharmacyInboxBody,
@@ -45,6 +48,14 @@ import { PrescriptionRepository } from "../repositories/prescriptionRepository.t
 import { pharmacyShortageTransferRequestRepository } from "../repositories/pharmacyShortageTransferRequestRepository.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
 import { logFhirAuditEvent } from "../../fhir/fhir.audit.ts";
+import {
+  PrescriptionDocumentPharmacyService,
+  prescriptionDocumentPharmacyService,
+} from "./prescriptionDocumentPharmacyService.ts";
+import {
+  enrichPrescriptionWithPartyDisplay,
+  lookupUserProfileHints,
+} from "./prescriptionPartyDisplay.ts";
 import {
   type QueryRunner,
   withTransaction,
@@ -79,7 +90,7 @@ export interface ListPharmacyInboxQuery {
 
 export interface PharmacyInboxDetail {
   inbox: PharmacyInboxItem;
-  prescription: Prescription;
+  prescription: Awaited<ReturnType<typeof enrichPrescriptionWithPartyDisplay>>;
   items: PrescriptionItem[];
 }
 
@@ -92,6 +103,8 @@ export class PharmacyInboxService {
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly documentTrustService: PrescriptionDocumentPharmacyService =
+      prescriptionDocumentPharmacyService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -101,7 +114,7 @@ export class PharmacyInboxService {
   async list(
     actor: PrescriptionActor,
     query: ListPharmacyInboxQuery = {},
-  ): Promise<{ items: PharmacyInboxItem[] }> {
+  ): Promise<{ items: PharmacyInboxListItem[] }> {
     this.requirePharmacyActor(actor);
 
     const limit = parseLimit(query.limit);
@@ -111,7 +124,42 @@ export class PharmacyInboxService {
       limit,
       status,
     });
-    return { items };
+    const enriched = await Promise.all(
+      items.map(async (inbox) => ({
+        ...inbox,
+        uploadTrustSummary: await this.buildUploadTrustSummary(inbox),
+        patientDisplayName: null as string | null,
+      })),
+    );
+    const patientIds = [
+      ...new Set(
+        enriched.map((row) => row.patientId).filter((id): id is string =>
+          Boolean(id)
+        ),
+      ),
+    ];
+    const patientHints = await lookupUserProfileHints(patientIds);
+    return {
+      items: enriched.map((row) => ({
+        ...row,
+        patientDisplayName: row.patientId
+          ? patientHints.get(row.patientId)?.fullName ?? null
+          : null,
+      })),
+    };
+  }
+
+  private async buildUploadTrustSummary(
+    inbox: PharmacyInboxItem,
+  ): Promise<PharmacyInboxUploadTrustSummary | null> {
+    const trust = await this.documentTrustService.buildTrustSummaryForInbox(
+      inbox,
+    );
+    if (!trust) return null;
+    return {
+      trustStatus: trust.trustStatus,
+      doctorAttestationStatus: deriveDoctorAttestationStatus(trust),
+    };
   }
 
   /**
@@ -156,7 +204,10 @@ export class PharmacyInboxService {
 
     const allItems = await this.prescriptionRepo.listItems(prescription.id);
     const items = await this.filterItemsForTransferInbox(inbox, allItems);
-    return { inbox, prescription, items };
+    const enrichedPrescription = await enrichPrescriptionWithPartyDisplay(
+      prescription,
+    );
+    return { inbox, prescription: enrichedPrescription, items };
   }
 
   private async filterItemsForTransferInbox(
@@ -467,6 +518,20 @@ export class PharmacyInboxService {
     // marker for orphaned events.
     return rx?.professionalTenantId ?? "unknown-tenant";
   }
+}
+
+function deriveDoctorAttestationStatus(
+  trust: PreparationUploadedDocumentTrust,
+): "attested" | "declined" | "pending" | null {
+  if (trust.doctorAttestation) {
+    const status = trust.doctorAttestation.status.toLowerCase();
+    if (status === "attested") return "attested";
+    if (status === "declined") return "declined";
+    return "pending";
+  }
+  if (trust.trustStatus === "DOCTOR_ATTESTED") return "attested";
+  if (trust.trustStatus === "DOCTOR_ATTESTATION_REQUESTED") return "pending";
+  return null;
 }
 
 function parseLimit(raw: ListPharmacyInboxQuery["limit"]): number {

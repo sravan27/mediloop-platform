@@ -466,13 +466,10 @@ function DocumentDetail({
           <CardTitle className="text-lg">Document integrity</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
-          <p>
-            <span className="text-muted-foreground">SHA-256: </span>
-            <code className="break-all text-xs">{document.originalFileHash}</code>
-          </p>
           <p className="text-muted-foreground">
-            Patient-uploaded prescription. Final verification remains the
-            pharmacist&apos;s professional responsibility.
+            Your original file is stored unchanged. A secure fingerprint helps
+            detect tampering. Final verification remains the pharmacist&apos;s
+            professional responsibility.
           </p>
           {document.originalFileUrl ? (
             <Button variant="outline" size="sm" asChild>

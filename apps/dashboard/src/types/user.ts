@@ -44,6 +44,8 @@ export interface UserProfile {
   license_number: string | null;
   phone_number: string | null;
   address: string | null; // This is required now, but we need to make it optional
+  /** Honorific for medical staff (Dr., Prof., …) — auth.users.professional_title */
+  professional_title?: string | null;
   // Adding pharmacy-specific fields
   pharmacy_id?: string | null;
   pharmacy_name?: string | null;

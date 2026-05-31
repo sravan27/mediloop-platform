@@ -126,7 +126,18 @@ const KIND_LABELS: Record<FulfilmentKind, string> = {
   exact: "Exact medication",
   generic: "Generic substitution",
   unavailable: "Unavailable",
-  deferred: "Deferred",
+  deferred: "Hold for later",
+};
+
+const KIND_HELP: Record<FulfilmentKind, string> = {
+  exact:
+    "Dispense the medication exactly as prescribed. Enter the quantity you can supply now.",
+  generic:
+    "Dispense an equivalent generic from your stock. Select which product you are using.",
+  unavailable:
+    "You cannot supply this line at all (discontinued, not stocked, patient declined substitution).",
+  deferred:
+    "Use when you are not dispensing today but expect to supply later — for example a supplier order is on its way, or you will reorder soon and the patient agreed to wait. Quantity stays at zero. Choose Unavailable instead if you cannot fulfil this line at all.",
 };
 
 // ---------------------------------------------------------------------------
@@ -316,10 +327,9 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
       <CardHeader>
         <CardTitle className="text-lg">Assemble the basket</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Decide how each prescribed item is being fulfilled. Quantity
-          and patient-choice rules mirror the backend validator;
-          submitting partial decisions surfaces a server-side
-          {" "}<code className="text-xs">missing_prescription_items</code> error.
+          For every prescribed line, choose how you will fulfil it and save the
+          basket before requesting payment. You must decide on all lines — leave
+          none blank.
         </p>
       </CardHeader>
       <CardContent>
@@ -389,6 +399,9 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                         </SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {KIND_HELP[state.fulfilmentKind]}
+                    </p>
                   </div>
 
                   <div className="space-y-1">
@@ -412,25 +425,32 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <Label htmlFor={`price-${item.prescriptionItemId}`}>
-                      Unit price (optional)
-                    </Label>
-                    <Input
-                      id={`price-${item.prescriptionItemId}`}
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={state.unitPrice}
-                      onChange={(e) =>
-                        patchState(item.prescriptionItemId, {
-                          unitPrice: e.target.value,
-                        })}
-                      disabled={state.fulfilmentKind === "unavailable" ||
-                        state.fulfilmentKind === "deferred"}
-                      data-testid={`price-${item.prescriptionItemId}`}
-                    />
-                  </div>
+                  {state.fulfilmentKind === "exact" ||
+                      state.fulfilmentKind === "generic"
+                    ? (
+                      <div className="space-y-1">
+                        <Label htmlFor={`price-${item.prescriptionItemId}`}>
+                          Unit price
+                        </Label>
+                        <Input
+                          id={`price-${item.prescriptionItemId}`}
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={state.unitPrice}
+                          onChange={(e) =>
+                            patchState(item.prescriptionItemId, {
+                              unitPrice: e.target.value,
+                            })}
+                          data-testid={`price-${item.prescriptionItemId}`}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Patient charge per unit dispensed. Pre-filled from
+                          stock when available.
+                        </p>
+                      </div>
+                    )
+                    : null}
                 </div>
 
                 {state.fulfilmentKind === "generic"

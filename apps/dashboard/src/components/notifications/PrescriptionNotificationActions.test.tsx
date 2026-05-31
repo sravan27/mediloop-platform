@@ -72,4 +72,32 @@ describe("PrescriptionNotificationActions", () => {
       { state: { preserveAuth: true, keepSidebar: true } },
     );
   });
+
+  it("navigates patient to uploaded prescription detail on doctor attestation", async () => {
+    const user = userEvent.setup();
+    const onMarkRead = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <MemoryRouter>
+        <PrescriptionNotificationActions
+          notificationId="n-3"
+          notificationType="prescription.doctor_attested"
+          meta={{
+            prescriptionDocumentId: "doc-1",
+            recipient: "patient",
+          }}
+          userRole="patient"
+          isPharmacist={false}
+          onMarkRead={onMarkRead}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /view upload/i }));
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/dashboard?view=uploaded-prescriptions&documentId=doc-1",
+      { state: { preserveAuth: true, keepSidebar: true } },
+    );
+  });
 });

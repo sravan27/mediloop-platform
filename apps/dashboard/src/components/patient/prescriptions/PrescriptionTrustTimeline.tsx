@@ -23,7 +23,7 @@ const TRUST_STEPS: {
   {
     key: "INTEGRITY_PROTECTED",
     label: "Integrity protected",
-    description: "SHA-256 fingerprint recorded to detect tampering.",
+    description: "A secure fingerprint was recorded to detect tampering.",
   },
   {
     key: "DOCTOR_ATTESTATION_REQUESTED",
@@ -74,7 +74,10 @@ export function PrescriptionTrustTimeline({
   ocrStatus: string;
 }) {
   return (
-    <ol className="space-y-4" data-testid="prescription-trust-timeline">
+    <ol
+      className="list-none space-y-4 text-left"
+      data-testid="prescription-trust-timeline"
+    >
       {TRUST_STEPS.map((step) => {
         const done = stepReached(trustStatus, step.key, ocrStatus);
         const inProgress =
@@ -83,7 +86,7 @@ export function PrescriptionTrustTimeline({
             (step.key === trustStatus));
         const Icon = done ? CheckCircle2 : inProgress ? Loader2 : Circle;
         return (
-          <li key={step.key} className="flex gap-3">
+          <li key={step.key} className="flex items-start gap-3 text-left">
             <Icon
               className={
                 "mt-0.5 h-5 w-5 shrink-0 " +
@@ -94,7 +97,7 @@ export function PrescriptionTrustTimeline({
                   : "text-muted-foreground")
               }
             />
-            <div>
+            <div className="min-w-0 flex-1 text-left">
               <p className="text-sm font-medium">{step.label}</p>
               <p className="text-xs text-muted-foreground">{step.description}</p>
             </div>

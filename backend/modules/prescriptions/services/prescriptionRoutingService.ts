@@ -75,6 +75,7 @@ import {
 } from "../../../shared/services/transaction.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 import type { PrescriptionActor, WithTransactionFn } from "./prescriptionService.ts";
+import { tryAutoLinkSingleRecentUpload } from "./prescriptionDocumentLinkService.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -222,8 +223,8 @@ export class PrescriptionRoutingService {
       routedByMembershipId: actor.membershipId ?? null,
     };
 
-    return await this.txRunner(async (runner: QueryRunner) => {
-      const inboxRow = await this.inboxRepo.create(createInput, runner);
+    const inboxRow = await this.txRunner(async (runner: QueryRunner) => {
+      const created = await this.inboxRepo.create(createInput, runner);
 
       await this.outbox.appendEvent(
         {
@@ -239,7 +240,7 @@ export class PrescriptionRoutingService {
             prescriptionId: rx.id,
             patientId: rx.patientId,
             pharmacyTenantId: targetPharmacyTenantId,
-            inboxId: inboxRow.id,
+            inboxId: created.id,
             usedDefaultPharmacy: usedDefault,
           },
           metadata: {
@@ -269,15 +270,23 @@ export class PrescriptionRoutingService {
           actorRole: actor.role,
           metadata: {
             pharmacyTenantId: targetPharmacyTenantId,
-            inboxId: inboxRow.id,
+            inboxId: created.id,
             usedDefaultPharmacy: usedDefault,
           },
         },
         { runner, propagateErrors: true },
       );
 
-      return inboxRow;
+      return created;
     });
+
+    await tryAutoLinkSingleRecentUpload({
+      patientId: rx.patientId,
+      prescriptionId: rx.id,
+      actorUserId: actor.userId,
+    });
+
+    return inboxRow;
   }
 
   // ---------------------------------------------------------------------------

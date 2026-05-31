@@ -143,6 +143,39 @@ export const prescriptionDocumentRepository = {
     return mapDocument(result.rows[0] as Record<string, unknown>);
   },
 
+  async listUnlinkedByPatientSince(
+    patientId: string,
+    withinDays: number,
+  ): Promise<PrescriptionDocumentRow[]> {
+    const result = await postgresService.query(
+      `SELECT * FROM public.prescription_documents
+       WHERE patient_id = $1::uuid
+         AND prescription_id IS NULL
+         AND created_at >= now() - ($2::int || ' days')::interval
+       ORDER BY created_at DESC`,
+      [patientId, withinDays],
+    );
+    return result.rows.map((row) =>
+      mapDocument(row as Record<string, unknown>)
+    );
+  },
+
+  async linkToPrescription(
+    documentId: string,
+    prescriptionId: string,
+  ): Promise<PrescriptionDocumentRow | null> {
+    const result = await postgresService.query(
+      `UPDATE public.prescription_documents
+       SET prescription_id = $2::uuid, updated_at = now()
+       WHERE id = $1::uuid
+         AND prescription_id IS NULL
+       RETURNING *`,
+      [documentId, prescriptionId],
+    );
+    if (!result.rows.length) return null;
+    return mapDocument(result.rows[0] as Record<string, unknown>);
+  },
+
   async updateOcrStatus(documentId: string, ocrStatus: string): Promise<void> {
     await postgresService.query(
       `UPDATE public.prescription_documents

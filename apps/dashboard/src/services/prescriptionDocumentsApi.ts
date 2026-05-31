@@ -13,6 +13,7 @@ export type PrescriptionTrustStatus =
 export interface ApiPrescriptionDocument {
   id: string;
   patientId: string;
+  prescriptionId: string | null;
   uploadedByUserId: string;
   originalFileUrl: string;
   originalFileHash: string;
@@ -119,6 +120,12 @@ export async function listPrescriptionDocuments(): Promise<
   return body.items ?? [];
 }
 
+export interface ApiLinkedPrescriptionSummary {
+  id: string;
+  status: string;
+  signedAt: string | null;
+}
+
 export async function getPrescriptionDocument(
   documentId: string,
 ): Promise<{
@@ -126,6 +133,7 @@ export async function getPrescriptionDocument(
   ocrResult: ApiPrescriptionOcrResult | null;
   doctorEmailLookup: ApiPrescriptionDoctorEmailLookup | null;
   doctorAttestation: ApiPrescriptionDoctorAttestation | null;
+  linkedPrescription: ApiLinkedPrescriptionSummary | null;
   events: ApiPrescriptionTrustEvent[];
 }> {
   return await fetchJson(
@@ -200,6 +208,25 @@ export async function completePrescriptionDocumentUpload(input: {
     },
   );
   return body.document;
+}
+
+export async function linkPrescriptionDocument(
+  documentId: string,
+  prescriptionId: string,
+): Promise<{
+  document: ApiPrescriptionDocument;
+  linkedPrescription: ApiLinkedPrescriptionSummary;
+}> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/prescriptions/documents/${
+      encodeURIComponent(documentId)
+    }/link-prescription`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prescriptionId }),
+    },
+  );
 }
 
 export async function sha256HexFromFile(file: File): Promise<string> {

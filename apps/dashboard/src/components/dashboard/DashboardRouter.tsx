@@ -22,6 +22,7 @@ import ReferralLetterWebWizard from "@/components/clinical/referral/ReferralLett
 import MedicalImagingWebPage from "@/components/clinical/imaging/MedicalImagingWebPage";
 import ReferralLettersPatientList from "@/components/clinical/referral/ReferralLettersPatientList";
 import MessagesWorkspace from "@/components/messages/MessagesWorkspace";
+import PatientUploadedPrescriptionsView from "@/components/dashboard/views/PatientUploadedPrescriptionsView";
 import {
   isDoctorLikeRole,
   isPharmacistLikeRole,
@@ -192,6 +193,12 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
       return <OrdersView activeTab={ordersTab} userRole={patientViewRole} />;
     case "prescriptions":
       return <PrescriptionsView userRole={patientViewRole} />;
+    case "uploaded-prescriptions":
+      return (
+        <div className="container max-w-5xl px-4 py-6">
+          <PatientUploadedPrescriptionsView />
+        </div>
+      );
     case "consultations":
     case "teleconsultations":
       return <TeleconsultationsView userRole={patientViewRole} />;

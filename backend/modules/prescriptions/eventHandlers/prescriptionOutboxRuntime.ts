@@ -37,6 +37,7 @@ import { createPharmacyTransferRequestNotificationHandler } from "./pharmacyTran
 import { createStockNotificationHandler } from "./stockNotificationHandler.ts";
 import { createAdherenceTriggerHandler } from "../../adherence/eventHandlers/adherenceTriggerHandler.ts";
 import { createFhirMedicationMirrorHandler } from "../../medication/eventHandlers/fhirMedicationMirrorHandler.ts";
+import { createPrescriptionDocumentNotificationHandler } from "./prescriptionDocumentNotificationHandler.ts";
 import type { OutboxEventHandler } from "../../shared/events/outbox.types.ts";
 
 export interface PrescriptionOutboxRuntimeOptions {
@@ -106,6 +107,8 @@ export interface PrescriptionOutboxRuntimeOptions {
    * Override the medication catalog FHIR mirror handler (Phase 2 PR 3).
    */
   fhirMedicationMirrorHandler?: OutboxEventHandler;
+  /** Override uploaded-prescription attestation notification handler. */
+  prescriptionDocumentNotificationHandler?: OutboxEventHandler;
 }
 
 export interface PrescriptionOutboxRuntime {
@@ -154,6 +157,8 @@ export function createPrescriptionOutboxRuntime(
     options.stockNotificationHandler ?? createStockNotificationHandler(),
     options.adherenceTriggerHandler ?? createAdherenceTriggerHandler(),
     options.fhirMedicationMirrorHandler ?? createFhirMedicationMirrorHandler(),
+    options.prescriptionDocumentNotificationHandler ??
+      createPrescriptionDocumentNotificationHandler(),
     ...(options.extraHandlers ?? []),
   ];
   for (const handler of handlers) {

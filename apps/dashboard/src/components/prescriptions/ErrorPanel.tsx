@@ -6,6 +6,7 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+import { PrescriptionDocumentsApiError } from "@/services/prescriptionDocumentsApi";
 
 export interface ErrorPanelProps {
   error?: unknown;
@@ -33,6 +34,9 @@ function readableMessage(
     return { message: message.trim() };
   }
   if (error instanceof PrescriptionsApiError) {
+    return { message: error.message, code: error.code };
+  }
+  if (error instanceof PrescriptionDocumentsApiError) {
     return { message: error.message, code: error.code };
   }
   if (error instanceof Error) {

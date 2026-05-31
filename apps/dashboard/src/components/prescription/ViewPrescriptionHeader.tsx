@@ -8,7 +8,7 @@ const ViewPrescriptionHeader = () => {
   return (
     <Button
       variant="ghost"
-      onClick={() => navigate('/my-prescriptions')}
+      onClick={() => navigate('/dashboard?view=prescriptions')}
       className="mb-4 -ml-2 text-muted-foreground hover:text-foreground"
     >
       <ArrowLeft className="mr-2 h-4 w-4" />

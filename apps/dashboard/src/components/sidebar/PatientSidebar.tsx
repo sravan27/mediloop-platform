@@ -6,7 +6,7 @@ import {
   Home, ShoppingBag, Settings, 
   FileText, UserCircle, MapPin, 
   Pill, Video, Heart, Users, CreditCard, MessageSquare,
-  Share, ImageIcon, Mails
+  Share, ImageIcon, Mails, Upload
 } from "lucide-react";
 import SidebarBrand from "./SidebarBrand";
 import SidebarSection from "./SidebarSection";
@@ -39,6 +39,8 @@ const PatientSidebar = () => {
   const {
     isOrdersOpen,
     setIsOrdersOpen,
+    isPrescriptionsOpen,
+    setIsPrescriptionsOpen,
     isProfileOpen,
     setIsProfileOpen,
     navigateToLink
@@ -70,6 +72,12 @@ const PatientSidebar = () => {
   // Only make the parent Profile active if we're in the profile view without any specific tab
   // and the dropdown is not open
   const isProfileActive = view === "profile" && !profileTab && !isProfileOpen;
+
+  const isElectronicPrescriptionsActive = view === "prescriptions";
+  const isUploadedPrescriptionsActive = view === "uploaded-prescriptions";
+  const isPrescriptionsActive =
+    (isElectronicPrescriptionsActive || isUploadedPrescriptionsActive) &&
+    !isPrescriptionsOpen;
 
   // Use consistent icon sizes for the sidebar
   const iconSize = "w-5 h-5";
@@ -127,12 +135,26 @@ const PatientSidebar = () => {
             />
           </SidebarCollapsibleItem>
           
-          <SidebarItem
+          <SidebarCollapsibleItem 
             icon={<Pill className={`${iconSize}`} />}
             label="Prescriptions"
-            isActive={view === "prescriptions"}
-            onClick={() => navigateToPatientView("prescriptions")}
-          />
+            isOpen={isPrescriptionsOpen}
+            isActive={isPrescriptionsActive}
+            onOpenChange={(isOpen) => setIsPrescriptionsOpen(isOpen)}
+          >
+            <SidebarSubItem
+              icon={<Pill className={`${subIconSize}`} />}
+              label="E-prescriptions"
+              isActive={isElectronicPrescriptionsActive}
+              onClick={() => navigateToPatientView("prescriptions")}
+            />
+            <SidebarSubItem
+              icon={<Upload className={`${subIconSize}`} />}
+              label="Uploaded prescriptions"
+              isActive={isUploadedPrescriptionsActive}
+              onClick={() => navigateToPatientView("uploaded-prescriptions")}
+            />
+          </SidebarCollapsibleItem>
           
           <SidebarItem
             icon={<Video className={`${iconSize}`} />}

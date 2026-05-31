@@ -191,7 +191,14 @@ function RecurringPlanStrip({
   );
 }
 
-function PrescriptionDetailInner() {
+export interface PrescriptionDetailInnerProps {
+  /** When true, omits page chrome — used inside patient shell layout. */
+  embedded?: boolean;
+}
+
+export function PrescriptionDetailInner({
+  embedded = false,
+}: PrescriptionDetailInnerProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -258,29 +265,32 @@ function PrescriptionDetailInner() {
 
   if (!id) return null;
 
-  return (
-    <div className="min-h-screen bg-muted/30 px-4 py-8">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back
+  const toolbar = !embedded ? (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
+        <ArrowLeft className="mr-2 h-4 w-4" />
+        Back
+      </Button>
+      {canEdit &&
+          (prescriptionQuery.data?.status === "draft" ||
+            prescriptionQuery.data?.status === "clinically_validated")
+        ? (
+          <Button
+            size="sm"
+            onClick={() => navigate(`/prescriptions/${id}/edit`)}
+            data-testid="cta-edit-draft"
+          >
+            <Pencil className="mr-2 h-4 w-4" />
+            Edit draft
           </Button>
-          {canEdit &&
-              (prescriptionQuery.data?.status === "draft" ||
-                prescriptionQuery.data?.status === "clinically_validated")
-            ? (
-              <Button
-                size="sm"
-                onClick={() => navigate(`/prescriptions/${id}/edit`)}
-                data-testid="cta-edit-draft"
-              >
-                <Pencil className="mr-2 h-4 w-4" />
-                Edit draft
-              </Button>
-            )
-            : null}
-        </div>
+        )
+        : null}
+    </div>
+  ) : null;
+
+  const content = (
+    <>
+      {toolbar}
 
         {prescriptionQuery.isLoading ? (
           <LoadingPanel label="Loading prescription…" />
@@ -360,7 +370,16 @@ function PrescriptionDetailInner() {
             />
           </>
         )}
-      </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="mx-auto max-w-3xl space-y-6">{content}</div>;
+  }
+
+  return (
+    <div className="min-h-screen bg-muted/30 px-4 py-8">
+      <div className="mx-auto max-w-3xl space-y-6">{content}</div>
     </div>
   );
 }

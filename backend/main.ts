@@ -56,6 +56,7 @@ import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
 import { prescriptionDocumentVerificationRoutes } from "./modules/prescriptions/routes/prescriptionDocumentVerification.ts";
 import { prescriptionDoctorAttestationRoutes } from "./modules/prescriptions/routes/prescriptionDoctorAttestationRoutes.ts";
+import { prescriptionTrustProviderRoutes } from "./modules/prescriptions/routes/prescriptionTrustProviderRoutes.ts";
 import prescriberMedicationCatalogRoutes from "./modules/medication/routes/prescriberMedicationCatalog.ts";
 import { pharmacyInboxRoutes } from "./modules/prescriptions/routes/pharmacyInbox.ts";
 import { pharmacyStockRoutes } from "./modules/prescriptions/routes/pharmacyStock.ts";
@@ -207,6 +208,8 @@ app.use(deliveryScanRoutes.routes());
 app.use(deliveryScanRoutes.allowedMethods());
 app.use(prescriptionDoctorAttestationRoutes.routes());
 app.use(prescriptionDoctorAttestationRoutes.allowedMethods());
+app.use(prescriptionTrustProviderRoutes.routes());
+app.use(prescriptionTrustProviderRoutes.allowedMethods());
 
 // Public partnership application intake (no JWT; rate-limited).
 app.use(partnerApplicationRoutes.routes());

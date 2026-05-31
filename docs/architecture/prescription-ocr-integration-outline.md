@@ -64,9 +64,10 @@ Selection via env: `PRESCRIPTION_OCR_PROVIDER=mock|google_vision` (default `mock
 
 ```env
 PRESCRIPTION_OCR_PROVIDER=google_vision
+GOOGLE_VISION_API_KEY=...                    # dev / simple setups
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json # or GOOGLE_SERVICE_ACCOUNT_JSON inline
 GOOGLE_CLOUD_PROJECT=...
-GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
-# or workload identity in production
+PRESCRIPTION_OCR_LOCALE=fr
 PRESCRIPTION_OCR_MIN_CONFIDENCE=0.55
 PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1
 ```
@@ -96,7 +97,7 @@ PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1
 | PR | Scope |
 |----|--------|
 | OCR-A | `PrescriptionOcrProvider` interface + factory; wire into `prescriptionDocumentOcrService` — **done** (`backend/modules/prescriptions/ocr/`) |
-| OCR-B | Google Vision printed-text adapter + env config |
+| OCR-B | Google Vision printed-text adapter + env config — **done** (`googleVisionPrescriptionOcrProvider`) |
 | OCR-C | Handwriting / Document AI fallback + confidence thresholds |
 | OCR-D | UAT samples, diagnostic script docs, preference / retention review |
 

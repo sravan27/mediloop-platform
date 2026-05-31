@@ -29,7 +29,7 @@ export const FeaturesGrid = () => {
       icon: <FileText className="h-12 w-12 text-[#9b87f5]" />,
       title: "Digital Prescriptions",
       description: "Manage your prescriptions digitally and access them anytime, anywhere",
-      action: () => navigate("/my-prescriptions"),
+      action: () => navigate("/dashboard?view=prescriptions"),
     },
     {
       icon: <Users className="h-12 w-12 text-[#9b87f5]" />,
@@ -41,7 +41,7 @@ export const FeaturesGrid = () => {
       icon: <Pill className="h-12 w-12 text-[#9b87f5]" />,
       title: t('home.features.managePrescriptions.title'),
       description: t('home.features.managePrescriptions.description'),
-      action: () => navigate("/my-prescriptions"),
+      action: () => navigate("/dashboard?view=prescriptions"),
     }
   ];
 

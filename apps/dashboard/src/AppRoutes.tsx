@@ -55,6 +55,7 @@ import ProtectedBillingDetails from "@/router/roles/ProtectedBillingDetails";
 import ProtectedUpgradePage from "@/router/roles/ProtectedUpgradePage";
 import Account from "@/pages/Account";
 import AcceptInvite from "@/pages/AcceptInvite";
+import PrescriptionAttestPage from "@/pages/PrescriptionAttestPage";
 import VerifyEmailSystemRouter from "@/auth-v2/components/VerifyEmailSystemRouter";
 import ProtectedRoute from "@/components/routing/ProtectedRoute";
 import RequireRoleGuard from "@/components/auth/RequireRoleGuard";
@@ -108,6 +109,8 @@ import CreatePackagePage from "@/pages/pharmacy/CreatePackagePage";
 import DeliveryScanPage from "@/pages/delivery/DeliveryScanPage";
 import OrderStatusPage from "@/pages/orders/OrderStatusPage";
 import PatientDeliveryTrackingPage from "@/pages/patient/PatientDeliveryTrackingPage";
+import PatientLayout from "@/components/layout/PatientLayout";
+import PatientElectronicPrescriptionDetailPage from "@/pages/patient/prescriptions/PatientElectronicPrescriptionDetailPage";
 import PatientDetail from "@/pages/pharmacy/PatientDetail";
 import { useAuth } from "@/hooks/auth/useAuth";
 import {
@@ -142,6 +145,7 @@ const AppRoutes = () => {
       <Route path="/" element={<RootRedirect />} />
       <Route path="/products" element={<Products />} />
       <Route path="/accept-invite" element={<AcceptInvite />} />
+      <Route path="/prescription-attest" element={<PrescriptionAttestPage />} />
       <Route path="/products/:id" element={<ProductDetail />} />
       <Route path="/login" element={<AuthSystemRouter type="login" />} />
       <Route path="/signup" element={<AuthSystemRouter type="signup" />} />
@@ -166,6 +170,22 @@ const AppRoutes = () => {
         }
       >
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route
+          path="/my-prescriptions/:id"
+          element={
+            <ProtectedRoute allowedRoles={["patient", "superadmin"]}>
+              <PatientLayout>
+                <div className="container mx-auto max-w-5xl px-4 md:px-6">
+                  <PatientElectronicPrescriptionDetailPage />
+                </div>
+              </PatientLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/patient/deliveries/:deliveryId/tracking"
+          element={<PatientDeliveryTrackingPage />}
+        />
         <Route
           path="/dashboard/find-pharmacy"
           element={
@@ -329,10 +349,6 @@ const AppRoutes = () => {
             path="/orders/:orderId/status"
             element={<OrderStatusPage />}
           />
-          <Route
-            path="/patient/deliveries/:deliveryId/tracking"
-            element={<PatientDeliveryTrackingPage />}
-          />
         </Route>
         <Route
           element={
@@ -407,6 +423,10 @@ const AppRoutes = () => {
       <Route
         path="/patients"
         element={<Navigate to="/dashboard?section=patients" replace />}
+      />
+      <Route
+        path="/my-prescriptions"
+        element={<Navigate to="/dashboard?view=prescriptions" replace />}
       />
       <Route path="/settings" element={<Settings />} />
       {/* <Route path="/logout" element={<Logout />} /> */}

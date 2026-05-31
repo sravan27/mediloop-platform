@@ -351,6 +351,87 @@ export class EmailService {
       return false;
     }
   }
+
+  async sendPrescriptionDoctorAttestationEmail(params: {
+    email: string;
+    patientName: string;
+    token: string;
+    expiresAt: Date;
+  }): Promise<boolean> {
+    const frontendUrl = config.PUBLIC_FRONTEND_URL;
+    const attestUrl = `${frontendUrl}/prescription-attest?token=${params.token}`;
+
+    if (isOutboundEmailDisabled()) {
+      console.log(
+        "[email] DISABLE_OUTBOUND_EMAILS: skipped sendPrescriptionDoctorAttestationEmail — open locally:",
+        attestUrl,
+      );
+      return true;
+    }
+
+    try {
+      const now = new Date();
+      const hoursUntilExpiry = Math.max(
+        1,
+        Math.round((params.expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60)),
+      );
+      const expiryText = hoursUntilExpiry > 48
+        ? `${Math.round(hoursUntilExpiry / 24)} days`
+        : `${hoursUntilExpiry} hours`;
+
+      let html: string;
+      try {
+        const template = await this.loadTemplate(
+          "prescription-doctor-attestation",
+        );
+        html = this.replaceTemplateVariables(template, {
+          PatientName: params.patientName,
+          AttestURL: attestUrl,
+          ExpiryText: expiryText,
+        });
+      } catch {
+        html = `
+          <!DOCTYPE html>
+          <html><body style="font-family: sans-serif; line-height: 1.6; color: #333;">
+            <h2>Prescription attestation request</h2>
+            <p>A Mediloop patient (<strong>${params.patientName}</strong>) uploaded a paper prescription and listed you as the prescribing doctor.</p>
+            <p>Mediloop does not treat patient uploads as automatically authentic. Please confirm whether you issued this prescription.</p>
+            <p><a href="${attestUrl}" style="display:inline-block;padding:12px 24px;background:#4F46E5;color:#fff;text-decoration:none;border-radius:6px;">Review and attest</a></p>
+            <p style="color:#666;font-size:14px;">This secure link expires in ${expiryText}.</p>
+          </body></html>
+        `;
+      }
+
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: this.fromEmail,
+          to: [params.email],
+          subject: "Mediloop — prescription attestation request",
+          html,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.text();
+        console.error("Failed to send prescription attestation email:", error);
+        return false;
+      }
+
+      console.log(
+        "Prescription attestation email sent successfully to:",
+        params.email,
+      );
+      return true;
+    } catch (error) {
+      console.error("Error sending prescription attestation email:", error);
+      return false;
+    }
+  }
 }
 
 export const emailService = new EmailService();

@@ -1,0 +1,339 @@
+import { prescriptionDoctorAttestationRepository } from "../repositories/prescriptionDoctorAttestationRepository.ts";
+import { prescriptionDocumentRepository } from "../repositories/prescriptionDocumentRepository.ts";
+import {
+  finalizeDoctorAttestation,
+  finalizeDoctorAttestationDecline,
+} from "../trust/prescriptionTrustAttestationOrchestrator.ts";
+import { getPrescriptionTrustProvider } from "../trust/prescriptionTrustProviderRegistry.ts";
+import {
+  getConfiguredPrescriptionTrustProviderId,
+  parsePrescriptionTrustProviderId,
+  type PrescriptionTrustProviderId,
+} from "../trust/types/prescriptionTrustProvider.types.ts";
+import {
+  PrescriptionDoctorAttestationStatus,
+  PrescriptionTrustStatus,
+  type PrescriptionDoctorEmailLookupRow,
+} from "../types/prescriptionTrust.types.ts";
+
+const DEFAULT_EXPIRY_HOURS = Number(
+  Deno.env.get("PRESCRIPTION_ATTESTATION_EXPIRY_HOURS") || "72",
+);
+
+export class PrescriptionDoctorAttestationServiceError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+    this.name = "PrescriptionDoctorAttestationServiceError";
+  }
+}
+
+function generateAttestationToken(): string {
+  const array = new Uint8Array(32);
+  crypto.getRandomValues(array);
+  return Array.from(array, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
+}
+
+function isExpired(expiresAt: string): boolean {
+  return new Date(expiresAt).getTime() <= Date.now();
+}
+
+async function getPatientDisplayName(patientId: string): Promise<string> {
+  const { postgresService } = await import(
+    "../../../shared/services/postgresService.ts"
+  );
+  const result = await postgresService.query(
+    `SELECT full_name FROM auth.users WHERE id = $1::uuid LIMIT 1`,
+    [patientId],
+  );
+  const name = result.rows[0]?.full_name;
+  return typeof name === "string" && name.trim() ? name.trim() : "A Mediloop patient";
+}
+
+function serviceErrorFromUnknown(err: unknown): PrescriptionDoctorAttestationServiceError {
+  if (err instanceof PrescriptionDoctorAttestationServiceError) return err;
+  const message = err instanceof Error ? err.message : "Attestation failed";
+  if (message.includes("not configured")) {
+    return new PrescriptionDoctorAttestationServiceError(message, 501, "provider_not_configured");
+  }
+  if (message.includes("signature")) {
+    return new PrescriptionDoctorAttestationServiceError(message, 409, "signature_required");
+  }
+  return new PrescriptionDoctorAttestationServiceError(message, 500, "attestation_failed");
+}
+
+async function reloadAttestation(id: string) {
+  const row = await prescriptionDoctorAttestationRepository.getById(id);
+  if (!row) {
+    throw new PrescriptionDoctorAttestationServiceError(
+      "Attestation not found",
+      404,
+      "attestation_not_found",
+    );
+  }
+  return row;
+}
+
+export const prescriptionDoctorAttestationService = {
+  getConfiguredProviderId(): PrescriptionTrustProviderId {
+    return getConfiguredPrescriptionTrustProviderId();
+  },
+
+  async requestAttestation(input: {
+    documentId: string;
+    patientId: string;
+    confirmedLookup: PrescriptionDoctorEmailLookupRow;
+    providerId?: PrescriptionTrustProviderId;
+  }) {
+    const document = await prescriptionDocumentRepository.getByIdForPatient(
+      input.documentId,
+      input.patientId,
+    );
+    if (!document) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Document not found",
+        404,
+        "document_not_found",
+      );
+    }
+
+    const existing = await prescriptionDoctorAttestationRepository
+      .getActiveByDocumentId(input.documentId);
+    if (existing) {
+      return existing;
+    }
+
+    const providerId = input.providerId ?? getConfiguredPrescriptionTrustProviderId();
+    const provider = getPrescriptionTrustProvider(providerId);
+    const expiresAt = new Date(
+      Date.now() + DEFAULT_EXPIRY_HOURS * 60 * 60 * 1000,
+    );
+    const token = generateAttestationToken();
+
+    let attestation = await prescriptionDoctorAttestationRepository.insertAttestation({
+      prescriptionDocumentId: input.documentId,
+      doctorEmailLookupId: input.confirmedLookup.id,
+      doctorEmail: input.confirmedLookup.inputEmail,
+      matchedDoctorId: input.confirmedLookup.matchedDoctorId,
+      token,
+      requestedByPatientId: input.patientId,
+      expiresAt: expiresAt.toISOString(),
+      provider: provider.id,
+    });
+
+    const patientName = await getPatientDisplayName(input.patientId);
+    const initiateResult = await provider.initiateAttestation({
+      attestation,
+      patientName,
+      documentCreatedAt: document.createdAt,
+      token,
+      expiresAt,
+    });
+
+    if (
+      initiateResult.externalSessionId ||
+      initiateResult.externalReference ||
+      initiateResult.metadata
+    ) {
+      await prescriptionDoctorAttestationRepository.updateExternalSession({
+        id: attestation.id,
+        externalSessionId: initiateResult.externalSessionId,
+        externalReference: initiateResult.externalReference,
+        attestationMetadata: initiateResult.metadata,
+      });
+      attestation = await reloadAttestation(attestation.id);
+    }
+
+    await prescriptionDocumentRepository.updateTrustStatus(
+      input.documentId,
+      PrescriptionTrustStatus.DOCTOR_ATTESTATION_REQUESTED,
+    );
+
+    await prescriptionDocumentRepository.insertTrustEvent({
+      prescriptionDocumentId: input.documentId,
+      eventType: "DOCTOR_ATTESTATION_REQUESTED",
+      actorType: "patient",
+      actorId: input.patientId,
+      actorEmail: input.confirmedLookup.inputEmail,
+      provider: provider.id,
+      metadata: {
+        attestationId: attestation.id,
+        expiresAt: attestation.expiresAt,
+        externalSessionId: attestation.externalSessionId,
+      },
+    });
+
+    return attestation;
+  },
+
+  async validateToken(token: string) {
+    const attestation = await prescriptionDoctorAttestationRepository.getByToken(
+      token,
+    );
+    if (!attestation) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Attestation link not found",
+        404,
+        "attestation_not_found",
+      );
+    }
+
+    if (
+      attestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
+      attestation.status === PrescriptionDoctorAttestationStatus.OPENED
+    ) {
+      if (isExpired(attestation.expiresAt)) {
+        await prescriptionDoctorAttestationRepository.markExpired(attestation.id);
+        throw new PrescriptionDoctorAttestationServiceError(
+          "Attestation link has expired",
+          410,
+          "attestation_expired",
+        );
+      }
+      await prescriptionDoctorAttestationRepository.markOpened(attestation.id);
+      attestation = await reloadAttestation(attestation.id);
+    }
+
+    const document = await prescriptionDocumentRepository.getById(
+      attestation.prescriptionDocumentId,
+    );
+    const patientName = document
+      ? await getPatientDisplayName(document.patientId)
+      : "A Mediloop patient";
+
+    const provider = getPrescriptionTrustProvider(attestation.provider);
+    const trustFlow = provider.enrichValidation(attestation);
+
+    return {
+      valid:
+        attestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
+        attestation.status === PrescriptionDoctorAttestationStatus.OPENED,
+      status: attestation.status,
+      doctorEmail: attestation.doctorEmail,
+      patientName,
+      uploadedAt: document?.createdAt ?? null,
+      expiresAt: attestation.expiresAt,
+      attestedAt: attestation.attestedAt,
+      declinedAt: attestation.declinedAt,
+      trustFlow,
+    };
+  },
+
+  async attest(token: string, metadata?: Record<string, unknown> | null) {
+    let attestation = await prescriptionDoctorAttestationRepository.getByToken(token);
+    if (!attestation) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Attestation link not found",
+        404,
+        "attestation_not_found",
+      );
+    }
+
+    if (isExpired(attestation.expiresAt) &&
+      (attestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
+        attestation.status === PrescriptionDoctorAttestationStatus.OPENED)) {
+      await prescriptionDoctorAttestationRepository.markExpired(attestation.id);
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Attestation link has expired",
+        410,
+        "attestation_expired",
+      );
+    }
+
+    const providerId = parsePrescriptionTrustProviderId(attestation.provider);
+    const provider = getPrescriptionTrustProvider(providerId);
+
+    try {
+      await provider.assertCanAttest({ attestation, requestMetadata: metadata });
+    } catch (err) {
+      throw serviceErrorFromUnknown(err);
+    }
+
+    try {
+      return await finalizeDoctorAttestation({
+        attestation,
+        providerId,
+        metadata,
+      });
+    } catch (err) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        err instanceof Error ? err.message : "Attestation failed",
+        409,
+        "attestation_not_active",
+      );
+    }
+  },
+
+  async decline(token: string, metadata?: Record<string, unknown> | null) {
+    const attestation = await prescriptionDoctorAttestationRepository.getByToken(
+      token,
+    );
+    if (!attestation) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Attestation link not found",
+        404,
+        "attestation_not_found",
+      );
+    }
+
+    if (isExpired(attestation.expiresAt) &&
+      (attestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
+        attestation.status === PrescriptionDoctorAttestationStatus.OPENED)) {
+      await prescriptionDoctorAttestationRepository.markExpired(attestation.id);
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Attestation link has expired",
+        410,
+        "attestation_expired",
+      );
+    }
+
+    const providerId = parsePrescriptionTrustProviderId(attestation.provider);
+
+    try {
+      return await finalizeDoctorAttestationDecline({
+        attestation,
+        providerId,
+        metadata,
+      });
+    } catch (err) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        err instanceof Error ? err.message : "Decline failed",
+        409,
+        "attestation_not_active",
+      );
+    }
+  },
+
+  async handleProviderCallback(
+    providerId: PrescriptionTrustProviderId,
+    payload: Record<string, unknown>,
+  ) {
+    const provider = getPrescriptionTrustProvider(providerId);
+    if (!provider.handleCallback) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Provider does not support callbacks",
+        501,
+        "callback_not_supported",
+      );
+    }
+
+    const result = await provider.handleCallback(payload);
+    if (!result) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Callback could not be processed",
+        400,
+        "invalid_callback",
+      );
+    }
+
+    if (result.outcome === "declined") {
+      return await this.decline(result.token, result.metadata ?? undefined);
+    }
+    return await this.attest(result.token, result.metadata ?? undefined);
+  },
+};

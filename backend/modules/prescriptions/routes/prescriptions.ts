@@ -43,8 +43,16 @@ import {
   prescriptionRoutingService,
 } from "../services/prescriptionRoutingService.ts";
 import { PrescriptionServiceError } from "../services/errors.ts";
+import { prescriptionUploadRoutes } from "./prescriptionUploadRoutes.ts";
 
 const PRESCRIBER_ROLES = ["doctor", "veterinarian", "dentist", "midwife"];
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isPrescriptionIdParam(value: string): boolean {
+  return UUID_RE.test(value.trim());
+}
 
 const router = new Router();
 const prescriberGuard = requireRole(PRESCRIBER_ROLES);
@@ -448,6 +456,17 @@ export function getPrescriptionHandler(
   service: PrescriptionService = prescriptionService,
 ) {
   return async (ctx: RouterContext<"/api/prescriptions/:id">): Promise<void> => {
+    const prescriptionId = ctx.params.id ?? "";
+    if (!isPrescriptionIdParam(prescriptionId)) {
+      ctx.response.status = 404;
+      ctx.response.type = "json";
+      ctx.response.body = {
+        error: "Prescription not found.",
+        code: "prescription_not_found",
+      };
+      return;
+    }
+
     const actor = buildActor(ctx);
     if (!actor) {
       ctx.response.status = 401;
@@ -457,7 +476,7 @@ export function getPrescriptionHandler(
     }
 
     try {
-      const rx = await service.getById(actor, ctx.params.id ?? "");
+      const rx = await service.getById(actor, prescriptionId);
       ctx.response.status = 200;
       ctx.response.type = "json";
       ctx.response.body = { prescription: rx };
@@ -594,6 +613,11 @@ router.post(
 
 // GET routes have NO role guard — visibility is enforced by the service,
 // so patients (who don't carry a prescriber role) can also reach them.
+// Patient-uploaded documents — must register before `/api/prescriptions/:id`
+// or Oak treats `documents` as a prescription id.
+router.use(prescriptionUploadRoutes.routes());
+router.use(prescriptionUploadRoutes.allowedMethods());
+
 router.get(
   "/api/prescriptions",
   listPrescriptionsHandler(),

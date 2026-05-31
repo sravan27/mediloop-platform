@@ -1,0 +1,318 @@
+import { prescriptionDocumentRepository } from "../repositories/prescriptionDocumentRepository.ts";
+import { prescriptionOcrRepository } from "../repositories/prescriptionOcrRepository.ts";
+import {
+  PrescriptionDoctorLookupSource,
+  PrescriptionDoctorMatchStatus,
+  PrescriptionOcrStatus,
+} from "../types/prescriptionTrust.types.ts";
+import { doctorDirectoryLookupService } from "./doctorDirectoryLookupService.ts";
+import { runMockPrescriptionOcr } from "./mockPrescriptionOcrProvider.ts";
+
+export class PrescriptionDocumentOcrServiceError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+    this.name = "PrescriptionDocumentOcrServiceError";
+  }
+}
+
+const OCR_PROCESSING_DELAY_MS = Number(
+  Deno.env.get("PRESCRIPTION_OCR_MOCK_DELAY_MS") || "800",
+);
+
+async function runDoctorLookup(input: {
+  documentId: string;
+  ocrResultId: string | null;
+  email: string;
+  name?: string | null;
+  lookupSource: PrescriptionDoctorLookupSource;
+}) {
+  let matchStatus = PrescriptionDoctorMatchStatus.NOT_FOUND;
+  let matchedDoctorId: string | null = null;
+  let matchedDoctorName: string | null = null;
+  let matchedDoctorEmail: string | null = null;
+
+  try {
+    const match = await doctorDirectoryLookupService.lookupByEmail(input.email);
+    if (match) {
+      matchStatus = PrescriptionDoctorMatchStatus.FOUND;
+      matchedDoctorId = match.id;
+      matchedDoctorName = match.fullName;
+      matchedDoctorEmail = match.email;
+    }
+  } catch (err) {
+    console.warn("[prescriptionDocumentOcrService] doctor lookup failed:", err);
+  }
+
+  const lookup = await prescriptionOcrRepository.insertDoctorEmailLookup({
+    prescriptionDocumentId: input.documentId,
+    ocrResultId: input.ocrResultId,
+    lookupSource: input.lookupSource,
+    inputEmail: input.email,
+    inputName: input.name ?? null,
+    matchedDoctorId,
+    matchedDoctorName,
+    matchedDoctorEmail,
+    matchStatus,
+  });
+
+  await prescriptionDocumentRepository.insertTrustEvent({
+    prescriptionDocumentId: input.documentId,
+    eventType: matchStatus === PrescriptionDoctorMatchStatus.FOUND
+      ? "DOCTOR_DIRECTORY_MATCH_FOUND"
+      : "DOCTOR_DIRECTORY_MATCH_NOT_FOUND",
+    actorType: "system",
+    actorEmail: input.email,
+    metadata: {
+      lookupId: lookup.id,
+      lookupSource: input.lookupSource,
+      matchedDoctorId,
+      matchedDoctorName,
+    },
+  });
+
+  return lookup;
+}
+
+export const prescriptionDocumentOcrService = {
+  scheduleProcessing(documentId: string): void {
+    Promise.resolve()
+      .then(() => this.processDocument(documentId))
+      .catch((err) => {
+        console.error(
+          `[prescriptionDocumentOcrService] background OCR failed for ${documentId}:`,
+          err,
+        );
+      });
+  },
+
+  async processDocument(documentId: string): Promise<void> {
+    const document = await prescriptionDocumentRepository.getById(documentId);
+    if (!document) return;
+
+    if (
+      document.ocrStatus === PrescriptionOcrStatus.COMPLETED ||
+      document.ocrStatus === PrescriptionOcrStatus.PROCESSING
+    ) {
+      return;
+    }
+
+    await prescriptionDocumentRepository.updateOcrStatus(
+      documentId,
+      PrescriptionOcrStatus.PROCESSING,
+    );
+    await prescriptionDocumentRepository.insertTrustEvent({
+      prescriptionDocumentId: documentId,
+      eventType: "PRESCRIPTION_DOCUMENT_OCR_STARTED",
+      actorType: "system",
+      provider: "mock",
+    });
+
+    if (OCR_PROCESSING_DELAY_MS > 0) {
+      await new Promise((resolve) => setTimeout(resolve, OCR_PROCESSING_DELAY_MS));
+    }
+
+    try {
+      const extraction = await runMockPrescriptionOcr({
+        storageKey: document.originalFileKey,
+        mimeType: document.mimeType,
+      });
+
+      const ocrResult = await prescriptionOcrRepository.insertOcrResult({
+        prescriptionDocumentId: documentId,
+        provider: "mock",
+        status: "COMPLETED",
+        rawText: extraction.rawText,
+        extractedDoctorName: extraction.extractedDoctorName,
+        extractedDoctorEmail: extraction.extractedDoctorEmail,
+        extractedRpps: extraction.extractedRpps,
+        extractedPatientName: extraction.extractedPatientName,
+        confidence: extraction.confidence,
+        processedAt: new Date().toISOString(),
+      });
+
+      await prescriptionDocumentRepository.updateOcrStatus(
+        documentId,
+        PrescriptionOcrStatus.COMPLETED,
+      );
+
+      await prescriptionDocumentRepository.insertTrustEvent({
+        prescriptionDocumentId: documentId,
+        eventType: "PRESCRIPTION_DOCUMENT_OCR_COMPLETED",
+        actorType: "system",
+        provider: "mock",
+        metadata: {
+          extractedDoctorEmail: extraction.extractedDoctorEmail,
+          extractedDoctorName: extraction.extractedDoctorName,
+        },
+      });
+
+      if (extraction.extractedDoctorEmail) {
+        await prescriptionDocumentRepository.insertTrustEvent({
+          prescriptionDocumentId: documentId,
+          eventType: "DOCTOR_EMAIL_EXTRACTED",
+          actorType: "system",
+          actorEmail: extraction.extractedDoctorEmail,
+          metadata: {
+            extractedDoctorName: extraction.extractedDoctorName,
+          },
+        });
+
+        await runDoctorLookup({
+          documentId,
+          ocrResultId: ocrResult.id,
+          email: extraction.extractedDoctorEmail,
+          name: extraction.extractedDoctorName,
+          lookupSource: PrescriptionDoctorLookupSource.OCR_EXTRACTED,
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "OCR failed";
+      await prescriptionOcrRepository.insertOcrResult({
+        prescriptionDocumentId: documentId,
+        provider: "mock",
+        status: "FAILED",
+        errorMessage: message,
+        processedAt: new Date().toISOString(),
+      });
+      await prescriptionDocumentRepository.updateOcrStatus(
+        documentId,
+        PrescriptionOcrStatus.FAILED,
+      );
+      await prescriptionDocumentRepository.insertTrustEvent({
+        prescriptionDocumentId: documentId,
+        eventType: "PRESCRIPTION_DOCUMENT_OCR_FAILED",
+        actorType: "system",
+        metadata: { error: message },
+      });
+    }
+  },
+
+  async confirmDoctorEmail(input: {
+    documentId: string;
+    patientId: string;
+    lookupId?: string | null;
+    email?: string | null;
+  }) {
+    const document = await prescriptionDocumentRepository.getByIdForPatient(
+      input.documentId,
+      input.patientId,
+    );
+    if (!document) {
+      throw new PrescriptionDocumentOcrServiceError(
+        "Document not found",
+        404,
+        "document_not_found",
+      );
+    }
+
+    if (document.ocrStatus !== PrescriptionOcrStatus.COMPLETED) {
+      throw new PrescriptionDocumentOcrServiceError(
+        "OCR must complete before confirming doctor email",
+        409,
+        "ocr_not_complete",
+      );
+    }
+
+    let lookup = input.lookupId
+      ? (await prescriptionOcrRepository.listDoctorEmailLookups(input.documentId))
+        .find((row) => row.id === input.lookupId) ?? null
+      : await prescriptionOcrRepository.getLatestDoctorEmailLookup(
+        input.documentId,
+      );
+
+    if (!lookup && input.email) {
+      doctorDirectoryLookupService.assertValidEmail(input.email);
+      const ocrResult = await prescriptionOcrRepository.getOcrResultByDocumentId(
+        input.documentId,
+      );
+      lookup = await runDoctorLookup({
+        documentId: input.documentId,
+        ocrResultId: ocrResult?.id ?? null,
+        email: input.email.trim().toLowerCase(),
+        lookupSource: PrescriptionDoctorLookupSource.PATIENT_PROVIDED,
+      });
+    }
+
+    if (!lookup) {
+      throw new PrescriptionDocumentOcrServiceError(
+        "No doctor email lookup available",
+        400,
+        "lookup_not_found",
+      );
+    }
+
+    const confirmed = await prescriptionOcrRepository.confirmDoctorEmailLookup(
+      lookup.id,
+      input.documentId,
+    );
+    if (!confirmed) {
+      throw new PrescriptionDocumentOcrServiceError(
+        "Lookup not found",
+        404,
+        "lookup_not_found",
+      );
+    }
+
+    await prescriptionDocumentRepository.insertTrustEvent({
+      prescriptionDocumentId: input.documentId,
+      eventType: "DOCTOR_EMAIL_CONFIRMED",
+      actorType: "patient",
+      actorId: input.patientId,
+      actorEmail: confirmed.inputEmail,
+      metadata: {
+        lookupId: confirmed.id,
+        matchedDoctorId: confirmed.matchedDoctorId,
+        matchStatus: confirmed.matchStatus,
+      },
+    });
+
+    const { prescriptionDoctorAttestationService } = await import(
+      "./prescriptionDoctorAttestationService.ts"
+    );
+    await prescriptionDoctorAttestationService.requestAttestation({
+      documentId: input.documentId,
+      patientId: input.patientId,
+      confirmedLookup: confirmed,
+    });
+
+    return confirmed;
+  },
+
+  async skipDoctorAttestation(input: {
+    documentId: string;
+    patientId: string;
+  }) {
+    const document = await prescriptionDocumentRepository.getByIdForPatient(
+      input.documentId,
+      input.patientId,
+    );
+    if (!document) {
+      throw new PrescriptionDocumentOcrServiceError(
+        "Document not found",
+        404,
+        "document_not_found",
+      );
+    }
+
+    if (document.ocrStatus !== PrescriptionOcrStatus.COMPLETED) {
+      throw new PrescriptionDocumentOcrServiceError(
+        "OCR must complete before continuing",
+        409,
+        "ocr_not_complete",
+      );
+    }
+
+    await prescriptionDocumentRepository.insertTrustEvent({
+      prescriptionDocumentId: input.documentId,
+      eventType: "DOCTOR_ATTESTATION_SKIPPED",
+      actorType: "patient",
+      actorId: input.patientId,
+    });
+
+    return document;
+  },
+};

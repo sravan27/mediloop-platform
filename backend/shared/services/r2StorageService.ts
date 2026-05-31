@@ -240,6 +240,16 @@ export function buildMedicalImagingObjectKey(
   return `medical-imaging/${patientId}/${itemId}.${safeExt}`;
 }
 
+/** Patient-uploaded paper prescription — immutable original per document id. */
+export function buildPrescriptionDocumentObjectKey(
+  patientId: string,
+  documentId: string,
+  ext: string,
+): string {
+  const safeExt = ext.replace(/^\./, "").toLowerCase() || "pdf";
+  return `prescription-documents/${patientId}/${documentId}.${safeExt}`;
+}
+
 function buildCurlR2Args(contentType: string, putUrl: string): string[] {
   const base: string[] = ["-S", "-f", "-L", "--http1.1"];
   if (Deno.env.get("R2_CURL_INSECURE") === "1") {

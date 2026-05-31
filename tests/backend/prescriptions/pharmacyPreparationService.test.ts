@@ -64,7 +64,8 @@ const PHARMACIST_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PHARMACIST_MEMBERSHIP = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const ITEM_1_ID = "deadbeef-dead-4dea-8dea-deaddeaddead";
 const ITEM_2_ID = "cafebabe-cafe-4caf-8caf-cafecafecafe";
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -348,12 +349,16 @@ function makeService(opts: {
       ),
   } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[4];
 
+  const documentTrustService = {
+    buildTrustPanelForInbox: () => Promise.resolve(null),
+  } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[5];
+
   const outbox = {
     appendEvent: (input: unknown, _runner?: QueryRunner) => {
       calls.outbox.push(input as PrepFixture["calls"]["outbox"][0]);
       return Promise.resolve({ id: "outbox" });
     },
-  } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[5];
+  } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[6];
 
   const auditFn = (input: unknown) => {
     calls.audit.push(
@@ -384,6 +389,7 @@ function makeService(opts: {
     stockRepo,
     refillRepo,
     securedArtifactRepo,
+    documentTrustService,
     outbox,
     auditFn as never,
     txRunner,

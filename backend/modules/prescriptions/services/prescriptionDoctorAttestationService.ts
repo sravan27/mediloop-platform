@@ -183,43 +183,45 @@ export const prescriptionDoctorAttestationService = {
       );
     }
 
+    let currentAttestation = attestation;
+
     if (
-      attestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
-      attestation.status === PrescriptionDoctorAttestationStatus.OPENED
+      currentAttestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
+      currentAttestation.status === PrescriptionDoctorAttestationStatus.OPENED
     ) {
-      if (isExpired(attestation.expiresAt)) {
-        await prescriptionDoctorAttestationRepository.markExpired(attestation.id);
+      if (isExpired(currentAttestation.expiresAt)) {
+        await prescriptionDoctorAttestationRepository.markExpired(currentAttestation.id);
         throw new PrescriptionDoctorAttestationServiceError(
           "Attestation link has expired",
           410,
           "attestation_expired",
         );
       }
-      await prescriptionDoctorAttestationRepository.markOpened(attestation.id);
-      attestation = await reloadAttestation(attestation.id);
+      await prescriptionDoctorAttestationRepository.markOpened(currentAttestation.id);
+      currentAttestation = await reloadAttestation(currentAttestation.id);
     }
 
     const document = await prescriptionDocumentRepository.getById(
-      attestation.prescriptionDocumentId,
+      currentAttestation.prescriptionDocumentId,
     );
     const patientName = document
       ? await getPatientDisplayName(document.patientId)
       : "A Mediloop patient";
 
-    const provider = getPrescriptionTrustProvider(attestation.provider);
-    const trustFlow = provider.enrichValidation(attestation);
+    const provider = getPrescriptionTrustProvider(currentAttestation.provider);
+    const trustFlow = provider.enrichValidation(currentAttestation);
 
     return {
       valid:
-        attestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
-        attestation.status === PrescriptionDoctorAttestationStatus.OPENED,
-      status: attestation.status,
-      doctorEmail: attestation.doctorEmail,
+        currentAttestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
+        currentAttestation.status === PrescriptionDoctorAttestationStatus.OPENED,
+      status: currentAttestation.status,
+      doctorEmail: currentAttestation.doctorEmail,
       patientName,
       uploadedAt: document?.createdAt ?? null,
-      expiresAt: attestation.expiresAt,
-      attestedAt: attestation.attestedAt,
-      declinedAt: attestation.declinedAt,
+      expiresAt: currentAttestation.expiresAt,
+      attestedAt: currentAttestation.attestedAt,
+      declinedAt: currentAttestation.declinedAt,
       trustFlow,
     };
   },

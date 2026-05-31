@@ -219,37 +219,37 @@ export async function getStockPublishGuardHandler(
 router.get(
   "/api/pharmacy/marketplace/entitlement",
   pharmacyGuard,
-  getMarketplaceEntitlementHandler,
+  (ctx) => getMarketplaceEntitlementHandler(ctx),
 );
 router.get(
   "/api/pharmacy/marketplace/listings",
   pharmacyGuard,
-  listMarketplaceListingsHandler,
+  (ctx) => listMarketplaceListingsHandler(ctx),
 );
 router.post(
   "/api/pharmacy/marketplace/listings/from-stock",
   pharmacyGuard,
-  createListingFromStockHandler,
+  (ctx) => createListingFromStockHandler(ctx),
 );
 router.patch(
   "/api/pharmacy/marketplace/listings/:listingId",
   pharmacyGuard,
-  patchMarketplaceListingHandler,
+  (ctx) => patchMarketplaceListingHandler(ctx),
 );
 router.post(
   "/api/pharmacy/marketplace/listings/:listingId/publish",
   pharmacyGuard,
-  publishMarketplaceListingHandler,
+  (ctx) => publishMarketplaceListingHandler(ctx),
 );
 router.post(
   "/api/pharmacy/marketplace/listings/:listingId/unpublish",
   pharmacyGuard,
-  unpublishMarketplaceListingHandler,
+  (ctx) => unpublishMarketplaceListingHandler(ctx),
 );
 router.get(
   "/api/pharmacy/marketplace/stock/:stockItemId/publish-guard",
   pharmacyGuard,
-  getStockPublishGuardHandler,
+  (ctx) => getStockPublishGuardHandler(ctx),
 );
 
 export { router as pharmacyMarketplaceRoutes };

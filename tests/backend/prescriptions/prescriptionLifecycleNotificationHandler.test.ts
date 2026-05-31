@@ -9,6 +9,7 @@ import {
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createPrescriptionLifecycleNotificationHandler } from "../../../backend/modules/prescriptions/eventHandlers/prescriptionLifecycleNotificationHandler.ts";
 import type { OutboxRecord } from "../../../backend/modules/shared/events/outbox.types.ts";
+import type { DomainEventType } from "../../../backend/modules/prescriptions/types/statuses.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -35,7 +36,7 @@ function fakeRecord(
 ): OutboxRecord {
   return {
     id: OUTBOX_ID,
-    eventType,
+    eventType: eventType as DomainEventType,
     aggregateType: "prescription",
     aggregateId: RX_ID,
     tenantId: "44444444-4444-4444-8444-444444444444",
@@ -43,10 +44,11 @@ function fakeRecord(
     metadata,
     correlationId: null,
     createdAt: new Date().toISOString(),
-    claimedAt: null,
-    publishedAt: null,
-    attempts: 0,
+    status: "pending",
+    retryCount: 0,
+    nextAttemptAt: new Date().toISOString(),
     lastError: null,
+    publishedAt: null,
   };
 }
 
@@ -69,7 +71,7 @@ Deno.test({
     const handler = createPrescriptionLifecycleNotificationHandler({
       send: async (userId, payload) => {
         userCalls.push({ userId, payload });
-        return { success: true };
+        return { success: true, message: "queued" };
       },
     });
 
@@ -100,11 +102,11 @@ Deno.test({
     const handler = createPrescriptionLifecycleNotificationHandler({
       send: async (userId, payload) => {
         userCalls.push({ userId, payload });
-        return { success: true };
+        return { success: true, message: "queued" };
       },
       sendToTopic: async (topic, payload) => {
         topicCalls.push({ topic, payload });
-        return { success: true };
+        return { success: true, message: "queued" };
       },
     });
 
@@ -140,7 +142,7 @@ Deno.test({
   name: "prescription.routed_to_pharmacy — missing pharmacyTenantId throws",
   async fn() {
     const handler = createPrescriptionLifecycleNotificationHandler({
-      send: async () => ({ success: true }),
+      send: async () => ({ success: true, message: "queued" }),
     });
 
     await assertRejects(

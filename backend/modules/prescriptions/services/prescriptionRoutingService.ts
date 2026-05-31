@@ -102,8 +102,6 @@ export class PrescriptionRoutingService {
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: WithTransactionFn = withTransaction,
-    private readonly notifyPatientOfPrescriberRouting: NotifyPatientOfRoutingFn =
-      defaultNotifyPatientOfPrescriberRouting,
   ) {}
 
   async routeToPharmacy(

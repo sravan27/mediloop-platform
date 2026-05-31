@@ -63,6 +63,8 @@ function fakeInbox(status: PharmacyInboxItem["status"]): PharmacyInboxItem {
     preparationStartedAt: null,
     preparationStartedByMembershipId: null,
     refillRequestId: null,
+    inboxSource: "patient_routing",
+    shortageTransferRequestId: null,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -72,14 +74,25 @@ function fakeItem(): PrescriptionItem {
     id: ITEM_ID,
     prescriptionId: RX_ID,
     medicationCode: "3400930000000",
-    medicationCodeSystem: "cip13",
+    medicationCodeSystem: "CIP13",
     medicationName: "Paracetamol 500mg",
-    quantity: 1,
-    dosageInstructions: null,
+    activeSubstance: null,
+    dosageForm: null,
+    strength: null,
+    prescribedQuantity: 1,
+    unit: "tablet",
+    boxSize: null,
+    doseAmount: null,
+    doseUnit: null,
+    frequencyPerDay: null,
+    durationDays: null,
+    route: null,
+    substitutionAllowed: true,
+    genericGroupCode: null,
+    isControlledOrSecured: false,
+    instructions: null,
     structuredDosage: null,
-    sortOrder: 0,
     createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -103,13 +116,32 @@ function fakeRx(): Prescription {
     validatedAt: null,
     expiresAt: null,
     notes: null,
-  } as Prescription;
+  } as unknown as Prescription;
 }
 
 function buildService(overrides: Record<string, unknown> = {}) {
   const outboxEvents: unknown[] = [];
   const audits: unknown[] = [];
-  let insertedNotification = {
+  let insertedNotification: {
+    id: string;
+    pharmacyTenantId: string;
+    prescriptionId: string;
+    pharmacyOrderId: string;
+    pharmacyOrderItemId: null;
+    prescriptionItemId: string;
+    patientUserId: string;
+    status: "sent" | "acknowledged";
+    reason: "under_order";
+    pharmacistMessage: string;
+    expectedRestockDate: string;
+    patientChoiceRequested: boolean;
+    patientChoice: string | null;
+    sentAt: string;
+    acknowledgedAt: string | null;
+    createdByUserId: string;
+    createdAt: string;
+    updatedAt: string;
+  } = {
     id: NOTIF_ID,
     pharmacyTenantId: PHARMACY_TENANT,
     prescriptionId: RX_ID,
@@ -174,11 +206,15 @@ function buildService(overrides: Record<string, unknown> = {}) {
             ...insertedNotification,
             medicationName: "Paracetamol 500mg",
             medicationCode: "3400930000000",
-            medicationCodeSystem: "cip13",
+            medicationCodeSystem: "CIP13",
           },
         ]),
       listPatientViewsByPrescriptionForOpenOrder: () => Promise.resolve([]),
-      acknowledgePatientChoice: (_id, _patient, choice) => {
+      acknowledgePatientChoice: (
+        _id: string,
+        _patient: string,
+        choice: string,
+      ) => {
         insertedNotification = {
           ...insertedNotification,
           status: "acknowledged",
@@ -198,7 +234,7 @@ function buildService(overrides: Record<string, unknown> = {}) {
       audits.push(input);
       return Promise.resolve();
     },
-    async (fn: (r: QueryRunner) => Promise<unknown>) => fn({} as QueryRunner),
+    async <T>(fn: (r: QueryRunner) => Promise<T>) => fn({} as QueryRunner),
   );
 
   return { service, outboxEvents, audits, ...overrides };
@@ -339,7 +375,7 @@ Deno.test("outbox handler — sends patient notification, no pharmacy fan-out", 
   const handler = createPharmacyShortageNotificationHandler({
     send: async (userId, payload) => {
       sent.push({ userId, payload });
-      return { success: true };
+      return { success: true, message: "queued" };
     },
   });
   await handler.handle({
@@ -357,6 +393,10 @@ Deno.test("outbox handler — sends patient notification, no pharmacy fan-out", 
     correlationId: null,
     createdAt: new Date().toISOString(),
     status: "pending",
+    retryCount: 0,
+    nextAttemptAt: new Date().toISOString(),
+    lastError: null,
+    publishedAt: null,
   });
   assertEquals(sent.length, 1);
   assertEquals((sent[0] as { userId: string }).userId, PATIENT_ID);

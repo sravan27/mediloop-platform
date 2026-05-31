@@ -5,7 +5,7 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { PharmacyMarketplaceProductService } from "../../../backend/modules/prescriptions/services/pharmacyMarketplaceProductService.ts";
 import type { PharmacyMarketplaceListingRepository } from "../../../backend/modules/prescriptions/repositories/pharmacyMarketplaceListingRepository.ts";
-import type { PharmacyMarketplaceProductListItem } from "../../../backend/modules/prescriptions/types/pharmacyMarketplaceProduct.ts";
+import type { PharmacyMarketplaceProductListItem, PharmacyMarketplaceListing } from "../../../backend/modules/prescriptions/types/pharmacyMarketplaceProduct.ts";
 import type { PrescriptionActor } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
 import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
 
@@ -39,10 +39,14 @@ const eligibleItem: PharmacyMarketplaceProductListItem = {
   imageUrl: null,
   categoryLabel: null,
   isPubliclyVisible: false,
+  status: null,
+  visibility: null,
+  complianceStatus: null,
   hasListing: false,
   isParapharmacy: true,
 };
-function mockRepo(
+
+function mockRepo(
   overrides: Partial<PharmacyMarketplaceListingRepository> = {},
 ): PharmacyMarketplaceListingRepository {
   return {
@@ -74,21 +78,27 @@ const eligibleItem: PharmacyMarketplaceProductListItem = {
         parapharmacy: { total: 1, subcategories: {} },
       },
     }),
-    upsertListing: async () => ({
-      id: "22222222-2222-4222-8222-222222222222",
-      pharmacyTenantId: actor.tenantId,
-      stockItemId: eligibleItem.stockItemId,
-      regulatoryType: "parapharmacy",
-      publicTitle: "Vitamin C",
-      publicSubtitle: null,
-      publicDescription: null,
-      publicPrice: null,
-      imageUrl: null,
-      categoryLabel: null,
-      isPubliclyVisible: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }),
+    upsertListing: async () =>
+      ({
+        id: "22222222-2222-4222-8222-222222222222",
+        pharmacyTenantId: actor.tenantId,
+        stockItemId: eligibleItem.stockItemId,
+        regulatoryType: "parapharmacy",
+        publicTitle: "Vitamin C",
+        publicSubtitle: null,
+        publicDescription: null,
+        publicPrice: null,
+        imageUrl: null,
+        categoryLabel: null,
+        isPubliclyVisible: true,
+        status: "draft",
+        visibility: "hidden",
+        complianceStatus: "eligible",
+        publishedAt: null,
+        unpublishedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }) satisfies PharmacyMarketplaceListing,
     ...overrides,
   } as PharmacyMarketplaceListingRepository;
 }
@@ -128,9 +138,14 @@ Deno.test("upsert toggles visibility for eligible stock", testOpts, async () => 
         imageUrl: null,
         categoryLabel: null,
         isPubliclyVisible: input.isPubliclyVisible,
+        status: "draft",
+        visibility: "hidden",
+        complianceStatus: "eligible",
+        publishedAt: null,
+        unpublishedAt: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      };
+      } satisfies PharmacyMarketplaceListing;
     },
     findProductByStockItemId: async () => ({
       ...eligibleItem,
@@ -180,9 +195,14 @@ Deno.test("publishFromStock creates draft parapharmacy listing", testOpts, async
         imageUrl: null,
         categoryLabel: null,
         isPubliclyVisible: input.isPubliclyVisible,
+        status: "draft",
+        visibility: "hidden",
+        complianceStatus: "eligible",
+        publishedAt: null,
+        unpublishedAt: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      };
+      } satisfies PharmacyMarketplaceListing;
     },
     findProductByStockItemId: async () => ({
       ...eligibleItem,

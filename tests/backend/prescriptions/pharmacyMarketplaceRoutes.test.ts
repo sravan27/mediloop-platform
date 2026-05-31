@@ -87,7 +87,7 @@ function fabricate(path: string, params: Record<string, string> = {}) {
 
 Deno.test("GET entitlement returns enabled flag", testOpts, async () => {
   const { ctx, captured } = fabricate("/api/pharmacy/marketplace/entitlement");
-  await getMarketplaceEntitlementHandler(ctx, new StubPublicationService(true));
+  await getMarketplaceEntitlementHandler(ctx as never, new StubPublicationService(true));
   assertEquals(captured.status, 200);
   assertEquals((captured.body as { enabled: boolean }).enabled, true);
 });
@@ -98,6 +98,6 @@ Deno.test("publish without entitlement → 403", testOpts, async () => {
     { listingId: LISTING_ID },
   );
   ctx.request.method = "POST";
-  await publishMarketplaceListingHandler(ctx, new StubPublicationService(false));
+  await publishMarketplaceListingHandler(ctx as never, new StubPublicationService(false));
   assertEquals(captured.status, 403);
 });

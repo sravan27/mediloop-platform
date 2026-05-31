@@ -147,6 +147,13 @@ export const prescriptionUploadService = {
     }
 
     const originalFileUrl = await r2UrlForKey(input.key);
+    if (!originalFileUrl) {
+      throw new PrescriptionUploadServiceError(
+        "File storage is not configured",
+        503,
+        "storage_not_configured",
+      );
+    }
     const document = await prescriptionDocumentRepository.insertDocument({
       id: input.documentId,
       patientId: input.patientId,

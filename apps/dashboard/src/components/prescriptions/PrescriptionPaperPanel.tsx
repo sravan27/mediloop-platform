@@ -85,10 +85,7 @@ export function PrescriptionPaperPanel({
     (verificationQuery.data?.metadata.barcodesEnabled ?? true);
 
   function handlePrint() {
-    setOpen(true);
-    requestAnimationFrame(() => {
-      window.print();
-    });
+    window.print();
   }
 
   const verificationReady = verificationQuery.data;
@@ -96,6 +93,18 @@ export function PrescriptionPaperPanel({
   return (
     <>
       <style>{`
+        @media screen {
+          #${PRINT_ROOT_ID} {
+            position: fixed;
+            left: -10000px;
+            top: 0;
+            width: 210mm;
+            pointer-events: none;
+            opacity: 0;
+            overflow: hidden;
+            height: 0;
+          }
+        }
         @media print {
           body * { visibility: hidden !important; }
           #${PRINT_ROOT_ID}, #${PRINT_ROOT_ID} * {
@@ -106,9 +115,30 @@ export function PrescriptionPaperPanel({
             left: 0;
             top: 0;
             width: 100%;
+            opacity: 1;
           }
         }
       `}</style>
+
+      {verificationReady ? (
+        <div aria-hidden className="screen-only-hidden-print">
+          <PrescriptionPaperDocument
+            prescription={prescription}
+            items={items}
+            prescriberName={prescriberName}
+            prescriberAddress={prescriberAddress}
+            patientName={patientName}
+            patientAddress={null}
+            practiceLogoUrl={practiceLogoUrl}
+            signatureUrl={signatureUrl}
+            verification={verificationReady.metadata}
+            qrPayload={verificationReady.qrPayload}
+            verificationUrl={verificationReady.verificationUrl}
+            showBarcodes={showBarcodes}
+            printRootId={PRINT_ROOT_ID}
+          />
+        </div>
+      ) : null}
 
       <Card data-testid="prescription-paper-panel">
         <CardHeader className="pb-2">
@@ -198,7 +228,7 @@ export function PrescriptionPaperPanel({
               qrPayload={verificationReady.qrPayload}
               verificationUrl={verificationReady.verificationUrl}
               showBarcodes={showBarcodes}
-              printRootId={PRINT_ROOT_ID}
+              printRootId="prescription-paper-preview"
             />
           ) : (
             <p className="text-sm text-muted-foreground">Loading document…</p>

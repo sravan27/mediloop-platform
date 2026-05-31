@@ -6,7 +6,7 @@ import {
   PrescriptionOcrStatus,
 } from "../types/prescriptionTrust.types.ts";
 import { doctorDirectoryLookupService } from "./doctorDirectoryLookupService.ts";
-import { runMockPrescriptionOcr } from "./mockPrescriptionOcrProvider.ts";
+import { runMockPrescriptionOcr, sanitizeOcrDbText } from "./mockPrescriptionOcrProvider.ts";
 
 export class PrescriptionDocumentOcrServiceError extends Error {
   constructor(
@@ -22,6 +22,14 @@ export class PrescriptionDocumentOcrServiceError extends Error {
 const OCR_PROCESSING_DELAY_MS = Number(
   Deno.env.get("PRESCRIPTION_OCR_MOCK_DELAY_MS") || "800",
 );
+
+/** Patient may confirm doctor email or skip attestation after OCR finishes or fails. */
+function ocrAllowsPatientDoctorSteps(ocrStatus: string): boolean {
+  return (
+    ocrStatus === PrescriptionOcrStatus.COMPLETED ||
+    ocrStatus === PrescriptionOcrStatus.FAILED
+  );
+}
 
 async function runDoctorLookup(input: {
   documentId: string;
@@ -125,11 +133,11 @@ export const prescriptionDocumentOcrService = {
         prescriptionDocumentId: documentId,
         provider: "mock",
         status: "COMPLETED",
-        rawText: extraction.rawText,
-        extractedDoctorName: extraction.extractedDoctorName,
-        extractedDoctorEmail: extraction.extractedDoctorEmail,
-        extractedRpps: extraction.extractedRpps,
-        extractedPatientName: extraction.extractedPatientName,
+        rawText: sanitizeOcrDbText(extraction.rawText),
+        extractedDoctorName: sanitizeOcrDbText(extraction.extractedDoctorName),
+        extractedDoctorEmail: sanitizeOcrDbText(extraction.extractedDoctorEmail),
+        extractedRpps: sanitizeOcrDbText(extraction.extractedRpps),
+        extractedPatientName: sanitizeOcrDbText(extraction.extractedPatientName),
         confidence: extraction.confidence,
         processedAt: new Date().toISOString(),
       });
@@ -170,7 +178,9 @@ export const prescriptionDocumentOcrService = {
         });
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "OCR failed";
+      const message = sanitizeOcrDbText(
+        err instanceof Error ? err.message : "OCR failed",
+      ) ?? "OCR failed";
       await prescriptionOcrRepository.insertOcrResult({
         prescriptionDocumentId: documentId,
         provider: "mock",
@@ -209,7 +219,7 @@ export const prescriptionDocumentOcrService = {
       );
     }
 
-    if (document.ocrStatus !== PrescriptionOcrStatus.COMPLETED) {
+    if (!ocrAllowsPatientDoctorSteps(document.ocrStatus)) {
       throw new PrescriptionDocumentOcrServiceError(
         "OCR must complete before confirming doctor email",
         409,
@@ -298,7 +308,7 @@ export const prescriptionDocumentOcrService = {
       );
     }
 
-    if (document.ocrStatus !== PrescriptionOcrStatus.COMPLETED) {
+    if (!ocrAllowsPatientDoctorSteps(document.ocrStatus)) {
       throw new PrescriptionDocumentOcrServiceError(
         "OCR must complete before continuing",
         409,

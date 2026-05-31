@@ -406,7 +406,6 @@ export class PharmacyShortageNotificationService {
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,
           prescriptionId: row.prescriptionId,
-          actorTenantId: null,
           actorRole: actor.role,
           metadata: { patientChoice },
         },

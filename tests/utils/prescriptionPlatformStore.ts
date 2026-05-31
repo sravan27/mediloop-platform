@@ -525,14 +525,19 @@ export function buildPlatformHarness(store: PlatformStore): PlatformHarness {
     findActiveByPrescriptionId: () => Promise.resolve(null),
   };
 
+  const preparationDocumentTrustService = {
+    buildTrustPanelForInbox: () => Promise.resolve(null),
+  };
+
   const preparationService = new PharmacyPreparationService(
     inboxRepo as never,
     prescriptionRepo as never,
     preparationStockRepo as never,
     preparationRefillRepo as never,
     preparationSecuredArtifactRepo as never,
+    preparationDocumentTrustService as never,
     { appendEvent: () => Promise.resolve() } as never,
-    () => Promise.resolve(),
+    async () => {},
     tx,
   );
 

@@ -12,13 +12,27 @@ export type PrescriptionOcrExtraction = {
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const RPPS_RE = /\b(?:RPPS|ADELI)\s*[:\s]?\s*(\d{9,11})\b/i;
 
+/** PostgreSQL `text` rejects NUL (0x00); strip from OCR strings before persist. */
+export function sanitizeOcrDbText(
+  value: string | null | undefined,
+): string | null {
+  if (value == null) return null;
+  const cleaned = value.replace(/\0/g, "").trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function isImageMimeType(mimeType: string): boolean {
+  return mimeType.toLowerCase().startsWith("image/");
+}
+
 export function extractPrescriptionOcrFromText(text: string): PrescriptionOcrExtraction {
-  const emails = text.match(EMAIL_RE) ?? [];
-  const rppsMatch = text.match(RPPS_RE);
-  const doctorName = guessDoctorName(text);
+  const safeText = sanitizeOcrDbText(text) ?? "";
+  const emails = safeText.match(EMAIL_RE) ?? [];
+  const rppsMatch = safeText.match(RPPS_RE);
+  const doctorName = guessDoctorName(safeText);
 
   return {
-    rawText: text.slice(0, 50_000),
+    rawText: safeText.length > 0 ? safeText.slice(0, 50_000) : null,
     extractedDoctorName: doctorName,
     extractedDoctorEmail: emails[0]?.toLowerCase() ?? null,
     extractedRpps: rppsMatch?.[1] ?? null,
@@ -34,7 +48,7 @@ function guessDoctorName(text: string): string | null {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   for (const line of lines.slice(0, 20)) {
     if (/^dr\.?\s/i.test(line) || /^docteur\s/i.test(line)) {
-      return line.slice(0, 200);
+      return sanitizeOcrDbText(line.slice(0, 200));
     }
   }
   return null;
@@ -77,6 +91,18 @@ export async function runMockPrescriptionOcr(input: {
       extractedRpps: null,
       extractedPatientName: null,
       confidence: { doctorEmail: mockEmail ? 1 : 0, doctorName: mockName ? 1 : 0 },
+    };
+  }
+
+  // Photo scans are binary — mock OCR cannot read pixels; do not UTF-8-decode.
+  if (isImageMimeType(input.mimeType)) {
+    return {
+      rawText: null,
+      extractedDoctorName: null,
+      extractedDoctorEmail: null,
+      extractedRpps: null,
+      extractedPatientName: null,
+      confidence: null,
     };
   }
 

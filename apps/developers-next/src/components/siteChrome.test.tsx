@@ -14,6 +14,7 @@ vi.mock("@/lib/publicAppUrls", () => ({
   getWebsiteHomeUrl: () => "http://localhost:3001",
   getDashboardHomeUrl: () => "http://localhost:3000",
   getCareersHomeUrl: () => "http://localhost:3005",
+  getDevelopersHomeUrl: () => "http://localhost:3003",
   getDevelopersPortalLoginUrl: () => "http://localhost:3003/login",
 }));
 
@@ -29,13 +30,14 @@ describe("DevelopersSiteHeader", () => {
 });
 
 describe("DevelopersSiteFooter", () => {
-  it("links to website, dashboard, and careers", () => {
+  it("renders marketing footer with cross-app links", () => {
     render(<DevelopersSiteFooter />);
-    expect(screen.getByTestId("developers-footer-website").getAttribute("href")).toBe(
-      "http://localhost:3001",
-    );
-    expect(screen.getByTestId("developers-footer-careers").getAttribute("href")).toBe(
+    expect(screen.getByTestId("public-marketing-footer")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Careers" }).getAttribute("href")).toBe(
       "http://localhost:3005",
+    );
+    expect(screen.getByRole("link", { name: "Developers" }).getAttribute("href")).toBe(
+      "http://localhost:3003",
     );
   });
 });

@@ -1,0 +1,20 @@
+{
+  "name": "@mediloop/public-jobs-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Public jobs and recruitment application API client for Mediloop careers apps",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.3",
+    "vitest": "^4.1.2"
+  }
+}

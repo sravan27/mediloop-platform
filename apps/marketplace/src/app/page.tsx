@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Button } from "@mediloop/ui";
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
 
 export const metadata: Metadata = {
@@ -27,13 +28,9 @@ export default function MarketplaceHomePage() {
           public-safe browse and SEO routes only.
         </p>
         <div className="mt-8">
-          <Link
-            href="/products"
-            className="inline-flex rounded-md bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-ml-teal-700"
-            data-testid="marketplace-home-browse-link"
-          >
-            Browse products
-          </Link>
+          <Button asChild data-testid="marketplace-home-browse-link">
+            <Link href="/products">Browse products</Link>
+          </Button>
         </div>
       </section>
       <div className="mt-10 max-w-3xl">

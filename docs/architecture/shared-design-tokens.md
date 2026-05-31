@@ -79,6 +79,7 @@ Optional: import tokens in new code with `import { mediloopColors } from '@medil
 
 ## Related
 
+- [shared-ui-package.md](./shared-ui-package.md) — shadcn-compatible components (`@mediloop/ui`) vs brand tokens
 - [nextjs-public-app-migration-plan.md](./nextjs-public-app-migration-plan.md) — public app split + Next.js migration
 - [developer-platform-foundation.md](./developer-platform-foundation.md) — developer docs IA
 

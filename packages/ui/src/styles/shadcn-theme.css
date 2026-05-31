@@ -1,0 +1,12 @@
+/**
+
+ * @deprecated Prefer @mediloop/ui/styles/public-app-tailwind.css for Next.js public apps.
+
+ * Re-exports Figma Make theme for backward compatibility.
+
+ */
+
+@import "./default-theme.css";
+
+@import "./figma-globals.css";
+

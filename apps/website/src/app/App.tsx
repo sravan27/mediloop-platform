@@ -67,6 +67,20 @@ const DevelopersTransitionPage = lazy(() =>
     default: m.DevelopersTransitionPage,
   })),
 );
+const DeveloperDocsPage = lazy(() =>
+  import("./components/developers/DeveloperDocsPage").then((m) => ({
+    default: m.DeveloperDocsPage,
+  })),
+);
+const CareersPage = lazy(() =>
+  import("./components/CareersPage").then((m) => ({ default: m.CareersPage })),
+);
+const ProductsPage = lazy(() =>
+  import("./components/ProductsPage").then((m) => ({ default: m.ProductsPage })),
+);
+
+/** Dev-only: show original Figma pages at legacy paths for side-by-side comparison with Next apps. */
+const showLegacyPublicPages = import.meta.env.DEV;
 const WhyWeCarePage = lazy(() => import('./components/WhyWeCarePage').then(m => ({ default: m.WhyWeCarePage })));
 const WhyMedloopPage = lazy(() => import('./components/WhyMedloopPage').then(m => ({ default: m.WhyMedloopPage })));
 const AboutUsPage = lazy(() => import('./components/AboutUsPage').then(m => ({ default: m.AboutUsPage })));
@@ -83,7 +97,15 @@ const JobDetailsTransitionPage = lazy(() =>
     default: m.JobDetailsTransitionPage,
   })),
 );
+const JobDetailsPage = lazy(() =>
+  import("./components/JobDetailsPage").then((m) => ({ default: m.JobDetailsPage })),
+);
 const JobApplicationPage = lazy(() => import('./components/JobApplicationPage').then(m => ({ default: m.JobApplicationPage })));
+const JobApplicationTransitionPage = lazy(() =>
+  import("./components/PublicAppTransitionPage").then((m) => ({
+    default: m.JobApplicationTransitionPage,
+  })),
+);
 const SafetyPage = lazy(() => import('./components/SafetyPage').then(m => ({ default: m.SafetyPage })));
 const GuidelinesPage = lazy(() => import('./components/GuidelinesPage').then(m => ({ default: m.GuidelinesPage })));
 const HelpCenterPage = lazy(() => import('./components/HelpCenterPage').then(m => ({ default: m.HelpCenterPage })));
@@ -228,6 +250,16 @@ function PublicPageLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
+function LegacyOrTransitionPage({
+  legacy,
+  transition: Transition,
+}: {
+  legacy: React.ReactNode;
+  transition: React.ComponentType;
+}) {
+  return showLegacyPublicPages ? legacy : <Transition />;
+}
+
 export default function App() {
   const [countrySelected, setCountrySelected] = useState(false);
   const [countryDialogOpen, setCountryDialogOpen] = useState(true);
@@ -296,17 +328,17 @@ export default function App() {
                 <Route path="/for-organizations" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ForHealthOrganizationsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/become-partner" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><BecomeAPartnerPage /></PublicPageLayout></Suspense>} />
                 <Route path="/become-partner/apply" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PartnerApplicationFormPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/getting-started" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/authentication" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/catalog-import" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/marketplace-publishing" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/api-keys" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/supplier-api/errors" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/changelog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/sandbox" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/developers/webhooks" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><DevelopersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/developers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/getting-started" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/authentication" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/catalog-import" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/marketplace-publishing" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/api-keys" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/supplier-api/errors" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/changelog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/sandbox" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/developers/webhooks" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<DeveloperDocsPage />} transition={DevelopersTransitionPage} /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/supplier-portal" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><SupplierPortalEntryPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/pharmacy-solutions" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><PharmacySolutionsGatewayPage /></PublicPageLayout></Suspense>} />
                 <Route path="/providers/clinics-hospitals" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ClinicsHospitalsGatewayPage /></PublicPageLayout></Suspense>} />
@@ -314,17 +346,17 @@ export default function App() {
                 <Route path="/why-we-care" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><WhyWeCarePage /></PublicPageLayout></Suspense>} />
                 <Route path="/why-mediloop" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><WhyMedloopPage /></PublicPageLayout></Suspense>} />
                 <Route path="/about-us" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><AboutUsPage /></PublicPageLayout></Suspense>} />
-                <Route path="/careers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><CareersTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/careers" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<CareersPage />} transition={CareersTransitionPage} /></PublicPageLayout></Suspense>} />
                 <Route path="/culture" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><CulturePage /></PublicPageLayout></Suspense>} />
                 <Route path="/blog" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><BlogPage /></PublicPageLayout></Suspense>} />
                 <Route path="/blog/:slug" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ArticlePage /></PublicPageLayout></Suspense>} />
-                <Route path="/jobs/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><JobDetailsTransitionPage /></PublicPageLayout></Suspense>} />
-                <Route path="/jobs/:id/apply" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><JobApplicationPage /></PublicPageLayout></Suspense>} />
+                <Route path="/jobs/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<JobDetailsPage />} transition={JobDetailsTransitionPage} /></PublicPageLayout></Suspense>} />
+                <Route path="/jobs/:id/apply" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<JobApplicationPage />} transition={JobApplicationTransitionPage} /></PublicPageLayout></Suspense>} />
                 <Route path="/safety" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><SafetyPage /></PublicPageLayout></Suspense>} />
                 <Route path="/guidelines" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><GuidelinesPage /></PublicPageLayout></Suspense>} />
                 <Route path="/help" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><HelpCenterPage /></PublicPageLayout></Suspense>} />
                 <Route path="/help/:slug" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><HelpArticlePage /></PublicPageLayout></Suspense>} />
-                <Route path="/products" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><MarketplaceTransitionPage /></PublicPageLayout></Suspense>} />
+                <Route path="/products" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><LegacyOrTransitionPage legacy={<ProductsPage />} transition={MarketplaceTransitionPage} /></PublicPageLayout></Suspense>} />
                 <Route path="/products/:id" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><ProductDetailTransitionPage /></PublicPageLayout></Suspense>} />
                 <Route path="/my-lists" element={<Suspense fallback={<LoadingFallback />}><PublicPageLayout><MyListsPage /></PublicPageLayout></Suspense>} />
                 <Route path="/my-prescription-orders" element={<Suspense fallback={<LoadingFallback />}><MyPrescriptionOrdersPage /></Suspense>} />

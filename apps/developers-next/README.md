@@ -6,12 +6,27 @@ Next.js **proof-of-concept** for `developers.mediloop.com`.
 
 ## Local dev
 
+From repo root:
+
 ```bash
 npm install
 npm run dev:developers-next
 ```
 
-Open http://localhost:3003
+Open http://localhost:3003/docs (home redirects to docs).
+
+To run **all** public apps for side-by-side comparison with the website:
+
+```bash
+npm run dev:public-apps
+```
+
+| App | Port | Example URL |
+|-----|------|-------------|
+| Website (Figma reference) | **3001** | http://localhost:3001/#/careers |
+| Developers | 3003 | http://localhost:3003/docs |
+| Marketplace | 3004 | http://localhost:3004/products |
+| Careers | 3005 | http://localhost:3005/ |
 
 ## Build
 

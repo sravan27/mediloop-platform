@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { ApiPharmacyStockListItem } from "@/services/pharmacyInventoryApi";
 import { publishPharmacyMarketplaceProduct } from "@/services/pharmacyMarketplaceProductsApi";
 import { mapInventoryItemToPresentation } from "@/lib/pharmacy/inventoryPresentationAdapter";
+import { invalidatePharmacyStockQueries } from "@/lib/pharmacy/pharmacyStockQueries";
 
 type InventoryBrowseCardProps = {
   item: ApiPharmacyStockListItem;
@@ -50,9 +51,9 @@ export function InventoryBrowseCard({
 
   const publishMutation = useMutation({
     mutationFn: () => publishPharmacyMarketplaceProduct(item.id),
-    onSuccess: (product) => {
+    onSuccess: async (product) => {
       queryClient.invalidateQueries({ queryKey: ["pharmacy-marketplace-products"] });
-      queryClient.invalidateQueries({ queryKey: ["pharmacy-stock"] });
+      await invalidatePharmacyStockQueries(queryClient);
       navigate(`/pharmacy/marketplace-products/${product.stockItemId}`);
     },
   });

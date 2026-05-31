@@ -3,7 +3,7 @@
  */
 
 import * as React from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +21,7 @@ import {
   type ApiPharmacyStockListItem,
 } from "@/services/pharmacyInventoryApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+import { invalidatePharmacyStockQueries } from "@/lib/pharmacy/pharmacyStockQueries";
 
 export interface LinkStockToMedicationCatalogDialogProps {
   stockItem: ApiPharmacyStockListItem | null;
@@ -35,6 +36,7 @@ export function LinkStockToMedicationCatalogDialog({
   onOpenChange,
   onSuccess,
 }: LinkStockToMedicationCatalogDialogProps) {
+  const queryClient = useQueryClient();
   const [code, setCode] = React.useState("");
   const [codeSystem, setCodeSystem] = React.useState("CIP13");
   const [error, setError] = React.useState<string | null>(null);
@@ -54,8 +56,9 @@ export function LinkStockToMedicationCatalogDialog({
         codeSystem: codeSystem.trim(),
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       onOpenChange(false);
+      await invalidatePharmacyStockQueries(queryClient);
       onSuccess?.();
     },
     onError: (err) => {

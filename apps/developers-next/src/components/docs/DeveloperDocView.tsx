@@ -2,6 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { AlertTriangle, Info, Menu } from "lucide-react";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  cn,
+} from "@mediloop/ui";
 import type { DocCallout, DocLink, DocPage } from "@/lib/developerDocsContent";
 import { DOC_LINKS } from "@/lib/developerDocsContent";
 import {
@@ -9,10 +18,6 @@ import {
   isMarketplacePublishingDoc,
 } from "@/lib/docRoutes";
 import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
-
-function cn(...parts: Array<string | false | undefined>) {
-  return parts.filter(Boolean).join(" ");
-}
 
 function CodeBlock({ title, code }: { title: string; code: string }) {
   const [copied, setCopied] = useState(false);
@@ -23,21 +28,19 @@ function CodeBlock({ title, code }: { title: string; code: string }) {
   }
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-white">
-      <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2">
-        <p className="text-sm font-medium text-gray-900">{title}</p>
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50"
-        >
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0">
+        <CardTitle className="text-sm">{title}</CardTitle>
+        <Button size="sm" variant="outline" onClick={() => void handleCopy()}>
           {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre className="overflow-x-auto rounded-b-lg bg-slate-950 p-4 text-xs text-slate-100">
-        <code>{code}</code>
-      </pre>
-    </div>
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <pre className="overflow-x-auto rounded-md bg-slate-950 p-4 text-xs text-slate-100">
+          <code>{code}</code>
+        </pre>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -53,6 +56,11 @@ function DocCalloutCard({ callout }: { callout: DocCallout }) {
       )}
       data-testid={`doc-callout-${callout.variant}`}
     >
+      {isWarning ? (
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden />
+      ) : (
+        <Info className="mt-0.5 h-5 w-5 shrink-0 text-sky-600" aria-hidden />
+      )}
       <div>
         <p className="font-semibold">{callout.title}</p>
         <p className="mt-1 text-sm">{callout.body}</p>
@@ -176,14 +184,14 @@ export function DeveloperDocView({
 
         <main className="min-w-0 flex-1">
           <div className="mb-4 md:hidden">
-            <button
-              type="button"
+            <Button
+              variant="outline"
               onClick={() => setMobileNavOpen((v) => !v)}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm"
               data-testid="developers-mobile-nav-toggle"
             >
+              <Menu className="mr-2 h-4 w-4" />
               Toggle docs navigation
-            </button>
+            </Button>
             {mobileNavOpen ? (
               <div
                 className="mt-2 rounded-md border bg-white p-2"
@@ -219,7 +227,10 @@ export function DeveloperDocView({
 
             <div className="mt-6 space-y-8">
               {page.sections.map((section) => (
-                <section key={section.heading}>
+                <section
+                  key={section.heading}
+                  id={section.heading.replace(/\s+/g, "-").toLowerCase()}
+                >
                   <h2 className="text-xl font-semibold text-slate-900">
                     {section.heading}
                   </h2>
@@ -244,18 +255,12 @@ export function DeveloperDocView({
 
             {isOverview ? (
               <div className="mt-10 flex flex-wrap gap-3">
-                <a
-                  href={`${websiteUrl}/#/become-partner`}
-                  className="rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white"
-                >
-                  Become a partner
-                </a>
-                <Link
-                  href="/docs/supplier-api"
-                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700"
-                >
-                  View supplier APIs
-                </Link>
+                <Button asChild>
+                  <a href={`${websiteUrl}/#/become-partner`}>Become a partner</a>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/docs/supplier-api">View supplier APIs</Link>
+                </Button>
               </div>
             ) : null}
 
@@ -264,24 +269,15 @@ export function DeveloperDocView({
                 className="mt-10 flex flex-wrap gap-3"
                 data-testid="marketplace-related-doc-links"
               >
-                <Link
-                  href="/docs/supplier-api/catalog-import"
-                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
-                >
-                  Catalog import
-                </Link>
-                <Link
-                  href="/docs/supplier-api/api-keys"
-                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
-                >
-                  API keys
-                </Link>
-                <Link
-                  href="/docs/supplier-api/errors"
-                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
-                >
-                  Error reference
-                </Link>
+                <Button asChild variant="outline">
+                  <Link href="/docs/supplier-api/catalog-import">Catalog import</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/docs/supplier-api/api-keys">API keys</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/docs/supplier-api/errors">Error reference</Link>
+                </Button>
               </div>
             ) : null}
           </article>

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { JobListing } from "@/lib/jobs";
 import { getJobApplyUrl } from "@/lib/jobs";
-import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
 
 type JobDetailSectionsProps = {
   job: JobListing;
@@ -22,7 +21,7 @@ function SectionList({ title, items }: { title: string; items: string[] }) {
 }
 
 export function JobDetailSections({ job }: JobDetailSectionsProps) {
-  const applyUrl = getJobApplyUrl(job, getWebsiteHomeUrl());
+  const applyUrl = getJobApplyUrl(job);
 
   return (
     <article data-testid="careers-job-detail-content">
@@ -66,11 +65,6 @@ export function JobDetailSections({ job }: JobDetailSectionsProps) {
         </Link>
       </div>
 
-      <p className="mt-6 text-xs text-gray-500">
-        Application workflow intentionally remains on the marketing website (
-        <code>/jobs/:id/apply</code>) until Neon HR integration. Job listings and detail pages are
-        canonical on careers.mediloop.com.
-      </p>
     </article>
   );
 }

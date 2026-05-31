@@ -9,7 +9,7 @@ import {
   type PharmacyWithPositioning,
 } from "@/services/pharmacyFinderPositioningApi";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { putMyPreferredPharmacy } from "@/services/prescriptionsApi";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { toast } from "@/components/ui/use-toast";
@@ -26,7 +26,8 @@ export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
   isLoading,
   onPreferredPharmacySet,
 }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const queryClient = useQueryClient();
 
   const setDefaultMutation = useMutation({
     mutationFn: (tenantId: string) => putMyPreferredPharmacy(tenantId),
@@ -36,6 +37,8 @@ export const PharmacyFinderList: React.FC<PharmacyFinderListProps> = ({
         description:
           "This Mediloop pharmacy is now your default for prescription routing.",
       });
+      queryClient.invalidateQueries({ queryKey: ["defaultPharmacy", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["me", "preferred-pharmacy"] });
       onPreferredPharmacySet?.();
     },
     onError: (err: Error) => {

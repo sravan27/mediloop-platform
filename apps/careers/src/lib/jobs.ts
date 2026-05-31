@@ -218,6 +218,10 @@ export function getActiveJobs(): JobListing[] {
   return JOB_LISTINGS.filter((job) => job.status === "active");
 }
 
-export function getJobApplyUrl(listing: JobListing, websiteBaseUrl: string): string {
-  return `${websiteBaseUrl.replace(/\/+$/, "")}/jobs/${encodeURIComponent(listing.id)}/apply`;
+export function getJobApplyUrl(listing: JobListing, siteBaseUrl?: string): string {
+  const path = `/jobs/${jobSlug(listing)}/apply`;
+  if (!siteBaseUrl) {
+    return path;
+  }
+  return `${siteBaseUrl.replace(/\/+$/, "")}${path}`;
 }

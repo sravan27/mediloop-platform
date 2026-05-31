@@ -110,7 +110,8 @@ export class PlatformStore {
   outbox: OutboxCapture[] = [];
   stages: LifecycleStage[] = [];
 }
-function stubTx(): WithTransactionFn {
+
+function stubTx(): WithTransactionFn {
   const runner: QueryRunner = {
     query: () => Promise.resolve({ rows: [] as Record<string, unknown>[] }),
   };

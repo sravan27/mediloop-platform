@@ -3,7 +3,7 @@
  */
 
 import * as React from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +23,7 @@ import {
   type CreateStockFromCatalogParams,
 } from "@/services/pharmacyInventoryApi";
 import { PrescriptionsApiError } from "@/services/prescriptionsApi";
+import { invalidatePharmacyStockQueries } from "@/lib/pharmacy/pharmacyStockQueries";
 
 function CatalogRegulatoryBadges({ row }: { row: PharmacyMedicationCatalogItem }) {
   return (
@@ -59,6 +60,7 @@ export function AddToPharmacyStockModal({
   onOpenChange,
   onSuccess,
 }: AddToPharmacyStockModalProps) {
+  const queryClient = useQueryClient();
   const [quantityAvailable, setQuantityAvailable] = React.useState("1");
   const [reorderThreshold, setReorderThreshold] = React.useState("5");
   const [batchNumber, setBatchNumber] = React.useState("");
@@ -85,8 +87,9 @@ export function AddToPharmacyStockModal({
   const mutation = useMutation({
     mutationFn: (body: CreateStockFromCatalogParams) =>
       createPharmacyStockFromMedicationCatalog(body),
-    onSuccess: () => {
+    onSuccess: async () => {
       onOpenChange(false);
+      await invalidatePharmacyStockQueries(queryClient);
       onSuccess?.();
     },
   });

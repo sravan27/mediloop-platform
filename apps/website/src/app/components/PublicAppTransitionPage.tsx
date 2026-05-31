@@ -89,6 +89,19 @@ export function JobDetailsTransitionPage() {
   );
 }
 
+export function JobApplicationTransitionPage() {
+  const location = useLocation();
+  return (
+    <PublicAppTransitionPage
+      appName="careers"
+      title="Job application moved"
+      description="The multi-step application form and candidate account creation now live on the careers app."
+      resolveTargetUrl={() => getCareersAppUrlForWebsitePath(location.pathname)}
+      testId="website-job-apply-transition"
+    />
+  );
+}
+
 export function MarketplaceTransitionPage() {
   return (
     <PublicAppTransitionPage

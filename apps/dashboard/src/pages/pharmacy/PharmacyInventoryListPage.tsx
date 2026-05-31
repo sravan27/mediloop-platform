@@ -40,6 +40,10 @@ import { InventoryStatsBar } from "@/components/pharmacy/InventoryStatsBar";
 import { PharmacyInventoryStockDrawer } from "@/components/pharmacy/PharmacyInventoryStockDrawer";
 import { LinkStockToMedicationCatalogDialog } from "@/components/pharmacy/LinkStockToMedicationCatalogDialog";
 import {
+  invalidatePharmacyStockQueries,
+  PHARMACY_STOCK_QUERY_ROOT,
+} from "@/lib/pharmacy/pharmacyStockQueries";
+import {
   buildInventoryListParams,
   inventoryHasActiveFilters,
   type InventoryBrowseFilters,
@@ -117,14 +121,14 @@ function PharmacyInventoryListInner() {
     itemsPerPage,
   );
 
-  const { data: summary } = useQuery({
-    queryKey: ["pharmacy", "stock", "summary", workspaceScope?.tenantId],
+  const { data: summary, refetch: refetchSummary } = useQuery({
+    queryKey: [...PHARMACY_STOCK_QUERY_ROOT, "summary", workspaceScope?.tenantId],
     queryFn: () => getPharmacyStockSummary(),
     enabled: pharmacyApiEnabled,
   });
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ["pharmacy", "stock", workspaceScope?.tenantId, queryParams],
+    queryKey: [...PHARMACY_STOCK_QUERY_ROOT, workspaceScope?.tenantId, queryParams],
     queryFn: () => listPharmacyStock(queryParams),
     placeholderData: keepPreviousData,
     enabled: pharmacyApiEnabled,
@@ -376,7 +380,10 @@ function PharmacyInventoryListInner() {
         stockItem={linkItem}
         open={linkDialogOpen}
         onOpenChange={setLinkDialogOpen}
-        onSuccess={() => refetch()}
+        onSuccess={async () => {
+          await refetch();
+          await refetchSummary();
+        }}
       />
     </div>
   );

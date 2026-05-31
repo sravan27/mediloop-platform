@@ -15,6 +15,7 @@ import {
   PrescriptionTrustStatusBadge,
   PrescriptionTrustTimeline,
 } from "@/components/patient/prescriptions/PrescriptionTrustTimeline";
+import { UploadPrescriptionLinkPanel } from "@/components/patient/prescriptions/UploadPrescriptionLinkPanel";
 import {
   completePrescriptionDocumentUpload,
   confirmPrescriptionDoctorEmail,
@@ -412,7 +413,7 @@ function DocumentDetail({
   }
   if (!data) return null;
 
-  const { document, ocrResult, doctorEmailLookup, doctorAttestation } = data;
+  const { document, ocrResult, doctorEmailLookup, doctorAttestation, linkedPrescription } = data;
 
   return (
     <div className="space-y-6" data-testid="uploaded-prescription-detail">
@@ -430,6 +431,12 @@ function DocumentDetail({
         </div>
         <PrescriptionTrustStatusBadge status={document.trustStatus} />
       </div>
+
+      <UploadPrescriptionLinkPanel
+        document={document}
+        linkedPrescription={linkedPrescription}
+        onUpdated={() => void refetch()}
+      />
 
       <Card>
         <CardHeader>

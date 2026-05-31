@@ -57,6 +57,7 @@ function mapDocument(doc: Awaited<
   return {
     id: doc.id,
     patientId: doc.patientId,
+    prescriptionId: doc.prescriptionId,
     uploadedByUserId: doc.uploadedByUserId,
     originalFileUrl: doc.originalFileUrl,
     originalFileHash: doc.originalFileHash,
@@ -312,6 +313,7 @@ router.get("/api/prescriptions/documents/:id", async (ctx) => {
       ocrResult: mapOcrResult(detail.ocrResult),
       doctorEmailLookup: mapDoctorEmailLookup(detail.doctorEmailLookup),
       doctorAttestation: mapDoctorAttestation(detail.doctorAttestation),
+      linkedPrescription: detail.linkedPrescription,
       events: detail.events.map((event) => ({
         id: event.id,
         eventType: event.eventType,
@@ -322,6 +324,60 @@ router.get("/api/prescriptions/documents/:id", async (ctx) => {
         metadata: event.metadata,
         createdAt: event.createdAt,
       })),
+    };
+  } catch (err) {
+    handleServiceError(ctx, err);
+  }
+});
+
+router.post("/api/prescriptions/documents/:id/link-prescription", async (ctx) => {
+  const user = requirePatient(ctx);
+  if (!user) return;
+
+  const documentId = parseUuid(ctx.params.id);
+  if (!documentId) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid document id", code: "invalid_id" };
+    return;
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await ctx.request.body({ type: "json" }).value) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid JSON", code: "invalid_json" };
+    return;
+  }
+
+  const prescriptionId = parseUuid(
+    body.prescriptionId ?? body.prescription_id,
+  );
+  if (!prescriptionId) {
+    ctx.response.status = 400;
+    ctx.response.body = {
+      error: "prescriptionId is required",
+      code: "invalid_prescription_id",
+    };
+    return;
+  }
+
+  try {
+    const result = await prescriptionUploadService.linkToPrescription({
+      documentId,
+      patientId: user.id,
+      prescriptionId,
+      actorUserId: user.id,
+      ipAddress: clientIpForAudit(ctx.request.ip),
+      userAgent: ctx.request.headers.get("user-agent"),
+    });
+    ctx.response.status = 200;
+    ctx.response.body = {
+      document: mapDocument(result.document),
+      linkedPrescription: result.linkedPrescription,
     };
   } catch (err) {
     handleServiceError(ctx, err);

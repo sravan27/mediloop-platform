@@ -12,6 +12,10 @@ import { prescriptionDocumentRepository } from "../repositories/prescriptionDocu
 import { prescriptionOcrRepository } from "../repositories/prescriptionOcrRepository.ts";
 import { prescriptionDoctorAttestationRepository } from "../repositories/prescriptionDoctorAttestationRepository.ts";
 import { PrescriptionTrustStatus } from "../types/prescriptionTrust.types.ts";
+import {
+  linkDocumentToPrescription,
+  loadLinkedPrescriptionSummary,
+} from "./prescriptionDocumentLinkService.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MiB
 const ALLOWED_TYPES = new Set([
@@ -234,6 +238,28 @@ export const prescriptionUploadService = {
       .getLatestDoctorEmailLookup(documentId);
     const doctorAttestation = await prescriptionDoctorAttestationRepository
       .getLatestByDocumentId(documentId);
-    return { document, events, ocrResult, doctorEmailLookup, doctorAttestation };
+    const linkedPrescription = await loadLinkedPrescriptionSummary(
+      document.prescriptionId,
+      patientId,
+    );
+    return {
+      document,
+      events,
+      ocrResult,
+      doctorEmailLookup,
+      doctorAttestation,
+      linkedPrescription,
+    };
+  },
+
+  async linkToPrescription(input: {
+    documentId: string;
+    patientId: string;
+    prescriptionId: string;
+    actorUserId: string;
+    ipAddress?: string | null;
+    userAgent?: string | null;
+  }) {
+    return await linkDocumentToPrescription(input);
   },
 };

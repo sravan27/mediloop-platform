@@ -62,7 +62,13 @@
           confirm whether you issued this prescription.
         </p>
         <p style="text-align: center;">
-          <a href="{{ .AttestURL }}" class="button">Review and attest</a>
+          <a href="{{ .AttestURL }}" class="button" target="_blank" rel="noopener noreferrer">Review and attest</a>
+        </p>
+        <p style="color: #666; font-size: 14px;">
+          If the button does not open in your email app, copy this link into your browser:
+        </p>
+        <p style="color: #4f46e5; font-size: 13px; word-break: break-all;">
+          {{ .AttestURL }}
         </p>
         <p style="color: #666; font-size: 14px;">
           This secure link expires in <strong>{{ .ExpiryText }}</strong>.

@@ -124,6 +124,12 @@ export function UploadPrescriptionLinkPanel({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
+          {document.trustStatus === "DOCTOR_ATTESTED" ? (
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-emerald-950">
+              Doctor attested — you can send this upload to your pharmacy. The
+              pharmacist will see that the prescriber confirmed issuance.
+            </div>
+          ) : null}
           {linkedPrescription ? (
             <div className="space-y-3">
               <p>

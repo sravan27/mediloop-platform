@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, FileText, Loader2, ShieldCheck } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,19 @@ type TrustFlow = {
   providerLabel: string;
 };
 
+type DocumentPreview = {
+  mimeType: string;
+  fileHash: string;
+  viewUrl: string | null;
+  documentViewPath: string;
+  ocrExtract: {
+    doctorName: string | null;
+    doctorEmail: string | null;
+    rpps: string | null;
+    patientName: string | null;
+  };
+};
+
 type AttestationDetails = {
   valid: boolean;
   status: string;
@@ -30,7 +43,73 @@ type AttestationDetails = {
   attestedAt: string | null;
   declinedAt: string | null;
   trustFlow?: TrustFlow;
+  documentPreview?: DocumentPreview | null;
 };
+
+function PrescriptionDocumentPreview({
+  preview,
+  token,
+}: {
+  preview: DocumentPreview;
+  token: string;
+}) {
+  const openUrl =
+    preview.viewUrl ??
+    `${MEDILOOP_API_BASE}${preview.documentViewPath || `/api/prescriptions/attestations/document/${encodeURIComponent(token)}`}`;
+  const isImage = preview.mimeType.startsWith("image/");
+  const isPdf = preview.mimeType.includes("pdf");
+
+  return (
+    <div className="space-y-3 rounded-md border bg-muted/20 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium flex items-center gap-2">
+          <FileText className="h-4 w-4 text-muted-foreground" />
+          Uploaded prescription
+        </p>
+        <Button variant="outline" size="sm" asChild>
+          <a href={openUrl} target="_blank" rel="noopener noreferrer">
+            Open in new tab
+            <ExternalLink className="ml-2 h-3.5 w-3.5" />
+          </a>
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Review the document below before confirming whether you issued it.
+      </p>
+      {isImage && preview.viewUrl ? (
+        <img
+          src={preview.viewUrl}
+          alt="Uploaded prescription"
+          className="max-h-[420px] w-full rounded-md border object-contain bg-white"
+        />
+      ) : isPdf && preview.viewUrl ? (
+        <iframe
+          title="Uploaded prescription PDF"
+          src={preview.viewUrl}
+          className="h-[420px] w-full rounded-md border bg-white"
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Preview is not available in this browser. Use &quot;Open in new tab&quot; to view the file.
+        </p>
+      )}
+      {preview.ocrExtract.doctorName ||
+      preview.ocrExtract.doctorEmail ||
+      preview.ocrExtract.rpps ? (
+        <div className="rounded-md border border-dashed p-2 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">OCR hints (informational)</p>
+          {preview.ocrExtract.doctorName ? (
+            <p>Doctor: {preview.ocrExtract.doctorName}</p>
+          ) : null}
+          {preview.ocrExtract.doctorEmail ? (
+            <p>Email: {preview.ocrExtract.doctorEmail}</p>
+          ) : null}
+          {preview.ocrExtract.rpps ? <p>RPPS: {preview.ocrExtract.rpps}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default function PrescriptionAttestPage() {
   const [searchParams] = useSearchParams();
@@ -139,7 +218,7 @@ export default function PrescriptionAttestPage() {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-        <Card className="w-full max-w-lg">
+        <Card className="w-full max-w-2xl">
           <CardContent className="flex flex-col items-center py-12">
             <Loader2 className="mb-4 h-10 w-10 animate-spin text-primary" />
             <p className="text-muted-foreground">Validating secure link…</p>
@@ -208,7 +287,7 @@ export default function PrescriptionAttestPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-      <Card className="w-full max-w-lg" data-testid="prescription-attest-form">
+      <Card className="w-full max-w-2xl" data-testid="prescription-attest-form">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" />
@@ -232,6 +311,14 @@ export default function PrescriptionAttestPage() {
               </p>
             ) : null}
           </div>
+
+          {details?.documentPreview && token ? (
+            <PrescriptionDocumentPreview
+              preview={details.documentPreview}
+              token={token}
+            />
+          ) : null}
+
           <p className="text-muted-foreground">
             Mediloop stores the original document unchanged. Your attestation
             helps the pharmacy understand provenance — it does not replace

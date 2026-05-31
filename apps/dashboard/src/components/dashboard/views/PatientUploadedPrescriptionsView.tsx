@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { ArrowLeft, FileUp, Upload } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -189,7 +190,7 @@ function DoctorAttestationPanel({
           <CardTitle className="text-lg">Doctor attestation</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
-          <p>Analyse OCR en cours — identification du médecin prescripteur…</p>
+          <p>OCR analysis in progress — identifying the prescribing doctor…</p>
         </CardContent>
       </Card>
     );
@@ -203,17 +204,17 @@ function DoctorAttestationPanel({
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>
-            L'analyse OCR n'a pas abouti. Vous pouvez saisir l'email du médecin
-            manuellement ou continuer sans attestation.
+            OCR did not complete. You can enter the doctor&apos;s email manually
+            or continue without attestation.
           </p>
           <div className="flex max-w-md flex-col gap-2">
-            <Label htmlFor="doctor-email-fallback">Email du médecin</Label>
+            <Label htmlFor="doctor-email-fallback">Doctor email</Label>
             <Input
               id="doctor-email-fallback"
               type="email"
               value={manualEmail}
               onChange={(e) => setManualEmail(e.target.value)}
-              placeholder="dr.exemple@cabinet.fr"
+              placeholder="dr.example@clinic.com"
             />
             <div className="flex flex-wrap gap-2">
               <Button
@@ -224,7 +225,7 @@ function DoctorAttestationPanel({
                   confirmMutation.mutate({ email: manualEmail.trim() })
                 }
               >
-                Ajouter l'email du médecin
+                Add doctor email
               </Button>
               <Button
                 variant="ghost"
@@ -232,7 +233,7 @@ function DoctorAttestationPanel({
                 disabled={skipMutation.isPending}
                 onClick={() => skipMutation.mutate()}
               >
-                Continuer sans attestation
+                Continue without attestation
               </Button>
             </div>
           </div>
@@ -252,21 +253,21 @@ function DoctorAttestationPanel({
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           <p>
-            Email confirmé :{" "}
+            Email confirmed:{" "}
             <span className="font-medium">{doctorEmailLookup?.inputEmail}</span>
           </p>
           {attestationPending ? (
             <p className="text-muted-foreground">
-              Demande d'attestation envoyée à {doctorAttestation.doctorEmail}.
-              En attente de la réponse du médecin.
+              Attestation request sent to {doctorAttestation.doctorEmail}.
+              Waiting for the doctor&apos;s response.
             </p>
           ) : doctorAttestation.status === "attested" ? (
             <p className="text-emerald-700">
-              Le médecin a confirmé l'émission de cette ordonnance.
+              The doctor confirmed they issued this prescription.
             </p>
           ) : doctorAttestation.status === "declined" ? (
             <p className="text-muted-foreground">
-              Le médecin a indiqué ne pas avoir émis cette ordonnance.
+              The doctor indicated they did not issue this prescription.
             </p>
           ) : null}
         </CardContent>
@@ -282,17 +283,17 @@ function DoctorAttestationPanel({
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           <p>
-            Email confirmé :{" "}
+            Email confirmed:{" "}
             <span className="font-medium">{doctorEmailLookup?.inputEmail}</span>
           </p>
           {doctorEmailLookup?.matchedDoctorName ? (
             <p className="text-muted-foreground">
-              Médecin Mediloop identifié : {doctorEmailLookup.matchedDoctorName}
+              Mediloop doctor found: {doctorEmailLookup.matchedDoctorName}
             </p>
           ) : (
             <p className="text-muted-foreground">
-              Ce médecin n'est pas inscrit sur Mediloop — une attestation
-              externe pourra être demandée ultérieurement.
+              This doctor is not registered on Mediloop — an external attestation
+              can be requested.
             </p>
           )}
         </CardContent>
@@ -317,37 +318,37 @@ function DoctorAttestationPanel({
       <CardContent className="space-y-3 text-sm text-muted-foreground">
         {suggestedEmail ? (
           <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-foreground">
-            <p className="font-medium">Médecin suggéré après OCR</p>
+            <p className="font-medium">Suggested doctor from OCR</p>
             {suggestedName ? <p>{suggestedName}</p> : null}
             <p>{suggestedEmail}</p>
             {foundInDirectory ? (
               <p className="text-xs text-emerald-700">
-                Correspondance trouvée dans l'annuaire Mediloop.
+                Match found in the Mediloop directory.
               </p>
             ) : (
               <p className="text-xs">
-                Aucun compte Mediloop trouvé pour cet email — vous pouvez
-                confirmer quand même ou corriger l'adresse.
+                No Mediloop account found for this email — you can still confirm
+                or correct the address.
               </p>
             )}
           </div>
         ) : (
           <p>
-            Aucun email n'a été extrait automatiquement. Saisissez l'adresse
-            professionnelle du médecin prescripteur.
+            No email was extracted automatically. Enter the prescriber&apos;s
+            professional email address.
           </p>
         )}
 
         <div className="flex max-w-md flex-col gap-2">
           {!suggestedEmail ? (
             <>
-              <Label htmlFor="doctor-email-manual">Email du médecin</Label>
+              <Label htmlFor="doctor-email-manual">Doctor email</Label>
               <Input
                 id="doctor-email-manual"
                 type="email"
                 value={manualEmail}
                 onChange={(e) => setManualEmail(e.target.value)}
-                placeholder="dr.exemple@cabinet.fr"
+                placeholder="dr.example@clinic.com"
               />
             </>
           ) : null}
@@ -366,16 +367,16 @@ function DoctorAttestationPanel({
               }}
             >
               {suggestedEmail
-                ? "Confirmer l'email du médecin"
-                : "Ajouter l'email du médecin"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={skipMutation.isPending}
-              onClick={() => skipMutation.mutate()}
-            >
-              Continuer sans attestation
+                ? "Confirm doctor email"
+                : "Add doctor email"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={skipMutation.isPending}
+                onClick={() => skipMutation.mutate()}
+              >
+                Continue without attestation
             </Button>
           </div>
         </div>
@@ -438,6 +439,16 @@ function DocumentDetail({
         onUpdated={() => void refetch()}
       />
 
+      {document.trustStatus === "DOCTOR_ATTESTED" ? (
+        <Alert className="border-emerald-200 bg-emerald-50" data-testid="doctor-attested-next-step">
+          <AlertTitle>Doctor confirmed this prescription</AlertTitle>
+          <AlertDescription>
+            Link this upload to a signed e-prescription and send it to your pharmacy.
+            Your pharmacist will see the doctor-attested flag when preparing your order.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Trust timeline</CardTitle>
@@ -460,8 +471,8 @@ function DocumentDetail({
             <code className="break-all text-xs">{document.originalFileHash}</code>
           </p>
           <p className="text-muted-foreground">
-            Ordonnance uploadée par le patient. La vérification finale reste
-            sous responsabilité pharmaceutique.
+            Patient-uploaded prescription. Final verification remains the
+            pharmacist&apos;s professional responsibility.
           </p>
           {document.originalFileUrl ? (
             <Button variant="outline" size="sm" asChild>

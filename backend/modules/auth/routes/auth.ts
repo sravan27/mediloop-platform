@@ -515,7 +515,7 @@ authRoutes.post("/api/auth/resend-verification", async (ctx) => {
     }
 
     // Send verification email
-    const verificationUrl = `${config.PUBLIC_FRONTEND_URL}/verify-email?token=${tokenResult.token}`;
+    const verificationUrl = `${config.PUBLIC_FRONTEND_URL}/verify-email?token=${encodeURIComponent(tokenResult.token)}`;
 
     const sent = await emailService.sendEmailConfirmation(
       email,

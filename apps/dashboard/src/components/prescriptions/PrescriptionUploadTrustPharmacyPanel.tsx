@@ -150,10 +150,19 @@ export function PrescriptionUploadTrustPharmacyPanel({
                 Doctor attestation
               </dt>
               <dd className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">{trust.doctorAttestation.status}</Badge>
+                {trust.doctorAttestation.status === "attested" ? (
+                  <Badge className="bg-emerald-600">Doctor confirmed issuance</Badge>
+                ) : (
+                  <Badge variant="outline">{trust.doctorAttestation.status}</Badge>
+                )}
                 <span className="text-muted-foreground">
                   {trust.doctorAttestation.doctorEmail}
                 </span>
+                {trust.doctorAttestation.attestedAt ? (
+                  <span className="text-xs text-muted-foreground">
+                    {format(new Date(trust.doctorAttestation.attestedAt), "PPp")}
+                  </span>
+                ) : null}
               </dd>
             </div>
           ) : null}

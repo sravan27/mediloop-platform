@@ -1,3 +1,4 @@
+import { googleVisionPrescriptionOcrProvider } from "./providers/googleVisionPrescriptionOcrProvider.ts";
 import { mockPrescriptionOcrProvider } from "./providers/mockPrescriptionOcrProvider.ts";
 import type {
   PrescriptionOcrProvider,
@@ -12,6 +13,7 @@ const PROVIDERS: Partial<
   Record<PrescriptionOcrProviderId, PrescriptionOcrProvider>
 > = {
   mock: mockPrescriptionOcrProvider,
+  google_vision: googleVisionPrescriptionOcrProvider,
 };
 
 export function getPrescriptionOcrProvider(
@@ -23,7 +25,7 @@ export function getPrescriptionOcrProvider(
   const provider = PROVIDERS[providerId];
   if (!provider) {
     throw new Error(
-      `Prescription OCR provider "${providerId}" is not available yet (see OCR-B in docs/architecture/prescription-ocr-integration-outline.md).`,
+      `Prescription OCR provider "${providerId}" is not available yet (see OCR-C in docs/architecture/prescription-ocr-integration-outline.md).`,
     );
   }
   return provider;

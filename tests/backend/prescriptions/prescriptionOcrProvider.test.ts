@@ -1,6 +1,7 @@
 import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { getPrescriptionOcrProvider } from "../../../backend/modules/prescriptions/ocr/prescriptionOcrProviderRegistry.ts";
 import { mockPrescriptionOcrProvider } from "../../../backend/modules/prescriptions/ocr/providers/mockPrescriptionOcrProvider.ts";
+import { googleVisionPrescriptionOcrProvider } from "../../../backend/modules/prescriptions/ocr/providers/googleVisionPrescriptionOcrProvider.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -16,11 +17,19 @@ Deno.test("getPrescriptionOcrProvider resolves mock by default", testOpts, () =>
   }
 });
 
-Deno.test("getPrescriptionOcrProvider rejects unimplemented google_vision", testOpts, () => {
-  assertThrows(
-    () => getPrescriptionOcrProvider("google_vision"),
-    Error,
+Deno.test("getPrescriptionOcrProvider resolves google_vision", testOpts, () => {
+  assertEquals(getPrescriptionOcrProvider("google_vision").id, "google_vision");
+  assertEquals(
+    getPrescriptionOcrProvider("google-vision").id,
     "google_vision",
+  );
+});
+
+Deno.test("getPrescriptionOcrProvider rejects unimplemented google_document_ai", testOpts, () => {
+  assertThrows(
+    () => getPrescriptionOcrProvider("google_document_ai"),
+    Error,
+    "google_document_ai",
   );
 });
 
@@ -41,4 +50,8 @@ Deno.test("mock provider implements PrescriptionOcrProvider.extract", testOpts, 
     if (previousDelay === undefined) Deno.env.delete("PRESCRIPTION_OCR_MOCK_DELAY_MS");
     else Deno.env.set("PRESCRIPTION_OCR_MOCK_DELAY_MS", previousDelay);
   }
+});
+
+Deno.test("google_vision provider is registered", testOpts, () => {
+  assertEquals(googleVisionPrescriptionOcrProvider.label.includes("Google"), true);
 });

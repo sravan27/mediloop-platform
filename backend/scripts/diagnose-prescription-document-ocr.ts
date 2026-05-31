@@ -107,12 +107,15 @@ async function diagnoseDocument(documentId: string): Promise<void> {
     }
   }
 
-  console.log("\n--- Dev mock OCR ---");
+  console.log("\n--- OCR providers ---");
   console.log(
-    "Set PRESCRIPTION_OCR_MOCK_EMAIL / PRESCRIPTION_OCR_MOCK_NAME in backend env to simulate extraction.",
+    "Default: PRESCRIPTION_OCR_PROVIDER=mock (dev). Production image OCR: google_vision.",
   );
   console.log(
-    "Real image OCR is not wired yet — photo/PDF scans need a future Google Vision (or similar) provider.\n",
+    "Set GOOGLE_VISION_API_KEY or GOOGLE_APPLICATION_CREDENTIALS for Google Vision.",
+  );
+  console.log(
+    "Dev mock overrides: PRESCRIPTION_OCR_MOCK_EMAIL / PRESCRIPTION_OCR_MOCK_NAME.\n",
   );
 }
 

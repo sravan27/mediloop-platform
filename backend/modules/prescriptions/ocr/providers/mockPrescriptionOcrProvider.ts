@@ -1,8 +1,12 @@
-import { r2PresignedGetUrl } from "../../../../shared/services/r2StorageService.ts";
 import {
   extractPrescriptionOcrFromText,
   type PrescriptionOcrExtraction,
 } from "../prescriptionOcrExtraction.ts";
+import {
+  bytesToUtf8Text,
+  fetchPrescriptionDocumentBytes,
+  isImageMimeType,
+} from "../prescriptionOcrDocumentFetch.ts";
 import type {
   PrescriptionOcrExtractInput,
   PrescriptionOcrProvider,
@@ -11,28 +15,6 @@ import type {
 const MOCK_DELAY_MS = Number(
   Deno.env.get("PRESCRIPTION_OCR_MOCK_DELAY_MS") || "800",
 );
-
-function isImageMimeType(mimeType: string): boolean {
-  return mimeType.toLowerCase().startsWith("image/");
-}
-
-async function fetchDocumentBytes(
-  storageKey: string,
-): Promise<Uint8Array | null> {
-  try {
-    const url = await r2PresignedGetUrl(storageKey, 300);
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    return new Uint8Array(await res.arrayBuffer());
-  } catch (err) {
-    console.warn("[mockPrescriptionOcrProvider] fetch failed:", err);
-    return null;
-  }
-}
-
-function bytesToSearchableText(bytes: Uint8Array): string {
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-}
 
 async function runMockExtraction(
   input: PrescriptionOcrExtractInput,
@@ -66,7 +48,7 @@ async function runMockExtraction(
     };
   }
 
-  const bytes = await fetchDocumentBytes(input.storageKey);
+  const bytes = await fetchPrescriptionDocumentBytes(input.storageKey);
   if (!bytes?.length) {
     return {
       rawText: null,
@@ -78,7 +60,7 @@ async function runMockExtraction(
     };
   }
 
-  const text = bytesToSearchableText(bytes);
+  const text = bytesToUtf8Text(bytes);
   return extractPrescriptionOcrFromText(text);
 }
 

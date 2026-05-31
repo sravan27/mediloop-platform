@@ -95,7 +95,7 @@ PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1
 
 | PR | Scope |
 |----|--------|
-| OCR-A | `PrescriptionOcrProvider` interface + factory; wire into `prescriptionDocumentOcrService` |
+| OCR-A | `PrescriptionOcrProvider` interface + factory; wire into `prescriptionDocumentOcrService` — **done** (`backend/modules/prescriptions/ocr/`) |
 | OCR-B | Google Vision printed-text adapter + env config |
 | OCR-C | Handwriting / Document AI fallback + confidence thresholds |
 | OCR-D | UAT samples, diagnostic script docs, preference / retention review |

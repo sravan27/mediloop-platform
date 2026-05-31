@@ -115,6 +115,34 @@ export const prescriptionDocumentRepository = {
     return mapDocument(result.rows[0] as Record<string, unknown>);
   },
 
+  async findByPrescriptionId(
+    prescriptionId: string,
+  ): Promise<PrescriptionDocumentRow | null> {
+    const result = await postgresService.query(
+      `SELECT * FROM public.prescription_documents
+       WHERE prescription_id = $1::uuid
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [prescriptionId],
+    );
+    if (!result.rows.length) return null;
+    return mapDocument(result.rows[0] as Record<string, unknown>);
+  },
+
+  async findLatestByPatientId(
+    patientId: string,
+  ): Promise<PrescriptionDocumentRow | null> {
+    const result = await postgresService.query(
+      `SELECT * FROM public.prescription_documents
+       WHERE patient_id = $1::uuid
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [patientId],
+    );
+    if (!result.rows.length) return null;
+    return mapDocument(result.rows[0] as Record<string, unknown>);
+  },
+
   async updateOcrStatus(documentId: string, ocrStatus: string): Promise<void> {
     await postgresService.query(
       `UPDATE public.prescription_documents

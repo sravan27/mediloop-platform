@@ -6,9 +6,18 @@ import {
   clientIpForAudit,
 } from "../../auth/services/auditEventService.ts";
 import {
+  PrescriptionDocumentOcrServiceError,
+  prescriptionDocumentOcrService,
+} from "../services/prescriptionDocumentOcrService.ts";
+import {
   PrescriptionUploadServiceError,
   prescriptionUploadService,
 } from "../services/prescriptionUploadService.ts";
+import type {
+  PrescriptionDoctorAttestationRow,
+  PrescriptionDoctorEmailLookupRow,
+  PrescriptionOcrResultRow,
+} from "../types/prescriptionTrust.types.ts";
 
 const router = new Router();
 
@@ -77,8 +86,65 @@ function postgresErrorMessage(err: unknown): string {
   return fields?.message ?? "";
 }
 
+function mapOcrResult(result: PrescriptionOcrResultRow | null) {
+  if (!result) return null;
+  return {
+    id: result.id,
+    provider: result.provider,
+    status: result.status,
+    extractedDoctorName: result.extractedDoctorName,
+    extractedDoctorEmail: result.extractedDoctorEmail,
+    extractedRpps: result.extractedRpps,
+    extractedPatientName: result.extractedPatientName,
+    confidence: result.confidence,
+    errorMessage: result.errorMessage,
+    processedAt: result.processedAt,
+    createdAt: result.createdAt,
+  };
+}
+
+function mapDoctorEmailLookup(lookup: PrescriptionDoctorEmailLookupRow | null) {
+  if (!lookup) return null;
+  return {
+    id: lookup.id,
+    lookupSource: lookup.lookupSource,
+    inputEmail: lookup.inputEmail,
+    inputName: lookup.inputName,
+    matchedDoctorId: lookup.matchedDoctorId,
+    matchedDoctorName: lookup.matchedDoctorName,
+    matchedDoctorEmail: lookup.matchedDoctorEmail,
+    matchStatus: lookup.matchStatus,
+    confirmedByPatientAt: lookup.confirmedByPatientAt,
+    createdAt: lookup.createdAt,
+  };
+}
+
+function mapDoctorAttestation(
+  attestation: PrescriptionDoctorAttestationRow | null,
+) {
+  if (!attestation) return null;
+  return {
+    id: attestation.id,
+    doctorEmail: attestation.doctorEmail,
+    status: attestation.status,
+    provider: attestation.provider,
+    requestedAt: attestation.requestedAt,
+    expiresAt: attestation.expiresAt,
+    openedAt: attestation.openedAt,
+    attestedAt: attestation.attestedAt,
+    declinedAt: attestation.declinedAt,
+    externalSessionId: attestation.externalSessionId,
+    providerLabel: attestation.provider,
+  };
+}
+
 function handleServiceError(ctx: Context, err: unknown): void {
   if (err instanceof PrescriptionUploadServiceError) {
+    ctx.response.status = err.status;
+    ctx.response.body = { error: err.message, code: err.code };
+    return;
+  }
+  if (err instanceof PrescriptionDocumentOcrServiceError) {
     ctx.response.status = err.status;
     ctx.response.body = { error: err.message, code: err.code };
     return;
@@ -94,6 +160,31 @@ function handleServiceError(ctx: Context, err: unknown): void {
       error:
         "Uploaded prescription storage is not available: run migration_123 (prescription_documents).",
       code: "prescription_documents_schema_missing",
+    };
+    return;
+  }
+  if (
+    pgCode === "42P01" &&
+    (pgMessage.toLowerCase().includes("prescription_ocr_results") ||
+      pgMessage.toLowerCase().includes("prescription_doctor_email_lookups"))
+  ) {
+    ctx.response.status = 503;
+    ctx.response.body = {
+      error:
+        "Prescription OCR is not available: run migration_124 (prescription_ocr_results).",
+      code: "prescription_ocr_schema_missing",
+    };
+    return;
+  }
+  if (
+    pgCode === "42P01" &&
+    pgMessage.toLowerCase().includes("prescription_doctor_attestations")
+  ) {
+    ctx.response.status = 503;
+    ctx.response.body = {
+      error:
+        "Doctor attestation is not available: run migration_125 (prescription_doctor_attestations).",
+      code: "prescription_attestation_schema_missing",
     };
     return;
   }
@@ -218,6 +309,9 @@ router.get("/api/prescriptions/documents/:id", async (ctx) => {
     ctx.response.status = 200;
     ctx.response.body = {
       document: mapDocument(detail.document),
+      ocrResult: mapOcrResult(detail.ocrResult),
+      doctorEmailLookup: mapDoctorEmailLookup(detail.doctorEmailLookup),
+      doctorAttestation: mapDoctorAttestation(detail.doctorAttestation),
       events: detail.events.map((event) => ({
         id: event.id,
         eventType: event.eventType,
@@ -229,6 +323,68 @@ router.get("/api/prescriptions/documents/:id", async (ctx) => {
         createdAt: event.createdAt,
       })),
     };
+  } catch (err) {
+    handleServiceError(ctx, err);
+  }
+});
+
+router.post("/api/prescriptions/documents/:id/doctor-email/confirm", async (ctx) => {
+  const user = requirePatient(ctx);
+  if (!user) return;
+
+  const documentId = parseUuid(ctx.params.id);
+  if (!documentId) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid document id", code: "invalid_id" };
+    return;
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await ctx.request.body({ type: "json" }).value) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid JSON", code: "invalid_json" };
+    return;
+  }
+
+  try {
+    const lookup = await prescriptionDocumentOcrService.confirmDoctorEmail({
+      documentId,
+      patientId: user.id,
+      lookupId: parseUuid(body.lookupId ?? body.lookup_id),
+      email: typeof body.email === "string" ? body.email : null,
+    });
+    ctx.response.status = 200;
+    ctx.response.body = {
+      doctorEmailLookup: mapDoctorEmailLookup(lookup),
+    };
+  } catch (err) {
+    handleServiceError(ctx, err);
+  }
+});
+
+router.post("/api/prescriptions/documents/:id/doctor-attestation/skip", async (ctx) => {
+  const user = requirePatient(ctx);
+  if (!user) return;
+
+  const documentId = parseUuid(ctx.params.id);
+  if (!documentId) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid document id", code: "invalid_id" };
+    return;
+  }
+
+  try {
+    await prescriptionDocumentOcrService.skipDoctorAttestation({
+      documentId,
+      patientId: user.id,
+    });
+    ctx.response.status = 200;
+    ctx.response.body = { ok: true };
   } catch (err) {
     handleServiceError(ctx, err);
   }

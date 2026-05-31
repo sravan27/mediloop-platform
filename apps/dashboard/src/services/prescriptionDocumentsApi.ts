@@ -36,6 +36,45 @@ export interface ApiPrescriptionTrustEvent {
   createdAt: string;
 }
 
+export interface ApiPrescriptionOcrResult {
+  id: string;
+  provider: string;
+  status: string;
+  extractedDoctorName: string | null;
+  extractedDoctorEmail: string | null;
+  extractedRpps: string | null;
+  extractedPatientName: string | null;
+  confidence: Record<string, unknown> | null;
+  errorMessage: string | null;
+  processedAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiPrescriptionDoctorEmailLookup {
+  id: string;
+  lookupSource: string;
+  inputEmail: string;
+  inputName: string | null;
+  matchedDoctorId: string | null;
+  matchedDoctorName: string | null;
+  matchedDoctorEmail: string | null;
+  matchStatus: string;
+  confirmedByPatientAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiPrescriptionDoctorAttestation {
+  id: string;
+  doctorEmail: string;
+  status: string;
+  provider: string;
+  requestedAt: string;
+  expiresAt: string;
+  openedAt: string | null;
+  attestedAt: string | null;
+  declinedAt: string | null;
+}
+
 export class PrescriptionDocumentsApiError extends Error {
   constructor(
     message: string,
@@ -84,6 +123,9 @@ export async function getPrescriptionDocument(
   documentId: string,
 ): Promise<{
   document: ApiPrescriptionDocument;
+  ocrResult: ApiPrescriptionOcrResult | null;
+  doctorEmailLookup: ApiPrescriptionDoctorEmailLookup | null;
+  doctorAttestation: ApiPrescriptionDoctorAttestation | null;
   events: ApiPrescriptionTrustEvent[];
 }> {
   return await fetchJson(
@@ -91,6 +133,33 @@ export async function getPrescriptionDocument(
       encodeURIComponent(documentId)
     }`,
     { method: "GET" },
+  );
+}
+
+export async function confirmPrescriptionDoctorEmail(
+  documentId: string,
+  input: { lookupId?: string; email?: string },
+): Promise<{ doctorEmailLookup: ApiPrescriptionDoctorEmailLookup }> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/prescriptions/documents/${
+      encodeURIComponent(documentId)
+    }/doctor-email/confirm`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export async function skipPrescriptionDoctorAttestation(
+  documentId: string,
+): Promise<{ ok: boolean }> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/prescriptions/documents/${
+      encodeURIComponent(documentId)
+    }/doctor-attestation/skip`,
+    { method: "POST" },
   );
 }
 

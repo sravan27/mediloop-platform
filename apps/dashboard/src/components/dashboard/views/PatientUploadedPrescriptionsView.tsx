@@ -17,12 +17,17 @@ import {
 } from "@/components/patient/prescriptions/PrescriptionTrustTimeline";
 import {
   completePrescriptionDocumentUpload,
+  confirmPrescriptionDoctorEmail,
   getPrescriptionDocument,
   listPrescriptionDocuments,
   presignPrescriptionDocumentUpload,
   PrescriptionDocumentsApiError,
   sha256HexFromFile,
+  skipPrescriptionDoctorAttestation,
+  type ApiPrescriptionDoctorEmailLookup,
+  type ApiPrescriptionDoctorAttestation,
   type ApiPrescriptionDocument,
+  type ApiPrescriptionOcrResult,
 } from "@/services/prescriptionDocumentsApi";
 import { toast } from "@/components/ui/use-toast";
 
@@ -113,6 +118,271 @@ function UploadPanel({ onUploaded }: { onUploaded: (id: string) => void }) {
   );
 }
 
+function DoctorAttestationPanel({
+  documentId,
+  ocrStatus,
+  ocrResult,
+  doctorEmailLookup,
+  doctorAttestation,
+  onUpdated,
+}: {
+  documentId: string;
+  ocrStatus: string;
+  ocrResult: ApiPrescriptionOcrResult | null;
+  doctorEmailLookup: ApiPrescriptionDoctorEmailLookup | null;
+  doctorAttestation: ApiPrescriptionDoctorAttestation | null;
+  onUpdated: () => void;
+}) {
+  const [manualEmail, setManualEmail] = React.useState("");
+  const ocrPending = ocrStatus === "PENDING" || ocrStatus === "PROCESSING";
+  const ocrComplete = ocrStatus === "COMPLETED";
+  const confirmed = doctorEmailLookup?.matchStatus === "CONFIRMED";
+
+  const confirmMutation = useMutation({
+    mutationFn: (input: { lookupId?: string; email?: string }) =>
+      confirmPrescriptionDoctorEmail(documentId, input),
+    onSuccess: () => {
+      toast({
+        title: "Doctor email confirmed",
+        description: "The prescriber email has been saved for this upload.",
+      });
+      onUpdated();
+    },
+    onError: (err) => {
+      toast({
+        variant: "destructive",
+        title: "Could not confirm email",
+        description:
+          err instanceof PrescriptionDocumentsApiError
+            ? err.message
+            : "Please try again.",
+      });
+    },
+  });
+
+  const skipMutation = useMutation({
+    mutationFn: () => skipPrescriptionDoctorAttestation(documentId),
+    onSuccess: () => {
+      toast({
+        title: "Continuing without doctor attestation",
+        description: "The pharmacy will still verify the prescription.",
+      });
+      onUpdated();
+    },
+    onError: (err) => {
+      toast({
+        variant: "destructive",
+        title: "Action failed",
+        description:
+          err instanceof PrescriptionDocumentsApiError
+            ? err.message
+            : "Please try again.",
+      });
+    },
+  });
+
+  if (ocrPending) {
+    return (
+      <Card className="border-dashed" data-testid="doctor-attestation-panel">
+        <CardHeader>
+          <CardTitle className="text-lg">Doctor attestation</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>Analyse OCR en cours — identification du médecin prescripteur…</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!ocrComplete) {
+    return (
+      <Card className="border-dashed" data-testid="doctor-attestation-panel">
+        <CardHeader>
+          <CardTitle className="text-lg">Doctor attestation</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>
+            L'analyse OCR n'a pas abouti. Vous pouvez saisir l'email du médecin
+            manuellement ou continuer sans attestation.
+          </p>
+          <div className="flex max-w-md flex-col gap-2">
+            <Label htmlFor="doctor-email-fallback">Email du médecin</Label>
+            <Input
+              id="doctor-email-fallback"
+              type="email"
+              value={manualEmail}
+              onChange={(e) => setManualEmail(e.target.value)}
+              placeholder="dr.exemple@cabinet.fr"
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!manualEmail.trim() || confirmMutation.isPending}
+                onClick={() =>
+                  confirmMutation.mutate({ email: manualEmail.trim() })
+                }
+              >
+                Ajouter l'email du médecin
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={skipMutation.isPending}
+                onClick={() => skipMutation.mutate()}
+              >
+                Continuer sans attestation
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (confirmed && doctorAttestation) {
+    const attestationPending =
+      doctorAttestation.status === "pending" ||
+      doctorAttestation.status === "opened";
+    return (
+      <Card data-testid="doctor-attestation-panel">
+        <CardHeader>
+          <CardTitle className="text-lg">Doctor attestation</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            Email confirmé :{" "}
+            <span className="font-medium">{doctorEmailLookup?.inputEmail}</span>
+          </p>
+          {attestationPending ? (
+            <p className="text-muted-foreground">
+              Demande d'attestation envoyée à {doctorAttestation.doctorEmail}.
+              En attente de la réponse du médecin.
+            </p>
+          ) : doctorAttestation.status === "attested" ? (
+            <p className="text-emerald-700">
+              Le médecin a confirmé l'émission de cette ordonnance.
+            </p>
+          ) : doctorAttestation.status === "declined" ? (
+            <p className="text-muted-foreground">
+              Le médecin a indiqué ne pas avoir émis cette ordonnance.
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (confirmed) {
+    return (
+      <Card data-testid="doctor-attestation-panel">
+        <CardHeader>
+          <CardTitle className="text-lg">Doctor attestation</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            Email confirmé :{" "}
+            <span className="font-medium">{doctorEmailLookup?.inputEmail}</span>
+          </p>
+          {doctorEmailLookup?.matchedDoctorName ? (
+            <p className="text-muted-foreground">
+              Médecin Mediloop identifié : {doctorEmailLookup.matchedDoctorName}
+            </p>
+          ) : (
+            <p className="text-muted-foreground">
+              Ce médecin n'est pas inscrit sur Mediloop — une attestation
+              externe pourra être demandée ultérieurement.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const suggestedEmail =
+    doctorEmailLookup?.inputEmail ?? ocrResult?.extractedDoctorEmail ?? "";
+  const suggestedName =
+    doctorEmailLookup?.matchedDoctorName ??
+    doctorEmailLookup?.inputName ??
+    ocrResult?.extractedDoctorName ??
+    null;
+  const foundInDirectory = doctorEmailLookup?.matchStatus === "FOUND";
+
+  return (
+    <Card className="border-dashed" data-testid="doctor-attestation-panel">
+      <CardHeader>
+        <CardTitle className="text-lg">Doctor attestation</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm text-muted-foreground">
+        {suggestedEmail ? (
+          <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-foreground">
+            <p className="font-medium">Médecin suggéré après OCR</p>
+            {suggestedName ? <p>{suggestedName}</p> : null}
+            <p>{suggestedEmail}</p>
+            {foundInDirectory ? (
+              <p className="text-xs text-emerald-700">
+                Correspondance trouvée dans l'annuaire Mediloop.
+              </p>
+            ) : (
+              <p className="text-xs">
+                Aucun compte Mediloop trouvé pour cet email — vous pouvez
+                confirmer quand même ou corriger l'adresse.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p>
+            Aucun email n'a été extrait automatiquement. Saisissez l'adresse
+            professionnelle du médecin prescripteur.
+          </p>
+        )}
+
+        <div className="flex max-w-md flex-col gap-2">
+          {!suggestedEmail ? (
+            <>
+              <Label htmlFor="doctor-email-manual">Email du médecin</Label>
+              <Input
+                id="doctor-email-manual"
+                type="email"
+                value={manualEmail}
+                onChange={(e) => setManualEmail(e.target.value)}
+                placeholder="dr.exemple@cabinet.fr"
+              />
+            </>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={confirmMutation.isPending}
+              onClick={() => {
+                if (doctorEmailLookup?.id) {
+                  confirmMutation.mutate({ lookupId: doctorEmailLookup.id });
+                  return;
+                }
+                const email = (manualEmail || suggestedEmail).trim();
+                if (email) confirmMutation.mutate({ email });
+              }}
+            >
+              {suggestedEmail
+                ? "Confirmer l'email du médecin"
+                : "Ajouter l'email du médecin"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={skipMutation.isPending}
+              onClick={() => skipMutation.mutate()}
+            >
+              Continuer sans attestation
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function DocumentDetail({
   documentId,
   onBack,
@@ -123,6 +393,17 @@ function DocumentDetail({
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["prescription-documents", "detail", documentId],
     queryFn: () => getPrescriptionDocument(documentId),
+    refetchInterval: (query) => {
+      const ocrStatus = query.state.data?.document.ocrStatus;
+      const attestationStatus = query.state.data?.doctorAttestation?.status;
+      if (ocrStatus === "PENDING" || ocrStatus === "PROCESSING") {
+        return 2000;
+      }
+      if (attestationStatus === "pending" || attestationStatus === "opened") {
+        return 5000;
+      }
+      return false;
+    },
   });
 
   if (isLoading) return <LoadingPanel label="Loading document…" />;
@@ -131,7 +412,7 @@ function DocumentDetail({
   }
   if (!data) return null;
 
-  const { document } = data;
+  const { document, ocrResult, doctorEmailLookup, doctorAttestation } = data;
 
   return (
     <div className="space-y-6" data-testid="uploaded-prescription-detail">
@@ -189,15 +470,38 @@ function DocumentDetail({
         </CardContent>
       </Card>
 
-      <Card className="border-dashed opacity-80" data-testid="doctor-attestation-panel">
-        <CardHeader>
-          <CardTitle className="text-lg">Doctor attestation</CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          OCR extraction and doctor attestation will be available in upcoming
-          releases. Your upload is stored with integrity protection today.
-        </CardContent>
-      </Card>
+      {ocrResult?.extractedDoctorEmail || ocrResult?.extractedDoctorName ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">OCR extraction</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {ocrResult.extractedDoctorName ? (
+              <p>
+                <span className="text-muted-foreground">Doctor: </span>
+                {ocrResult.extractedDoctorName}
+              </p>
+            ) : null}
+            {ocrResult.extractedDoctorEmail ? (
+              <p>
+                <span className="text-muted-foreground">Email: </span>
+                {ocrResult.extractedDoctorEmail}
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <DoctorAttestationPanel
+        documentId={documentId}
+        ocrStatus={document.ocrStatus}
+        ocrResult={ocrResult}
+        doctorEmailLookup={doctorEmailLookup}
+        doctorAttestation={doctorAttestation}
+        onUpdated={() => {
+          void refetch();
+        }}
+      />
     </div>
   );
 }
@@ -276,7 +580,7 @@ const PatientUploadedPrescriptionsView: React.FC = () => {
           <h1 className="text-3xl font-bold">Uploaded prescriptions</h1>
           <p className="mt-2 max-w-2xl text-muted-foreground">
             Paper prescriptions you share with Mediloop. Each upload is stored
-            unchanged with integrity tracking.
+            unchanged with integrity tracking and optional doctor attestation.
           </p>
         </div>
         {!showUpload ? (

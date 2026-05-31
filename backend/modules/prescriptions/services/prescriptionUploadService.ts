@@ -9,6 +9,7 @@ import {
   recordAuditEvent,
 } from "../../auth/services/auditEventService.ts";
 import { prescriptionDocumentRepository } from "../repositories/prescriptionDocumentRepository.ts";
+import { prescriptionOcrRepository } from "../repositories/prescriptionOcrRepository.ts";
 import { PrescriptionTrustStatus } from "../types/prescriptionTrust.types.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MiB
@@ -195,6 +196,11 @@ export const prescriptionUploadService = {
       metadata: { trustStatus: PrescriptionTrustStatus.INTEGRITY_PROTECTED },
     });
 
+    const { prescriptionDocumentOcrService } = await import(
+      "./prescriptionDocumentOcrService.ts"
+    );
+    prescriptionDocumentOcrService.scheduleProcessing(document.id);
+
     return {
       ...document,
       trustStatus: PrescriptionTrustStatus.INTEGRITY_PROTECTED,
@@ -220,6 +226,11 @@ export const prescriptionUploadService = {
     const events = await prescriptionDocumentRepository.listTrustEvents(
       documentId,
     );
-    return { document, events };
+    const ocrResult = await prescriptionOcrRepository.getOcrResultByDocumentId(
+      documentId,
+    );
+    const doctorEmailLookup = await prescriptionOcrRepository
+      .getLatestDoctorEmailLookup(documentId);
+    return { document, events, ocrResult, doctorEmailLookup, doctorAttestation: null };
   },
 };

@@ -118,6 +118,23 @@ pubTest("Auth public routes - POST /api/luxtrust/location/detect", async () => {
   assertEquals(data.luxtrustAvailable, true);
 });
 
+pubTest("Auth public routes - POST /api/docaposte/signaturit/auth returns success JSON", async () => {
+  const res = await fetch(
+    `${testServer.getBaseUrl()}/api/docaposte/signaturit/auth`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ doctorEmail: "dr@test.fr", rpps: "10001234567" }),
+    },
+  );
+  assertEquals(res.status, 200);
+  const data = await res.json();
+  assertEquals(data.success, true);
+  assertEquals(data.integration, "signaturit");
+  assertExists(data.sessionId);
+  assertExists(data.profile?.rpps);
+});
+
 pubTest("Auth public routes - teardown: stop test server", async () => {
   await testServer.stop();
 });

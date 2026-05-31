@@ -57,6 +57,14 @@ export class KVStore {
     return await this.get(['luxtrust_verification', sessionId])
   }
 
+  async setDocaposteSignaturitVerification(sessionId: string, verificationData: any) {
+    await this.set(['docaposte_signaturit_verification', sessionId], verificationData, { expireIn: 3600000 })
+  }
+
+  async getDocaposteSignaturitVerification(sessionId: string) {
+    return await this.get(['docaposte_signaturit_verification', sessionId])
+  }
+
   // Location detection methods
   async setLocationData(sessionId: string, locationData: any) {
     await this.set(['location_detection', sessionId], locationData, { expireIn: 3600000 })

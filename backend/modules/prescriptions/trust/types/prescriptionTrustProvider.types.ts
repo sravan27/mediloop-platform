@@ -74,6 +74,7 @@ export function parsePrescriptionTrustProviderId(
     case "docaposte":
     case "docaposte_future":
     case "universign":
+    case "signaturit":
       return "docaposte";
     case "manual":
       return "manual";

@@ -6,6 +6,10 @@ import {
   type PrescriptionDoctorAttestationRow,
 } from "../types/prescriptionTrust.types.ts";
 import type { PrescriptionTrustProviderId } from "./types/prescriptionTrustProvider.types.ts";
+export {
+  hasMockProviderSignature,
+  hasQualifiedProviderSignature,
+} from "./qualifiedPrescriptionTrustSignature.ts";
 
 export async function finalizeDoctorAttestation(input: {
   attestation: PrescriptionDoctorAttestationRow;
@@ -107,12 +111,3 @@ export async function finalizeDoctorAttestationDecline(input: {
   return updated;
 }
 
-export function hasMockProviderSignature(
-  attestation: PrescriptionDoctorAttestationRow,
-): boolean {
-  const meta = attestation.attestationMetadata;
-  if (!meta || typeof meta !== "object") return false;
-  const sig = meta.providerSignature;
-  return !!sig && typeof sig === "object" &&
-    (sig as Record<string, unknown>).status === "signed";
-}

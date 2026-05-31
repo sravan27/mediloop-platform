@@ -102,7 +102,7 @@ export class RegistrationService {
           }
 
           // Send verification email
-          const verificationUrl = `${config.PUBLIC_FRONTEND_URL}/verify-email?token=${tokenResult.token}`;
+          const verificationUrl = `${config.PUBLIC_FRONTEND_URL}/verify-email?token=${encodeURIComponent(tokenResult.token)}`;
 
           const sent = await emailService.sendEmailConfirmation(
             email,
@@ -254,7 +254,7 @@ export class RegistrationService {
 
       // Send verification email
       console.log("Step 10: Sending verification email...");
-      const verificationUrl = `${config.PUBLIC_FRONTEND_URL}/verify-email?token=${tokenResult.token}`;
+      const verificationUrl = `${config.PUBLIC_FRONTEND_URL}/verify-email?token=${encodeURIComponent(tokenResult.token)}`;
 
       try {
         const sent = await emailService.sendEmailConfirmation(

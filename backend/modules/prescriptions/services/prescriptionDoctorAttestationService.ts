@@ -1,5 +1,7 @@
 import { prescriptionDoctorAttestationRepository } from "../repositories/prescriptionDoctorAttestationRepository.ts";
 import { prescriptionDocumentRepository } from "../repositories/prescriptionDocumentRepository.ts";
+import { prescriptionOcrRepository } from "../repositories/prescriptionOcrRepository.ts";
+import { r2UrlForKey } from "../../../shared/services/r2StorageService.ts";
 import {
   finalizeDoctorAttestation,
   finalizeDoctorAttestationDecline,
@@ -80,6 +82,58 @@ async function reloadAttestation(id: string) {
     );
   }
   return row;
+}
+
+async function buildDocumentPreviewForAttestation(
+  attestation: Awaited<ReturnType<typeof prescriptionDoctorAttestationRepository.getByToken>>,
+) {
+  if (!attestation) return null;
+
+  const document = await prescriptionDocumentRepository.getById(
+    attestation.prescriptionDocumentId,
+  );
+  if (!document) return null;
+
+  const viewUrl = await r2UrlForKey(document.originalFileKey);
+  const ocr = await prescriptionOcrRepository.getOcrResultByDocumentId(document.id);
+
+  return {
+    mimeType: document.mimeType,
+    fileHash: document.originalFileHash,
+    viewUrl,
+    documentViewPath: `/api/prescriptions/attestations/document/${encodeURIComponent(attestation.token)}`,
+    ocrExtract: {
+      doctorName: ocr?.extractedDoctorName ?? null,
+      doctorEmail: ocr?.extractedDoctorEmail ?? null,
+      rpps: ocr?.extractedRpps ?? null,
+      patientName: ocr?.extractedPatientName ?? null,
+    },
+  };
+}
+
+async function assertAttestationTokenAllowsDocumentAccess(token: string) {
+  const attestation = await prescriptionDoctorAttestationRepository.getByToken(token);
+  if (!attestation) {
+    throw new PrescriptionDoctorAttestationServiceError(
+      "Attestation link not found",
+      404,
+      "attestation_not_found",
+    );
+  }
+
+  if (
+    isExpired(attestation.expiresAt) &&
+    (attestation.status === PrescriptionDoctorAttestationStatus.PENDING ||
+      attestation.status === PrescriptionDoctorAttestationStatus.OPENED)
+  ) {
+    throw new PrescriptionDoctorAttestationServiceError(
+      "Attestation link has expired",
+      410,
+      "attestation_expired",
+    );
+  }
+
+  return attestation;
 }
 
 async function resolveJurisdictionCountryForDocument(input: {
@@ -238,6 +292,9 @@ export const prescriptionDoctorAttestationService = {
 
     const provider = getPrescriptionTrustProvider(currentAttestation.provider);
     const trustFlow = provider.enrichValidation(currentAttestation);
+    const documentPreview = await buildDocumentPreviewForAttestation(
+      currentAttestation,
+    );
 
     return {
       valid:
@@ -251,7 +308,21 @@ export const prescriptionDoctorAttestationService = {
       attestedAt: currentAttestation.attestedAt,
       declinedAt: currentAttestation.declinedAt,
       trustFlow,
+      documentPreview,
     };
+  },
+
+  async getDocumentViewUrlForToken(token: string): Promise<string> {
+    const attestation = await assertAttestationTokenAllowsDocumentAccess(token);
+    const preview = await buildDocumentPreviewForAttestation(attestation);
+    if (!preview?.viewUrl) {
+      throw new PrescriptionDoctorAttestationServiceError(
+        "Document is not available",
+        404,
+        "document_not_found",
+      );
+    }
+    return preview.viewUrl;
   },
 
   async attest(token: string, metadata?: Record<string, unknown> | null) {

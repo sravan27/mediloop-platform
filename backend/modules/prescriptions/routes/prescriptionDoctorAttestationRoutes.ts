@@ -38,6 +38,25 @@ router.get("/api/prescriptions/attestations/validate/:token", async (ctx) => {
   }
 });
 
+router.get("/api/prescriptions/attestations/document/:token", async (ctx) => {
+  const token = String(ctx.params.token || "").trim();
+  if (!token) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Token is required", code: "invalid_token" };
+    return;
+  }
+
+  try {
+    const viewUrl = await prescriptionDoctorAttestationService.getDocumentViewUrlForToken(
+      token,
+    );
+    ctx.response.status = 302;
+    ctx.response.headers.set("Location", viewUrl);
+  } catch (err) {
+    handleError(ctx, err);
+  }
+});
+
 router.post("/api/prescriptions/attestations/attest", async (ctx) => {
   let body: Record<string, unknown>;
   try {

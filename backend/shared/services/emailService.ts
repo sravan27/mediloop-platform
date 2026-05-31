@@ -46,6 +46,41 @@ export class EmailService {
     return result;
   }
 
+  /** Resend click/open tracking can break links in Outlook/Hotmail in-app viewers. */
+  private async sendViaResend(input: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+  }): Promise<Response> {
+    return await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: this.fromEmail,
+        to: [input.to],
+        subject: input.subject,
+        html: input.html,
+        text: input.text,
+        click_tracking: false,
+        open_tracking: false,
+      }),
+    });
+  }
+
+  private plainTextLinkBody(intro: string, actionUrl: string): string {
+    return [
+      intro,
+      "",
+      actionUrl,
+      "",
+      "If your email app does not open the link when you tap it, copy the URL above into your browser address bar.",
+    ].join("\n");
+  }
+
   async sendEmailConfirmation(
     email: string,
     confirmationUrl: string,
@@ -62,19 +97,16 @@ export class EmailService {
       const html = this.replaceTemplateVariables(template, {
         ConfirmationURL: confirmationUrl,
       });
+      const text = this.plainTextLinkBody(
+        "Thank you for signing up for Mediloop. Verify your email address using the link below:",
+        confirmationUrl,
+      );
 
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: this.fromEmail,
-          to: [email],
-          subject: "Confirm Your Email Address",
-          html,
-        }),
+      const response = await this.sendViaResend({
+        to: email,
+        subject: "Confirm Your Email Address",
+        html,
+        text,
       });
 
       if (!response.ok) {
@@ -359,7 +391,8 @@ export class EmailService {
     expiresAt: Date;
   }): Promise<boolean> {
     const frontendUrl = config.PUBLIC_FRONTEND_URL;
-    const attestUrl = `${frontendUrl}/prescription-attest?token=${params.token}`;
+    const attestUrl =
+      `${frontendUrl}/prescription-attest?token=${encodeURIComponent(params.token)}`;
 
     if (isOutboundEmailDisabled()) {
       console.log(
@@ -396,24 +429,23 @@ export class EmailService {
             <h2>Prescription attestation request</h2>
             <p>A Mediloop patient (<strong>${params.patientName}</strong>) uploaded a paper prescription and listed you as the prescribing doctor.</p>
             <p>Mediloop does not treat patient uploads as automatically authentic. Please confirm whether you issued this prescription.</p>
-            <p><a href="${attestUrl}" style="display:inline-block;padding:12px 24px;background:#4F46E5;color:#fff;text-decoration:none;border-radius:6px;">Review and attest</a></p>
+            <p><a href="${attestUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;background:#4F46E5;color:#fff;text-decoration:none;border-radius:6px;">Review and attest</a></p>
             <p style="color:#666;font-size:14px;">This secure link expires in ${expiryText}.</p>
+            <p style="color:#666;font-size:14px;word-break:break-all;">If the button does not open, copy this link into your browser:<br/>${attestUrl}</p>
           </body></html>
         `;
       }
 
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: this.fromEmail,
-          to: [params.email],
-          subject: "Mediloop — prescription attestation request",
-          html,
-        }),
+      const text = this.plainTextLinkBody(
+        `A Mediloop patient (${params.patientName}) uploaded a paper prescription and listed you as the prescribing doctor. Please confirm whether you issued this prescription.`,
+        attestUrl,
+      );
+
+      const response = await this.sendViaResend({
+        to: params.email,
+        subject: "Mediloop — prescription attestation request",
+        html,
+        text,
       });
 
       if (!response.ok) {

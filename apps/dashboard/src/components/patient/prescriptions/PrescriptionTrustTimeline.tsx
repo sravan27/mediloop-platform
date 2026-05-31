@@ -12,33 +12,33 @@ const TRUST_STEPS: {
 }[] = [
   {
     key: "PATIENT_UPLOADED",
-    label: "Document uploadé par le patient",
-    description: "Le fichier original a été reçu par Mediloop.",
+    label: "Patient upload",
+    description: "The original file was received by Mediloop.",
   },
   {
     key: "OCR",
-    label: "Analyse OCR",
-    description: "Extraction du médecin, patient et médicaments en cours ou terminée.",
+    label: "OCR analysis",
+    description: "Prescriber and patient hints extracted when available.",
   },
   {
     key: "INTEGRITY_PROTECTED",
-    label: "Document inchangé depuis l'upload",
-    description: "Empreinte SHA-256 enregistrée pour détecter toute modification.",
+    label: "Integrity protected",
+    description: "SHA-256 fingerprint recorded to detect tampering.",
   },
   {
     key: "DOCTOR_ATTESTATION_REQUESTED",
-    label: "Attestation médecin en attente",
-    description: "Demande envoyée au médecin externe, si une adresse fiable est disponible.",
+    label: "Doctor attestation requested",
+    description: "Secure email sent to the external prescriber when available.",
   },
   {
     key: "DOCTOR_ATTESTED",
-    label: "Médecin externe attesté via tiers de confiance",
-    description: "Le médecin a confirmé l'émission via un processus sécurisé.",
+    label: "Doctor attested",
+    description: "The prescriber confirmed they issued this prescription.",
   },
   {
     key: "PHARMACY_VERIFIED",
-    label: "Vérification pharmacie",
-    description: "La pharmacie a consulté le document dans son parcours professionnel.",
+    label: "Pharmacy review",
+    description: "The pharmacy reviewed the document in their professional workflow.",
   },
 ];
 
@@ -111,14 +111,14 @@ export function PrescriptionTrustStatusBadge({
   status: PrescriptionTrustStatus;
 }) {
   const labels: Record<PrescriptionTrustStatus, string> = {
-    PATIENT_UPLOADED: "Uploadé par le patient",
-    OCR_PROCESSED: "OCR traité",
-    INTEGRITY_PROTECTED: "Intégrité protégée",
-    DOCTOR_ATTESTATION_REQUESTED: "Attestation demandée",
-    DOCTOR_ATTESTED: "Médecin attesté",
-    PHARMACY_VERIFIED: "Pharmacie consultée",
-    REJECTED: "Refusé",
-    EXPIRED: "Expiré",
+    PATIENT_UPLOADED: "Patient uploaded",
+    OCR_PROCESSED: "OCR processed",
+    INTEGRITY_PROTECTED: "Integrity protected",
+    DOCTOR_ATTESTATION_REQUESTED: "Attestation requested",
+    DOCTOR_ATTESTED: "Doctor attested",
+    PHARMACY_VERIFIED: "Pharmacy reviewed",
+    REJECTED: "Rejected",
+    EXPIRED: "Expired",
   };
   const variant =
     status === "REJECTED" || status === "EXPIRED"

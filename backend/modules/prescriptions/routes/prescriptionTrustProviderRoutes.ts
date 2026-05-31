@@ -1,5 +1,5 @@
 /**
- * Trust provider endpoints — mock/LuxTrust signing steps and provider callbacks (PR D).
+ * Trust provider endpoints — mock/LuxTrust/Docaposte signing steps and provider callbacks (PR D).
  */
 import { Context, Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import { prescriptionDoctorAttestationRepository } from "../repositories/prescriptionDoctorAttestationRepository.ts";
@@ -7,9 +7,13 @@ import {
   PrescriptionDoctorAttestationServiceError,
   prescriptionDoctorAttestationService,
 } from "../services/prescriptionDoctorAttestationService.ts";
-import { applyMockProviderSignature } from "../trust/providers/prescriptionTrustProviders.ts";
+import { applyPrescriptionTrustProviderSignature } from "../trust/providers/prescriptionTrustProviders.ts";
 import { getPrescriptionTrustProvider } from "../trust/prescriptionTrustProviderRegistry.ts";
-import { parsePrescriptionTrustProviderId } from "../trust/types/prescriptionTrustProvider.types.ts";
+import { listConfiguredJurisdictionProviders } from "../trust/prescriptionTrustJurisdiction.ts";
+import {
+  parsePrescriptionTrustProviderId,
+  type PrescriptionTrustProviderId,
+} from "../trust/types/prescriptionTrustProvider.types.ts";
 
 const router = new Router();
 
@@ -26,7 +30,7 @@ function handleError(ctx: Context, err: unknown): void {
 
 async function signWithProvider(
   ctx: Context,
-  providerId: "mock" | "luxtrust",
+  providerId: Extract<PrescriptionTrustProviderId, "mock" | "luxtrust" | "docaposte">,
 ) {
   let body: Record<string, unknown>;
   try {
@@ -64,7 +68,12 @@ async function signWithProvider(
     return;
   }
 
-  const signature = await applyMockProviderSignature(attestation.id, providerId);
+  const rpps = typeof body.rpps === "string" ? body.rpps.trim() : null;
+  const signature = await applyPrescriptionTrustProviderSignature(
+    attestation.id,
+    providerId,
+    { doctorEmail: attestation.doctorEmail, rpps },
+  );
   ctx.response.status = 200;
   ctx.response.body = {
     ok: true,
@@ -85,6 +94,14 @@ router.post("/api/prescriptions/trust/providers/mock/sign", async (ctx) => {
 router.post("/api/prescriptions/trust/providers/luxtrust/sign", async (ctx) => {
   try {
     await signWithProvider(ctx, "luxtrust");
+  } catch (err) {
+    handleError(ctx, err);
+  }
+});
+
+router.post("/api/prescriptions/trust/providers/docaposte/sign", async (ctx) => {
+  try {
+    await signWithProvider(ctx, "docaposte");
   } catch (err) {
     handleError(ctx, err);
   }
@@ -124,6 +141,7 @@ router.post("/api/prescriptions/trust/callback/:provider", async (ctx) => {
 
 router.get("/api/prescriptions/trust/providers", (ctx) => {
   const configured = prescriptionDoctorAttestationService.getConfiguredProviderId();
+  const jurisdictions = listConfiguredJurisdictionProviders();
   const providers = (["email_link", "mock", "luxtrust", "docaposte"] as const).map(
     (id) => {
       const provider = getPrescriptionTrustProvider(id);
@@ -136,7 +154,7 @@ router.get("/api/prescriptions/trust/providers", (ctx) => {
     },
   );
   ctx.response.status = 200;
-  ctx.response.body = { configured, providers };
+  ctx.response.body = { configured, jurisdictions, providers };
 });
 
 export const prescriptionTrustProviderRoutes = router;

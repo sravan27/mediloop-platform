@@ -10,6 +10,9 @@ import {
   parsePrescriptionTrustProviderId,
   type PrescriptionTrustProviderId,
 } from "../trust/types/prescriptionTrustProvider.types.ts";
+import { resolvePrescriptionTrustProviderId } from "../trust/prescriptionTrustJurisdiction.ts";
+import type { CountryCode } from "../types/statuses.ts";
+import { normalizeSupportedCountryCode } from "./jurisdictionHints.ts";
 import {
   PrescriptionDoctorAttestationStatus,
   PrescriptionTrustStatus,
@@ -79,6 +82,26 @@ async function reloadAttestation(id: string) {
   return row;
 }
 
+async function resolveJurisdictionCountryForDocument(input: {
+  prescriptionId: string | null;
+}): Promise<CountryCode | null> {
+  if (!input.prescriptionId) return null;
+
+  const { postgresService } = await import(
+    "../../../shared/services/postgresService.ts"
+  );
+  const result = await postgresService.query(
+    `SELECT country_code
+       FROM public.prescriptions
+      WHERE id = $1::uuid
+      LIMIT 1`,
+    [input.prescriptionId],
+  );
+  return normalizeSupportedCountryCode(
+    result.rows[0]?.country_code as string | undefined,
+  );
+}
+
 export const prescriptionDoctorAttestationService = {
   getConfiguredProviderId(): PrescriptionTrustProviderId {
     return getConfiguredPrescriptionTrustProviderId();
@@ -108,7 +131,12 @@ export const prescriptionDoctorAttestationService = {
       return existing;
     }
 
-    const providerId = input.providerId ?? getConfiguredPrescriptionTrustProviderId();
+    const providerId = resolvePrescriptionTrustProviderId({
+      explicit: input.providerId ?? null,
+      jurisdictionCountry: await resolveJurisdictionCountryForDocument({
+        prescriptionId: document.prescriptionId,
+      }),
+    });
     const provider = getPrescriptionTrustProvider(providerId);
     const expiresAt = new Date(
       Date.now() + DEFAULT_EXPIRY_HOURS * 60 * 60 * 1000,

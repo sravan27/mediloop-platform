@@ -1,11 +1,16 @@
 import { emailService } from "../../../../shared/services/emailService.ts";
+import { completeDocapostePrescriptionSignature } from "../adapters/docapostePrescriptionTrustAdapter.ts";
+import { completeLuxTrustPrescriptionSignature } from "../adapters/luxtrustPrescriptionTrustAdapter.ts";
+import {
+  hasQualifiedProviderSignature,
+  type QualifiedPrescriptionTrustSignature,
+} from "../qualifiedPrescriptionTrustSignature.ts";
 import type {
   PrescriptionTrustInitiateInput,
   PrescriptionTrustInitiateResult,
   PrescriptionTrustProvider,
   PrescriptionTrustValidationEnrichment,
 } from "../types/prescriptionTrustProvider.types.ts";
-import { hasMockProviderSignature } from "../prescriptionTrustAttestationOrchestrator.ts";
 
 export const emailLinkPrescriptionTrustProvider: PrescriptionTrustProvider = {
   id: "email_link",
@@ -37,14 +42,17 @@ export const emailLinkPrescriptionTrustProvider: PrescriptionTrustProvider = {
   },
 };
 
-async function simulateLuxTrustSignature(): Promise<Record<string, unknown>> {
+async function simulateDevSignature(
+  providerId: "mock",
+): Promise<QualifiedPrescriptionTrustSignature> {
   const sessionId = crypto.randomUUID();
   return {
     status: "signed",
     sessionId,
     verificationId: `VER-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
     signedAt: new Date().toISOString(),
-    provider: "mock",
+    provider: providerId,
+    sandbox: true,
   };
 }
 
@@ -79,7 +87,7 @@ export const mockPrescriptionTrustProvider: PrescriptionTrustProvider = {
   },
 
   async assertCanAttest({ attestation }): Promise<void> {
-    if (hasMockProviderSignature(attestation)) return;
+    if (hasQualifiedProviderSignature(attestation)) return;
     throw new Error(
       "Complete the mock qualified signature step before attesting",
     );
@@ -92,7 +100,7 @@ export const mockPrescriptionTrustProvider: PrescriptionTrustProvider = {
     return {
       token,
       outcome: outcome === "declined" ? "declined" : "attested",
-      metadata: { callback: true, ...(await simulateLuxTrustSignature()) },
+      metadata: { callback: true, providerSignature: await simulateDevSignature("mock") },
     };
   },
 };
@@ -113,7 +121,7 @@ export const luxtrustPrescriptionTrustProvider: PrescriptionTrustProvider = {
     return {
       externalSessionId,
       externalReference: `luxtrust-pending-${externalSessionId}`,
-      metadata: { luxtrustFlow: true, status: "pending_signature" },
+      metadata: { luxtrustFlow: true, status: "pending_signature", sandbox: true },
     };
   },
 
@@ -127,7 +135,7 @@ export const luxtrustPrescriptionTrustProvider: PrescriptionTrustProvider = {
   },
 
   async assertCanAttest({ attestation }): Promise<void> {
-    if (hasMockProviderSignature(attestation)) return;
+    if (hasQualifiedProviderSignature(attestation)) return;
     throw new Error(
       "LuxTrust qualified signature is required before attesting",
     );
@@ -141,7 +149,14 @@ export const luxtrustPrescriptionTrustProvider: PrescriptionTrustProvider = {
       outcome: payload.outcome === "declined" ? "declined" : "attested",
       metadata: {
         luxtrustCallback: true,
-        ...(await simulateLuxTrustSignature()),
+        providerSignature: {
+          status: "signed",
+          sessionId: String(payload.sessionId ?? crypto.randomUUID()),
+          verificationId: String(payload.verificationId ?? "callback"),
+          signedAt: new Date().toISOString(),
+          provider: "luxtrust",
+          sandbox: true,
+        },
       },
     };
   },
@@ -149,34 +164,88 @@ export const luxtrustPrescriptionTrustProvider: PrescriptionTrustProvider = {
 
 export const docapostePrescriptionTrustProvider: PrescriptionTrustProvider = {
   id: "docaposte",
-  label: "Docaposte / Universign",
+  label: "Docaposte / Signaturit (ex-Universign)",
   requiresExternalSigning: true,
 
-  async initiateAttestation() {
-    throw new Error(
-      "Docaposte trust provider is not configured yet. Set PRESCRIPTION_TRUST_PROVIDER=email_link or mock.",
-    );
+  async initiateAttestation(input) {
+    const externalSessionId = crypto.randomUUID();
+    await emailService.sendPrescriptionDoctorAttestationEmail({
+      email: input.attestation.doctorEmail,
+      patientName: input.patientName,
+      token: input.token,
+      expiresAt: input.expiresAt,
+    });
+    return {
+      externalSessionId,
+      externalReference: `signaturit-pending-${externalSessionId}`,
+      metadata: {
+        docaposteFlow: true,
+        integration: "signaturit",
+        status: "pending_signature",
+        sandbox: true,
+        note:
+          "Paper-upload attestation only — not a CPAM ordonnance sécurisée submission.",
+      },
+    };
   },
 
   enrichValidation(): PrescriptionTrustValidationEnrichment {
     return {
       providerId: "docaposte",
       requiresExternalSigning: true,
-      providerLabel: "Docaposte / Universign",
+      signingEndpoint: "/api/prescriptions/trust/providers/docaposte/sign",
+      providerLabel: "Docaposte / Signaturit (ex-Universign)",
     };
   },
 
-  async assertCanAttest(): Promise<void> {
-    throw new Error("Docaposte trust provider is not configured yet");
+  async assertCanAttest({ attestation }): Promise<void> {
+    if (hasQualifiedProviderSignature(attestation)) return;
+    throw new Error(
+      "Docaposte / Signaturit qualified signature is required before attesting",
+    );
+  },
+
+  async handleCallback(payload) {
+    const token = String(payload.token ?? payload.externalReference ?? "").trim();
+    if (!token) return null;
+    return {
+      token,
+      outcome: payload.outcome === "declined" ? "declined" : "attested",
+      metadata: {
+        docaposteCallback: true,
+        providerSignature: {
+          status: "signed",
+          sessionId: String(payload.sessionId ?? crypto.randomUUID()),
+          verificationId: String(payload.verificationId ?? "callback"),
+          signedAt: new Date().toISOString(),
+          provider: "docaposte",
+          sandbox: true,
+        },
+      },
+    };
   },
 };
 
-export async function applyMockProviderSignature(
+export async function applyPrescriptionTrustProviderSignature(
   attestationId: string,
-  providerId: "mock" | "luxtrust",
-): Promise<Record<string, unknown>> {
-  const signature = await simulateLuxTrustSignature();
-  signature.provider = providerId;
+  providerId: "mock" | "luxtrust" | "docaposte",
+  context: { doctorEmail: string; rpps?: string | null },
+): Promise<QualifiedPrescriptionTrustSignature> {
+  if (providerId === "luxtrust") {
+    return await completeLuxTrustPrescriptionSignature({
+      attestationId,
+      doctorEmail: context.doctorEmail,
+    });
+  }
+  if (providerId === "docaposte") {
+    return await completeDocapostePrescriptionSignature({
+      attestationId,
+      doctorEmail: context.doctorEmail,
+      rpps: context.rpps,
+    });
+  }
+
+  const signature = await simulateDevSignature("mock");
   const { prescriptionDoctorAttestationRepository } = await import(
     "../../repositories/prescriptionDoctorAttestationRepository.ts"
   );
@@ -185,4 +254,17 @@ export async function applyMockProviderSignature(
     { providerSignature: signature },
   );
   return signature;
+}
+
+/** @deprecated Use applyPrescriptionTrustProviderSignature */
+export async function applyMockProviderSignature(
+  attestationId: string,
+  providerId: "mock" | "luxtrust",
+): Promise<Record<string, unknown>> {
+  const signature = await applyPrescriptionTrustProviderSignature(
+    attestationId,
+    providerId,
+    { doctorEmail: "" },
+  );
+  return signature as unknown as Record<string, unknown>;
 }

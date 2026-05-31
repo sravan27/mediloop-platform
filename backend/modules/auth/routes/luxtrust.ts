@@ -1,5 +1,6 @@
 import { Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import { kvStore } from "../../../shared/services/kvStore.ts";
+import { performLuxTrustSandboxAuth } from "../services/luxtrustSandboxService.ts";
 
 /**
  * LuxTrust sandbox / mock endpoints (Oak), mounted under /api/luxtrust/*.
@@ -10,33 +11,31 @@ luxtrustRoutes.post("/api/luxtrust/auth", async (ctx) => {
   try {
     console.log("LuxTrust authentication request received");
 
-    if (Deno.env.get("DENO_ENV") !== "test") {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await ctx.request.body({ type: "json" }).value) as Record<
+        string,
+        unknown
+      >;
+    } catch {
+      body = {};
     }
 
-    const sessionId = crypto.randomUUID();
+    const attestationId = typeof body.attestationId === "string"
+      ? body.attestationId
+      : undefined;
+    const doctorEmail = typeof body.doctorEmail === "string"
+      ? body.doctorEmail
+      : undefined;
 
-    const luxtrustResponse = {
-      success: true,
-      profile: {
-        id: `lux-${Date.now()}`,
-        firstName: "Dr. Jean",
-        lastName: "Luxembourg",
-        professionalId: "LUX-DOC-2024-001",
-        certificationLevel: "professional" as const,
-        isVerified: true,
-      },
-      signature: `LuxTrust-Signature-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      verificationId: `VER-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-      sessionId: sessionId,
-    };
-
-    await kvStore.setLuxTrustVerification(sessionId, luxtrustResponse);
+    const luxtrustResponse = await performLuxTrustSandboxAuth({
+      attestationId,
+      doctorEmail,
+    });
 
     console.log(
       "LuxTrust authentication successful, stored in KV with session:",
-      sessionId,
+      luxtrustResponse.sessionId,
     );
 
     ctx.response.type = "json";

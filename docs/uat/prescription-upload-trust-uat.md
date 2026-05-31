@@ -289,7 +289,7 @@ Do **not** file as regressions unless product scope changed:
 | Gap | Notes |
 |-----|--------|
 | Production OCR provider | Mock provider in dev; real OCR integration is a future track |
-| Production LuxTrust / Docaposte trust | Trust provider registry exists; production wiring TBD |
+| Production LuxTrust / Docaposte OAuth & Signaturit API | Dev sandbox wired — see `docs/architecture/prescription-trust-providers-dev.md`; production credentials TBD |
 | Paper-only fulfilment without e-Rx | Patient can upload; pharmacy may see latest upload with amber warning |
 | Automatic dispensing approval from trust | By design — pharmacist must verify |
 

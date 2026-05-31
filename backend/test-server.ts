@@ -7,6 +7,7 @@ import { Application, Router, Context } from "oak";
 import { authRoutes } from "./modules/auth/routes/auth.ts";
 import { oauthRoutes } from "./modules/auth/routes/oauth.ts";
 import { luxtrustRoutes } from "./modules/auth/routes/luxtrust.ts";
+import { docaposteSignaturitRoutes } from "./modules/auth/routes/docaposteSignaturit.ts";
 import { tokenRoutes } from "./modules/auth/routes/tokenManagement.ts";
 import { tokenRotationRoutes } from "./modules/auth/routes/tokenRotation.ts";
 import { domainVerificationRoutes } from "./modules/auth/routes/domainVerification.ts";
@@ -133,6 +134,8 @@ app.use(oauthRoutes.allowedMethods());
 
 app.use(luxtrustRoutes.routes());
 app.use(luxtrustRoutes.allowedMethods());
+app.use(docaposteSignaturitRoutes.routes());
+app.use(docaposteSignaturitRoutes.allowedMethods());
 
 // Public clinical aggregate stats (same mount order as main.ts)
 app.use(publicClinicalRouter.routes());

@@ -1,0 +1,237 @@
+/**
+ * Patient-uploaded prescription documents — presign + complete upload flow.
+ */
+import { Context, Router } from "https://deno.land/x/oak@v12.6.1/mod.ts";
+import {
+  clientIpForAudit,
+} from "../../auth/services/auditEventService.ts";
+import {
+  PrescriptionUploadServiceError,
+  prescriptionUploadService,
+} from "../services/prescriptionUploadService.ts";
+
+const router = new Router();
+
+type JwtUser = { id: string; role?: string };
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function parseUuid(value: unknown): string | null {
+  if (typeof value !== "string" || !UUID_RE.test(value.trim())) return null;
+  return value.trim();
+}
+
+function roleLower(ctx: Context): string {
+  return ((ctx.state.user as JwtUser)?.role || "").toLowerCase();
+}
+
+function requirePatient(ctx: Context): JwtUser | null {
+  const user = ctx.state.user as JwtUser | undefined;
+  if (!user?.id) {
+    ctx.response.status = 401;
+    ctx.response.body = { error: "Unauthorized", code: "unauthorized" };
+    return null;
+  }
+  const role = roleLower(ctx);
+  if (role !== "patient" && role !== "superadmin") {
+    ctx.response.status = 403;
+    ctx.response.body = { error: "Patients only", code: "forbidden" };
+    return null;
+  }
+  return user;
+}
+
+function mapDocument(doc: Awaited<
+  ReturnType<typeof prescriptionUploadService.listForPatient>
+>[number]) {
+  return {
+    id: doc.id,
+    patientId: doc.patientId,
+    uploadedByUserId: doc.uploadedByUserId,
+    originalFileUrl: doc.originalFileUrl,
+    originalFileHash: doc.originalFileHash,
+    mimeType: doc.mimeType,
+    fileSize: doc.fileSize,
+    uploadSource: doc.uploadSource,
+    trustStatus: doc.trustStatus,
+    ocrStatus: doc.ocrStatus,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+function postgresErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const top = (err as { code?: string }).code;
+  if (top) return top;
+  const fields = (err as { fields?: { code?: string } }).fields;
+  return fields?.code;
+}
+
+function postgresErrorMessage(err: unknown): string {
+  if (!err || typeof err !== "object") return "";
+  const top = (err as { message?: string }).message;
+  if (top) return top;
+  const fields = (err as { fields?: { message?: string } }).fields;
+  return fields?.message ?? "";
+}
+
+function handleServiceError(ctx: Context, err: unknown): void {
+  if (err instanceof PrescriptionUploadServiceError) {
+    ctx.response.status = err.status;
+    ctx.response.body = { error: err.message, code: err.code };
+    return;
+  }
+  const pgCode = postgresErrorCode(err);
+  const pgMessage = postgresErrorMessage(err);
+  if (
+    pgCode === "42P01" &&
+    pgMessage.toLowerCase().includes("prescription_documents")
+  ) {
+    ctx.response.status = 503;
+    ctx.response.body = {
+      error:
+        "Uploaded prescription storage is not available: run migration_123 (prescription_documents).",
+      code: "prescription_documents_schema_missing",
+    };
+    return;
+  }
+  console.error("[prescriptionUploadRoutes]", err);
+  ctx.response.status = 500;
+  ctx.response.body = { error: "Internal server error", code: "internal_error" };
+}
+
+router.post("/api/prescriptions/documents/upload/presign", async (ctx) => {
+  const user = requirePatient(ctx);
+  if (!user) return;
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await ctx.request.body({ type: "json" }).value) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid JSON", code: "invalid_json" };
+    return;
+  }
+
+  const contentType = String(body.contentType || body.content_type || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+
+  try {
+    const presign = await prescriptionUploadService.createPresign({
+      patientId: user.id,
+      contentType,
+    });
+    ctx.response.status = 200;
+    ctx.response.body = { ok: true, ...presign };
+  } catch (err) {
+    handleServiceError(ctx, err);
+  }
+});
+
+router.post("/api/prescriptions/documents/upload/complete", async (ctx) => {
+  const user = requirePatient(ctx);
+  if (!user) return;
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await ctx.request.body({ type: "json" }).value) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid JSON", code: "invalid_json" };
+    return;
+  }
+
+  const documentId = parseUuid(body.documentId ?? body.document_id);
+  const key = String(body.key || "").trim();
+  const contentType = String(body.contentType || body.content_type || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  const fileHash = String(body.fileHash || body.file_hash || "").trim();
+  const fileSize = Number(body.fileSize ?? body.file_size);
+
+  if (!documentId || !key || !fileHash) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Missing required fields", code: "invalid_body" };
+    return;
+  }
+
+  try {
+    const document = await prescriptionUploadService.completeUpload({
+      patientId: user.id,
+      uploadedByUserId: user.id,
+      documentId,
+      key,
+      contentType,
+      fileSize,
+      fileHash,
+      uploadSource: String(body.uploadSource || "patient_dashboard"),
+      ipAddress: clientIpForAudit(ctx.request.ip),
+      userAgent: ctx.request.headers.get("user-agent"),
+    });
+    ctx.response.status = 201;
+    ctx.response.body = { document: mapDocument(document) };
+  } catch (err) {
+    handleServiceError(ctx, err);
+  }
+});
+
+router.get("/api/prescriptions/documents", async (ctx) => {
+  const user = requirePatient(ctx);
+  if (!user) return;
+
+  try {
+    const items = await prescriptionUploadService.listForPatient(user.id);
+    ctx.response.status = 200;
+    ctx.response.body = { items: items.map(mapDocument) };
+  } catch (err) {
+    handleServiceError(ctx, err);
+  }
+});
+
+router.get("/api/prescriptions/documents/:id", async (ctx) => {
+  const user = requirePatient(ctx);
+  if (!user) return;
+
+  const documentId = parseUuid(ctx.params.id);
+  if (!documentId) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Invalid document id", code: "invalid_id" };
+    return;
+  }
+
+  try {
+    const detail = await prescriptionUploadService.getDetailForPatient(
+      documentId,
+      user.id,
+    );
+    ctx.response.status = 200;
+    ctx.response.body = {
+      document: mapDocument(detail.document),
+      events: detail.events.map((event) => ({
+        id: event.id,
+        eventType: event.eventType,
+        actorType: event.actorType,
+        actorId: event.actorId,
+        actorEmail: event.actorEmail,
+        provider: event.provider,
+        metadata: event.metadata,
+        createdAt: event.createdAt,
+      })),
+    };
+  } catch (err) {
+    handleServiceError(ctx, err);
+  }
+});
+
+export const prescriptionUploadRoutes = router;

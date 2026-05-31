@@ -14,6 +14,7 @@ export function useSidebarNavigation(userRole: string) {
   const [isConsultationsOpen, setIsConsultationsOpen] = useState(false);
   const [isWorkplacesOpen, setIsWorkplacesOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [isPrescriptionsOpen, setIsPrescriptionsOpen] = useState(false);
   const [isActivitiesOpen, setIsActivitiesOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   
@@ -94,6 +95,8 @@ export function useSidebarNavigation(userRole: string) {
     setIsWorkplacesOpen,
     isOrdersOpen,
     setIsOrdersOpen,
+    isPrescriptionsOpen,
+    setIsPrescriptionsOpen,
     isActivitiesOpen,
     setIsActivitiesOpen,
     isAccountOpen,

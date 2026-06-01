@@ -29,13 +29,6 @@ export function ProfileDisplay({
   const titleLabel = formatMedicalProfessionalTitle(profile.professional_title);
   const showTitle = isMedicalStaffRole(userRole ?? profile.role);
 
-  console.log('Profile Display - CNS card data:', {
-    front: profile.cns_card_front,
-    back: profile.cns_card_back,
-    number: profile.cns_number,
-    avatar: profile.avatar_url
-  }); // Debug log
-
   return (
     <Card>
       <CardContent className="pt-6">
@@ -45,7 +38,6 @@ export function ProfileDisplay({
               <AvatarUpload
                 currentAvatarUrl={profile.avatar_url}
                 onAvatarUpdate={(url) => {
-                  console.log("Avatar updated with URL:", url);
                   if (onAvatarUpdate) {
                     onAvatarUpdate(url);
                   }
@@ -76,6 +68,12 @@ export function ProfileDisplay({
                   <span className="font-medium">CNS Number:</span>{" "}
                   {profile.cns_number || "Not set"}
                 </div>
+                {(userRole ?? profile.role) === "patient" ? (
+                  <div>
+                    <span className="font-medium">Automatic OCR analysis:</span>{" "}
+                    {profile.allow_third_party_ocr === false ? "Disabled" : "Enabled"}
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex gap-3">

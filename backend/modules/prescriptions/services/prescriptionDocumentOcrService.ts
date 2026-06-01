@@ -8,6 +8,7 @@ import {
 import { getPrescriptionOcrProvider } from "../ocr/prescriptionOcrProviderRegistry.ts";
 import { sanitizeOcrDbText } from "../ocr/prescriptionOcrExtraction.ts";
 import { rawOcrTextForStorage } from "../ocr/prescriptionOcrPrivacy.ts";
+import { allowsThirdPartyOcr } from "../ocr/prescriptionOcrPatientPreference.ts";
 import { doctorDirectoryLookupService } from "./doctorDirectoryLookupService.ts";
 
 export class PrescriptionDocumentOcrServiceError extends Error {
@@ -25,7 +26,8 @@ export class PrescriptionDocumentOcrServiceError extends Error {
 function ocrAllowsPatientDoctorSteps(ocrStatus: string): boolean {
   return (
     ocrStatus === PrescriptionOcrStatus.COMPLETED ||
-    ocrStatus === PrescriptionOcrStatus.FAILED
+    ocrStatus === PrescriptionOcrStatus.FAILED ||
+    ocrStatus === PrescriptionOcrStatus.SKIPPED
   );
 }
 
@@ -110,6 +112,31 @@ export const prescriptionDocumentOcrService = {
       documentId,
       PrescriptionOcrStatus.PROCESSING,
     );
+
+    const allowThirdParty = await allowsThirdPartyOcr(document.patientId);
+    if (!allowThirdParty) {
+      await prescriptionOcrRepository.insertOcrResult({
+        prescriptionDocumentId: documentId,
+        provider: "disabled_by_patient",
+        status: "SKIPPED",
+        errorMessage: "patient_opted_out_third_party_ocr",
+        processedAt: new Date().toISOString(),
+      });
+      await prescriptionDocumentRepository.updateOcrStatus(
+        documentId,
+        PrescriptionOcrStatus.SKIPPED,
+      );
+      await prescriptionDocumentRepository.insertTrustEvent({
+        prescriptionDocumentId: documentId,
+        eventType: "PRESCRIPTION_DOCUMENT_OCR_SKIPPED_BY_PREFERENCE",
+        actorType: "patient",
+        actorId: document.patientId,
+        metadata: {
+          reason: "patient_opted_out_third_party_ocr",
+        },
+      });
+      return;
+    }
 
     let ocrProviderId = "mock";
     try {

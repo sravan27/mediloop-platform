@@ -833,7 +833,8 @@ authRoutes.get("/api/auth/profile", async (ctx) => {
 /**
  * PATCH /api/auth/profile
  * Body: { full_name?, date_of_birth? (YYYY-MM-DD | null), cns_number?,
- *         cns_card_front_url?, cns_card_back_url?, professional_title? }
+ *         cns_card_front_url?, cns_card_back_url?, professional_title?,
+ *         allow_third_party_ocr? }
  * Email cannot be changed here.
  */
 authRoutes.patch("/api/auth/profile", async (ctx) => {
@@ -872,6 +873,7 @@ authRoutes.patch("/api/auth/profile", async (ctx) => {
       cns_card_front_url?: string | null;
       cns_card_back_url?: string | null;
       professional_title?: string | null;
+      allow_third_party_ocr?: boolean;
     } = {};
 
     if (body.full_name !== undefined) {
@@ -976,6 +978,16 @@ authRoutes.patch("/api/auth/profile", async (ctx) => {
         };
         return;
       }
+    }
+    if (body.allow_third_party_ocr !== undefined) {
+      if (typeof body.allow_third_party_ocr !== "boolean") {
+        ctx.response.status = 400;
+        ctx.response.body = {
+          error: "allow_third_party_ocr must be a boolean",
+        };
+        return;
+      }
+      patch.allow_third_party_ocr = body.allow_third_party_ocr;
     }
 
     try {

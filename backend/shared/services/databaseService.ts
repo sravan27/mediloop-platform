@@ -194,6 +194,7 @@ export class DatabaseService {
         cns_card_front_url?: string | null;
         cns_card_back_url?: string | null;
         professional_title?: string | null;
+        allow_third_party_ocr?: boolean | null;
       };
       let uResult: { rows: ConsolidatedRow[] };
       try {
@@ -225,6 +226,7 @@ export class DatabaseService {
              u.cns_card_front_url,
              u.cns_card_back_url,
              u.professional_title,
+             u.allow_third_party_ocr,
              u.avatar_r2_key,
              u.doctor_logo_r2_key,
              u.doctor_signature_r2_key,
@@ -292,6 +294,7 @@ export class DatabaseService {
              NULL::text AS cns_number,
              NULL::text AS cns_card_front_url,
              NULL::text AS cns_card_back_url,
+             true::boolean AS allow_third_party_ocr,
              NULL::text AS avatar_r2_key,
              NULL::text AS doctor_logo_r2_key,
              NULL::text AS doctor_signature_r2_key,
@@ -334,6 +337,7 @@ export class DatabaseService {
         cns_card_back: u.cns_card_back_url ?? null,
         cns_number: u.cns_number ?? null,
         professional_title: u.professional_title ?? null,
+        allow_third_party_ocr: u.allow_third_party_ocr ?? true,
         doctor_logo_url: null,
         doctor_signature_url: null,
         pharmacist_stamp_url: null,
@@ -437,6 +441,7 @@ export class DatabaseService {
       cns_card_front_url?: string | null;
       cns_card_back_url?: string | null;
       professional_title?: string | null;
+      allow_third_party_ocr?: boolean;
     },
   ): Promise<{ profile: Record<string, unknown>; permissions: string[] }> {
     const client = await this.postgresService.getClient();
@@ -484,6 +489,10 @@ export class DatabaseService {
           : String(patch.professional_title).trim().slice(0, 32);
         fragments.push(`professional_title = $${n++}`);
         params.push(title);
+      }
+      if (patch.allow_third_party_ocr !== undefined) {
+        fragments.push(`allow_third_party_ocr = $${n++}`);
+        params.push(Boolean(patch.allow_third_party_ocr));
       }
 
       if (fragments.length === 0) {

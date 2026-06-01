@@ -11,6 +11,8 @@
 | [#170](https://github.com/sbenou/mediloop-platform/pull/170) | Migrations 123–126, patient upload API, OCR (mock), doctor attestation, trust timeline |
 | [#171](https://github.com/sbenou/mediloop-platform/pull/171) | Pharmacy preparation trust panel (informational; pharmacist acknowledge) |
 | [#172](https://github.com/sbenou/mediloop-platform/pull/172) | Link upload to e-prescription (`prescription_id` FK), auto-link on route, fulfilment bridge UI |
+| [#183–#188](https://github.com/sbenou/mediloop-platform/pulls?q=is%3Apr+OCR) | Production OCR providers (Vision / Document AI), UAT diagnostics, opt-out, skip hardening |
+| OCR-G | Patient UI polish: confidence badge, re-upload guidance, trust timeline copy |
 
 **Pair with:**
 
@@ -60,7 +62,7 @@ Complete before starting. Mark each when ready.
 
 | # | Check | Pass | Notes |
 |---|--------|:----:|-------|
-| P1 | Migrations **123–126** applied | [ ] | `prescription_documents`, OCR, doctor attestation, trust provider registry |
+| P1 | Migrations **123–128** applied | [ ] | `prescription_documents`, OCR, doctor attestation, trust provider registry, `professional_title`, `allow_third_party_ocr` |
 | P2 | Readiness script — no blocking `FAIL` | [ ] | `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts` |
 | P3 | **Patient** test user exists | [ ] | Separate login or incognito |
 | P4 | **Pharmacist** test user at target pharmacy | [ ] | Same tenant patient will route to |
@@ -155,6 +157,9 @@ This is the **before/after** comparison PR #172 is meant to improve (Scenario A 
 | E3 | Link upload to draft (non-signed) e-Rx | Not in dropdown; API returns `prescription_not_linkable` if forced | [ ] |
 | E4 | Link after doctor attestation complete | Link persists; trust timeline unchanged except link event | [ ] |
 | E5 | Patient with no signed e-Rx | Link panel shows “No signed e-prescriptions available to link” | [ ] |
+| E6 | OCR completes with no email | Upload detail shows re-upload tips (`ocr-reupload-guidance`) | [ ] |
+| E7 | OCR low confidence + email | Amber confidence badge (`ocr-confidence-badge`) on upload detail | [ ] |
+| E8 | Patient disables third-party OCR in profile | New upload shows `SKIPPED` OCR; manual email still works | [ ] |
 
 ---
 

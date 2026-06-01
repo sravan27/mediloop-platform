@@ -107,4 +107,4 @@ Open the doctor attestation link from the email (or logs when `DISABLE_OUTBOUND_
 ## Out of scope (follow-up)
 
 - CPAM / ordonnance numérique sécurisée
-- Post-attestation digitization (PR G/H)
+- **Attested digital artifact (H-track):** [prescription-attested-digital-artifact-design.md](./prescription-attested-digital-artifact-design.md) — structured readable copy + QR after doctor attests upload

@@ -8,7 +8,6 @@ import CNSCardScanner from "./CNSCardScanner";
 import { patchAppProfile } from "@/services/profileApi";
 import { fetchProfileForV2Jwt } from "@/hooks/auth/useProfileFetch";
 import { V2_SESSION_STORAGE_KEYS } from "@/lib/auth/v2SessionStorage";
-import { useAuth } from "@/hooks/auth/useAuth";
 import type { UserProfile } from "@/types/user";
 
 /**
@@ -20,7 +19,6 @@ const PersonalDetails = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const queryClient = useQueryClient();
-  const { profile: authProfile } = useAuth();
 
   const { data: profile, isLoading, error } = useQuery({
     queryKey: ["profile"],
@@ -103,9 +101,10 @@ const PersonalDetails = () => {
     email: profile?.email || "",
     date_of_birth: profile?.date_of_birth ? new Date(profile.date_of_birth) : null,
     professional_title: profile?.professional_title || "",
+    allow_third_party_ocr: profile?.allow_third_party_ocr ?? true,
   };
 
-  const userRole = authProfile?.role ?? profile?.role ?? null;
+  const userRole = profile?.role ?? null;
 
   // When image is updated, we need to invalidate the profile query
   const handleAvatarUpdate = async (url: string) => {

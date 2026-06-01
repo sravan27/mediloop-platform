@@ -13,6 +13,7 @@ export async function patchAppProfile(body: {
   cns_card_front_url?: string | null;
   cns_card_back_url?: string | null;
   professional_title?: string | null;
+  allow_third_party_ocr?: boolean;
 }): Promise<{ profile: UserProfile; permissions: string[] }> {
   const res = await fetch(`${API_BASE}/api/auth/profile`, {
     method: "PATCH",

@@ -232,12 +232,77 @@ oauthRoutes.get("/api/oauth/franceconnect/callback", async (ctx) => {
   }
 });
 
-// LuxTrust OAuth placeholder (full mock flows live under /api/luxtrust/*)
+// LuxTrust OAuth placeholder for dashboard professional login (prescription attestation uses /prescription-attestation)
 oauthRoutes.get("/api/oauth/luxtrust", (ctx) => {
   ctx.response.status = 501;
   ctx.response.body = {
-    error: "Use POST /api/luxtrust/auth for the LuxTrust sandbox flow",
+    error: "Use POST /api/luxtrust/auth for sandbox login, or prescription attestation OAuth at /api/oauth/luxtrust/prescription-attestation",
   };
+});
+
+oauthRoutes.get("/api/oauth/luxtrust/prescription-attestation", async (ctx) => {
+  const token = ctx.request.url.searchParams.get("token")?.trim() ?? "";
+  if (!token) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "token is required", code: "invalid_token" };
+    return;
+  }
+
+  try {
+    const { initiateLuxTrustPrescriptionAttestationOAuth } = await import(
+      "../services/luxtrustPrescriptionOAuthService.ts"
+    );
+    const authorizeUrl = await initiateLuxTrustPrescriptionAttestationOAuth(token);
+    ctx.response.redirect(authorizeUrl);
+  } catch (err) {
+    console.error("[luxtrust oauth] initiate failed:", err);
+    const message = err instanceof Error ? err.message : "LuxTrust OAuth failed";
+    const status = typeof err === "object" && err !== null && "status" in err &&
+        typeof (err as { status: unknown }).status === "number"
+      ? (err as { status: number }).status
+      : 500;
+    ctx.response.status = status;
+    ctx.response.body = { error: message };
+  }
+});
+
+oauthRoutes.get("/api/oauth/luxtrust/prescription-attestation/callback", async (ctx) => {
+  const url = ctx.request.url;
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const oauthError = url.searchParams.get("error");
+
+  if (oauthError) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: oauthError, code: "luxtrust_oauth_denied" };
+    return;
+  }
+
+  if (!code || !state) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "code and state are required", code: "invalid_callback" };
+    return;
+  }
+
+  try {
+    const { completeLuxTrustPrescriptionAttestationOAuth } = await import(
+      "../services/luxtrustPrescriptionOAuthService.ts"
+    );
+    const { redirectUrl } = await completeLuxTrustPrescriptionAttestationOAuth({
+      code,
+      state,
+    });
+    ctx.response.redirect(redirectUrl);
+  } catch (err) {
+    console.error("[luxtrust oauth] callback failed:", err);
+    const message = err instanceof Error ? err.message : "LuxTrust OAuth callback failed";
+    const status = typeof err === "object" && err !== null && "status" in err &&
+        typeof (err as { status: unknown }).status === "number"
+      ? (err as { status: number }).status
+      : 500;
+    ctx.response.status = status;
+    ctx.response.body = { error: message };
+  }
 });
 
 export { oauthRoutes };

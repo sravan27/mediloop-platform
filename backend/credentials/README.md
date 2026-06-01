@@ -9,7 +9,7 @@ Drop **server-side** secret files here. Nothing in this folder is committed to g
 
    `google-vision.json`
 
-3. In your backend env (`.env` or shell), set:
+3. In **`backend/.env.development`** (or shell when starting the backend), set:
 
    ```env
    PRESCRIPTION_OCR_PROVIDER=google_vision

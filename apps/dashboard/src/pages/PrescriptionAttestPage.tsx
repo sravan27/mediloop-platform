@@ -17,6 +17,9 @@ type TrustFlow = {
   providerId: string;
   requiresExternalSigning: boolean;
   signingEndpoint?: string | null;
+  signingMode?: "sandbox_post" | "oauth_redirect";
+  signingUrl?: string | null;
+  signatureCompleted?: boolean;
   providerLabel: string;
 };
 
@@ -147,7 +150,12 @@ export default function PrescriptionAttestPage() {
           );
         }
         setDetails(body as AttestationDetails);
-        if (!body?.trustFlow?.requiresExternalSigning) {
+        const trustFlow = body?.trustFlow as TrustFlow | undefined;
+        if (!trustFlow?.requiresExternalSigning) {
+          setSignatureReady(true);
+        } else if (trustFlow.signatureCompleted) {
+          setSignatureReady(true);
+        } else if (searchParams.get("luxtrust_signed") === "1") {
           setSignatureReady(true);
         }
         if (body.status === "attested") setCompleted("attested");
@@ -162,10 +170,20 @@ export default function PrescriptionAttestPage() {
     };
 
     void validate();
-  }, [token]);
+  }, [token, searchParams]);
 
   const runProviderSigning = async () => {
-    if (!token || !details?.trustFlow?.signingEndpoint) return;
+    if (!token || !details?.trustFlow) return;
+
+    if (
+      details.trustFlow.signingMode === "oauth_redirect" &&
+      details.trustFlow.signingUrl
+    ) {
+      window.location.href = `${MEDILOOP_API_BASE}${details.trustFlow.signingUrl}`;
+      return;
+    }
+
+    if (!details.trustFlow.signingEndpoint) return;
     setSigning(true);
     setError(null);
     try {

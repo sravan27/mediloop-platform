@@ -1,4 +1,5 @@
 import { emailService } from "../../../../shared/services/emailService.ts";
+import { isLuxTrustPrescriptionOAuthReady } from "../../../auth/services/luxtrustOAuthConfig.ts";
 import { completeDocapostePrescriptionSignature } from "../adapters/docapostePrescriptionTrustAdapter.ts";
 import { completeLuxTrustPrescriptionSignature } from "../adapters/luxtrustPrescriptionTrustAdapter.ts";
 import {
@@ -11,6 +12,7 @@ import type {
   PrescriptionTrustProvider,
   PrescriptionTrustValidationEnrichment,
 } from "../types/prescriptionTrustProvider.types.ts";
+import type { PrescriptionDoctorAttestationRow } from "../../types/prescriptionTrust.types.ts";
 
 export const emailLinkPrescriptionTrustProvider: PrescriptionTrustProvider = {
   id: "email_link",
@@ -112,6 +114,7 @@ export const luxtrustPrescriptionTrustProvider: PrescriptionTrustProvider = {
 
   async initiateAttestation(input) {
     const externalSessionId = crypto.randomUUID();
+    const productionOAuth = isLuxTrustPrescriptionOAuthReady();
     await emailService.sendPrescriptionDoctorAttestationEmail({
       email: input.attestation.doctorEmail,
       patientName: input.patientName,
@@ -121,15 +124,37 @@ export const luxtrustPrescriptionTrustProvider: PrescriptionTrustProvider = {
     return {
       externalSessionId,
       externalReference: `luxtrust-pending-${externalSessionId}`,
-      metadata: { luxtrustFlow: true, status: "pending_signature", sandbox: true },
+      metadata: {
+        luxtrustFlow: true,
+        status: "pending_signature",
+        sandbox: !productionOAuth,
+        oauth: productionOAuth,
+      },
     };
   },
 
-  enrichValidation(): PrescriptionTrustValidationEnrichment {
+  enrichValidation(
+    attestation: PrescriptionDoctorAttestationRow,
+  ): PrescriptionTrustValidationEnrichment {
+    const signatureCompleted = hasQualifiedProviderSignature(attestation);
+    const productionOAuth = isLuxTrustPrescriptionOAuthReady();
+    if (productionOAuth) {
+      return {
+        providerId: "luxtrust",
+        requiresExternalSigning: true,
+        signingMode: "oauth_redirect",
+        signingUrl:
+          `/api/oauth/luxtrust/prescription-attestation?token=${encodeURIComponent(attestation.token)}`,
+        signatureCompleted,
+        providerLabel: "LuxTrust qualified signature",
+      };
+    }
     return {
       providerId: "luxtrust",
       requiresExternalSigning: true,
+      signingMode: "sandbox_post",
       signingEndpoint: "/api/prescriptions/trust/providers/luxtrust/sign",
+      signatureCompleted,
       providerLabel: "LuxTrust qualified signature",
     };
   },

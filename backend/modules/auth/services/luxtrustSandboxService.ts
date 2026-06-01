@@ -72,8 +72,8 @@ export async function performLuxTrustPrescriptionTrustAuth(input: {
   doctorEmail: string;
 }): Promise<LuxTrustSandboxAuthResult> {
   if (isLuxTrustProductionConfigured()) {
-    console.warn(
-      "[luxtrust] Production OAuth is configured but prescription attestation OAuth is not wired yet; using sandbox signature.",
+    throw new Error(
+      "LuxTrust production requires OAuth redirect — use signingUrl from the attestation page",
     );
   }
   return await performLuxTrustSandboxAuth(input);

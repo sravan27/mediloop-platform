@@ -26,6 +26,10 @@ export type PrescriptionTrustValidationEnrichment = {
   providerId: PrescriptionTrustProviderId;
   requiresExternalSigning: boolean;
   signingEndpoint?: string | null;
+  /** sandbox_post = POST signingEndpoint; oauth_redirect = browser redirect to signingUrl */
+  signingMode?: "sandbox_post" | "oauth_redirect";
+  signingUrl?: string | null;
+  signatureCompleted?: boolean;
   providerLabel: string;
 };
 

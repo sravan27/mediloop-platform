@@ -10,7 +10,7 @@ This document covers **development sandbox wiring** only. Production OAuth (LuxT
 |----|-------|----------|------------|
 | `email_link` | Secure email link | Default — doctor attests via link, no external signature | Ready |
 | `mock` | Mock qualified signature | Local testing of sign-then-attest UX | Ready |
-| `luxtrust` | LuxTrust qualified signature | Luxembourg prescribers / LU jurisdiction | **Dev sandbox wired** |
+| `luxtrust` | LuxTrust qualified signature | Luxembourg prescribers / LU jurisdiction | **Dev sandbox wired**; **production OAuth wired** when sandbox off |
 | `docaposte` | Docaposte / Signaturit (ex-Universign) | French prescribers / FR jurisdiction | **Dev sandbox wired** |
 
 **Important:** Docaposte/Signaturit here attests **paper uploads** only. It is **not** CPAM ordonnance sécurisée submission — that remains a separate national track.
@@ -29,6 +29,12 @@ LUXTRUST_PRESCRIPTION_TRUST_SANDBOX=1
 LUXTRUST_CLIENT_ID=
 LUXTRUST_CLIENT_SECRET=
 
+# Production OAuth (when LUXTRUST_PRESCRIPTION_TRUST_SANDBOX=0)
+LUXTRUST_OAUTH_AUTHORIZE_URL=https://your-luxtrust-idp/oauth/authorize
+LUXTRUST_OAUTH_TOKEN_URL=https://your-luxtrust-idp/oauth/token
+LUXTRUST_OAUTH_USERINFO_URL=https://your-luxtrust-idp/oauth/userinfo
+LUXTRUST_OAUTH_SCOPE=openid profile email
+
 # Docaposte / Signaturit sandbox (default on in dev)
 DOCAPOSTE_SIGNATURIT_SANDBOX=1
 SIGNATURIT_API_KEY=
@@ -41,7 +47,7 @@ Aliases accepted in config: `luxtrust_future`, `universign`, `signaturit`, `doca
 
 1. Patient confirms doctor email → backend creates attestation with configured provider.
 2. Doctor opens email link → `PrescriptionAttestPage` shows **Sign with …** when `requiresExternalSigning`.
-3. Doctor clicks sign → `POST /api/prescriptions/trust/providers/{mock|luxtrust|docaposte}/sign` with `{ token }`.
+3. Doctor clicks sign → sandbox: `POST /api/prescriptions/trust/providers/luxtrust/sign` · production: browser redirect to `/api/oauth/luxtrust/prescription-attestation?token=…`
 4. Backend stores `providerSignature` in attestation metadata (KV-backed sandbox session for LuxTrust/Docaposte).
 5. Doctor clicks **I issued this prescription** → attestation finalized, trust status → `DOCTOR_ATTESTED`.
 
@@ -49,9 +55,10 @@ Aliases accepted in config: `luxtrust_future`, `universign`, `signaturit`, `doca
 
 | Endpoint | Purpose |
 |----------|---------|
-| `POST /api/luxtrust/auth` | LuxTrust professional auth sandbox (also used by dashboard OAuth button) |
+| `GET /api/oauth/luxtrust/prescription-attestation` | Production LuxTrust OAuth start (prescription attestation) |
+| `GET /api/oauth/luxtrust/prescription-attestation/callback` | Production LuxTrust OAuth callback → stores signature → redirects to `/prescription-attest` |
 | `POST /api/docaposte/signaturit/auth` | French Signaturit-style qualified signature sandbox |
-| `GET /api/prescriptions/trust/providers` | Lists providers + configured jurisdictions |
+| `POST /api/luxtrust/auth` | LuxTrust professional auth sandbox (also used by dashboard OAuth button) |
 | `POST /api/prescriptions/trust/callback/:provider` | Webhook-style callback (future production) |
 
 ## Jurisdiction selection
@@ -91,9 +98,8 @@ Open the doctor attestation link from the email (or logs when `DISABLE_OUTBOUND_
 - `backend/modules/auth/services/docaposteSignaturitSandboxService.ts`
 - `apps/dashboard/src/pages/PrescriptionAttestPage.tsx`
 
-## Out of scope (this PR)
+## Out of scope (follow-up)
 
-- LuxTrust production OAuth redirect on attestation page
 - Signaturit REST API / webhook production integration
 - CPAM / ordonnance numérique sécurisée
 - Post-attestation digitization (PR G/H)

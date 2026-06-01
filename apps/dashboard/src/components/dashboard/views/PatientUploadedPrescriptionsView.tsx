@@ -17,6 +17,7 @@ import {
   PrescriptionTrustStatusBadge,
   PrescriptionTrustTimeline,
 } from "@/components/patient/prescriptions/PrescriptionTrustTimeline";
+import { AttestedUploadArtifactPanel } from "@/components/patient/prescriptions/AttestedUploadArtifactPanel";
 import { UploadPrescriptionLinkPanel } from "@/components/patient/prescriptions/UploadPrescriptionLinkPanel";
 import {
   completePrescriptionDocumentUpload,
@@ -614,11 +615,18 @@ function DocumentDetail({
         <Alert className="border-emerald-200 bg-emerald-50" data-testid="doctor-attested-next-step">
           <AlertTitle>Doctor confirmed this prescription</AlertTitle>
           <AlertDescription>
-            Link this upload to a signed e-prescription and send it to your pharmacy.
-            Your pharmacist will see the doctor-attested flag when preparing your order.
+            Your digital attested copy is available below. Link this upload to a
+            signed e-prescription and send it to your pharmacy when you are ready.
           </AlertDescription>
         </Alert>
       ) : null}
+
+      <AttestedUploadArtifactPanel
+        documentId={documentId}
+        trustStatus={document.trustStatus}
+        trustEvents={events}
+        variant="patient"
+      />
 
       <Card>
         <CardHeader>

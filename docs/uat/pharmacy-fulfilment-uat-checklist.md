@@ -77,6 +77,15 @@ Minimal tester checklist for **what works today**, plus explicit **expected gaps
 
 See [prescription-upload-trust-uat.md](./prescription-upload-trust-uat.md) for full upload → link → pharmacy trust script.
 
+### A2b — OCR diagnostics quick checks (for uploaded-paper flows)
+
+| # | Step | Expected | Pass | Fail | GAP |
+|---|------|----------|:----:|:----:|:---:|
+| A2b.1 | Run OCR diagnostic script for a recent upload (`deno run -A backend/scripts/diagnose-prescription-document-ocr.ts --latest-for-patient <patient-uuid>`) | Diagnosis code and recommendations are printed | [ ] | [ ] | |
+| A2b.2 | Run same script with `--json` | Structured payload includes diagnosis/config/trust events for bug reports | [ ] | [ ] | |
+| A2b.3 | Validate `COMPLETED_EMPTY` case on low-quality scan | Treated as expected best-effort OCR result, not a technical failure | [ ] | [ ] | |
+| A2b.4 | Validate `FAILED` case handling | Manual doctor-email continuation remains available | [ ] | [ ] | |
+
 ### A3 — Basket assembly (pharmacist “cart”)
 
 | # | Step | Expected | Pass | Fail | GAP |

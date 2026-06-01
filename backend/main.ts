@@ -56,6 +56,7 @@ import { publicGetCacheMiddleware } from "./shared/middleware/publicGetCacheMidd
 import { fhirAdminRoutes } from "./modules/fhir/routes/fhirAdmin.ts";
 import { prescriptionRoutes } from "./modules/prescriptions/routes/prescriptions.ts";
 import { prescriptionDocumentVerificationRoutes } from "./modules/prescriptions/routes/prescriptionDocumentVerification.ts";
+import { prescriptionAttestedArtifactRoutes } from "./modules/prescriptions/routes/prescriptionAttestedArtifactRoutes.ts";
 import { prescriptionDoctorAttestationRoutes } from "./modules/prescriptions/routes/prescriptionDoctorAttestationRoutes.ts";
 import { prescriptionTrustProviderRoutes } from "./modules/prescriptions/routes/prescriptionTrustProviderRoutes.ts";
 import prescriberMedicationCatalogRoutes from "./modules/medication/routes/prescriberMedicationCatalog.ts";
@@ -330,6 +331,8 @@ app.use(prescriptionRoutes.routes());
 app.use(prescriptionRoutes.allowedMethods());
 app.use(prescriptionDocumentVerificationRoutes.routes());
 app.use(prescriptionDocumentVerificationRoutes.allowedMethods());
+app.use(prescriptionAttestedArtifactRoutes.routes());
+app.use(prescriptionAttestedArtifactRoutes.allowedMethods());
 app.use(securedPrescriptionRoutes.routes());
 app.use(securedPrescriptionRoutes.allowedMethods());
 

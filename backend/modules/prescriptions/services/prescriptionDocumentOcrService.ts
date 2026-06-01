@@ -7,6 +7,7 @@ import {
 } from "../types/prescriptionTrust.types.ts";
 import { getPrescriptionOcrProvider } from "../ocr/prescriptionOcrProviderRegistry.ts";
 import { sanitizeOcrDbText } from "../ocr/prescriptionOcrExtraction.ts";
+import { rawOcrTextForStorage } from "../ocr/prescriptionOcrPrivacy.ts";
 import { doctorDirectoryLookupService } from "./doctorDirectoryLookupService.ts";
 
 export class PrescriptionDocumentOcrServiceError extends Error {
@@ -131,7 +132,7 @@ export const prescriptionDocumentOcrService = {
         prescriptionDocumentId: documentId,
         provider: ocrProvider.id,
         status: "COMPLETED",
-        rawText: sanitizeOcrDbText(extraction.rawText),
+        rawText: rawOcrTextForStorage(extraction.rawText),
         extractedDoctorName: sanitizeOcrDbText(extraction.extractedDoctorName),
         extractedDoctorEmail: sanitizeOcrDbText(extraction.extractedDoctorEmail),
         extractedRpps: sanitizeOcrDbText(extraction.extractedRpps),

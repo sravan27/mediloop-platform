@@ -73,6 +73,7 @@ DOCUMENT_AI_LOCATION=eu                   # default eu
 PRESCRIPTION_OCR_LOCALE=fr
 PRESCRIPTION_OCR_MIN_CONFIDENCE=0.55
 PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1
+PRESCRIPTION_OCR_STORE_RAW_TEXT=1             # set 0 to avoid storing OCR raw_text
 ```
 
 When `PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1` and Document AI is configured, the `google_vision` provider automatically retries with Document AI when printed-text OCR returns no email/RPPS or confidence is below `PRESCRIPTION_OCR_MIN_CONFIDENCE`. Set `PRESCRIPTION_OCR_PROVIDER=google_document_ai` to use Document AI only.

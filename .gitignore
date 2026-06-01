@@ -43,3 +43,8 @@ e2e-captures/
 
 # ANSM BDPM flat files (large; operator-provided under backend/data/bdpm/<date>/)
 backend/data/bdpm/**/*.txt
+
+# Google Cloud service account keys (see backend/credentials/README.md)
+backend/credentials/*.json
+backend/credentials/**/*.json
+*.service-account.json

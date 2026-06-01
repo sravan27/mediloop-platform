@@ -41,3 +41,8 @@ vault-data/
 
 # Marketplace catalog import temp CSV/SQL (run-import-marketplace-catalog-csv.ts)
 scripts/.catalog-import-tmp/
+
+# Google Cloud service account keys (see credentials/README.md)
+credentials/*.json
+credentials/**/*.json
+*.service-account.json

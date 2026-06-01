@@ -1,5 +1,6 @@
 import { recordAuditEvent } from "../../auth/services/auditEventService.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { r2PresignedGetUrl } from "../../../shared/services/r2StorageService.ts";
 import {
   buildUploadDocumentVerificationPath,
 } from "../attestedArtifact/attestedUploadArtifactSnapshot.ts";
@@ -72,10 +73,18 @@ function mapPublicResult(
   };
 }
 
-function mapAuthorizedView(
+async function mapAuthorizedView(
   artifact: PrescriptionDocumentAttestedArtifactRow,
-): AttestedUploadArtifactAuthorizedView {
+): Promise<AttestedUploadArtifactAuthorizedView> {
   const verificationUrl = buildVerificationUrl(artifact.verificationReference);
+  let pdfDownloadUrl: string | null = null;
+  if (artifact.renderedPdfR2Key) {
+    try {
+      pdfDownloadUrl = await r2PresignedGetUrl(artifact.renderedPdfR2Key, 3600);
+    } catch {
+      pdfDownloadUrl = null;
+    }
+  }
   return {
     artifact: {
       id: artifact.id,
@@ -91,6 +100,7 @@ function mapAuthorizedView(
     },
     verificationUrl,
     qrPayload: verificationUrl,
+    pdfDownloadUrl,
   };
 }
 
@@ -235,7 +245,7 @@ export class AttestedUploadArtifactVerificationService {
       );
     }
 
-    return mapAuthorizedView(artifact);
+    return await mapAuthorizedView(artifact);
   }
 }
 

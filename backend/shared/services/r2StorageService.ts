@@ -250,6 +250,15 @@ export function buildPrescriptionDocumentObjectKey(
   return `prescription-documents/${patientId}/${documentId}.${safeExt}`;
 }
 
+/** Server-rendered attested digital copy PDF (H5). */
+export function buildAttestedUploadArtifactPdfObjectKey(
+  patientId: string,
+  documentId: string,
+  artifactId: string,
+): string {
+  return `prescription-document-attested-artifacts/${patientId}/${documentId}/${artifactId}.pdf`;
+}
+
 function buildCurlR2Args(contentType: string, putUrl: string): string[] {
   const base: string[] = ["-S", "-f", "-L", "--http1.1"];
   if (Deno.env.get("R2_CURL_INSECURE") === "1") {

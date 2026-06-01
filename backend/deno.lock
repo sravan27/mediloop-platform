@@ -11,6 +11,8 @@
     "npm:@smithy/node-http-handler@3.3.3": "3.3.3",
     "npm:fflate@0.8.2": "0.8.2",
     "npm:firebase-admin@12.0.0": "12.0.0",
+    "npm:pdf-lib@1.17.1": "1.17.1",
+    "npm:qrcode@1.5.4": "1.5.4",
     "npm:std@~0.1.40": "0.1.40"
   },
   "jsr": {
@@ -36,7 +38,7 @@
       "dependencies": [
         "@aws-crypto/util",
         "@aws-sdk/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-crypto/crc32c@5.2.0": {
@@ -44,7 +46,7 @@
       "dependencies": [
         "@aws-crypto/util",
         "@aws-sdk/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-crypto/sha1-browser@5.2.0": {
@@ -55,7 +57,7 @@
         "@aws-sdk/types",
         "@aws-sdk/util-locate-window",
         "@smithy/util-utf8@2.3.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-crypto/sha256-browser@5.2.0": {
@@ -67,7 +69,7 @@
         "@aws-sdk/types",
         "@aws-sdk/util-locate-window",
         "@smithy/util-utf8@2.3.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-crypto/sha256-js@5.2.0": {
@@ -75,13 +77,13 @@
       "dependencies": [
         "@aws-crypto/util",
         "@aws-sdk/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-crypto/supports-web-crypto@5.2.0": {
       "integrity": "sha512-iAvUotm021kM33eCdNfwIN//F77/IADDSs58i+MDaOqFrVjZo9bAal0NK7HurRuWLLpF1iLX7gbWrjHjeo+YFg==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-crypto/util@5.2.0": {
@@ -89,7 +91,7 @@
       "dependencies": [
         "@aws-sdk/types",
         "@smithy/util-utf8@2.3.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/client-s3@3.721.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0___@aws-sdk+client-sts@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0___@aws-sdk+client-sso-oidc@3.721.0": {
@@ -152,7 +154,7 @@
         "@smithy/util-stream",
         "@smithy/util-utf8@3.0.0",
         "@smithy/util-waiter",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/client-sso-oidc@3.721.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0": {
@@ -197,7 +199,7 @@
         "@smithy/util-middleware",
         "@smithy/util-retry",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/client-sso@3.721.0": {
@@ -240,7 +242,7 @@
         "@smithy/util-middleware",
         "@smithy/util-retry",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/client-sts@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0": {
@@ -285,7 +287,7 @@
         "@smithy/util-middleware",
         "@smithy/util-retry",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/core@3.716.0": {
@@ -301,7 +303,7 @@
         "@smithy/types",
         "@smithy/util-middleware",
         "fast-xml-parser@4.4.1",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/credential-provider-env@3.716.0": {
@@ -311,7 +313,7 @@
         "@aws-sdk/types",
         "@smithy/property-provider",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/credential-provider-http@3.716.0": {
@@ -326,7 +328,7 @@
         "@smithy/smithy-client",
         "@smithy/types",
         "@smithy/util-stream",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/credential-provider-ini@3.721.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0___@aws-sdk+client-sts@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0___@aws-sdk+client-sso-oidc@3.721.0": {
@@ -344,7 +346,7 @@
         "@smithy/property-provider",
         "@smithy/shared-ini-file-loader",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/credential-provider-node@3.721.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0___@aws-sdk+client-sts@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0___@aws-sdk+client-sso-oidc@3.721.0": {
@@ -361,7 +363,7 @@
         "@smithy/property-provider",
         "@smithy/shared-ini-file-loader",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/credential-provider-process@3.716.0": {
@@ -372,7 +374,7 @@
         "@smithy/property-provider",
         "@smithy/shared-ini-file-loader",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/credential-provider-sso@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0___@aws-sdk+client-sso-oidc@3.721.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0___@aws-sdk+client-sts@3.721.0": {
@@ -385,7 +387,7 @@
         "@smithy/property-provider",
         "@smithy/shared-ini-file-loader",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/credential-provider-web-identity@3.716.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0___@aws-sdk+client-sts@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0___@aws-sdk+client-sso-oidc@3.721.0": {
@@ -396,7 +398,7 @@
         "@aws-sdk/types",
         "@smithy/property-provider",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-bucket-endpoint@3.721.0": {
@@ -408,7 +410,7 @@
         "@smithy/protocol-http",
         "@smithy/types",
         "@smithy/util-config-provider",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-expect-continue@3.714.0": {
@@ -417,7 +419,7 @@
         "@aws-sdk/types",
         "@smithy/protocol-http",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-flexible-checksums@3.717.0": {
@@ -435,7 +437,7 @@
         "@smithy/util-middleware",
         "@smithy/util-stream",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-host-header@3.714.0": {
@@ -444,7 +446,7 @@
         "@aws-sdk/types",
         "@smithy/protocol-http",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-location-constraint@3.714.0": {
@@ -452,7 +454,7 @@
       "dependencies": [
         "@aws-sdk/types",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-logger@3.714.0": {
@@ -460,7 +462,7 @@
       "dependencies": [
         "@aws-sdk/types",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-recursion-detection@3.714.0": {
@@ -469,7 +471,7 @@
         "@aws-sdk/types",
         "@smithy/protocol-http",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-sdk-s3@3.716.0": {
@@ -488,7 +490,7 @@
         "@smithy/util-middleware",
         "@smithy/util-stream",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-ssec@3.714.0": {
@@ -496,7 +498,7 @@
       "dependencies": [
         "@aws-sdk/types",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/middleware-user-agent@3.721.0": {
@@ -508,7 +510,7 @@
         "@smithy/core",
         "@smithy/protocol-http",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/region-config-resolver@3.714.0": {
@@ -519,7 +521,7 @@
         "@smithy/types",
         "@smithy/util-config-provider",
         "@smithy/util-middleware",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/s3-request-presigner@3.721.0": {
@@ -532,7 +534,7 @@
         "@smithy/protocol-http",
         "@smithy/smithy-client",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/signature-v4-multi-region@3.716.0": {
@@ -543,7 +545,7 @@
         "@smithy/protocol-http",
         "@smithy/signature-v4",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/token-providers@3.721.0_@aws-sdk+client-sso-oidc@3.721.0__@aws-sdk+client-sts@3.721.0___@aws-sdk+client-sso-oidc@3.721.0_@aws-sdk+client-sts@3.721.0__@aws-sdk+client-sso-oidc@3.721.0___@aws-sdk+client-sts@3.721.0": {
@@ -554,20 +556,20 @@
         "@smithy/property-provider",
         "@smithy/shared-ini-file-loader",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/types@3.714.0": {
       "integrity": "sha512-ZjpP2gYbSFlxxaUDa1Il5AVvfggvUPbjzzB/l3q0gIE5Thd6xKW+yzEpt2mLZ5s5UaYSABZbF94g8NUOF4CVGA==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/util-arn-parser@3.693.0": {
       "integrity": "sha512-WC8x6ca+NRrtpAH64rWu+ryDZI3HuLwlEr8EU6/dbC/pt+r/zC0PBoC15VEygUaBA+isppCikQpGyEDu0Yj7gQ==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/util-endpoints@3.714.0": {
@@ -576,7 +578,7 @@
         "@aws-sdk/types",
         "@smithy/types",
         "@smithy/util-endpoints",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/util-format-url@3.714.0": {
@@ -585,13 +587,13 @@
         "@aws-sdk/types",
         "@smithy/querystring-builder",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/util-locate-window@3.965.5": {
       "integrity": "sha512-WhlJNNINQB+9qtLtZJcpQdgZw3SCDCpXdUJP7cToGwHbCWCnRckGlc6Bx/OhWwIYFNAn+FIydY8SZ0QmVu3xTQ==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/util-user-agent-browser@3.714.0": {
@@ -600,7 +602,7 @@
         "@aws-sdk/types",
         "@smithy/types",
         "bowser",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/util-user-agent-node@3.721.0": {
@@ -610,14 +612,14 @@
         "@aws-sdk/types",
         "@smithy/node-config-provider",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@aws-sdk/xml-builder@3.709.0": {
       "integrity": "sha512-2GPCwlNxeHspoK/Mc8nbk9cBOkSpp3j2SJUQmFnyQK6V/pR6II2oPRyZkMomug1Rc10hqlBHByMecq4zhV2uUw==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@fastify/busboy@1.2.1": {
@@ -639,7 +641,7 @@
       "integrity": "sha512-OsNbEKyz9iLZSmMUhsl6+kCADzte00iisJIRUspnUqvDCX+RSGZOBIqekukv/jN177ovjApBQNFaxSYIDc/SyQ==",
       "dependencies": [
         "@firebase/util",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@firebase/database-compat@1.0.10": {
@@ -650,7 +652,7 @@
         "@firebase/database-types",
         "@firebase/logger",
         "@firebase/util",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@firebase/database-types@1.0.6": {
@@ -669,19 +671,19 @@
         "@firebase/logger",
         "@firebase/util",
         "faye-websocket",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@firebase/logger@0.4.3": {
       "integrity": "sha512-Th42bWJg18EF5bJwhRosn2M/eYxmbWCwXZr4hHX7ltO0SE3QLrpgiMKeRBR/NW7vJke7i0n3i8esbCW2s93qBw==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@firebase/util@1.10.1": {
       "integrity": "sha512-AIhFnCCjM8FmCqSNlNPTuOk3+gpHC1RkeNUBLtPbcqGYpN5MxI5q7Yby+rxycweOZOCboDzfIj8WyaY4tpQG/g==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@google-cloud/firestore@7.11.6": {
@@ -721,7 +723,7 @@
         "google-auth-library",
         "html-entities",
         "mime",
-        "p-limit",
+        "p-limit@3.1.0",
         "retry-request",
         "teeny-request",
         "uuid@8.3.2"
@@ -740,7 +742,7 @@
         "lodash.camelcase",
         "long",
         "protobufjs",
-        "yargs"
+        "yargs@17.7.2"
       ],
       "bin": true
     },
@@ -750,7 +752,7 @@
         "lodash.camelcase",
         "long",
         "protobufjs",
-        "yargs"
+        "yargs@17.7.2"
       ],
       "bin": true
     },
@@ -759,6 +761,18 @@
     },
     "@opentelemetry/api@1.9.0": {
       "integrity": "sha512-3giAOQvZiH5F9bMlMiv8+GSPMeqg0dbaeo58/0SlA9sxSqZhnUtxzX9/2FzyhS9sWQf5S0GJE0AKBrFqjpeYcg=="
+    },
+    "@pdf-lib/standard-fonts@1.0.0": {
+      "integrity": "sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA==",
+      "dependencies": [
+        "pako"
+      ]
+    },
+    "@pdf-lib/upng@1.0.1": {
+      "integrity": "sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ==",
+      "dependencies": [
+        "pako"
+      ]
     },
     "@protobufjs/aspromise@1.1.2": {
       "integrity": "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="
@@ -798,20 +812,20 @@
       "integrity": "sha512-yiW0WI30zj8ZKoSYNx90no7ugVn3khlyH/z5W8qtKBtVE6awRALbhSG+2SAHA1r6bO/6M9utxYKVZ3PCJ1rWxw==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/chunked-blob-reader-native@3.0.1": {
       "integrity": "sha512-VEYtPvh5rs/xlyqpm5NRnfYLZn+q0SRPELbvBV+C/G7IQ+ouTuo+NKKa3ShG5OaFR8NYVMXls9hPYLTvIKKDrQ==",
       "dependencies": [
         "@smithy/util-base64",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/chunked-blob-reader@4.0.0": {
       "integrity": "sha512-jSqRnZvkT4egkq/7b6/QRCNXmmYVcHwnJldqJ3IhVpQE2atObVJ137xmGeuGFhjFUr8gCEVAOKwSY79OvpbDaQ==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/config-resolver@3.0.13": {
@@ -821,7 +835,7 @@
         "@smithy/types",
         "@smithy/util-config-provider",
         "@smithy/util-middleware",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/core@2.5.7": {
@@ -834,7 +848,7 @@
         "@smithy/util-middleware",
         "@smithy/util-stream",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/credential-provider-imds@3.2.8": {
@@ -844,7 +858,7 @@
         "@smithy/property-provider",
         "@smithy/types",
         "@smithy/url-parser",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/eventstream-codec@3.1.10": {
@@ -853,7 +867,7 @@
         "@aws-crypto/crc32",
         "@smithy/types",
         "@smithy/util-hex-encoding",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/eventstream-serde-browser@3.0.14": {
@@ -861,14 +875,14 @@
       "dependencies": [
         "@smithy/eventstream-serde-universal",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/eventstream-serde-config-resolver@3.0.11": {
       "integrity": "sha512-P2pnEp4n75O+QHjyO7cbw/vsw5l93K/8EWyjNCAAybYwUmj3M+hjSQZ9P5TVdUgEG08ueMAP5R4FkuSkElZ5tQ==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/eventstream-serde-node@3.0.13": {
@@ -876,7 +890,7 @@
       "dependencies": [
         "@smithy/eventstream-serde-universal",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/eventstream-serde-universal@3.0.13": {
@@ -884,7 +898,7 @@
       "dependencies": [
         "@smithy/eventstream-codec",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/fetch-http-handler@4.1.3": {
@@ -894,7 +908,7 @@
         "@smithy/querystring-builder",
         "@smithy/types",
         "@smithy/util-base64",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/hash-blob-browser@3.1.10": {
@@ -903,7 +917,7 @@
         "@smithy/chunked-blob-reader",
         "@smithy/chunked-blob-reader-native",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/hash-node@3.0.11": {
@@ -912,7 +926,7 @@
         "@smithy/types",
         "@smithy/util-buffer-from@3.0.0",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/hash-stream-node@3.1.10": {
@@ -920,26 +934,26 @@
       "dependencies": [
         "@smithy/types",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/invalid-dependency@3.0.11": {
       "integrity": "sha512-NuQmVPEJjUX6c+UELyVz8kUx8Q539EDeNwbRyu4IIF8MeV7hUtq1FB3SHVyki2u++5XLMFqngeMKk7ccspnNyQ==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/is-array-buffer@2.2.0": {
       "integrity": "sha512-GGP3O9QFD24uGeAXYUjwSTXARoqpZykHadOmA8G5vfJPK0/DC67qa//0qvqrJzL1xc8WQWX7/yc7fwudjPHPhA==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/is-array-buffer@3.0.0": {
       "integrity": "sha512-+Fsu6Q6C4RSJiy81Y8eApjEB5gVtM+oFKTffg+jSuwtvomJJrhUJBu2zS8wjXSgH/g1MKEWrzyChTBe6clb5FQ==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/md5-js@3.0.11": {
@@ -947,7 +961,7 @@
       "dependencies": [
         "@smithy/types",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/middleware-content-length@3.0.13": {
@@ -955,7 +969,7 @@
       "dependencies": [
         "@smithy/protocol-http",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/middleware-endpoint@3.2.8": {
@@ -968,7 +982,7 @@
         "@smithy/types",
         "@smithy/url-parser",
         "@smithy/util-middleware",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/middleware-retry@3.0.34": {
@@ -981,7 +995,7 @@
         "@smithy/types",
         "@smithy/util-middleware",
         "@smithy/util-retry",
-        "tslib",
+        "tslib@2.8.1",
         "uuid@9.0.1"
       ]
     },
@@ -989,14 +1003,14 @@
       "integrity": "sha512-KzPAeySp/fOoQA82TpnwItvX8BBURecpx6ZMu75EZDkAcnPtO6vf7q4aH5QHs/F1s3/snQaSFbbUMcFFZ086Mw==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/middleware-stack@3.0.11": {
       "integrity": "sha512-1HGo9a6/ikgOMrTrWL/WiN9N8GSVYpuRQO5kjstAq4CvV59bjqnh7TbdXGQ4vxLD3xlSjfBjq5t1SOELePsLnA==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/node-config-provider@3.1.12": {
@@ -1005,7 +1019,7 @@
         "@smithy/property-provider",
         "@smithy/shared-ini-file-loader",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/node-http-handler@3.3.3": {
@@ -1015,21 +1029,21 @@
         "@smithy/protocol-http",
         "@smithy/querystring-builder",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/property-provider@3.1.11": {
       "integrity": "sha512-I/+TMc4XTQ3QAjXfOcUWbSS073oOEAxgx4aZy8jHaf8JQnRkq2SZWw8+PfDtBvLUjcGMdxl+YwtzWe6i5uhL/A==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/protocol-http@4.1.8": {
       "integrity": "sha512-hmgIAVyxw1LySOwkgMIUN0kjN8TG9Nc85LJeEmEE/cNEe2rkHDUWhnJf2gxcSRFLWsyqWsrZGw40ROjUogg+Iw==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/querystring-builder@3.0.11": {
@@ -1037,14 +1051,14 @@
       "dependencies": [
         "@smithy/types",
         "@smithy/util-uri-escape",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/querystring-parser@3.0.11": {
       "integrity": "sha512-Je3kFvCsFMnso1ilPwA7GtlbPaTixa3WwC+K21kmMZHsBEOZYQaqxcMqeFFoU7/slFjKDIpiiPydvdJm8Q/MCw==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/service-error-classification@3.0.11": {
@@ -1057,7 +1071,7 @@
       "integrity": "sha512-1xKSGI+U9KKdbG2qDvIR9dGrw3CNx+baqJfyr0igKEpjbHL5stsqAesYBzHChYHlelWtb87VnLWlhvfCz13H8Q==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/signature-v4@4.2.4": {
@@ -1070,7 +1084,7 @@
         "@smithy/util-middleware",
         "@smithy/util-uri-escape",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/smithy-client@3.7.0": {
@@ -1082,13 +1096,13 @@
         "@smithy/protocol-http",
         "@smithy/types",
         "@smithy/util-stream",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/types@3.7.2": {
       "integrity": "sha512-bNwBYYmN8Eh9RyjS1p2gW6MIhSO2rl7X9QeLM8iTdcGRP+eDiIWDt66c9IysCc22gefKszZv+ubV9qZc7hdESg==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/url-parser@3.0.11": {
@@ -1096,7 +1110,7 @@
       "dependencies": [
         "@smithy/querystring-parser",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-base64@3.0.0": {
@@ -1104,39 +1118,39 @@
       "dependencies": [
         "@smithy/util-buffer-from@3.0.0",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-body-length-browser@3.0.0": {
       "integrity": "sha512-cbjJs2A1mLYmqmyVl80uoLTJhAcfzMOyPgjwAYusWKMdLeNtzmMz9YxNl3/jRLoxSS3wkqkf0jwNdtXWtyEBaQ==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-body-length-node@3.0.0": {
       "integrity": "sha512-Tj7pZ4bUloNUP6PzwhN7K386tmSmEET9QtQg0TgdNOnxhZvCssHji+oZTUIuzxECRfG8rdm2PMw2WCFs6eIYkA==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-buffer-from@2.2.0": {
       "integrity": "sha512-IJdWBbTcMQ6DA0gdNhh/BwrLkDR+ADW5Kr1aZmd4k3DIF6ezMV4R2NIAmT08wQJ3yUK82thHWmC/TnK/wpMMIA==",
       "dependencies": [
         "@smithy/is-array-buffer@2.2.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-buffer-from@3.0.0": {
       "integrity": "sha512-aEOHCgq5RWFbP+UDPvPot26EJHjOC+bRgse5A8V3FSShqd5E5UN4qc7zkwsvJPPAVsf73QwYcHN1/gt/rtLwQA==",
       "dependencies": [
         "@smithy/is-array-buffer@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-config-provider@3.0.0": {
       "integrity": "sha512-pbjk4s0fwq3Di/ANL+rCvJMKM5bzAQdE5S/6RL5NXgMExFAi6UgQMPOm5yPaIWPpr+EOXKXRonJ3FoxKf4mCJQ==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-defaults-mode-browser@3.0.34": {
@@ -1146,7 +1160,7 @@
         "@smithy/smithy-client",
         "@smithy/types",
         "bowser",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-defaults-mode-node@3.0.34": {
@@ -1158,7 +1172,7 @@
         "@smithy/property-provider",
         "@smithy/smithy-client",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-endpoints@2.1.7": {
@@ -1166,20 +1180,20 @@
       "dependencies": [
         "@smithy/node-config-provider",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-hex-encoding@3.0.0": {
       "integrity": "sha512-eFndh1WEK5YMUYvy3lPlVmYY/fZcQE1D8oSf41Id2vCeIkKJXPcYDCZD+4+xViI6b1XSd7tE+s5AmXzz5ilabQ==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-middleware@3.0.11": {
       "integrity": "sha512-dWpyc1e1R6VoXrwLoLDd57U1z6CwNSdkM69Ie4+6uYh2GC7Vg51Qtan7ITzczuVpqezdDTKJGJB95fFvvjU/ow==",
       "dependencies": [
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-retry@3.0.11": {
@@ -1187,7 +1201,7 @@
       "dependencies": [
         "@smithy/service-error-classification",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-stream@3.3.4": {
@@ -1200,27 +1214,27 @@
         "@smithy/util-buffer-from@3.0.0",
         "@smithy/util-hex-encoding",
         "@smithy/util-utf8@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-uri-escape@3.0.0": {
       "integrity": "sha512-LqR7qYLgZTD7nWLBecUi4aqolw8Mhza9ArpNEQ881MJJIU2sE5iHCK6TdyqqzcDLy0OPe10IY4T8ctVdtynubg==",
       "dependencies": [
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-utf8@2.3.0": {
       "integrity": "sha512-R8Rdn8Hy72KKcebgLiv8jQcQkXoLMOGGv5uI1/k0l+snqkOzQ1R0ChUBCxWMlBsFMekWjq0wRudIweFs7sKT5A==",
       "dependencies": [
         "@smithy/util-buffer-from@2.2.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-utf8@3.0.0": {
       "integrity": "sha512-rUeT12bxFnplYDe815GXbq/oixEGHfRFFtcTF3YdDi/JaENIM6aSYYLJydG83UNzLXeRI5K8abYd/8Sp/QM0kA==",
       "dependencies": [
         "@smithy/util-buffer-from@3.0.0",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@smithy/util-waiter@3.2.0": {
@@ -1228,7 +1242,7 @@
       "dependencies": [
         "@smithy/abort-controller",
         "@smithy/types",
-        "tslib"
+        "tslib@2.8.1"
       ]
     },
     "@tootallnate/once@2.0.0": {
@@ -1323,12 +1337,23 @@
         "function-bind"
       ]
     },
+    "camelcase@5.3.1": {
+      "integrity": "sha512-L28STB170nwWS63UjtlEOE3dldQApaJXZkOI1uMFfzf3rRuPegHaHesyee+YxQ+W6SvRDQV6UrdOdRiR153wJg=="
+    },
+    "cliui@6.0.0": {
+      "integrity": "sha512-t6wbgtoCXvAzst7QgXxJYqPt0usEfbgQdftEPbLL/cvv6HPE5VgvqCuAIDR0NgU52ds6rFwqrgakNLrHEjCbrQ==",
+      "dependencies": [
+        "string-width",
+        "strip-ansi",
+        "wrap-ansi@6.2.0"
+      ]
+    },
     "cliui@8.0.1": {
       "integrity": "sha512-BSeNnyus75C4//NQ9gQt1/csTXyo/8Sb+afLAkzAptFuMsod9HFokGNudZpi/oQV73hnVK+sR+5PVRMd+Dr7YQ==",
       "dependencies": [
         "string-width",
         "strip-ansi",
-        "wrap-ansi"
+        "wrap-ansi@7.0.0"
       ]
     },
     "color-convert@2.0.1": {
@@ -1352,8 +1377,14 @@
         "ms"
       ]
     },
+    "decamelize@1.2.0": {
+      "integrity": "sha512-z2S+W9X73hAUUki+N+9Za2lBlun89zigOyGrsax+KUQ6wKW4ZoWpEYBkGhQjwAjjDCkWxhY0VKEhk8wzY7F5cA=="
+    },
     "delayed-stream@1.0.0": {
       "integrity": "sha512-ZySD7Nf91aLB0RxL4KGrKHBXl7Eds1DAmEdcoVawXnLD7SDhpNgtuII2aAkg7a7QS41jxPSZ17p4VdGnMHk3MQ=="
+    },
+    "dijkstrajs@1.0.3": {
+      "integrity": "sha512-qiSlmBq9+BCdCA/L46dw8Uy93mloxsPSbwnm5yrKn2vMPiy8KyAskTF6zuV/j5BMsmOGZDPs7KjU+mjb670kfA=="
     },
     "dunder-proto@1.0.1": {
       "integrity": "sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==",
@@ -1450,6 +1481,13 @@
     },
     "fflate@0.8.2": {
       "integrity": "sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A=="
+    },
+    "find-up@4.1.0": {
+      "integrity": "sha512-PpOwAdQ/YlXQ2vj8a3h8IipDuYRi3wceVQQGYWxNINccq40Anw7BlsEXCMbt1Zt+OLA6Fq9suIpIWD0OsnISlw==",
+      "dependencies": [
+        "locate-path",
+        "path-exists"
+      ]
     },
     "firebase-admin@12.0.0": {
       "integrity": "sha512-wBrrSSsKV++/+O8E7O/C7/wL0nbG/x4Xv4yatz/+sohaZ+LsnWtYUcrd3gZutO86hLpDex7xgyrkKbgulmtVyQ==",
@@ -1673,6 +1711,12 @@
     "limiter@1.1.5": {
       "integrity": "sha512-FWWMIEOxz3GwUI4Ts/IvgVy6LPvoMPgjMdQ185nN6psJyBJ4yOpzqm695/h5umdLJg2vW3GR5iG11MAkR2AzJA=="
     },
+    "locate-path@5.0.0": {
+      "integrity": "sha512-t7hw9pI+WvuwNJXwk5zVHpyhIqzg2qTlklJOf0mVxGSbe3Fp2VieZcduNYjaLDoy6p9uGpQEGWG87WpMKlNq8g==",
+      "dependencies": [
+        "p-locate"
+      ]
+    },
     "lodash.camelcase@4.3.0": {
       "integrity": "sha512-TwuEnCnxbc3rAvhf/LbG7tJUDzhqXyFnv3dtzLOPgCG/hODL7WFnsbwktkD7yUV0RrreP/l1PALq/YSg6VvjlA=="
     },
@@ -1753,14 +1797,47 @@
         "wrappy"
       ]
     },
+    "p-limit@2.3.0": {
+      "integrity": "sha512-//88mFWSJx8lxCzwdAABTJL2MyWB12+eIY7MDL2SqLmAkeKU9qxRvWuSyTjm3FUmpBEMuFfckAIqEaVGUDxb6w==",
+      "dependencies": [
+        "p-try"
+      ]
+    },
     "p-limit@3.1.0": {
       "integrity": "sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ==",
       "dependencies": [
         "yocto-queue"
       ]
     },
+    "p-locate@4.1.0": {
+      "integrity": "sha512-R79ZZ/0wAxKGu3oYMlz8jy/kbhsNrS7SKZ7PxEHBgJ5+F2mtFW2fK2cOtBh1cHYkQsbzFV7I+EoRKe6Yt0oK7A==",
+      "dependencies": [
+        "p-limit@2.3.0"
+      ]
+    },
+    "p-try@2.2.0": {
+      "integrity": "sha512-R4nPAVTAU0B9D35/Gk3uJf/7XYbQcyohSKdvAxIRSNghFl4e71hVoGnBNQz9cWaXxO2I10KTC+3jMdvvoKw6dQ=="
+    },
+    "pako@1.0.11": {
+      "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+    },
+    "path-exists@4.0.0": {
+      "integrity": "sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w=="
+    },
     "path-expression-matcher@1.1.3": {
       "integrity": "sha512-qdVgY8KXmVdJZRSS1JdEPOKPdTiEK/pi0RkcT2sw1RhXxohdujUlJFPuS1TSkevZ9vzd3ZlL7ULl1MHGTApKzQ=="
+    },
+    "pdf-lib@1.17.1": {
+      "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw==",
+      "dependencies": [
+        "@pdf-lib/standard-fonts",
+        "@pdf-lib/upng",
+        "pako",
+        "tslib@1.14.1"
+      ]
+    },
+    "pngjs@5.0.0": {
+      "integrity": "sha512-40QW5YalBNfQo5yRYmiw7Yz6TKKVr3h6970B2YE+3fQpsWcrbj1PzJgxeJ19DRQjhMbKPIuMY8rFaXc8moolVw=="
     },
     "proto3-json-serializer@2.0.2": {
       "integrity": "sha512-SAzp/O4Yh02jGdRc+uIrGoe87dkN/XtwxfZ4ZyafJHymd79ozp5VG5nyZ7ygqPM5+cpLDjjGnYFUkngonyDPOQ==",
@@ -1786,6 +1863,15 @@
       ],
       "scripts": true
     },
+    "qrcode@1.5.4": {
+      "integrity": "sha512-1ca71Zgiu6ORjHqFBDpnSMTR2ReToX4l1Au1VFLyVeBTFavzQnv5JxMFr3ukHVKpSrSA2MCk0lNJSykjUfz7Zg==",
+      "dependencies": [
+        "dijkstrajs",
+        "pngjs",
+        "yargs@15.4.1"
+      ],
+      "bin": true
+    },
     "readable-stream@3.6.2": {
       "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
       "dependencies": [
@@ -1796,6 +1882,9 @@
     },
     "require-directory@2.1.1": {
       "integrity": "sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q=="
+    },
+    "require-main-filename@2.0.0": {
+      "integrity": "sha512-NKN5kMDylKuldxYLSUfrbo5Tuzh4hd+2E8NPPX02mZtn1VuREQToYe/ZdlJy+J3uCpfaiGF05e7B8W0iXbQHmg=="
     },
     "retry-request@7.0.2": {
       "integrity": "sha512-dUOvLMJ0/JJYEn8NrpOaGNE7X3vpI5XlZS/u0ANjqtcZVKnIxP7IgCFwrKTxENw29emmwug53awKtaMm4i9g5w==",
@@ -1814,6 +1903,9 @@
     "semver@7.7.4": {
       "integrity": "sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==",
       "bin": true
+    },
+    "set-blocking@2.0.0": {
+      "integrity": "sha512-KiKBS8AnWGEyLzofFfmvKwpdPzqiy16LvQfK3yv/fVH7Bj13/wl3JSR1J+rfgRE9q7xUJK4qvgS8raSOeLUehw=="
     },
     "std@0.1.40": {
       "integrity": "sha512-wUf57hkDGCoVShrhPA8Q7lAg2Qosk+FaMlECmAsr1A4/rL2NRXFHQGBcgMUFKVkPEemJFW9gzjCQisRty14ohg=="
@@ -1872,6 +1964,9 @@
     "tr46@0.0.3": {
       "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw=="
     },
+    "tslib@1.14.1": {
+      "integrity": "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="
+    },
     "tslib@2.8.1": {
       "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="
     },
@@ -1883,10 +1978,12 @@
     },
     "uuid@8.3.2": {
       "integrity": "sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==",
+      "deprecated": true,
       "bin": true
     },
     "uuid@9.0.1": {
       "integrity": "sha512-b+1eJOlsR9K8HJpow9Ok3fiWOWSIcIzXodvv0rQjVoOVNpWMpxf1wZNpt4y9h10odCNrqnYp1OBzRktckBe3sA==",
+      "deprecated": true,
       "bin": true
     },
     "webidl-conversions@3.0.1": {
@@ -1910,6 +2007,17 @@
         "webidl-conversions"
       ]
     },
+    "which-module@2.0.1": {
+      "integrity": "sha512-iBdZ57RDvnOR9AGBhML2vFZf7h8vmBjhoaZqODJBFWHVtKkDmKuHai3cx5PgVMrX5YDNp27AofYbAwctSS+vhQ=="
+    },
+    "wrap-ansi@6.2.0": {
+      "integrity": "sha512-r6lPcBGxZXlIcymEu7InxDMhdW0KDxpLgoFLcguasxCaJ/SOIZwINatK9KY/tf+ZrlywOKU0UDj3ATXUBfxJXA==",
+      "dependencies": [
+        "ansi-styles",
+        "string-width",
+        "strip-ansi"
+      ]
+    },
     "wrap-ansi@7.0.0": {
       "integrity": "sha512-YVGIj2kamLSTxw6NsZjoBxfSwsn0ycdesmc4p+Q21c5zPuZ1pl+NfxVdxPtdHvmNVOQ6XSYG4AUtyt/Fi7D16Q==",
       "dependencies": [
@@ -1921,25 +2029,51 @@
     "wrappy@1.0.2": {
       "integrity": "sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ=="
     },
+    "y18n@4.0.3": {
+      "integrity": "sha512-JKhqTOwSrqNA1NY5lSztJ1GrBiUodLMmIZuLiDaMRJ+itFd+ABVE8XBjOvIWL+rSqNDC74LCSFmlb/U4UZ4hJQ=="
+    },
     "y18n@5.0.8": {
       "integrity": "sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA=="
     },
     "yallist@4.0.0": {
       "integrity": "sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A=="
     },
+    "yargs-parser@18.1.3": {
+      "integrity": "sha512-o50j0JeToy/4K6OZcaQmW6lyXXKhq7csREXcDwk2omFPJEwUNOVtJKvmDr9EI1fAJZUyZcRF7kxGBWmRXudrCQ==",
+      "dependencies": [
+        "camelcase",
+        "decamelize"
+      ]
+    },
     "yargs-parser@21.1.1": {
       "integrity": "sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw=="
+    },
+    "yargs@15.4.1": {
+      "integrity": "sha512-aePbxDmcYW++PaqBsJ+HYUFwCdv4LVvdnhBy78E57PIor8/OVvhMrADFFEDh8DHDFRv/O9i3lPhsENjO7QX0+A==",
+      "dependencies": [
+        "cliui@6.0.0",
+        "decamelize",
+        "find-up",
+        "get-caller-file",
+        "require-directory",
+        "require-main-filename",
+        "set-blocking",
+        "string-width",
+        "which-module",
+        "y18n@4.0.3",
+        "yargs-parser@18.1.3"
+      ]
     },
     "yargs@17.7.2": {
       "integrity": "sha512-7dSzzRQ++CKnNI/krKnYRV7JKKPUXMEh61soaHKg9mrWEhzFWhFnxPxGl+69cD1Ou63C13NUPCnmIcrvqCuM6w==",
       "dependencies": [
-        "cliui",
+        "cliui@8.0.1",
         "escalade",
         "get-caller-file",
         "require-directory",
         "string-width",
-        "y18n",
-        "yargs-parser"
+        "y18n@5.0.8",
+        "yargs-parser@21.1.1"
       ]
     },
     "yocto-queue@0.1.0": {
@@ -2718,6 +2852,8 @@
   "workspace": {
     "dependencies": [
       "npm:firebase-admin@12.0.0",
+      "npm:pdf-lib@1.17.1",
+      "npm:qrcode@1.5.4",
       "npm:std@~0.1.40"
     ]
   }

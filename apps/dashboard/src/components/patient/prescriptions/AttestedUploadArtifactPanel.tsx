@@ -4,7 +4,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { FileCheck2, Loader2, Printer } from "lucide-react";
+import { Download, FileCheck2, Loader2, Printer } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -206,6 +206,24 @@ export function AttestedUploadArtifactPanel({
                   <Printer className="mr-2 h-4 w-4" />
                   Print / save as PDF
                 </Button>
+                {artifactQuery.data.pdfDownloadUrl ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    data-testid="attested-artifact-download-pdf"
+                  >
+                    <a
+                      href={artifactQuery.data.pdfDownloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Download className="mr-2 h-4 w-4" />
+                      Download PDF
+                    </a>
+                  </Button>
+                ) : null}
               </div>
 
               <p className="text-xs text-muted-foreground break-all">

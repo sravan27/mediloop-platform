@@ -279,6 +279,7 @@ export interface ApiAttestedUploadArtifactView {
   };
   verificationUrl: string;
   qrPayload: string;
+  pdfDownloadUrl: string | null;
 }
 
 export async function getAttestedUploadArtifact(

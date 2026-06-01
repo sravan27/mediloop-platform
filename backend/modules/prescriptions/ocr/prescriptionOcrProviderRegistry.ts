@@ -1,3 +1,4 @@
+import { googleDocumentAiPrescriptionOcrProvider } from "./providers/googleDocumentAiPrescriptionOcrProvider.ts";
 import { googleVisionPrescriptionOcrProvider } from "./providers/googleVisionPrescriptionOcrProvider.ts";
 import { mockPrescriptionOcrProvider } from "./providers/mockPrescriptionOcrProvider.ts";
 import type {
@@ -14,6 +15,7 @@ const PROVIDERS: Partial<
 > = {
   mock: mockPrescriptionOcrProvider,
   google_vision: googleVisionPrescriptionOcrProvider,
+  google_document_ai: googleDocumentAiPrescriptionOcrProvider,
 };
 
 export function getPrescriptionOcrProvider(

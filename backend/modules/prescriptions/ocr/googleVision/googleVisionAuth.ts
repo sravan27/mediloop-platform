@@ -1,6 +1,7 @@
 import { create, getNumericDate } from "djwt";
 
-const VISION_SCOPE = "https://www.googleapis.com/auth/cloud-vision";
+export const GOOGLE_VISION_SCOPE = "https://www.googleapis.com/auth/cloud-vision";
+export const GOOGLE_DOCUMENT_AI_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 const TOKEN_AUDIENCE = "https://oauth2.googleapis.com/token";
 
 export type GoogleServiceAccountCredentials = {
@@ -9,7 +10,7 @@ export type GoogleServiceAccountCredentials = {
   token_uri?: string;
 };
 
-let cachedAccessToken: { token: string; expiresAtMs: number } | null = null;
+const cachedAccessTokens = new Map<string, { token: string; expiresAtMs: number }>();
 
 async function importPrivateKey(pem: string): Promise<CryptoKey> {
   const pemContents = pem
@@ -52,13 +53,13 @@ export async function loadGoogleServiceAccountCredentials(): Promise<
   }
 }
 
-export async function getGoogleVisionAccessToken(): Promise<string | null> {
-  const apiKey = getGoogleVisionApiKey();
-  if (apiKey) return null;
-
+export async function getGoogleCloudAccessToken(
+  scope: string,
+): Promise<string | null> {
   const now = Date.now();
-  if (cachedAccessToken && cachedAccessToken.expiresAtMs > now + 60_000) {
-    return cachedAccessToken.token;
+  const cached = cachedAccessTokens.get(scope);
+  if (cached && cached.expiresAtMs > now + 60_000) {
+    return cached.token;
   }
 
   const credentials = await loadGoogleServiceAccountCredentials();
@@ -69,7 +70,7 @@ export async function getGoogleVisionAccessToken(): Promise<string | null> {
     { alg: "RS256", typ: "JWT" },
     {
       iss: credentials.client_email,
-      scope: VISION_SCOPE,
+      scope,
       aud: TOKEN_AUDIENCE,
       exp: getNumericDate(3600),
       iat: getNumericDate(0),
@@ -97,14 +98,23 @@ export async function getGoogleVisionAccessToken(): Promise<string | null> {
     throw new Error("Google OAuth token exchange returned no access_token");
   }
 
-  cachedAccessToken = {
+  cachedAccessTokens.set(scope, {
     token: payload.access_token,
     expiresAtMs: now + (payload.expires_in ?? 3600) * 1000,
-  };
-  return cachedAccessToken.token;
+  });
+  return payload.access_token;
+}
+
+export async function getGoogleVisionAccessToken(): Promise<string | null> {
+  if (getGoogleVisionApiKey()) return null;
+  return getGoogleCloudAccessToken(GOOGLE_VISION_SCOPE);
+}
+
+export async function getGoogleDocumentAiAccessToken(): Promise<string | null> {
+  return getGoogleCloudAccessToken(GOOGLE_DOCUMENT_AI_SCOPE);
 }
 
 /** Test helper — reset cached OAuth token between tests. */
 export function resetGoogleVisionAuthCacheForTests(): void {
-  cachedAccessToken = null;
+  cachedAccessTokens.clear();
 }

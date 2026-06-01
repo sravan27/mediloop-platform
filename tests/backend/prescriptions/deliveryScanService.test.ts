@@ -31,6 +31,10 @@ import type {
 } from "../../../backend/modules/prescriptions/types/index.ts";
 import { generateDeliveryToken } from "../../../backend/modules/prescriptions/delivery/deliveryToken.ts";
 import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
+import {
+  activeDeliveryCourier,
+  activeDeliveryProviderProfile,
+} from "../../utils/prescriptionTestHelpers.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -48,7 +52,8 @@ const CALLER: DeliveryScanCaller = {
   ipAddress: "192.0.2.7",
   userAgent: "MlpScanner/1.0",
 };
-function fakePackage(overrides: Partial<Package> = {}): Package {
+
+function fakePackage(overrides: Partial<Package> = {}): Package {
   return {
     id: PACKAGE_ID,
     orderId: ORDER_ID,
@@ -216,6 +221,14 @@ function makeService(opts: {
     scanAttemptRepo,
     outbox,
     tx,
+    {
+      findById: (providerId: string) =>
+        Promise.resolve(activeDeliveryProviderProfile(providerId)),
+    },
+    {
+      findByProviderAndUser: (providerId: string, userId: string) =>
+        Promise.resolve(activeDeliveryCourier(providerId, userId)),
+    },
   );
   return { service, calls };
 }

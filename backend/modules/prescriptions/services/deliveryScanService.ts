@@ -73,7 +73,11 @@ import {
   withTransaction,
 } from "../../../shared/services/transaction.ts";
 import { deliveryCourierRepository } from "../repositories/deliveryCourierRepository.ts";
-import { deliveryProviderProfileRepository } from "../repositories/deliveryProviderProfileRepository.ts";
+import {
+  deliveryProviderProfileRepository,
+  type DeliveryProviderProfileRepository,
+} from "../repositories/deliveryProviderProfileRepository.ts";
+import type { DeliveryCourierRepository } from "../repositories/deliveryCourierRepository.ts";
 import type { Delivery } from "../types/delivery.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 
@@ -104,6 +108,14 @@ export class DeliveryScanService {
       deliveryScanAttemptRepository,
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
+    private readonly providerProfileRepo: Pick<
+      DeliveryProviderProfileRepository,
+      "findById"
+    > = deliveryProviderProfileRepository,
+    private readonly courierRepo: Pick<
+      DeliveryCourierRepository,
+      "findByProviderAndUser"
+    > = deliveryCourierRepository,
   ) {}
 
   async handleScan(
@@ -434,7 +446,7 @@ export class DeliveryScanService {
     caller: DeliveryScanCaller,
     intent: "pickup" | "deliver",
   ): Promise<void> {
-    const profile = await deliveryProviderProfileRepository.findById(
+    const profile = await this.providerProfileRepo.findById(
       caller.providerId,
     );
     if (!profile || profile.onboardingStatus === "suspended") {
@@ -480,7 +492,7 @@ export class DeliveryScanService {
           "Only the assigned courier may scan this delivery.",
         );
       }
-      const courier = await deliveryCourierRepository.findByProviderAndUser(
+      const courier = await this.courierRepo.findByProviderAndUser(
         caller.providerId,
         assignedCourier,
       );

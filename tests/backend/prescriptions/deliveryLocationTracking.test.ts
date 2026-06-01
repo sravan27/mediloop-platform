@@ -12,6 +12,7 @@ import {
   isDeliveryActiveForLocationTracking,
   validateCoordinates,
 } from "../../../backend/modules/prescriptions/services/deliveryLocationTrackingRules.ts";
+import { noopRecordAuditEvent } from "../../utils/prescriptionTestHelpers.ts";
 
 const PROVIDER_A = "11111111-1111-4111-8111-111111111111";
 const TENANT_A = "33333333-3333-4333-8333-333333333333";
@@ -20,7 +21,8 @@ const ORDER_ID = "55555555-5555-4555-8555-555555555555";
 const COURIER_USER = "99999999-9999-4999-8999-999999999999";
 const PATIENT_USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER_PATIENT = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
+
+function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
   const future = new Date(Date.now() + 7 * 86400000).toISOString();
   return {
     id: DELIVERY_ID,
@@ -153,6 +155,7 @@ function makeService(state: {
     governance as never,
     orderRepo as never,
     routeEstimates as never,
+    noopRecordAuditEvent,
   );
 }
 

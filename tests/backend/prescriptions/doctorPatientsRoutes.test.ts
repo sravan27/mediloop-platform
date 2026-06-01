@@ -19,7 +19,8 @@ interface CapturedQuery {
   sql: string;
   params: unknown[];
 }
-function stubPostgresQuery(
+
+function stubPostgresQuery(
   responder: (
     sql: string,
     params: unknown[],
@@ -175,11 +176,14 @@ Deno.test({
       assertEquals(row.patientReference, "1234567890123");
       assertEquals(row.email, "jane@example.com");
       assertEquals(Object.keys(row).sort(), [
+        "addressCountryCode",
         "ageYears",
         "dateOfBirth",
         "email",
         "fullName",
+        "healthcareCountryCode",
         "id",
+        "lastPrescriptionCountryCode",
         "patientReference",
       ]);
       assertEquals(queries.length, 1);

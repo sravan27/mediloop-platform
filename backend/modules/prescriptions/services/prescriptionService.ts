@@ -200,6 +200,12 @@ export class PrescriptionService {
     private readonly txRunner: WithTransactionFn = withTransaction,
     private readonly snapshotRepo: PrescriptionSnapshotRepository =
       new PrescriptionSnapshotRepository(),
+    private readonly enrichPrescriptions: typeof enrichPrescriptionsWithPartyDisplay =
+      enrichPrescriptionsWithPartyDisplay,
+    private readonly enrichPrescription: typeof enrichPrescriptionWithPartyDisplay =
+      enrichPrescriptionWithPartyDisplay,
+    private readonly hasPatientAccess: typeof prescriberHasPatientAccess =
+      prescriberHasPatientAccess,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -276,7 +282,7 @@ export class PrescriptionService {
       );
     }
 
-    const canPrescribeForPatient = await prescriberHasPatientAccess(
+    const canPrescribeForPatient = await this.hasPatientAccess(
       actor.userId,
       body.patientId,
       actor.tenantId,
@@ -1066,7 +1072,7 @@ export class PrescriptionService {
       })
       : null;
 
-    const enriched = await enrichPrescriptionsWithPartyDisplay(items);
+    const enriched = await this.enrichPrescriptions(items);
     return { items: enriched, nextCursor };
   }
 
@@ -1090,7 +1096,7 @@ export class PrescriptionService {
         "Prescription not found.",
       );
     }
-    return await enrichPrescriptionWithPartyDisplay(rx);
+    return await this.enrichPrescription(rx);
   }
 
   /**

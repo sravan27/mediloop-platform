@@ -40,6 +40,10 @@ import type {
   PrescriptionItem,
 } from "../../../backend/modules/prescriptions/types/index.ts";
 import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
+import {
+  emptyUserProfileHints,
+  passthroughEnrichPrescription,
+} from "../../utils/prescriptionTestHelpers.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -51,7 +55,8 @@ const OTHER_PHARMACY = "77777777-7777-4777-8777-777777777777";
 const INBOX_ID = "99999999-9999-4999-8999-999999999999";
 const PHARMACIST_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PHARMACIST_MEMBERSHIP = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -306,6 +311,9 @@ function makeService(opts: {
     outbox,
     auditFn as never,
     txRunner,
+    undefined,
+    emptyUserProfileHints,
+    passthroughEnrichPrescription,
   );
   return { service, calls };
 }

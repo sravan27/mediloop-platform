@@ -105,6 +105,10 @@ export class PharmacyInboxService {
     private readonly txRunner: WithTransactionFn = withTransaction,
     private readonly documentTrustService: PrescriptionDocumentPharmacyService =
       prescriptionDocumentPharmacyService,
+    private readonly lookupProfileHints: typeof lookupUserProfileHints =
+      lookupUserProfileHints,
+    private readonly enrichPrescription: typeof enrichPrescriptionWithPartyDisplay =
+      enrichPrescriptionWithPartyDisplay,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -138,7 +142,7 @@ export class PharmacyInboxService {
         ),
       ),
     ];
-    const patientHints = await lookupUserProfileHints(patientIds);
+    const patientHints = await this.lookupProfileHints(patientIds);
     return {
       items: enriched.map((row) => ({
         ...row,
@@ -204,7 +208,7 @@ export class PharmacyInboxService {
 
     const allItems = await this.prescriptionRepo.listItems(prescription.id);
     const items = await this.filterItemsForTransferInbox(inbox, allItems);
-    const enrichedPrescription = await enrichPrescriptionWithPartyDisplay(
+    const enrichedPrescription = await this.enrichPrescription(
       prescription,
     );
     return { inbox, prescription: enrichedPrescription, items };

@@ -5,7 +5,8 @@ import { postgresService } from "../../../backend/shared/services/postgresServic
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 type CapturedQuery = { sql: string; params: unknown[] };
-function stubPostgresQuery(
+
+function stubPostgresQuery(
   responder: (sql: string, params: unknown[]) => { rows: Record<string, unknown>[] },
 ): { captured: CapturedQuery[]; restore: () => void } {
   const captured: CapturedQuery[] = [];
@@ -118,11 +119,12 @@ Deno.test({
       assertEquals(call.sql.includes("professional_tenant_id"), true);
       assertEquals(call.sql.includes("created_by_membership_id"), true);
       assertEquals(call.params[0], "FR");
-      assertEquals(call.params[1], "patient-uuid-1");
-      assertEquals(call.params[2], null); // animal_id
-      assertEquals(call.params[3], "doc-uuid-1");
-      assertEquals(call.params[4], "tenant-uuid-1"); // professional_tenant_id
-      assertEquals(call.params[5], "membership-uuid-1"); // created_by_membership_id
+      assertEquals(call.params[1], "FR");
+      assertEquals(call.params[2], "patient-uuid-1");
+      assertEquals(call.params[3], null); // animal_id
+      assertEquals(call.params[4], "doc-uuid-1");
+      assertEquals(call.params[5], "tenant-uuid-1"); // professional_tenant_id
+      assertEquals(call.params[6], "membership-uuid-1"); // created_by_membership_id
     } finally {
       stub.restore();
     }
@@ -149,7 +151,7 @@ Deno.test({
       });
 
       assertEquals(result.animalId, "pet-uuid-1");
-      assertEquals(stub.captured[0].params[2], "pet-uuid-1");
+      assertEquals(stub.captured[0].params[3], "pet-uuid-1");
     } finally {
       stub.restore();
     }

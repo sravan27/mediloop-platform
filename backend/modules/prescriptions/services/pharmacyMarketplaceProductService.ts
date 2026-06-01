@@ -28,7 +28,10 @@ import type {
   UpsertPharmacyMarketplaceListingBody,
 } from "../types/pharmacyMarketplaceProduct.ts";
 import type { ProductRegulationType } from "../../supplier/types/b2bSupplierProduct.ts";
-import { canPublishStockItemToMarketplace } from "../compliance/pharmacyMarketplacePublishGuard.ts";
+import {
+  canPublishStockItemToMarketplace,
+  type MarketplacePublishGuardResult,
+} from "../compliance/pharmacyMarketplacePublishGuard.ts";
 import { PrescriptionServiceError } from "./errors.ts";
 import { PharmacyMarketplaceEntitlementService } from "./pharmacyMarketplaceEntitlementService.ts";
 import type { PrescriptionActor } from "./prescriptionService.ts";
@@ -58,6 +61,10 @@ export class PharmacyMarketplaceProductService {
     private readonly repo: PharmacyMarketplaceListingRepository =
       new PharmacyMarketplaceListingRepository(),
     private readonly entitlementService = new PharmacyMarketplaceEntitlementService(),
+    private readonly publishGuard: (
+      stockItemId: string,
+      pharmacyTenantId?: string,
+    ) => Promise<MarketplacePublishGuardResult> = canPublishStockItemToMarketplace,
   ) {}
 
   async list(
@@ -154,7 +161,7 @@ export class PharmacyMarketplaceProductService {
 
     if (isPubliclyVisible) {
       await this.entitlementService.assertPublishingEnabled(actor.tenantId);
-      const guard = await canPublishStockItemToMarketplace(id, actor.tenantId);
+      const guard = await this.publishGuard(id, actor.tenantId);
       if (!guard.allowed) {
         throw PrescriptionServiceError.badRequest(
           "marketplace_publish_compliance_blocked",

@@ -351,6 +351,7 @@ function makeService(opts: {
 
   const documentTrustService = {
     buildTrustPanelForInbox: () => Promise.resolve(null),
+    buildTrustSummaryForInbox: () => Promise.resolve(null),
   } as unknown as ConstructorParameters<typeof PharmacyPreparationService>[5];
 
   const outbox = {

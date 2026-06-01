@@ -5,6 +5,7 @@ import { ArrowLeft, FileUp, Upload } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,14 +33,33 @@ import {
   type ApiPrescriptionOcrResult,
 } from "@/services/prescriptionDocumentsApi";
 import { toast } from "@/components/ui/use-toast";
+import {
+  OCR_REUPLOAD_TIPS,
+  ocrConfidenceBadgeLabel,
+  ocrConfidenceLevel,
+  ocrHasPrescriberHints,
+  ocrNeedsEmailVerification,
+} from "@/lib/prescriptions/prescriptionOcrDisplay";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
-function ocrHasPrescriberHints(result: ApiPrescriptionOcrResult | null): boolean {
-  return Boolean(
-    result?.extractedDoctorEmail ||
-      result?.extractedDoctorName ||
-      result?.extractedRpps,
+function OcrReuploadGuidance() {
+  return (
+    <div
+      className="rounded-md border border-dashed bg-muted/30 p-3 text-muted-foreground"
+      data-testid="ocr-reupload-guidance"
+    >
+      <p className="font-medium text-foreground">Tips for a clearer scan</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5">
+        {OCR_REUPLOAD_TIPS.map((tip) => (
+          <li key={tip}>{tip}</li>
+        ))}
+      </ul>
+      <p className="mt-2">
+        Upload a new file from your uploads list, or enter the doctor&apos;s email
+        below to continue.
+      </p>
+    </div>
   );
 }
 
@@ -55,6 +75,10 @@ function OcrAnalysisSummary({
   }
 
   const hasHints = ocrHasPrescriberHints(ocrResult);
+  const needsEmailVerification = ocrNeedsEmailVerification(ocrResult);
+  const confidenceLevel = needsEmailVerification
+    ? ocrConfidenceLevel(ocrResult)
+    : null;
 
   return (
     <Card data-testid="ocr-analysis-summary">
@@ -86,6 +110,15 @@ function OcrAnalysisSummary({
               We found the following details on your scan. Confirm or correct them
               before requesting doctor attestation.
             </p>
+            {needsEmailVerification ? (
+              <Badge
+                variant="outline"
+                className="border-amber-300 bg-amber-50 text-amber-900"
+                data-testid="ocr-confidence-badge"
+              >
+                {ocrConfidenceBadgeLabel(confidenceLevel ?? "low")}
+              </Badge>
+            ) : null}
             {ocrResult?.extractedDoctorName ? (
               <p>
                 <span className="text-muted-foreground">Doctor: </span>
@@ -106,11 +139,13 @@ function OcrAnalysisSummary({
             ) : null}
           </>
         ) : (
-          <p className="text-muted-foreground">
-            Analysis finished, but we could not read a prescriber email from this
-            scan. That is common for handwritten, faded, or low-quality photos.
-            Enter the doctor&apos;s email below or continue without attestation.
-          </p>
+          <>
+            <p className="text-muted-foreground">
+              Analysis finished, but we could not read a prescriber email from this
+              scan. That is common for handwritten, faded, or low-quality photos.
+            </p>
+            <OcrReuploadGuidance />
+          </>
         )}
       </CardContent>
     </Card>
@@ -594,6 +629,7 @@ function DocumentDetail({
             trustStatus={document.trustStatus}
             ocrStatus={document.ocrStatus}
             ocrHasPrescriberHints={ocrHasPrescriberHints(ocrResult)}
+            ocrNeedsEmailVerification={ocrNeedsEmailVerification(ocrResult)}
           />
         </CardContent>
       </Card>

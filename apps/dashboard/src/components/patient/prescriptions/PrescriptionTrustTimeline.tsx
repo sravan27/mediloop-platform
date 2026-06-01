@@ -69,6 +69,7 @@ function stepReached(
 function ocrStepDescription(
   ocrStatus: string,
   ocrHasPrescriberHints?: boolean,
+  ocrNeedsEmailVerification?: boolean,
 ): string {
   if (ocrStatus === "PENDING" || ocrStatus === "PROCESSING") {
     return "Reading printed text and handwriting when available.";
@@ -79,8 +80,11 @@ function ocrStepDescription(
   if (ocrStatus === "SKIPPED") {
     return "Automatic reading was not run for this upload.";
   }
+  if (ocrStatus === "COMPLETED" && ocrNeedsEmailVerification) {
+    return "We found a possible prescriber email — please verify it before attestation.";
+  }
   if (ocrStatus === "COMPLETED" && ocrHasPrescriberHints === false) {
-    return "Analysis finished, but no prescriber email was found on this scan.";
+    return "Analysis finished, but no prescriber email was found. Consider retaking the photo in good light.";
   }
   return (
     TRUST_STEPS.find((step) => step.key === "OCR")?.description ??
@@ -92,10 +96,12 @@ export function PrescriptionTrustTimeline({
   trustStatus,
   ocrStatus,
   ocrHasPrescriberHints,
+  ocrNeedsEmailVerification,
 }: {
   trustStatus: PrescriptionTrustStatus;
   ocrStatus: string;
   ocrHasPrescriberHints?: boolean;
+  ocrNeedsEmailVerification?: boolean;
 }) {
   return (
     <ol
@@ -112,7 +118,11 @@ export function PrescriptionTrustTimeline({
         const Icon = done ? CheckCircle2 : inProgress ? Loader2 : Circle;
         const description =
           step.key === "OCR"
-            ? ocrStepDescription(ocrStatus, ocrHasPrescriberHints)
+            ? ocrStepDescription(
+                ocrStatus,
+                ocrHasPrescriberHints,
+                ocrNeedsEmailVerification,
+              )
             : step.description;
         return (
           <li key={step.key} className="flex items-start gap-3 text-left">

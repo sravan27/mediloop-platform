@@ -15,6 +15,7 @@
 | `FAILED` | Analysis could not finish | Exception, missing migration 124, or storage fetch failure |
 | `COMPLETED` + no email | Analysis finished, no email found | OCR ran; no prescriber patterns (common for JPEG/PNG scans) |
 | `COMPLETED` + email | Suggested prescriber from scan | Extraction + optional directory lookup |
+| `SKIPPED` | Automatic reading not run | Patient opted out of third-party OCR (`auth.users.allow_third_party_ocr = false`) |
 
 ---
 
@@ -81,9 +82,9 @@ When `PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1` and Document AI is configu
 ### Failure & privacy
 
 - API errors → `ocr_status=FAILED`, trust event `PRESCRIPTION_DOCUMENT_OCR_FAILED`.
-- Low confidence with partial email → store in `confidence` JSON; UI shows “verify this email”.
-- Do not send image to third party when patient has opted out (future preference flag).
-- Audit log: provider id, processing duration, confidence scores — not full OCR text in audit.
+- Low confidence with partial email → store in `confidence` JSON; UI shows “verify this email” badge (`PatientUploadedPrescriptionsView`).
+- Do not send image to third party when patient has opted out (`auth.users.allow_third_party_ocr`, migration 128, PR #187).
+- Audit log: provider id, processing duration, confidence scores — not full OCR text in audit (future PR).
 
 ### Tests
 
@@ -94,9 +95,10 @@ When `PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1` and Document AI is configu
 ### UI (minimal changes)
 
 - Replace “OCR n'a pas abouti” vs “Aucun email extrait” with clearer copy:
-  - Failed: “Automatic reading failed — enter doctor email manually.”
-  - Empty: “We couldn't read prescriber details from this photo — enter email manually.”
-- Optional: show confidence badge when partial extraction.
+  - Failed: “Automatic reading failed — enter doctor email manually.” — **done** (#183)
+  - Empty: “We couldn't read prescriber details from this photo — enter email manually.” — **done** (#183)
+- Optional: show confidence badge when partial extraction — **done** (OCR-G)
+- Re-upload guidance on empty extraction — **done** (OCR-G)
 
 ### Estimated PR split
 
@@ -106,6 +108,17 @@ When `PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1` and Document AI is configu
 | OCR-B | Google Vision printed-text adapter + env config — **done** (`googleVisionPrescriptionOcrProvider`) |
 | OCR-C | Handwriting / Document AI fallback + confidence thresholds — **done** (`googleDocumentAiPrescriptionOcrProvider`, fallback in `googleVisionPrescriptionOcrProvider`) |
 | OCR-D | UAT samples, diagnostic script docs, preference / retention review — **done** (`prescription-ocr-uat-runbook.md`, upgraded diagnose script) |
+| OCR-E | Patient opt-out (`allow_third_party_ocr`), raw-text retention guard — **done** (#186–#187) |
+| OCR-F | Skip-path service tests + runbook opt-out checks — **done** (#188) |
+| OCR-G | Patient UI polish (confidence badge, re-upload guidance, doc sync) — **this PR** |
+
+---
+
+## Next (post-OCR track)
+
+- **Attested digital artifact:** after doctor attests uploaded paper, generate a structured readable prescription artifact with QR/barcode and professional ID from LuxTrust/Docaposte flow (design PR first).
+- **OCR observability:** enrich trust events with processing duration + confidence metadata.
+- **Regression fixtures:** water-damaged sample images marked `@slow`.
 
 ---
 
@@ -115,4 +128,4 @@ Even production OCR is **best-effort** on faded ink, smudges, and handwriting. R
 
 - Patient manual email entry (already supported).
 - Pharmacy professional verification (by design).
-- Optional re-upload guidance in UI (“retake photo in good light, flat surface”).
+- Re-upload guidance in UI (“retake photo in good light, flat surface”) — **done** (OCR-G).

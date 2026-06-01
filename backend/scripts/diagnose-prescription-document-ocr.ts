@@ -6,13 +6,14 @@
  * Usage:
  *   cd backend && deno run -A scripts/diagnose-prescription-document-ocr.ts <document-uuid>
  *   cd backend && deno run -A scripts/diagnose-prescription-document-ocr.ts --latest-for-patient <patient-uuid>
- *
- * Prints whether OCR failed, completed with no extraction, or completed with hints.
+ *   cd backend && deno run -A scripts/diagnose-prescription-document-ocr.ts --json <document-uuid>
  */
 
 Deno.env.set("MEDILOOP_IGNORE_TEST_DATABASE_URL", "1");
 
-const { postgresService } = await import("../shared/services/postgresService.ts");
+import { isDocumentAiConfigured, isPrescriptionOcrHandwritingFallbackEnabled } from "../modules/prescriptions/ocr/googleDocumentAi/googleDocumentAiConfig.ts";
+import { diagnoseOcrOutcome } from "../modules/prescriptions/ocr/prescriptionOcrDiagnosis.ts";
+import { postgresService } from "../shared/services/postgresService.ts";
 
 function maskHost(url: string): string {
   try {
@@ -23,7 +24,17 @@ function maskHost(url: string): string {
   }
 }
 
-async function diagnoseDocument(documentId: string): Promise<void> {
+type DiagnoseRow = {
+  id: string;
+  patient_id: string;
+  ocr_status: string;
+  trust_status: string;
+  mime_type: string;
+  original_file_key: string | null;
+  original_file_url: string | null;
+};
+
+async function diagnoseDocument(documentId: string, asJson = false): Promise<void> {
   const docResult = await postgresService.query(
     `SELECT id, patient_id, ocr_status, trust_status, mime_type, original_file_key,
             original_file_url, created_at, updated_at
@@ -31,7 +42,7 @@ async function diagnoseDocument(documentId: string): Promise<void> {
      WHERE id = $1::uuid`,
     [documentId],
   );
-  const doc = docResult.rows[0] as Record<string, unknown> | undefined;
+  const doc = docResult.rows[0] as DiagnoseRow | undefined;
   if (!doc) {
     console.error(`Document not found: ${documentId}`);
     Deno.exit(1);
@@ -56,21 +67,43 @@ async function diagnoseDocument(documentId: string): Promise<void> {
   );
 
   const ocrStatus = String(doc.ocr_status ?? "");
-  const hasEmail = Boolean(ocr?.extracted_doctor_email);
-  const hasName = Boolean(ocr?.extracted_doctor_name);
+  const diagnosis = diagnoseOcrOutcome({
+    ocrStatus,
+    extractedDoctorEmail: (ocr?.extracted_doctor_email as string | null) ?? null,
+    extractedDoctorName: (ocr?.extracted_doctor_name as string | null) ?? null,
+    extractedRpps: (ocr?.extracted_rpps as string | null) ?? null,
+    errorMessage: (ocr?.error_message as string | null) ?? null,
+  });
+  const provider = String(ocr?.provider ?? "(none)");
+  const fallbackEnabled = isPrescriptionOcrHandwritingFallbackEnabled();
+  const documentAiConfigured = isDocumentAiConfigured();
 
-  let outcome: string;
-  if (ocrStatus === "FAILED") {
-    outcome = "FAILED — OCR job errored (see error_message / trust events)";
-  } else if (ocrStatus === "PENDING" || ocrStatus === "PROCESSING") {
-    outcome = "IN PROGRESS — wait or restart backend if stuck";
-  } else if (ocrStatus === "COMPLETED" && !hasEmail && !hasName) {
-    outcome =
-      "COMPLETED BUT EMPTY — mock OCR ran but found no email/RPPS (expected for photo scans)";
-  } else if (ocrStatus === "COMPLETED") {
-    outcome = "COMPLETED WITH EXTRACTION — prescriber hints available";
-  } else {
-    outcome = `UNKNOWN STATUS (${ocrStatus})`;
+  if (asJson) {
+    console.log(JSON.stringify({
+      document: {
+        id: doc.id,
+        patientId: doc.patient_id,
+        ocrStatus,
+        trustStatus: doc.trust_status,
+        mimeType: doc.mime_type,
+        storageKey: doc.original_file_key,
+      },
+      ocr: {
+        provider,
+        status: ocr?.status ?? null,
+        extractedDoctorEmail: ocr?.extracted_doctor_email ?? null,
+        extractedDoctorName: ocr?.extracted_doctor_name ?? null,
+        extractedRpps: ocr?.extracted_rpps ?? null,
+        errorMessage: ocr?.error_message ?? null,
+      },
+      diagnosis,
+      config: {
+        fallbackEnabled,
+        documentAiConfigured,
+      },
+      trustEvents: events.rows,
+    }, null, 2));
+    return;
   }
 
   console.log("\n=== Prescription upload OCR diagnosis ===\n");
@@ -83,7 +116,8 @@ async function diagnoseDocument(documentId: string): Promise<void> {
   console.log(
     `Storage URL:     ${doc.original_file_url ? maskHost(String(doc.original_file_url)) : "(none)"}`,
   );
-  console.log(`\nOutcome:         ${outcome}`);
+  console.log(`\nDiagnosis:       ${diagnosis.code}`);
+  console.log(`Summary:         ${diagnosis.summary}`);
 
   if (ocr) {
     console.log("\n--- OCR result row ---");
@@ -107,7 +141,15 @@ async function diagnoseDocument(documentId: string): Promise<void> {
     }
   }
 
-  console.log("\n--- OCR providers ---");
+  console.log("\n--- Recommended actions ---");
+  for (const action of diagnosis.recommendedActions) {
+    console.log(`- ${action}`);
+  }
+
+  console.log("\n--- OCR providers / config ---");
+  console.log(`Provider row:    ${provider}`);
+  console.log(`Fallback flag:   ${fallbackEnabled ? "enabled" : "disabled"}`);
+  console.log(`DocAI config:    ${documentAiConfigured ? "configured" : "missing"}`);
   console.log(
     "Default: PRESCRIPTION_OCR_PROVIDER=mock (dev). Production image OCR: google_vision.",
   );
@@ -119,15 +161,18 @@ async function diagnoseDocument(documentId: string): Promise<void> {
   );
 }
 
-const arg = Deno.args[0];
-const arg2 = Deno.args[1];
+const args = [...Deno.args];
+const asJson = args.includes("--json");
+const filtered = args.filter((a) => a !== "--json");
+const arg = filtered[0];
+const arg2 = filtered[1];
 
 if (!arg) {
   console.error(
-    "Usage: deno run -A scripts/diagnose-prescription-document-ocr.ts <document-uuid>",
+    "Usage: deno run -A scripts/diagnose-prescription-document-ocr.ts [--json] <document-uuid>",
   );
   console.error(
-    "   or: deno run -A scripts/diagnose-prescription-document-ocr.ts --latest-for-patient <patient-uuid>",
+    "   or: deno run -A scripts/diagnose-prescription-document-ocr.ts [--json] --latest-for-patient <patient-uuid>",
   );
   Deno.exit(1);
 }
@@ -145,7 +190,7 @@ if (arg === "--latest-for-patient" && arg2) {
     console.error(`No uploads found for patient ${arg2}`);
     Deno.exit(1);
   }
-  await diagnoseDocument(String(id));
+  await diagnoseDocument(String(id), asJson);
 } else {
-  await diagnoseDocument(arg);
+  await diagnoseDocument(arg, asJson);
 }

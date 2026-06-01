@@ -2,7 +2,8 @@
 
 **Current state (PR #170):** `mockPrescriptionOcrProvider` — UTF-8 scan of file bytes + regex for email/RPPS/`Dr.` lines. Works for dev mock env vars and text-based PDFs only. **Does not read scanned images or handwriting.**
 
-**Diagnostic script:** `backend/scripts/diagnose-prescription-document-ocr.ts`
+**Diagnostic script:** `backend/scripts/diagnose-prescription-document-ocr.ts` (`--json` supported)  
+**UAT runbook:** `docs/operations/prescription-ocr-uat-runbook.md`
 
 ---
 
@@ -103,7 +104,7 @@ When `PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1` and Document AI is configu
 | OCR-A | `PrescriptionOcrProvider` interface + factory; wire into `prescriptionDocumentOcrService` — **done** (`backend/modules/prescriptions/ocr/`) |
 | OCR-B | Google Vision printed-text adapter + env config — **done** (`googleVisionPrescriptionOcrProvider`) |
 | OCR-C | Handwriting / Document AI fallback + confidence thresholds — **done** (`googleDocumentAiPrescriptionOcrProvider`, fallback in `googleVisionPrescriptionOcrProvider`) |
-| OCR-D | UAT samples, diagnostic script docs, preference / retention review |
+| OCR-D | UAT samples, diagnostic script docs, preference / retention review — **done** (`prescription-ocr-uat-runbook.md`, upgraded diagnose script) |
 
 ---
 

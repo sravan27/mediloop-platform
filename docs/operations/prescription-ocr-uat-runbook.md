@@ -39,6 +39,8 @@ Use at least one sample per row:
    Expected: `COMPLETED_EMPTY` (not a technical failure).
 4. **Induced technical failure** (misconfigured credentials / storage issue)  
    Expected: `FAILED`.
+5. **Patient opt-out preference enabled** (`allow_third_party_ocr=false`)  
+   Expected: `SKIPPED` with trust event `PRESCRIPTION_DOCUMENT_OCR_SKIPPED_BY_PREFERENCE`.
 
 ## Diagnostic script
 
@@ -66,6 +68,7 @@ deno run -A scripts/diagnose-prescription-document-ocr.ts --latest-for-patient <
 ## Acceptance checks
 
 - The diagnosis code matches UI copy (`FAILED`, `IN_PROGRESS`, `COMPLETED_EMPTY`, `COMPLETED_WITH_EXTRACTION`, `SKIPPED`).
+- For `SKIPPED`, confirm the reason is patient preference (not provider failure).
 - `FAILED` always offers a manual doctor-email continuation path.
 - `COMPLETED_EMPTY` is treated as normal for poor-quality scans (no false “system failure” messaging).
 - Trust events include OCR event rows when processing has run.

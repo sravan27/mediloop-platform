@@ -210,6 +210,88 @@ export async function completePrescriptionDocumentUpload(input: {
   return body.document;
 }
 
+export type AttestedUploadContentSource =
+  | "linked_e_prescription"
+  | "ocr_hints_only"
+  | "attestation_metadata_only";
+
+export type AttestedUploadProfessionalIdType =
+  | "RPPS"
+  | "LU_PROFESSIONAL_ID"
+  | "OTHER";
+
+export type AttestedUploadSnapshotV1 = {
+  schemaVersion: 1;
+  documentId: string;
+  attestationId: string;
+  attestedAt: string;
+  patient: { displayName: string | null };
+  prescriber: {
+    displayName: string | null;
+    email: string;
+    professionalId: string | null;
+    professionalIdType: AttestedUploadProfessionalIdType | null;
+  };
+  trust: {
+    provider: string;
+    signingLevel: string;
+    providerVerificationId: string | null;
+    providerSignedAt: string | null;
+  };
+  originalDocument: {
+    sha256: string;
+    mimeType: string;
+  };
+  clinical?: {
+    prescriptionId: string;
+    signedSnapshotId: string;
+    items: Array<{
+      medicationDisplay: string;
+      dosageSummary: string | null;
+      quantity: string | null;
+    }>;
+    jurisdiction: string;
+    signedAt: string;
+  };
+  documentVerification: {
+    uploadReference: string;
+    verificationReference: string;
+    verificationPath: string;
+    qrPayloadVersion: number;
+    barcodePayloadVersion: number;
+    prescriptionBarcodePayload: string | null;
+    professionalIdBarcodePayload: string | null;
+  };
+};
+
+export interface ApiAttestedUploadArtifactView {
+  artifact: {
+    id: string;
+    prescriptionDocumentId: string;
+    attestationId: string;
+    contentSource: AttestedUploadContentSource;
+    status: string;
+    snapshotHash: string;
+    verificationReference: string;
+    verificationPath: string;
+    snapshot: AttestedUploadSnapshotV1;
+    createdAt: string;
+  };
+  verificationUrl: string;
+  qrPayload: string;
+}
+
+export async function getAttestedUploadArtifact(
+  documentId: string,
+): Promise<ApiAttestedUploadArtifactView> {
+  return await fetchJson(
+    `${MEDILOOP_API_BASE}/api/prescriptions/documents/${
+      encodeURIComponent(documentId)
+    }/attested-artifact`,
+    { method: "GET" },
+  );
+}
+
 export async function linkPrescriptionDocument(
   documentId: string,
   prescriptionId: string,

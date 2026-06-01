@@ -10,6 +10,7 @@ import { FileUp, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AttestedUploadArtifactPanel } from "@/components/patient/prescriptions/AttestedUploadArtifactPanel";
 import {
   PrescriptionTrustStatusBadge,
   PrescriptionTrustTimeline,
@@ -158,6 +159,16 @@ export function PrescriptionUploadTrustPharmacyPanel({
               View original upload
             </a>
           </Button>
+        ) : null}
+
+        {trust.doctorAttestation?.status === "attested" ||
+        trust.trustStatus === "DOCTOR_ATTESTED" ||
+        trust.trustStatus === "PHARMACY_VERIFIED" ? (
+          <AttestedUploadArtifactPanel
+            documentId={trust.documentId}
+            trustStatus={trust.trustStatus}
+            variant="pharmacy"
+          />
         ) : null}
 
         <div className="flex flex-wrap items-center gap-3 border-t pt-4">

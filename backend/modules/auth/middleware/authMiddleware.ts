@@ -24,6 +24,7 @@ const PUBLIC_ROUTES = [
   "/invitations/accept",
   "/api/oauth",
   "/api/luxtrust",
+  "/api/docaposte",
   "/api/clinical/platform-stats",
   "/api/subscriptions/plans",
   "/api/partner-applications",

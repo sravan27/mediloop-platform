@@ -82,8 +82,8 @@ export async function performDocapostePrescriptionTrustAuth(input: {
   rpps?: string | null;
 }): Promise<DocaposteSignaturitSandboxAuthResult> {
   if (isDocaposteSignaturitProductionConfigured()) {
-    console.warn(
-      "[docaposte/signaturit] Production API key is set but prescription attestation Signaturit flow is not wired yet; using sandbox signature.",
+    throw new Error(
+      "Docaposte / Signaturit production requires redirect signing — use signingUrl from the attestation page",
     );
   }
   return await performDocaposteSignaturitSandboxAuth(input);

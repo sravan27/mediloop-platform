@@ -1,6 +1,33 @@
-import { performDocapostePrescriptionTrustAuth } from "../../../auth/services/docaposteSignaturitSandboxService.ts";
 import { prescriptionDoctorAttestationRepository } from "../../repositories/prescriptionDoctorAttestationRepository.ts";
+import { performDocapostePrescriptionTrustAuth } from "../../../auth/services/docaposteSignaturitSandboxService.ts";
 import type { QualifiedPrescriptionTrustSignature } from "../qualifiedPrescriptionTrustSignature.ts";
+
+export async function completeDocapostePrescriptionSignatureFromSignaturit(input: {
+  attestationId: string;
+  doctorEmail: string;
+  sessionId: string;
+  verificationId: string;
+  profile?: Record<string, unknown> | null;
+  externalReference?: string | null;
+}): Promise<QualifiedPrescriptionTrustSignature> {
+  const signature: QualifiedPrescriptionTrustSignature = {
+    status: "signed",
+    sessionId: input.sessionId,
+    verificationId: input.verificationId,
+    signedAt: new Date().toISOString(),
+    provider: "docaposte",
+    sandbox: false,
+    profile: input.profile ?? null,
+    externalReference: input.externalReference ?? input.sessionId,
+  };
+
+  await prescriptionDoctorAttestationRepository.updateAttestationMetadata(
+    input.attestationId,
+    { providerSignature: signature },
+  );
+
+  return signature;
+}
 
 export async function completeDocapostePrescriptionSignature(input: {
   attestationId: string;

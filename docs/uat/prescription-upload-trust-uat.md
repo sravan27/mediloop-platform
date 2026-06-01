@@ -19,6 +19,7 @@
 - Pharmacy fulfilment checklist: [pharmacy-fulfilment-uat-checklist.md](./pharmacy-fulfilment-uat-checklist.md)
 - Full order lifecycle: [mediloop-order-lifecycle-uat.md](./mediloop-order-lifecycle-uat.md)
 - Compliance matrix: [prescription-lifecycle-compliance-matrix.md](./prescription-lifecycle-compliance-matrix.md)
+- Attested digital artifact (post-attestation): [prescription-attested-digital-artifact-design.md](../architecture/prescription-attested-digital-artifact-design.md) — UAT scenarios H1–H4 added when H-track ships
 - Readiness: `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts`
 
 ---

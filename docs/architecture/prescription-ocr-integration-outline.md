@@ -116,7 +116,7 @@ When `PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1` and Document AI is configu
 
 ## Next (post-OCR track)
 
-- **Attested digital artifact:** after doctor attests uploaded paper, generate a structured readable prescription artifact with QR/barcode and professional ID from LuxTrust/Docaposte flow (design PR first).
+- **Attested digital artifact:** design — [prescription-attested-digital-artifact-design.md](./prescription-attested-digital-artifact-design.md) (**H-track**, implementation next).
 - **OCR observability:** enrich trust events with processing duration + confidence metadata.
 - **Regression fixtures:** water-damaged sample images marked `@slow`.
 

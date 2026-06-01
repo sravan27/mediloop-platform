@@ -71,4 +71,7 @@ QR/barcode must resolve through Mediloop APIs so we can:
 - **Clinical sign** — `POST /api/prescriptions/:id/sign`
 - **Mediloop secured layer** — optional `POST /api/prescriptions/:id/secure`
   with separate opaque verify token (`/api/prescriptions/verify/:token`)
+- **Patient upload attestation** — after doctor attests paper upload, see
+  [prescription-attested-digital-artifact-design.md](./prescription-attested-digital-artifact-design.md)
+  for the planned upload verify path (`/api/prescriptions/upload-document-verify/:ref`)
 - **Pharmacy** — inbox accept / preparation (out of scope for this doc)

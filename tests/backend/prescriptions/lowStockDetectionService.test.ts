@@ -79,7 +79,9 @@ Deno.test("detection: emits low_stock and reorder_proposed once per item", async
         return Promise.resolve(makeProposal());
       },
     } as never,
-    {} as never,
+    {
+      findUniqueActiveProductIdForMedication: () => Promise.resolve(null),
+    } as never,
     {
       findActiveForStockItem: () => Promise.resolve(activeAlert),
       tryInsertActive: (input: {

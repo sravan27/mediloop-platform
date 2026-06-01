@@ -8,13 +8,15 @@ import type { DeliveryOperationalDbRow } from "../../../backend/modules/prescrip
 import type { Delivery } from "../../../backend/modules/prescriptions/types/delivery.ts";
 import type { ResolvedActiveContext } from "../../../backend/modules/auth/types/activeContext.ts";
 import { PrescriptionServiceError } from "../../../backend/modules/prescriptions/services/errors.ts";
+import { noopRecordAuditEvent } from "../../utils/prescriptionTestHelpers.ts";
 
 const PROVIDER_A = "11111111-1111-4111-8111-111111111111";
 const PROVIDER_B = "22222222-2222-4222-8222-222222222222";
 const TENANT_A = "33333333-3333-4333-8333-333333333333";
 const DELIVERY_ID = "44444444-4444-4444-8444-444444444444";
 const COURIER_USER = "99999999-9999-4999-8999-999999999999";
-function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
+
+function fakeDelivery(overrides: Partial<Delivery> = {}): Delivery {
   const future = new Date(Date.now() + 7 * 86400000).toISOString();
   return {
     id: DELIVERY_ID,
@@ -170,6 +172,23 @@ function makeService(state: {
     providerTenantRepo as never,
     governance as never,
     courierRepo as never,
+    undefined,
+    { getCachedView: () => Promise.resolve({
+      deliveryId: DELIVERY_ID,
+      estimatedDistanceMeters: null,
+      estimatedDurationSeconds: null,
+      estimatedArrivalAt: null,
+      etaConfidence: "unavailable",
+      etaStatus: "unavailable",
+      routingProvider: "unavailable",
+      routePolyline: null,
+      computedAt: null,
+      etaLabel: null,
+      remainingDistanceMeters: null,
+      remainingDurationSeconds: null,
+      navigation: null,
+    }) },
+    noopRecordAuditEvent,
   );
 }
 

@@ -154,6 +154,7 @@ export class DeliveryLocationTrackingService {
       pharmacyOrderRepository,
     private readonly routeEstimates: DeliveryRouteEstimateService =
       deliveryRouteEstimateService,
+    private readonly auditFn: typeof recordAuditEvent = recordAuditEvent,
   ) {}
 
   async postCourierLocation(
@@ -201,7 +202,7 @@ export class DeliveryLocationTrackingService {
       recordedAt: parseRecordedAt(body.recordedAt),
     });
 
-    await recordAuditEvent({
+    await this.auditFn({
       userId: actor.userId,
       tenantId: actor.deliveryTenantId,
       membershipId: actor.membershipId,

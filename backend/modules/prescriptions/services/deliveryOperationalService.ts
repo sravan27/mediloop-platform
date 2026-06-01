@@ -60,6 +60,7 @@ import {
 } from "./deliveryLogisticsMapper.ts";
 import {
   deliveryRouteEstimateService,
+  type DeliveryRouteEstimateService,
 } from "./deliveryRouteEstimateService.ts";
 import { resolveRouteEndpoints } from "./deliveryRouteEndpoints.ts";
 import type { DeliveryServiceLevel } from "../types/deliveryGovernance.ts";
@@ -100,6 +101,11 @@ export class DeliveryOperationalService {
     private readonly courierRepo: DeliveryCourierRepository =
       deliveryCourierRepository,
     private readonly scanService: DeliveryScanService = deliveryScanService,
+    private readonly routeEstimateService: Pick<
+      DeliveryRouteEstimateService,
+      "getCachedView"
+    > = deliveryRouteEstimateService,
+    private readonly auditFn: typeof recordAuditEvent = recordAuditEvent,
   ) {}
 
   async scanAsCourier(
@@ -215,7 +221,7 @@ export class DeliveryOperationalService {
     const row = await this.loadAccessibleRow(actor, deliveryId);
     const detail = toOperationalDetail(row, actor.deliveryProviderId);
     const endpoints = resolveRouteEndpoints(row);
-    detail.routeEstimate = await deliveryRouteEstimateService.getCachedView(
+    detail.routeEstimate = await this.routeEstimateService.getCachedView(
       deliveryId,
       row.delivery.promisedBy,
       endpoints.destination,
@@ -561,7 +567,7 @@ export class DeliveryOperationalService {
     deliveryId: string,
     metadata: Record<string, unknown>,
   ): Promise<void> {
-    await recordAuditEvent({
+    await this.auditFn({
       userId: actor.userId,
       tenantId: actor.deliveryTenantId,
       membershipId: actor.membershipId,

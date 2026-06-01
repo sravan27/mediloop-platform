@@ -21,7 +21,10 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { listPlansForActorHandler } from "../../../backend/modules/prescriptions/routes/recurringPlans.ts";
 import { recurringPlanRepository } from "../../../backend/modules/prescriptions/repositories/recurringPlanRepository.ts";
+import { prescriptionRepository } from "../../../backend/modules/prescriptions/repositories/prescriptionRepository.ts";
 import type {
+  Prescription,
+  PrescriptionItem,
   RecurringPlanStatus,
   RecurringPrescriptionPlan,
 } from "../../../backend/modules/prescriptions/types/index.ts";
@@ -39,7 +42,8 @@ interface CapturedResponse {
   body: unknown;
   type?: string;
 }
-function fabricate(opts: {
+
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   activeContext?:
     | { tenantId: string; membershipId: string; tenantRole?: string }
@@ -95,6 +99,70 @@ interface CapturedResponse {
     },
   };
   return { ctx, captured };
+}
+
+function fakePrescription(
+  overrides: Partial<Prescription> = {},
+): Prescription {
+  return {
+    id: "55555555-5555-4555-8555-555555555555",
+    countryCode: "FR",
+    patientId: PATIENT_ID,
+    animalId: null,
+    prescriberUserId: PRESCRIBER_ID,
+    professionalTenantId: PRESCRIBER_TENANT,
+    createdByMembershipId: PRESCRIBER_MEMBERSHIP,
+    prescriberType: "doctor",
+    prescriptionType: "normal",
+    recurrenceType: "recurring",
+    status: "signed",
+    secureControlStatus: "not_secure",
+    officialSystemStatus: "not_submitted",
+    prescriptionSecurityLevel: "internal",
+    jurisdiction: "FR",
+    officialSubmissionStatus: "unavailable",
+    clinicalContext: null,
+    officialPrescriptionId: null,
+    officialPrescriptionQrPayloadRef: null,
+    signedDocumentFileId: null,
+    expiresAt: null,
+    signedAt: "2026-05-12T10:00:00.000Z",
+    cancelledAt: null,
+    cancellationReason: null,
+    createdAt: "2026-05-01T00:00:00.000Z",
+    updatedAt: "2026-05-13T00:00:00.000Z",
+    ...overrides,
+  } as Prescription;
+}
+
+function fakeItem(
+  overrides: Partial<PrescriptionItem> = {},
+): PrescriptionItem {
+  return {
+    id: "66666666-6666-4666-8666-666666666666",
+    prescriptionId: "55555555-5555-4555-8555-555555555555",
+    medicationCode: "3400930000000",
+    medicationCodeSystem: "CIP",
+    medicationName: "Amoxicillin 500mg",
+    activeSubstance: null,
+    dosageForm: null,
+    strength: null,
+    prescribedQuantity: 60,
+    unit: "capsule",
+    boxSize: null,
+    doseAmount: null,
+    doseUnit: null,
+    frequencyPerDay: 1,
+    durationDays: 30,
+    route: null,
+    substitutionAllowed: true,
+    genericGroupCode: null,
+    isControlledOrSecured: false,
+    instructions: null,
+    structuredDosage: null,
+    createdAt: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
 }
 
 function fakePlan(
@@ -155,6 +223,18 @@ function withStubs<T>(
   const origByTenant = recurringPlanRepository.listForPrescribingTenant.bind(
     recurringPlanRepository,
   );
+  const origRxFindById = prescriptionRepository.findById.bind(
+    prescriptionRepository,
+  );
+  const origRxFindItemById = prescriptionRepository.findItemById.bind(
+    prescriptionRepository,
+  );
+  (prescriptionRepository as unknown as {
+    findById: typeof origRxFindById;
+  }).findById = () => Promise.resolve(fakePrescription());
+  (prescriptionRepository as unknown as {
+    findItemById: typeof origRxFindItemById;
+  }).findItemById = () => Promise.resolve(fakeItem());
   (recurringPlanRepository as unknown as {
     listByPatient: typeof origByPatient;
   }).listByPatient = (pid, opts = {}) => {
@@ -178,6 +258,12 @@ function withStubs<T>(
     (recurringPlanRepository as unknown as {
       listForPrescribingTenant: typeof origByTenant;
     }).listForPrescribingTenant = origByTenant;
+    (prescriptionRepository as unknown as {
+      findById: typeof origRxFindById;
+    }).findById = origRxFindById;
+    (prescriptionRepository as unknown as {
+      findItemById: typeof origRxFindItemById;
+    }).findItemById = origRxFindItemById;
   });
 }
 

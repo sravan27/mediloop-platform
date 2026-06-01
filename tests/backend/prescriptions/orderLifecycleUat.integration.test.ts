@@ -23,6 +23,11 @@ import type {
 } from "../../../backend/modules/prescriptions/types/index.ts";
 import type { PrescriptionActor } from "../../../backend/modules/prescriptions/services/prescriptionService.ts";
 import type { ResolvedActiveContext } from "../../../backend/modules/auth/types/activeContext.ts";
+import {
+  activeDeliveryCourier,
+  activeDeliveryProviderProfile,
+  noopRecordAuditEvent,
+} from "../../utils/prescriptionTestHelpers.ts";
 import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
@@ -336,6 +341,14 @@ Deno.test(
             }),
         });
       },
+      {
+        findById: (providerId: string) =>
+          Promise.resolve(activeDeliveryProviderProfile(providerId)),
+      },
+      {
+        findByProviderAndUser: (providerId: string, userId: string) =>
+          Promise.resolve(activeDeliveryCourier(providerId, userId)),
+      },
     );
 
     const scan = await service.handleScan(
@@ -368,6 +381,7 @@ function fakeDeliveryRow(): DeliveryOperationalDbRow {
     delivery: {
       ...fakeDelivery(),
       status: "assigned",
+      assignedCourierUserId: "user-1",
       metadata: { medicationName: "SECRET", prescriptionId: "RX-SECRET" },
     },
     packageReference: "PKG-UAT",
@@ -399,6 +413,27 @@ Deno.test(
             status: "active",
           }),
       } as never,
+      { requirePolicyAccepted: () => Promise.resolve() } as never,
+      {} as never,
+      undefined,
+      {
+        getCachedView: () => Promise.resolve({
+          deliveryId: row.delivery.id,
+          estimatedDistanceMeters: null,
+          estimatedDurationSeconds: null,
+          estimatedArrivalAt: null,
+          etaConfidence: "unavailable",
+          etaStatus: "unavailable",
+          routingProvider: "unavailable",
+          routePolyline: null,
+          computedAt: null,
+          etaLabel: null,
+          remainingDistanceMeters: null,
+          remainingDurationSeconds: null,
+          navigation: null,
+        }),
+      },
+      noopRecordAuditEvent,
     );
 
     const actor = await service.resolveActor(

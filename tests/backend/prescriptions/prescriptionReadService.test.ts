@@ -38,6 +38,10 @@ import type {
 } from "../../../backend/modules/prescriptions/types/index.ts";
 import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
 import { decodeListCursor } from "../../../backend/modules/prescriptions/services/visibility.ts";
+import {
+  passthroughEnrichPrescription,
+  passthroughEnrichPrescriptions,
+} from "../../utils/prescriptionTestHelpers.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -52,7 +56,8 @@ const TENANT_A = "44444444-4444-4444-8444-444444444444";
 const TENANT_B = "44444444-4444-4444-8444-bbbbbbbbbbbb";
 const DOCTOR_ID = "33333333-3333-3333-8333-333333333333";
 const PATIENT_ID = "22222222-2222-2222-8222-222222222222";
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -177,7 +182,15 @@ function makeService(opts: ScenarioOptions = {}): {
   const txRunner: WithTransactionFn = (fn) =>
     fn({ query: () => Promise.resolve({ rows: [] }) } as QueryRunner);
 
-  const service = new PrescriptionService(repo, outbox, auditFn, txRunner);
+  const service = new PrescriptionService(
+    repo,
+    outbox,
+    auditFn,
+    txRunner,
+    undefined,
+    passthroughEnrichPrescriptions,
+    passthroughEnrichPrescription,
+  );
   return {
     service,
     calls: calls as unknown as {

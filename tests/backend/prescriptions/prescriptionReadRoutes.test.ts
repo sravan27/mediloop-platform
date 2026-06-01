@@ -56,7 +56,8 @@ interface ReadCtxOpts {
   search?: string; // e.g. "?limit=5&status=signed"
   headers?: Record<string, string>;
 }
-function fabricate(opts: ReadCtxOpts = {}) {
+
+function fabricate(opts: ReadCtxOpts = {}) {
   const responseHeaders = new Headers();
   const captured: CapturedResponse = { status: 0, body: null };
   const requestHeaders = new Headers(opts.headers ?? {});
@@ -360,7 +361,10 @@ Deno.test({
   name: "getById — 401 when no user",
   async fn() {
     const { svc } = makeServiceDouble();
-    const { ctx, captured: res } = fabricate({ user: null });
+    const { ctx, captured: res } = fabricate({
+      user: null,
+      params: { id: "11111111-1111-1111-8111-111111111111" },
+    });
     await getPrescriptionHandler(svc)(ctx as never);
     assertEquals(res.status, 401);
   },
@@ -390,7 +394,7 @@ Deno.test({
 
 Deno.test({
   ...testOpts,
-  name: "getById — service 400 (bad UUID) surfaces as 400",
+  name: "getById — invalid prescription id param surfaces as 404 prescription_not_found",
   async fn() {
     const { svc } = makeServiceDouble({
       throwOn: "getById",
@@ -401,7 +405,9 @@ Deno.test({
     });
     const { ctx, captured: res } = fabricate({ params: { id: "not-a-uuid" } });
     await getPrescriptionHandler(svc)(ctx as never);
-    assertEquals(res.status, 400);
+    assertEquals(res.status, 404);
+    const body = res.body as { code: string };
+    assertEquals(body.code, "prescription_not_found");
   },
 });
 

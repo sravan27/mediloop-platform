@@ -21,6 +21,11 @@ import { OrderPaymentService } from "../../backend/modules/prescriptions/service
 import { PaymentWebhookService } from "../../backend/modules/prescriptions/services/paymentWebhookService.ts";
 import { PackagingService } from "../../backend/modules/prescriptions/services/packagingService.ts";
 import { DeliveryScanService } from "../../backend/modules/prescriptions/services/deliveryScanService.ts";
+import {
+  emptyUserProfileHints,
+  passthroughEnrichPrescription,
+  passthroughEnrichPrescriptions,
+} from "./prescriptionTestHelpers.ts";
 import type { DeliveryScanCaller } from "../../backend/modules/prescriptions/services/deliveryScanService.ts";
 import type {
   Delivery,
@@ -448,6 +453,9 @@ export function buildPlatformHarness(store: PlatformStore): PlatformHarness {
     () => Promise.resolve(),
     tx,
     snapshotRepo as never,
+    passthroughEnrichPrescriptions,
+    passthroughEnrichPrescription,
+    () => Promise.resolve(true),
   );
 
   const routingService = new PrescriptionRoutingService(
@@ -527,6 +535,7 @@ export function buildPlatformHarness(store: PlatformStore): PlatformHarness {
 
   const preparationDocumentTrustService = {
     buildTrustPanelForInbox: () => Promise.resolve(null),
+    buildTrustSummaryForInbox: () => Promise.resolve(null),
   };
 
   const preparationService = new PharmacyPreparationService(
@@ -852,6 +861,39 @@ export function buildPlatformHarness(store: PlatformStore): PlatformHarness {
     } as never,
     { appendEvent: appendOutbox } as never,
     tx,
+    {
+      findById: () =>
+        Promise.resolve({
+          id: PLATFORM_IDS.PROVIDER_ID,
+          name: "Platform Test Provider",
+          legalName: "Platform Test Provider",
+          tradingName: null,
+          contactEmail: null,
+          contactPhone: null,
+          businessRegistrationNumber: null,
+          operatingCountries: ["LU"],
+          serviceAreas: [],
+          onboardingStatus: "active",
+          policyAcceptedAt: "2026-01-01T00:00:00.000Z",
+          policyAcceptedByUserId: null,
+          policyVersion: "1",
+        }),
+    },
+    {
+      findByProviderAndUser: (_providerId: string, userId: string) =>
+        Promise.resolve({
+          id: "courier-1",
+          deliveryProviderId: PLATFORM_IDS.PROVIDER_ID,
+          userId,
+          membershipId: null,
+          displayName: "Courier",
+          phone: null,
+          status: "active",
+          handlingAckAt: null,
+          createdAt: "",
+          updatedAt: "",
+        }),
+    },
   );
 
   const actors = {

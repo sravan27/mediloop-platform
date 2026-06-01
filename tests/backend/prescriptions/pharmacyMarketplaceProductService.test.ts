@@ -11,6 +11,17 @@ import { PrescriptionServiceError } from "../../../backend/modules/prescriptions
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
+const entitlementAllowAll = {
+  assertPublishingEnabled: () => Promise.resolve(),
+};
+
+const publishGuardAllowAll = () =>
+  Promise.resolve({
+    allowed: true,
+    complianceStatus: "eligible" as const,
+    reasons: [] as string[],
+  });
+
 const actor: PrescriptionActor = {
   userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   role: "pharmacist",
@@ -103,15 +114,25 @@ function mockRepo(
   } as PharmacyMarketplaceListingRepository;
 }
 
+function productService(
+  repo: PharmacyMarketplaceListingRepository = mockRepo(),
+): PharmacyMarketplaceProductService {
+  return new PharmacyMarketplaceProductService(
+    repo,
+    entitlementAllowAll as never,
+    publishGuardAllowAll,
+  );
+}
+
 Deno.test("list returns eligible marketplace products", testOpts, async () => {
-  const service = new PharmacyMarketplaceProductService(mockRepo());
+  const service = productService();
   const result = await service.list(actor, {});
   assertEquals(result.total, 1);
   assertEquals(result.items[0].medicationName, "Vitamin C");
 });
 
 Deno.test("upsert rejects Rx regulation type", testOpts, async () => {
-  const service = new PharmacyMarketplaceProductService(mockRepo());
+  const service = productService();
   await assertRejects(
     () =>
       service.upsert(actor, eligibleItem.stockItemId, {
@@ -153,7 +174,7 @@ Deno.test("upsert toggles visibility for eligible stock", testOpts, async () => 
       hasListing: true,
     }),
   });
-  const service = new PharmacyMarketplaceProductService(repo);
+  const service = productService(repo);
   const updated = await service.upsert(actor, eligibleItem.stockItemId, {
     isPubliclyVisible: true,
   });
@@ -161,7 +182,7 @@ Deno.test("upsert toggles visibility for eligible stock", testOpts, async () => 
 });
 
 Deno.test("getByStockItemId 404 when not eligible", testOpts, async () => {
-  const service = new PharmacyMarketplaceProductService(
+  const service = productService(
     mockRepo({ findProductByStockItemId: async () => null }),
   );
   await assertRejects(
@@ -171,7 +192,7 @@ Deno.test("getByStockItemId 404 when not eligible", testOpts, async () => {
 });
 
 Deno.test("getFacets returns segment counts", testOpts, async () => {
-  const service = new PharmacyMarketplaceProductService(mockRepo());
+  const service = productService();
   const facets = await service.getFacets(actor, {});
   assertEquals(facets.total, 1);
   assertEquals(facets.parapharmacy, 1);
@@ -210,7 +231,7 @@ Deno.test("publishFromStock creates draft parapharmacy listing", testOpts, async
       regulatoryType: "parapharmacy",
     }),
   });
-  const service = new PharmacyMarketplaceProductService(repo);
+  const service = productService(repo);
   const item = await service.publishFromStock(actor, eligibleItem.stockItemId);
   assertEquals(savedRegulatory, "parapharmacy");
   assertEquals(item.hasListing, true);

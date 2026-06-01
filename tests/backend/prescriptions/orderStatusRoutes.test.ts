@@ -20,6 +20,7 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { getOrderStatusHandler } from "../../../backend/modules/prescriptions/routes/pharmacyOrders.ts";
 import { pharmacyOrderRepository } from "../../../backend/modules/prescriptions/repositories/pharmacyOrderRepository.ts";
+import { deliveryRepository } from "../../../backend/modules/prescriptions/repositories/deliveryRepository.ts";
 import type { PharmacyOrder } from "../../../backend/modules/prescriptions/types/index.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
@@ -37,7 +38,8 @@ interface CapturedResponse {
   body: unknown;
   type?: string;
 }
-function fabricate(opts: {
+
+function fabricate(opts: {
   user?: { id: string; role: string } | null;
   activeContext?:
     | { tenantId: string; membershipId: string; tenantRole?: string }
@@ -124,13 +126,22 @@ function withStub<T>(
   body: () => Promise<T>,
 ): Promise<T> {
   const orig = pharmacyOrderRepository.findById.bind(pharmacyOrderRepository);
+  const origDelivery = deliveryRepository.findIdByOrderId.bind(
+    deliveryRepository,
+  );
   (pharmacyOrderRepository as unknown as {
     findById: (id: string) => Promise<PharmacyOrder | null>;
   }).findById = stub;
+  (deliveryRepository as unknown as {
+    findIdByOrderId: (orderId: string) => Promise<string | null>;
+  }).findIdByOrderId = () => Promise.resolve(null);
   return body().finally(() => {
     (pharmacyOrderRepository as unknown as {
       findById: (id: string) => Promise<PharmacyOrder | null>;
     }).findById = orig;
+    (deliveryRepository as unknown as {
+      findIdByOrderId: (orderId: string) => Promise<string | null>;
+    }).findIdByOrderId = origDelivery;
   });
 }
 

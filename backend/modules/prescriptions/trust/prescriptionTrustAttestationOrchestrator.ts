@@ -5,6 +5,7 @@ import {
   PrescriptionTrustStatus,
   type PrescriptionDoctorAttestationRow,
 } from "../types/prescriptionTrust.types.ts";
+import { isPrescriptionAttestedArtifactEnabled } from "../attestedArtifact/prescriptionAttestedArtifactConfig.ts";
 import type { PrescriptionTrustProviderId } from "./types/prescriptionTrustProvider.types.ts";
 export {
   hasMockProviderSignature,
@@ -60,6 +61,19 @@ export async function finalizeDoctorAttestation(input: {
         trustProvider: input.providerId,
       },
     });
+    if (isPrescriptionAttestedArtifactEnabled()) {
+      await outbox.appendEvent({
+        eventType: "prescription.document_attested_artifact_requested",
+        aggregateType: "prescription_document",
+        aggregateId: input.attestation.prescriptionDocumentId,
+        payload: {
+          prescriptionDocumentId: input.attestation.prescriptionDocumentId,
+          patientId: document.patientId,
+          attestationId: input.attestation.id,
+          trustProvider: input.providerId,
+        },
+      });
+    }
   }
 
   return updated;

@@ -463,7 +463,10 @@ export type DomainEventType =
   | "medication.catalog.deactivated"
   // Patient-uploaded prescription documents (PR C)
   | "prescription.doctor_attested"
-  | "prescription.doctor_attestation_declined";
+  | "prescription.doctor_attestation_declined"
+  | "prescription.document_attested_artifact_requested"
+  | "prescription.document_attested_artifact_ready"
+  | "prescription.document_attested_artifact_failed";
 
 /**
  * Aggregate types referenced by domain events. Keep aligned with the table

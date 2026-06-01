@@ -8,12 +8,12 @@
 
 ## Outcomes today
 
-| `ocr_status` | UI message | Meaning |
-|--------------|------------|---------|
-| `PENDING` / `PROCESSING` | OCR en cours… | Background job running |
-| `FAILED` | L'analyse OCR n'a pas abouti | Exception, missing migration 124, or storage fetch failure |
-| `COMPLETED` + no email | Aucun email extrait… | Mock ran; no text patterns found (normal for JPEG/PNG scans) |
-| `COMPLETED` + email | Médecin suggéré après OCR | Extraction + optional directory lookup |
+| `ocr_status` | Patient UI message | Meaning |
+|--------------|-------------------|---------|
+| `PENDING` / `PROCESSING` | Reading scan… | Background job running (Vision + optional Document AI fallback) |
+| `FAILED` | Analysis could not finish | Exception, missing migration 124, or storage fetch failure |
+| `COMPLETED` + no email | Analysis finished, no email found | OCR ran; no prescriber patterns (common for JPEG/PNG scans) |
+| `COMPLETED` + email | Suggested prescriber from scan | Extraction + optional directory lookup |
 
 ---
 
@@ -24,8 +24,8 @@ upload complete
   → prescriptionDocumentOcrService.scheduleProcessing()
   → PrescriptionOcrProvider (interface)
        ├── mock (dev / tests)
-       ├── googleVision (primary)
-       └── googleVisionHandwriting (fallback when printed-text confidence low)
+       ├── googleVision (primary printed text)
+       └── googleDocumentAi (handwriting fallback when printed-text confidence low)
   → prescriptionOcrRepository.insertOcrResult()
   → doctor directory lookup (existing)
   → trust events (existing)
@@ -67,10 +67,14 @@ PRESCRIPTION_OCR_PROVIDER=google_vision
 GOOGLE_VISION_API_KEY=...                    # dev / simple setups
 GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json # or GOOGLE_SERVICE_ACCOUNT_JSON inline
 GOOGLE_CLOUD_PROJECT=...
+DOCUMENT_AI_PROCESSOR_ID=...              # Enterprise Document OCR or Form Parser processor
+DOCUMENT_AI_LOCATION=eu                   # default eu
 PRESCRIPTION_OCR_LOCALE=fr
 PRESCRIPTION_OCR_MIN_CONFIDENCE=0.55
 PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1
 ```
+
+When `PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1` and Document AI is configured, the `google_vision` provider automatically retries with Document AI when printed-text OCR returns no email/RPPS or confidence is below `PRESCRIPTION_OCR_MIN_CONFIDENCE`. Set `PRESCRIPTION_OCR_PROVIDER=google_document_ai` to use Document AI only.
 
 ### Failure & privacy
 
@@ -98,7 +102,7 @@ PRESCRIPTION_OCR_ENABLE_HANDWRITING_FALLBACK=1
 |----|--------|
 | OCR-A | `PrescriptionOcrProvider` interface + factory; wire into `prescriptionDocumentOcrService` — **done** (`backend/modules/prescriptions/ocr/`) |
 | OCR-B | Google Vision printed-text adapter + env config — **done** (`googleVisionPrescriptionOcrProvider`) |
-| OCR-C | Handwriting / Document AI fallback + confidence thresholds |
+| OCR-C | Handwriting / Document AI fallback + confidence thresholds — **done** (`googleDocumentAiPrescriptionOcrProvider`, fallback in `googleVisionPrescriptionOcrProvider`) |
 | OCR-D | UAT samples, diagnostic script docs, preference / retention review |
 
 ---

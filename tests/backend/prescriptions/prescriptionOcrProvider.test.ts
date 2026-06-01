@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { getPrescriptionOcrProvider } from "../../../backend/modules/prescriptions/ocr/prescriptionOcrProviderRegistry.ts";
 import { mockPrescriptionOcrProvider } from "../../../backend/modules/prescriptions/ocr/providers/mockPrescriptionOcrProvider.ts";
 import { googleVisionPrescriptionOcrProvider } from "../../../backend/modules/prescriptions/ocr/providers/googleVisionPrescriptionOcrProvider.ts";
@@ -25,10 +25,10 @@ Deno.test("getPrescriptionOcrProvider resolves google_vision", testOpts, () => {
   );
 });
 
-Deno.test("getPrescriptionOcrProvider rejects unimplemented google_document_ai", testOpts, () => {
-  assertThrows(
-    () => getPrescriptionOcrProvider("google_document_ai"),
-    Error,
+Deno.test("getPrescriptionOcrProvider resolves google_document_ai", testOpts, () => {
+  assertEquals(getPrescriptionOcrProvider("google_document_ai").id, "google_document_ai");
+  assertEquals(
+    getPrescriptionOcrProvider("document_ai").id,
     "google_document_ai",
   );
 });

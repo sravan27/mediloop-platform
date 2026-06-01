@@ -35,6 +35,88 @@ import { toast } from "@/components/ui/use-toast";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
+function ocrHasPrescriberHints(result: ApiPrescriptionOcrResult | null): boolean {
+  return Boolean(
+    result?.extractedDoctorEmail ||
+      result?.extractedDoctorName ||
+      result?.extractedRpps,
+  );
+}
+
+function OcrAnalysisSummary({
+  ocrStatus,
+  ocrResult,
+}: {
+  ocrStatus: string;
+  ocrResult: ApiPrescriptionOcrResult | null;
+}) {
+  if (ocrStatus === "PENDING" || ocrStatus === "PROCESSING") {
+    return null;
+  }
+
+  const hasHints = ocrHasPrescriberHints(ocrResult);
+
+  return (
+    <Card data-testid="ocr-analysis-summary">
+      <CardHeader>
+        <CardTitle className="text-lg">Document analysis</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {ocrStatus === "FAILED" ? (
+          <>
+            <p className="text-muted-foreground">
+              We could not finish reading this scan because of a technical issue.
+              Your original file is still stored safely — enter the prescriber&apos;s
+              email below or continue without doctor attestation.
+            </p>
+            {ocrResult?.errorMessage ? (
+              <p className="text-xs text-muted-foreground">
+                Details: {ocrResult.errorMessage}
+              </p>
+            ) : null}
+          </>
+        ) : ocrStatus === "SKIPPED" ? (
+          <p className="text-muted-foreground">
+            Automatic reading was not run for this upload. Enter the
+            prescriber&apos;s email below if you want doctor attestation.
+          </p>
+        ) : hasHints ? (
+          <>
+            <p className="text-muted-foreground">
+              We found the following details on your scan. Confirm or correct them
+              before requesting doctor attestation.
+            </p>
+            {ocrResult?.extractedDoctorName ? (
+              <p>
+                <span className="text-muted-foreground">Doctor: </span>
+                {ocrResult.extractedDoctorName}
+              </p>
+            ) : null}
+            {ocrResult?.extractedDoctorEmail ? (
+              <p>
+                <span className="text-muted-foreground">Email: </span>
+                {ocrResult.extractedDoctorEmail}
+              </p>
+            ) : null}
+            {ocrResult?.extractedRpps ? (
+              <p>
+                <span className="text-muted-foreground">Professional ID: </span>
+                {ocrResult.extractedRpps}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-muted-foreground">
+            Analysis finished, but we could not read a prescriber email from this
+            scan. That is common for handwritten, faded, or low-quality photos.
+            Enter the doctor&apos;s email below or continue without attestation.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function UploadPanel({ onUploaded }: { onUploaded: (id: string) => void }) {
   const [file, setFile] = React.useState<File | null>(null);
   const uploadMutation = useMutation({
@@ -137,7 +219,10 @@ function DoctorAttestationPanel({
 }) {
   const [manualEmail, setManualEmail] = React.useState("");
   const ocrPending = ocrStatus === "PENDING" || ocrStatus === "PROCESSING";
-  const ocrComplete = ocrStatus === "COMPLETED";
+  const ocrFailed = ocrStatus === "FAILED";
+  const ocrSkipped = ocrStatus === "SKIPPED";
+  const ocrComplete = ocrStatus === "COMPLETED" || ocrSkipped;
+  const hasOcrHints = ocrHasPrescriberHints(ocrResult);
   const confirmed = doctorEmailLookup?.matchStatus === "CONFIRMED";
 
   const confirmMutation = useMutation({
@@ -190,7 +275,57 @@ function DoctorAttestationPanel({
           <CardTitle className="text-lg">Doctor attestation</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
-          <p>OCR analysis in progress — identifying the prescribing doctor…</p>
+          <p>
+            Reading your scan for prescriber details. This can take a few seconds
+            for photos and handwritten prescriptions.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (ocrFailed) {
+    return (
+      <Card className="border-dashed" data-testid="doctor-attestation-panel">
+        <CardHeader>
+          <CardTitle className="text-lg">Doctor attestation</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>
+            Document analysis did not finish because of a technical issue. You can
+            still enter the prescriber&apos;s email manually or continue without
+            attestation — your pharmacy will review the original scan.
+          </p>
+          <div className="flex max-w-md flex-col gap-2">
+            <Label htmlFor="doctor-email-fallback">Doctor email</Label>
+            <Input
+              id="doctor-email-fallback"
+              type="email"
+              value={manualEmail}
+              onChange={(e) => setManualEmail(e.target.value)}
+              placeholder="dr.example@clinic.com"
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!manualEmail.trim() || confirmMutation.isPending}
+                onClick={() =>
+                  confirmMutation.mutate({ email: manualEmail.trim() })
+                }
+              >
+                Add doctor email
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={skipMutation.isPending}
+                onClick={() => skipMutation.mutate()}
+              >
+                Continue without attestation
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
     );
@@ -204,8 +339,8 @@ function DoctorAttestationPanel({
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>
-            OCR did not complete. You can enter the doctor&apos;s email manually
-            or continue without attestation.
+            Document analysis is still in progress. You can wait or enter the
+            prescriber&apos;s email manually.
           </p>
           <div className="flex max-w-md flex-col gap-2">
             <Label htmlFor="doctor-email-fallback">Doctor email</Label>
@@ -334,8 +469,9 @@ function DoctorAttestationPanel({
           </div>
         ) : (
           <p>
-            No email was extracted automatically. Enter the prescriber&apos;s
-            professional email address.
+            {hasOcrHints
+              ? "Review the suggested prescriber below, or enter a different professional email."
+              : "No prescriber email was found on this scan. Enter the doctor&apos;s professional email address."}
           </p>
         )}
 
@@ -457,6 +593,7 @@ function DocumentDetail({
           <PrescriptionTrustTimeline
             trustStatus={document.trustStatus}
             ocrStatus={document.ocrStatus}
+            ocrHasPrescriberHints={ocrHasPrescriberHints(ocrResult)}
           />
         </CardContent>
       </Card>
@@ -485,27 +622,7 @@ function DocumentDetail({
         </CardContent>
       </Card>
 
-      {ocrResult?.extractedDoctorEmail || ocrResult?.extractedDoctorName ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">OCR extraction</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            {ocrResult.extractedDoctorName ? (
-              <p>
-                <span className="text-muted-foreground">Doctor: </span>
-                {ocrResult.extractedDoctorName}
-              </p>
-            ) : null}
-            {ocrResult.extractedDoctorEmail ? (
-              <p>
-                <span className="text-muted-foreground">Email: </span>
-                {ocrResult.extractedDoctorEmail}
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
-      ) : null}
+      <OcrAnalysisSummary ocrStatus={document.ocrStatus} ocrResult={ocrResult} />
 
       <DoctorAttestationPanel
         documentId={documentId}

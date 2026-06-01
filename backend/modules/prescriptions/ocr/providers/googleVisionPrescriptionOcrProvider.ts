@@ -3,6 +3,10 @@ import {
   type GoogleVisionOcrClient,
 } from "../googleVision/googleVisionOcrClient.ts";
 import {
+  createGoogleDocumentAiClient,
+  type GoogleDocumentAiClient,
+} from "../googleDocumentAi/googleDocumentAiClient.ts";
+import {
   bytesToUtf8Text,
   fetchPrescriptionDocumentBytes,
   isImageMimeType,
@@ -12,6 +16,10 @@ import {
   extractPrescriptionOcrFromText,
   type PrescriptionOcrExtraction,
 } from "../prescriptionOcrExtraction.ts";
+import {
+  mergeDocumentAiExtraction,
+  shouldRunPrescriptionOcrHandwritingFallback,
+} from "../prescriptionOcrHandwritingFallback.ts";
 import type {
   PrescriptionOcrExtractInput,
   PrescriptionOcrProvider,
@@ -59,10 +67,49 @@ async function detectPrintedText(
   return await client.detectText(bytes, "TEXT_DETECTION");
 }
 
+async function maybeApplyHandwritingFallback(
+  input: PrescriptionOcrExtractInput,
+  bytes: Uint8Array,
+  primary: PrescriptionOcrExtraction,
+  visionConfidence: number | null,
+  visionText: string,
+  documentAiClient?: GoogleDocumentAiClient,
+): Promise<PrescriptionOcrExtraction> {
+  if (
+    !shouldRunPrescriptionOcrHandwritingFallback(
+      primary,
+      visionConfidence,
+      visionText,
+      MIN_CONFIDENCE,
+    )
+  ) {
+    return primary;
+  }
+
+  try {
+    const client = documentAiClient ?? createGoogleDocumentAiClient();
+    const documentAi = await client.processDocument(bytes, input.mimeType);
+    if (!documentAi.text) return primary;
+
+    const documentAiExtraction = extractPrescriptionOcrFromText(documentAi.text);
+    return mergeDocumentAiExtraction(primary, documentAiExtraction, documentAi.confidence);
+  } catch (err) {
+    console.warn("[googleVisionOcr] handwriting fallback failed:", err);
+    return {
+      ...primary,
+      confidence: {
+        ...(primary.confidence ?? {}),
+        handwritingFallbackFailed: 1,
+      },
+    };
+  }
+}
+
 export async function extractGoogleVisionPrescriptionOcrFromBytes(
   input: PrescriptionOcrExtractInput,
   bytes: Uint8Array,
   client: GoogleVisionOcrClient,
+  documentAiClient?: GoogleDocumentAiClient,
 ): Promise<PrescriptionOcrExtraction> {
   if (isPdfMimeType(input.mimeType)) {
     const embeddedText = bytesToUtf8Text(bytes);
@@ -85,7 +132,16 @@ export async function extractGoogleVisionPrescriptionOcrFromBytes(
   }
 
   const vision = await detectPrintedText(bytes, client);
-  if (!vision.text) return emptyExtraction();
+  if (!vision.text) {
+    return maybeApplyHandwritingFallback(
+      input,
+      bytes,
+      emptyExtraction(),
+      null,
+      "",
+      documentAiClient,
+    );
+  }
 
   const extraction = extractPrescriptionOcrFromText(vision.text);
   const merged = mergeVisionConfidence(extraction, vision.confidence, vision.featureType);
@@ -95,25 +151,46 @@ export async function extractGoogleVisionPrescriptionOcrFromBytes(
     vision.confidence < MIN_CONFIDENCE &&
     !merged.extractedDoctorEmail
   ) {
-    return {
+    const belowThreshold = {
       ...merged,
       confidence: {
         ...(merged.confidence ?? {}),
         belowThreshold: 1,
       },
     };
+    return maybeApplyHandwritingFallback(
+      input,
+      bytes,
+      belowThreshold,
+      vision.confidence,
+      vision.text,
+      documentAiClient,
+    );
   }
 
-  return merged;
+  return maybeApplyHandwritingFallback(
+    input,
+    bytes,
+    merged,
+    vision.confidence,
+    vision.text,
+    documentAiClient,
+  );
 }
 
 export async function extractGoogleVisionPrescriptionOcr(
   input: PrescriptionOcrExtractInput,
   client: GoogleVisionOcrClient = createGoogleVisionOcrClient(),
+  documentAiClient?: GoogleDocumentAiClient,
 ): Promise<PrescriptionOcrExtraction> {
   const bytes = await fetchPrescriptionDocumentBytes(input.storageKey);
   if (!bytes?.length) return emptyExtraction();
-  return extractGoogleVisionPrescriptionOcrFromBytes(input, bytes, client);
+  return extractGoogleVisionPrescriptionOcrFromBytes(
+    input,
+    bytes,
+    client,
+    documentAiClient,
+  );
 }
 
 export const googleVisionPrescriptionOcrProvider: PrescriptionOcrProvider = {

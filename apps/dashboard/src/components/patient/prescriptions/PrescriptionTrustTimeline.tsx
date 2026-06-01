@@ -17,8 +17,8 @@ const TRUST_STEPS: {
   },
   {
     key: "OCR",
-    label: "OCR analysis",
-    description: "Prescriber and patient hints extracted when available.",
+    label: "Document analysis",
+    description: "Prescriber hints extracted when readable on the scan.",
   },
   {
     key: "INTEGRITY_PROTECTED",
@@ -66,12 +66,36 @@ function stepReached(
   return currentIdx >= stepIdx && stepIdx >= 0;
 }
 
+function ocrStepDescription(
+  ocrStatus: string,
+  ocrHasPrescriberHints?: boolean,
+): string {
+  if (ocrStatus === "PENDING" || ocrStatus === "PROCESSING") {
+    return "Reading printed text and handwriting when available.";
+  }
+  if (ocrStatus === "FAILED") {
+    return "Automatic reading could not finish. You can continue manually.";
+  }
+  if (ocrStatus === "SKIPPED") {
+    return "Automatic reading was not run for this upload.";
+  }
+  if (ocrStatus === "COMPLETED" && ocrHasPrescriberHints === false) {
+    return "Analysis finished, but no prescriber email was found on this scan.";
+  }
+  return (
+    TRUST_STEPS.find((step) => step.key === "OCR")?.description ??
+    "Prescriber hints extracted when readable on the scan."
+  );
+}
+
 export function PrescriptionTrustTimeline({
   trustStatus,
   ocrStatus,
+  ocrHasPrescriberHints,
 }: {
   trustStatus: PrescriptionTrustStatus;
   ocrStatus: string;
+  ocrHasPrescriberHints?: boolean;
 }) {
   return (
     <ol
@@ -82,9 +106,14 @@ export function PrescriptionTrustTimeline({
         const done = stepReached(trustStatus, step.key, ocrStatus);
         const inProgress =
           !done &&
-          ((step.key === "OCR" && ocrStatus === "PROCESSING") ||
+          ((step.key === "OCR" &&
+            (ocrStatus === "PROCESSING" || ocrStatus === "PENDING")) ||
             (step.key === trustStatus));
         const Icon = done ? CheckCircle2 : inProgress ? Loader2 : Circle;
+        const description =
+          step.key === "OCR"
+            ? ocrStepDescription(ocrStatus, ocrHasPrescriberHints)
+            : step.description;
         return (
           <li key={step.key} className="flex items-start gap-3 text-left">
             <Icon
@@ -99,7 +128,7 @@ export function PrescriptionTrustTimeline({
             />
             <div className="min-w-0 flex-1 text-left">
               <p className="text-sm font-medium">{step.label}</p>
-              <p className="text-xs text-muted-foreground">{step.description}</p>
+              <p className="text-xs text-muted-foreground">{description}</p>
             </div>
           </li>
         );

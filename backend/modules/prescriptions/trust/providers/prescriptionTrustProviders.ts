@@ -1,5 +1,6 @@
 import { emailService } from "../../../../shared/services/emailService.ts";
 import { isLuxTrustPrescriptionOAuthReady } from "../../../auth/services/luxtrustOAuthConfig.ts";
+import { isDocapostePrescriptionSignaturitReady } from "../../../auth/services/docaposteSignaturitConfig.ts";
 import { completeDocapostePrescriptionSignature } from "../adapters/docapostePrescriptionTrustAdapter.ts";
 import { completeLuxTrustPrescriptionSignature } from "../adapters/luxtrustPrescriptionTrustAdapter.ts";
 import {
@@ -194,6 +195,7 @@ export const docapostePrescriptionTrustProvider: PrescriptionTrustProvider = {
 
   async initiateAttestation(input) {
     const externalSessionId = crypto.randomUUID();
+    const productionSignaturit = isDocapostePrescriptionSignaturitReady();
     await emailService.sendPrescriptionDoctorAttestationEmail({
       email: input.attestation.doctorEmail,
       patientName: input.patientName,
@@ -207,18 +209,36 @@ export const docapostePrescriptionTrustProvider: PrescriptionTrustProvider = {
         docaposteFlow: true,
         integration: "signaturit",
         status: "pending_signature",
-        sandbox: true,
+        sandbox: !productionSignaturit,
+        signaturit: productionSignaturit,
         note:
           "Paper-upload attestation only — not a CPAM ordonnance sécurisée submission.",
       },
     };
   },
 
-  enrichValidation(): PrescriptionTrustValidationEnrichment {
+  enrichValidation(
+    attestation: PrescriptionDoctorAttestationRow,
+  ): PrescriptionTrustValidationEnrichment {
+    const signatureCompleted = hasQualifiedProviderSignature(attestation);
+    const productionSignaturit = isDocapostePrescriptionSignaturitReady();
+    if (productionSignaturit) {
+      return {
+        providerId: "docaposte",
+        requiresExternalSigning: true,
+        signingMode: "oauth_redirect",
+        signingUrl:
+          `/api/docaposte/signaturit/prescription-attestation?token=${encodeURIComponent(attestation.token)}`,
+        signatureCompleted,
+        providerLabel: "Docaposte / Signaturit (ex-Universign)",
+      };
+    }
     return {
       providerId: "docaposte",
       requiresExternalSigning: true,
+      signingMode: "sandbox_post",
       signingEndpoint: "/api/prescriptions/trust/providers/docaposte/sign",
+      signatureCompleted,
       providerLabel: "Docaposte / Signaturit (ex-Universign)",
     };
   },

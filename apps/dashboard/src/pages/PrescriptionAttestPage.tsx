@@ -155,7 +155,10 @@ export default function PrescriptionAttestPage() {
           setSignatureReady(true);
         } else if (trustFlow.signatureCompleted) {
           setSignatureReady(true);
-        } else if (searchParams.get("luxtrust_signed") === "1") {
+        } else if (
+          searchParams.get("luxtrust_signed") === "1" ||
+          searchParams.get("signaturit_signed") === "1"
+        ) {
           setSignatureReady(true);
         }
         if (body.status === "attested") setCompleted("attested");

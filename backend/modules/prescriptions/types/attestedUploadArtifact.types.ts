@@ -101,4 +101,6 @@ export type AttestedUploadArtifactAuthorizedView = {
   };
   verificationUrl: string;
   qrPayload: string;
+  /** Presigned GET when server PDF (H5) was stored in R2. */
+  pdfDownloadUrl: string | null;
 };

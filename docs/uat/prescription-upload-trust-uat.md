@@ -13,13 +13,15 @@
 | [#172](https://github.com/sbenou/mediloop-platform/pull/172) | Link upload to e-prescription (`prescription_id` FK), auto-link on route, fulfilment bridge UI |
 | [#183–#188](https://github.com/sbenou/mediloop-platform/pulls?q=is%3Apr+OCR) | Production OCR providers (Vision / Document AI), UAT diagnostics, opt-out, skip hardening |
 | OCR-G | Patient UI polish: confidence badge, re-upload guidance, trust timeline copy |
+| [#191–#194](https://github.com/sbenou/mediloop-platform/pulls?q=is%3Apr+attested) | **H-track:** attested digital artifact — schema, builder, verify API, dashboard panel |
+| H5 (optional) | Server-rendered PDF in R2 + **Download PDF** in dashboard |
 
 **Pair with:**
 
 - Pharmacy fulfilment checklist: [pharmacy-fulfilment-uat-checklist.md](./pharmacy-fulfilment-uat-checklist.md)
 - Full order lifecycle: [mediloop-order-lifecycle-uat.md](./mediloop-order-lifecycle-uat.md)
 - Compliance matrix: [prescription-lifecycle-compliance-matrix.md](./prescription-lifecycle-compliance-matrix.md)
-- Attested digital artifact (post-attestation): [prescription-attested-digital-artifact-design.md](../architecture/prescription-attested-digital-artifact-design.md) — UAT scenarios H1–H4 added when H-track ships
+- Attested digital artifact (post-attestation): [prescription-attested-digital-artifact-design.md](../architecture/prescription-attested-digital-artifact-design.md)
 - Readiness: `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts`
 
 ---
@@ -63,7 +65,7 @@ Complete before starting. Mark each when ready.
 
 | # | Check | Pass | Notes |
 |---|--------|:----:|-------|
-| P1 | Migrations **123–128** applied | [ ] | `prescription_documents`, OCR, doctor attestation, trust provider registry, `professional_title`, `allow_third_party_ocr` |
+| P1 | Migrations **123–129** applied | [ ] | Through `prescription_document_attested_artifacts` (migration 129) |
 | P2 | Readiness script — no blocking `FAIL` | [ ] | `deno run -A backend/scripts/check-uat-order-lifecycle-readiness.ts` |
 | P3 | **Patient** test user exists | [ ] | Separate login or incognito |
 | P4 | **Pharmacist** test user at target pharmacy | [ ] | Same tenant patient will route to |
@@ -71,6 +73,7 @@ Complete before starting. Mark each when ready.
 | P6 | **R2 / file storage** configured | [ ] | Upload fails without storage |
 | P7 | Backend + dashboard running | [ ] | e.g. `deno task start-app` + dashboard `npm run dev` |
 | P8 | Mock OCR env (recommended for dev) | [ ] | See [Mock OCR](#mock-ocr-dev) below |
+| P9 | Attested artifact flags (H-track) | [ ] | See [Attested digital artifact](#attested-digital-artifact-h-track) below |
 
 ### Mock OCR (dev)
 
@@ -83,6 +86,23 @@ PRESCRIPTION_OCR_MOCK_DELAY_MS=800
 ```
 
 Without mock env, OCR may still run but prescriber hints depend on provider configuration.
+
+### Attested digital artifact (H-track)
+
+In `.env.development` (backend must restart; outbox publisher running):
+
+```env
+PRESCRIPTION_ATTESTED_ARTIFACT_ENABLED=1
+# Optional server PDF (H5) — requires R2 configured (P6)
+PRESCRIPTION_ATTESTED_ARTIFACT_PDF_ENABLED=1
+MEDILOOP_PUBLIC_API_BASE=http://localhost:8000
+```
+
+Apply migration 129 if not already:
+
+```bash
+cd backend && MEDILOOP_IGNORE_TEST_DATABASE_URL=1 deno run -A scripts/apply-prescription-document-attested-artifact-migration.ts
+```
 
 ---
 
@@ -149,6 +169,31 @@ This is the **before/after** comparison PR #172 is meant to improve (Scenario A 
 
 ---
 
+## Scenario H — Attested digital artifact (H-track)
+
+**Goal:** After doctor attestation, patient and pharmacist see a structured digital copy with verification QR; optional server PDF download.
+
+**Setup:** P9 enabled; complete doctor attestation on an upload (Scenario A steps A1–A3 or attestation-only path).
+
+| # | Actor | Step | Where | Pass if | ✓ |
+|---|-------|------|-------|---------|:-:|
+| H1 | Patient | Open attested upload detail | Upload detail — **Digital attested copy** card | Panel visible (`attested-upload-artifact-panel`); pending → preview or failed message | [ ] |
+| H2 | Patient | Doctor attests **with linked signed e-Rx** | Same panel after link + attest | Preview shows medication lines; content badge “Linked signed e-prescription” | [ ] |
+| H3 | Patient | Doctor attests **without** linked e-Rx | New upload, attest only | Summary shows prescriber; **no** fabricated medication lines; disclaimer visible | [ ] |
+| H4 | — | Public verify | Open verify URL from panel (incognito) | `GET /api/prescriptions/upload-document-verify/{ref}` → `valid: true`, no clinical payload | [ ] |
+| H5 | Pharmacist | Preparation trust panel | `/pharmacy/prescriptions/:inboxId/preparation` | Digital attested copy section when doctor-attested | [ ] |
+| H6 | Patient | Print / client PDF | **Print / save as PDF** on panel | Browser print shows summary + QR | [ ] |
+| H7 | Patient | Server PDF (if P9 PDF flag) | **Download PDF** button | PDF opens; matches summary; DB `rendered_pdf_r2_key` non-null | [ ] |
+
+### Pass criteria (Scenario H)
+
+- [ ] Trust event `ATTESTED_DIGITAL_ARTIFACT_CREATED` on document (optional DB check)
+- [ ] H4 verify returns `valid: true` for active artifact
+- [ ] H2 vs H3 content source behaviour matches design (linked lines vs disclaimer-only)
+- [ ] H7 N/A if `PRESCRIPTION_ATTESTED_ARTIFACT_PDF_ENABLED` is off
+
+---
+
 ## Edge cases
 
 | Case | Action | Expected | ✓ |
@@ -161,6 +206,8 @@ This is the **before/after** comparison PR #172 is meant to improve (Scenario A 
 | E6 | OCR completes with no email | Upload detail shows re-upload tips (`ocr-reupload-guidance`) | [ ] |
 | E7 | OCR low confidence + email | Amber confidence badge (`ocr-confidence-badge`) on upload detail | [ ] |
 | E8 | Patient disables third-party OCR in profile | New upload shows `SKIPPED` OCR; manual email still works | [ ] |
+| E9 | Artifact still building | Panel shows pending (`attested-artifact-pending`); polls until ready | [ ] |
+| E10 | Artifact build failed | Trust event `ATTESTED_DIGITAL_ARTIFACT_FAILED`; amber failed copy; attestation still valid | [ ] |
 
 ---
 
@@ -218,6 +265,22 @@ POST /api/pharmacy/prescriptions/{inboxId}/uploaded-document-trust/acknowledge
 
 Records `PHARMACY_VERIFIED` trust event; does **not** auto-approve dispensing.
 
+### Attested artifact (authenticated)
+
+```http
+GET /api/prescriptions/documents/{documentId}/attested-artifact
+```
+
+**200** includes `verificationUrl`, `qrPayload`, full `artifact.snapshot`, and `pdfDownloadUrl` (presigned, ~1h) when server PDF (H5) exists.
+
+### Public verify (no auth)
+
+```http
+GET /api/prescriptions/upload-document-verify/{verificationReference}
+```
+
+**200** when valid — minimal fields only (`valid`, `attestedAt`, `uploadReference`, `contentSource`, …). No medication lines.
+
 ---
 
 ## Database checks (optional)
@@ -240,6 +303,14 @@ ORDER BY created_at;
 
 Expect `PRESCRIPTION_DOCUMENT_LINKED` after manual or auto link, and `PHARMACY_VERIFIED` after pharmacist acknowledge.
 
+```sql
+-- Active attested artifact for a document
+SELECT id, content_source, verification_reference, rendered_pdf_r2_key, created_at
+FROM public.prescription_document_attested_artifacts
+WHERE prescription_document_id = '<document-uuid>'
+  AND status = 'active';
+```
+
 ---
 
 ## Troubleshooting
@@ -254,6 +325,9 @@ Expect `PRESCRIPTION_DOCUMENT_LINKED` after manual or auto link, and `PHARMACY_V
 | Amber warning after explicit link | Link did not persist | `prescription_documents.prescription_id`; re-link via UI |
 | Auto-link did not fire | Multiple recent uploads or upload > 14 days old | Scenario B preconditions |
 | Trust panel empty on prep | Inbox not for same patient / wrong pharmacy | Inbox `patient_id` and pharmacy tenant |
+| No **Digital attested copy** card | `PRESCRIPTION_ATTESTED_ARTIFACT_ENABLED` off or not doctor-attested | Env + `trust_status`; outbox worker running |
+| Artifact stuck on “being prepared” | Outbox not processing / builder failed | `prescription_trust_events` for `ATTESTED_DIGITAL_ARTIFACT_FAILED`; backend logs |
+| No **Download PDF** button | `PRESCRIPTION_ATTESTED_ARTIFACT_PDF_ENABLED` off or R2 error | Env P9; `rendered_pdf_r2_key` in DB |
 
 ---
 
@@ -268,6 +342,11 @@ Expect `PRESCRIPTION_DOCUMENT_LINKED` after manual or auto link, and `PHARMACY_V
 | Send to pharmacy (linked) | `route-linked-prescription` |
 | Pharmacy trust panel | `pharmacy-upload-trust-panel` |
 | Amber unlinked warning | `upload-trust-link-warning` |
+| Digital attested copy panel | `attested-upload-artifact-panel` |
+| Artifact loading / pending | `attested-artifact-loading` / `attested-artifact-pending` |
+| Preview toggle | `attested-artifact-toggle-preview` |
+| Print | `attested-artifact-print` |
+| Server PDF download (H5) | `attested-artifact-download-pdf` |
 
 ---
 
@@ -283,6 +362,8 @@ Mark when all scenarios pass in your UAT environment.
 | S4 | Scenario C — amber warning when not linked (control) | [ ] |
 | S5 | Pharmacist acknowledge records review | [ ] |
 | S6 | Edge case E2 — one upload per Rx enforced | [ ] |
+| S7 | Scenario H — attested digital artifact (H1–H6 minimum) | [ ] |
+| S8 | Scenario H7 — server PDF (or documented N/A) | [ ] |
 
 **Signed off by:** _______________ **Date:** _______________ **Environment:** _______________
 
@@ -309,5 +390,6 @@ Do **not** file as regressions unless product scope changed:
 | 124 | OCR results + doctor email lookup |
 | 125 | Doctor attestation tokens |
 | 126 | Trust provider registry |
+| 129 | `prescription_document_attested_artifacts` (H-track) |
 
 No additional migration for PR #171 or PR #172 — they use existing `prescription_documents.prescription_id`.

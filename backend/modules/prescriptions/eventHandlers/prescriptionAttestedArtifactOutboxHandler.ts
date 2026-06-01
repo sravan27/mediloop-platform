@@ -7,6 +7,10 @@ import {
   AttestedUploadArtifactBuilderError,
   attestedUploadArtifactBuilderService,
 } from "../attestedArtifact/attestedUploadArtifactBuilderService.ts";
+import {
+  attestedUploadArtifactPdfService,
+  buildAttestedUploadVerificationUrl,
+} from "../attestedArtifact/attestedUploadArtifactPdfService.ts";
 import { isPrescriptionAttestedArtifactEnabled } from "../attestedArtifact/prescriptionAttestedArtifactConfig.ts";
 import { prescriptionDocumentRepository } from "../repositories/prescriptionDocumentRepository.ts";
 
@@ -14,6 +18,7 @@ const REQUESTED_EVENT = "prescription.document_attested_artifact_requested";
 
 export interface PrescriptionAttestedArtifactOutboxHandlerOptions {
   builder?: typeof attestedUploadArtifactBuilderService;
+  pdfService?: typeof attestedUploadArtifactPdfService;
   outbox?: OutboxRepository;
 }
 
@@ -21,6 +26,7 @@ export function createPrescriptionAttestedArtifactOutboxHandler(
   options: PrescriptionAttestedArtifactOutboxHandlerOptions = {},
 ): OutboxEventHandler {
   const builder = options.builder ?? attestedUploadArtifactBuilderService;
+  const pdfService = options.pdfService ?? attestedUploadArtifactPdfService;
   const outbox = options.outbox ?? new OutboxRepository();
 
   return {
@@ -56,6 +62,27 @@ export function createPrescriptionAttestedArtifactOutboxHandler(
             ? trustProvider
             : null,
         });
+
+        if (pdfService.isEnabled() && patientId) {
+          try {
+            await pdfService.renderAndStore({
+              artifact,
+              patientId,
+              verificationUrl: buildAttestedUploadVerificationUrl(
+                artifact.verificationReference,
+              ),
+            });
+          } catch (pdfErr) {
+            console.warn(
+              "[prescription-attested-artifact-builder] PDF render/upload failed",
+              {
+                documentId,
+                artifactId: artifact.id,
+                message: pdfErr instanceof Error ? pdfErr.message : String(pdfErr),
+              },
+            );
+          }
+        }
 
         await outbox.appendEvent({
           eventType: "prescription.document_attested_artifact_ready",

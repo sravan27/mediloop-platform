@@ -298,11 +298,14 @@ Dev/UAT: use `mock` or `email_link` provider before LuxTrust/Signaturit producti
 # Master switch (default off until H2 merged)
 PRESCRIPTION_ATTESTED_ARTIFACT_ENABLED=0
 
+# Server PDF → R2 (H5; requires artifact enabled + R2 configured)
+PRESCRIPTION_ATTESTED_ARTIFACT_PDF_ENABLED=0
+
 # Reuse existing barcode flag
 MEDILOOP_PRESCRIPTION_BARCODES_ENABLED=true
 
 # API base for QR URLs (existing pattern)
-MEDILOOP_API_PUBLIC_BASE_URL=https://api.mediloop.example
+MEDILOOP_PUBLIC_API_BASE=https://api.mediloop.example
 ```
 
 ---
@@ -326,6 +329,7 @@ Add to [prescription-upload-trust-uat.md](../uat/prescription-upload-trust-uat.m
 | H2 | Doctor attests, no linked e-Rx | Summary shows prescriber + original scan link; no fabricated medication lines |
 | H3 | LuxTrust/mock qualified sign then attest | Snapshot `trust.signingLevel` reflects qualified path |
 | H4 | Pharmacist preparation | Trust panel shows artifact section + verify ref |
+| H5 | Patient / pharmacy after PDF job | **Download PDF** link works; `rendered_pdf_r2_key` set in DB |
 
 ---
 

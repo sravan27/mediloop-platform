@@ -72,3 +72,33 @@ export type PrescriptionDocumentAttestedArtifactRow = {
   status: AttestedUploadArtifactStatus;
   createdAt: string;
 };
+
+/** Public-safe verify response — no clinical snapshot payload. */
+export type PublicAttestedUploadVerificationResult = {
+  valid: boolean;
+  verificationReference: string;
+  attestedAt: string | null;
+  uploadReference: string;
+  snapshotHashPrefix: string | null;
+  trustProvider: string | null;
+  signingLevel: string | null;
+  contentSource: AttestedUploadContentSource | null;
+  linkedPrescriptionId: string | null;
+};
+
+export type AttestedUploadArtifactAuthorizedView = {
+  artifact: {
+    id: string;
+    prescriptionDocumentId: string;
+    attestationId: string;
+    contentSource: AttestedUploadContentSource;
+    status: AttestedUploadArtifactStatus;
+    snapshotHash: string;
+    verificationReference: string;
+    verificationPath: string;
+    snapshot: AttestedUploadSnapshotV1;
+    createdAt: string;
+  };
+  verificationUrl: string;
+  qrPayload: string;
+};

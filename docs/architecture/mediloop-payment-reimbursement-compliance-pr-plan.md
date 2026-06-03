@@ -188,6 +188,8 @@ Rules:
 - No CNS / eSanté portal passwords.
 - No UI copy “Connected to CNS” unless `national_link_status === linked` after API verification.
 - Allowed: “CNS profile linked”, “Pending verification”, “Not linked”, “CNS reimbursement unavailable for this order”.
+- **LuxTrust / eSanté identity ≠ CNS provider-link verification** — see [PR 3 verification hardening](./pr-3-national-billing-verification.md).
+- Manual `POST /api/national-billing/admin/verify` is **sandbox/UAT only**; production `linked` requires `verification_source` ∈ `{ cns_registry_api, esante_registry_api, approved_official_channel }`.
 
 Audit events:
 
@@ -195,6 +197,7 @@ Audit events:
 - `national_provider.verified`
 - `national_provider.verification_failed`
 - `national_provider.suspended`
+- `national_provider.manual_verify_attempted` (allowed/blocked)
 
 ### Suggested tickets
 

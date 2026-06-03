@@ -135,6 +135,12 @@ Rail A (Stripe) and Rail B (CNS) each need distinct lawful basis and documentati
 - `isLuxembourgReimbursementEnabled()` — call instead of reading `LUXEMBOURG_REIMBURSEMENT_ENABLED` directly when CNS adapters ship.
 - Production requires `PAYMENT_HEALTH_COMPLIANCE_REVIEWED=1` when reimbursement flag is on.
 
+**Implemented (PR 3 hardening):** `backend/modules/integrations/national-billing/services/nationalBillingVerificationGuard.ts`
+
+- Production `national_link_status=linked` only when `verification_source` is `cns_registry_api`, `esante_registry_api`, or `approved_official_channel`.
+- `POST /api/national-billing/admin/verify` (`manual_admin`) never allowed in production; non-production requires `NATIONAL_BILLING_MANUAL_VERIFY_ALLOWED=1`.
+- See [PR 3 verification doc](../architecture/pr-3-national-billing-verification.md).
+
 ---
 
 ## 11. Stripe-specific (Rail A)

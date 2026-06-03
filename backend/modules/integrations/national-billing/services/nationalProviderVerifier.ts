@@ -29,7 +29,8 @@ export class DisabledLuxembourgNationalVerifier implements NationalProviderVerif
 }
 
 /**
- * Sandbox-only: superadmin manual verify endpoint sets `linked` directly.
+ * Sandbox-only: superadmin manual verify endpoint sets `linked` directly when
+ * NATIONAL_BILLING_MANUAL_VERIFY_ALLOWED=1 in non-production (never in prod).
  * Optional auto-pending check timestamp only — never auto-links.
  */
 export const nationalProviderVerifier: NationalProviderVerifier =

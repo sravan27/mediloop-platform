@@ -10,20 +10,26 @@ import {
 import { postgresService } from "../../../backend/shared/services/postgresService.ts";
 import { createPaymentRequestedNotificationHandler } from "../../../backend/modules/prescriptions/eventHandlers/paymentRequestedNotificationHandler.ts";
 import type { OutboxRecord } from "../../../backend/modules/shared/events/outbox.types.ts";
+import type { NotificationScopeInsert } from "../../../backend/modules/notifications/services/persistNotificationAndPushHelpers.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const PATIENT_ID = "77777777-7777-4777-8777-777777777777";
 
-interface NotificationCall {
-  userId: string;
-  payload: {
-    title: string;
-    body: string;
-    priority?: string;
-    category?: string;
-    data?: Record<string, unknown>;
-  };
+const PH_SCOPE: NotificationScopeInsert = {
+  kind: "personal_health",
+  scope_tenant_id: "99999999-9999-4999-8999-999999999999",
+  scope_membership_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+};
+
+interface PersistCall {
+  recipientUserId: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  event_type: string;
+  scope: NotificationScopeInsert;
+  priority?: string;
 }
 
 interface EmailCall {
@@ -34,21 +40,27 @@ interface EmailCall {
   isRenewal: boolean;
 }
 
+function mockPersistResult(id: string | null = "notif-persisted-1") {
+  return { id, ws: { success: false, reason: "test" as const } };
+}
+
 function makeMocks(): {
-  send: (userId: string, payload: NotificationCall["payload"]) => Promise<{ success: boolean }>;
+  persist: (params: PersistCall) => ReturnType<typeof import("../../../backend/modules/notifications/services/persistNotificationAndPush.ts").persistNotificationAndPush>;
+  resolveScope: (patientId: string) => Promise<NotificationScopeInsert | null>;
   sendEmail: (params: EmailCall) => Promise<boolean>;
-  notificationCalls: NotificationCall[];
+  persistCalls: PersistCall[];
   emailCalls: EmailCall[];
 } {
-  const notificationCalls: NotificationCall[] = [];
+  const persistCalls: PersistCall[] = [];
   const emailCalls: EmailCall[] = [];
   return {
-    notificationCalls,
+    persistCalls,
     emailCalls,
-    send: async (userId, payload) => {
-      notificationCalls.push({ userId, payload });
-      return { success: true };
+    persist: async (params) => {
+      persistCalls.push(params);
+      return mockPersistResult();
     },
+    resolveScope: async () => PH_SCOPE,
     sendEmail: async (params) => {
       emailCalls.push(params);
       return true;
@@ -100,7 +112,7 @@ function stubPatientEmail(originalQuery: typeof postgresService.query) {
 
 Deno.test({
   ...testOpts,
-  name: "handle() — in-app notification and email",
+  name: "handle() — persists in-app notification to personal_health and sends email",
   async fn() {
     const mocks = makeMocks();
     const originalQuery = postgresService.query.bind(postgresService);
@@ -108,22 +120,24 @@ Deno.test({
 
     try {
       const handler = createPaymentRequestedNotificationHandler({
-        // deno-lint-ignore no-explicit-any
-        send: mocks.send as any,
+        persist: mocks.persist,
+        resolveScope: mocks.resolveScope,
         sendEmail: mocks.sendEmail,
       });
       await handler.handle(makeRecord());
 
-      assertStrictEquals(mocks.notificationCalls.length, 1);
-      assertStrictEquals(mocks.notificationCalls[0].userId, PATIENT_ID);
+      assertStrictEquals(mocks.persistCalls.length, 1);
+      assertStrictEquals(mocks.persistCalls[0].recipientUserId, PATIENT_ID);
       assertStrictEquals(
-        mocks.notificationCalls[0].payload.title,
+        mocks.persistCalls[0].title,
         "Payment requested for your prescription",
       );
+      assertEquals(mocks.persistCalls[0].scope, PH_SCOPE);
       assertEquals(
-        mocks.notificationCalls[0].payload.data?.checkoutUrl,
+        mocks.persistCalls[0].data.checkoutUrl,
         "https://stripe.test/cs_test_111",
       );
+      assertEquals(mocks.persistCalls[0].data.category, "order_payment");
 
       assertStrictEquals(mocks.emailCalls.length, 1);
       assertStrictEquals(mocks.emailCalls[0].email, "patient@example.com");
@@ -149,13 +163,13 @@ Deno.test({
 
     try {
       const handler = createPaymentRequestedNotificationHandler({
-        // deno-lint-ignore no-explicit-any
-        send: mocks.send as any,
+        persist: mocks.persist,
+        resolveScope: mocks.resolveScope,
         sendEmail: mocks.sendEmail,
       });
       await handler.handle(makeRecord());
 
-      assertStrictEquals(mocks.notificationCalls.length, 1);
+      assertStrictEquals(mocks.persistCalls.length, 1);
       assertStrictEquals(mocks.emailCalls.length, 0);
     } finally {
       postgresService.query = originalQuery;
@@ -165,12 +179,12 @@ Deno.test({
 
 Deno.test({
   ...testOpts,
-  name: "handle() — missing checkoutUrl throws before any send",
+  name: "handle() — missing checkoutUrl throws before any persist",
   async fn() {
     const mocks = makeMocks();
     const handler = createPaymentRequestedNotificationHandler({
-      // deno-lint-ignore no-explicit-any
-      send: mocks.send as any,
+      persist: mocks.persist,
+      resolveScope: mocks.resolveScope,
       sendEmail: mocks.sendEmail,
     });
     await assertRejects(
@@ -181,13 +195,33 @@ Deno.test({
       Error,
       "missing checkoutUrl",
     );
-    assertStrictEquals(mocks.notificationCalls.length, 0);
+    assertStrictEquals(mocks.persistCalls.length, 0);
   },
 });
 
 Deno.test({
   ...testOpts,
-  name: "handle() — notification queue failure throws for outbox retry",
+  name: "handle() — missing personal_health scope throws for outbox retry",
+  async fn() {
+    const mocks = makeMocks();
+    const handler = createPaymentRequestedNotificationHandler({
+      persist: mocks.persist,
+      resolveScope: async () => null,
+      sendEmail: mocks.sendEmail,
+    });
+
+    await assertRejects(
+      () => handler.handle(makeRecord()),
+      Error,
+      "no personal_health scope",
+    );
+    assertStrictEquals(mocks.persistCalls.length, 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "handle() — persist failure throws for outbox retry",
   async fn() {
     const mocks = makeMocks();
     const originalQuery = postgresService.query.bind(postgresService);
@@ -195,19 +229,77 @@ Deno.test({
 
     try {
       const handler = createPaymentRequestedNotificationHandler({
-        send: async (userId, payload) => {
-          mocks.notificationCalls.push({ userId, payload });
-          return { success: false, error: "redis unavailable" };
+        persist: async (params) => {
+          mocks.persistCalls.push(params);
+          return mockPersistResult(null);
         },
+        resolveScope: mocks.resolveScope,
         sendEmail: mocks.sendEmail,
       });
 
       await assertRejects(
         () => handler.handle(makeRecord()),
         Error,
-        "notification queue failed",
+        "failed to persist in-app notification",
       );
-      assertStrictEquals(mocks.notificationCalls.length, 1);
+      assertStrictEquals(mocks.persistCalls.length, 1);
+      assertStrictEquals(mocks.emailCalls.length, 0);
+    } finally {
+      postgresService.query = originalQuery;
+    }
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "handle() — skips duplicate persist when outboxEventId already delivered",
+  async fn() {
+    const mocks = makeMocks();
+    const originalQuery = postgresService.query.bind(postgresService);
+    stubPatientEmail(originalQuery);
+    postgresService.query = async (sql: string, params?: unknown[]) => {
+      if (sql.includes("data->>'outboxEventId'")) {
+        return { rows: [{ id: "existing-notif-99" }] };
+      }
+      if (sql.includes("SELECT email FROM auth.users")) {
+        return { rows: [{ email: "patient@example.com" }] };
+      }
+      return originalQuery(sql, params);
+    };
+
+    try {
+      const handler = createPaymentRequestedNotificationHandler({
+        persist: mocks.persist,
+        resolveScope: mocks.resolveScope,
+        sendEmail: mocks.sendEmail,
+      });
+      await handler.handle(makeRecord());
+
+      assertStrictEquals(mocks.persistCalls.length, 0);
+      assertStrictEquals(mocks.emailCalls.length, 1);
+    } finally {
+      postgresService.query = originalQuery;
+    }
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "handle() — email failure does not fail after in-app persist",
+  async fn() {
+    const mocks = makeMocks();
+    const originalQuery = postgresService.query.bind(postgresService);
+    stubPatientEmail(originalQuery);
+
+    try {
+      const handler = createPaymentRequestedNotificationHandler({
+        persist: mocks.persist,
+        resolveScope: mocks.resolveScope,
+        sendEmail: async () => false,
+      });
+      await handler.handle(makeRecord());
+
+      assertStrictEquals(mocks.persistCalls.length, 1);
       assertStrictEquals(mocks.emailCalls.length, 0);
     } finally {
       postgresService.query = originalQuery;

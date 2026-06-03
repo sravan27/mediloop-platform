@@ -25,6 +25,10 @@ const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const originalAdd = notificationQueue.add;
 
+function mockPersistResult(id: string | null = "notif-1") {
+  return { id, ws: { success: false, reason: "test" as const } };
+}
+
 function paymentRequestedRecord(): OutboxRecord {
   return {
     id: "outbox-pay-1",
@@ -52,22 +56,27 @@ function paymentRequestedRecord(): OutboxRecord {
 }
 
 Deno.test(
-  "notifications: payment-requested handler uses category=order_payment",
+  "notifications: payment-requested handler persists order_payment in-app payload",
   testOpts,
   async () => {
-    const payloads: Record<string, unknown>[] = [];
+    const persistCalls: Array<{ data: Record<string, unknown> }> = [];
     const handler = createPaymentRequestedNotificationHandler({
-      // deno-lint-ignore no-explicit-any
-      send: ((_: string, payload: Record<string, unknown>) => {
-        payloads.push(payload);
-        return Promise.resolve({ success: true });
-      }) as any,
+      persist: async (params) => {
+        persistCalls.push({ data: params.data });
+        return mockPersistResult("notif-1");
+      },
+      resolveScope: async () => ({
+        kind: "personal_health",
+        scope_tenant_id: "tenant-ph",
+        scope_membership_id: "mem-ph",
+      }),
       sendEmail: async () => true,
     });
 
     await handler.handle(paymentRequestedRecord());
-    assert(payloads.length >= 1);
-    assertEquals(payloads[0].category, "order_payment");
+    assert(persistCalls.length >= 1);
+    assertEquals(persistCalls[0].data.category, "order_payment");
+    assertEquals(persistCalls[0].data.kind, "order.payment_request");
   },
 );
 

@@ -8,7 +8,7 @@
  * means opt-out + quiet-hours silently stop working.
  *
  * Coverage matrix:
- *   - paymentRequestedNotificationHandler      → category=order_payment
+ *   - paymentRequestedNotificationHandler      → data.category=order_payment (persist)
  *   - recurringPlanNotificationHandler         → category=recurring_plan
  *   - refillNotificationHandler                → category=refill
  *     (for every event: reminder_due, request_created, approved,
@@ -92,13 +92,25 @@ function baseRecord(
 }
 
 // ---------------------------------------------------------------------------
-// payment-requested handler → order_payment
+// payment-requested handler → order_payment (persisted in-app payload)
 // ---------------------------------------------------------------------------
 
-Deno.test("handler: payment-requested passes category=order_payment", async () => {
-  const senders = makeSenders();
+Deno.test({
+  name: "handler: payment-requested persists order_payment payload",
+  sanitizeResources: false,
+  sanitizeOps: false,
+  async fn() {
+  const persistCalls: Array<{ data: Record<string, unknown> }> = [];
   const handler = createPaymentRequestedNotificationHandler({
-    send: fakeSend(senders.send),
+    persist: async (params) => {
+      persistCalls.push({ data: params.data });
+      return { id: "notif-1", ws: { success: false, reason: "test" as const } };
+    },
+    resolveScope: async () => ({
+      kind: "personal_health",
+      scope_tenant_id: "tenant-ph",
+      scope_membership_id: "mem-ph",
+    }),
     sendEmail: async () => true,
   });
   await handler.handle(
@@ -110,8 +122,10 @@ Deno.test("handler: payment-requested passes category=order_payment", async () =
       currencyCode: "EUR",
     }),
   );
-  assertEquals(senders.userCalls.length, 1);
-  assertEquals(senders.userCalls[0].payload.category, "order_payment");
+  assertEquals(persistCalls.length, 1);
+  assertEquals(persistCalls[0].data.category, "order_payment");
+  assertEquals(persistCalls[0].data.type, "order.payment_request");
+  },
 });
 
 // ---------------------------------------------------------------------------

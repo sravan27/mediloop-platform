@@ -723,6 +723,27 @@ export function buildPlatformHarness(store: PlatformStore): PlatformHarness {
     recordReleasedMovement: () => Promise.resolve(),
   };
 
+  const reimbursementLedgerRepo = {
+    create: () =>
+      Promise.resolve({
+        id: "ledger-integration",
+        orderId: PLATFORM_IDS.ORDER_ID,
+        prescriptionId: PLATFORM_IDS.RX_ID,
+        stripePaymentIntentId: null,
+        stripeCheckoutSessionId: "cs_test",
+        claimReference: null,
+        totalAmount: 0,
+        stripePatientAmount: 0,
+        cnsClaimedAmount: 0,
+        coveredAmount: 0,
+        patientDueAmount: 0,
+        status: "checkout_pending",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }),
+    findLatestByOrderId: () => Promise.resolve(null),
+  };
+
   const paymentService = new OrderPaymentService(
     paymentProvider as never,
     inboxRepo as never,
@@ -730,6 +751,7 @@ export function buildPlatformHarness(store: PlatformStore): PlatformHarness {
     orderRepo as never,
     stockRepo as never,
     paymentRecordRepo as never,
+    reimbursementLedgerRepo as never,
     stockMovementRepo as never,
     { appendEvent: appendOutbox } as never,
     () => Promise.resolve(),

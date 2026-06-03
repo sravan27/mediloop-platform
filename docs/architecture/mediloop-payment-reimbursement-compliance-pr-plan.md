@@ -298,9 +298,9 @@ Reject checkout if violation. Audit: `payment.double_billing_blocked`.
 
 ### Suggested tickets
 
-- [ ] Migration `payment_reimbursement_ledger`
-- [ ] `DoubleBillingGuard` in lock-for-payment path
-- [ ] Integration test: enabled adapter + ledger
+- [x] Migration `payment_reimbursement_ledger` — see [pr-5-double-billing-ledger.md](./pr-5-double-billing-ledger.md)
+- [x] `DoubleBillingGuard` in lock-for-payment path
+- [x] Integration test: enabled adapter + ledger
 
 ---
 

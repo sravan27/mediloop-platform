@@ -100,6 +100,12 @@ import {
   evaluateReimbursementEligibility,
   resolveCheckoutPatientDueAmount,
 } from "../../integrations/reimbursement/reimbursementEligibilityService.ts";
+import { PaymentReimbursementLedgerRepository } from "../../payments/repositories/paymentReimbursementLedgerRepository.ts";
+import {
+  assertNoDoubleBilling,
+  DoubleBillingGuardError,
+} from "../../payments/services/doubleBillingGuard.ts";
+import { auditDoubleBillingBlocked } from "../../payments/services/paymentReimbursementLedgerAudit.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -137,6 +143,8 @@ export class OrderPaymentService {
       new PharmacyStockRepository(),
     private readonly paymentRecordRepo: PaymentProviderRecordRepository =
       new PaymentProviderRecordRepository(),
+    private readonly reimbursementLedgerRepo: PaymentReimbursementLedgerRepository =
+      new PaymentReimbursementLedgerRepository(),
     private readonly stockMovementRepo: StockMovementRepository =
       new StockMovementRepository(),
     private readonly outbox: OutboxRepository = new OutboxRepository(),
@@ -191,6 +199,7 @@ export class OrderPaymentService {
    *   - 409 no_stock_available           no batch for an exact line
    *   - 409 insufficient_stock           reservation guard failed
    *   - 409 concurrent_payment_request   23505 on payment record insert
+   *   - 409 double_billing_blocked       Stripe + CNS split exceeds total
    *   - 502 payment_provider_error       Stripe call threw
    */
   async lockForPayment(
@@ -359,6 +368,41 @@ export class OrderPaymentService {
       { jurisdiction: reimbursementInput.jurisdiction },
     );
 
+    const cnsClaimedAmount = reimbursedAmount;
+    try {
+      assertNoDoubleBilling({
+        totalAmount,
+        stripePatientAmount: patientDueAmount,
+        cnsClaimedAmount,
+        patientDueAmount,
+      });
+    } catch (err) {
+      if (err instanceof DoubleBillingGuardError) {
+        await auditDoubleBillingBlocked({
+          actorUserId: actor.userId,
+          orderId: order.id,
+          prescriptionId: prescription.id,
+          tenantId: order.pharmacyTenantId,
+          totalAmount,
+          stripePatientAmount: patientDueAmount,
+          cnsClaimedAmount,
+          reason: err.message,
+        });
+        throw PrescriptionServiceError.conflict(
+          err.code === "double_billing_blocked"
+            ? "double_billing_blocked"
+            : err.code,
+          err.message,
+          {
+            totalAmount,
+            stripePatientAmount: patientDueAmount,
+            cnsClaimedAmount,
+          },
+        );
+      }
+      throw err;
+    }
+
     const currencyCode = order.currencyCode || "EUR";
 
     if (patientDueAmount <= 0) {
@@ -510,6 +554,23 @@ export class OrderPaymentService {
         }
         throw err;
       }
+
+      // (c2) PR5 — reimbursement ledger row (checkout_pending).
+      await this.reimbursementLedgerRepo.create(
+        {
+          orderId: order.id,
+          prescriptionId: prescription.id,
+          stripeCheckoutSessionId: checkoutSession.providerRecordId,
+          claimReference: eligibility.claimReference ?? null,
+          totalAmount,
+          stripePatientAmount: patientDueAmount,
+          cnsClaimedAmount,
+          coveredAmount: eligibility.coveredAmount,
+          patientDueAmount,
+          status: "checkout_pending",
+        },
+        runner,
+      );
 
       // (d) Outbox event.
       await this.outbox.appendEvent(

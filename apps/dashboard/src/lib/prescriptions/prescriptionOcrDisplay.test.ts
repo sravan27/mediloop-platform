@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   ocrConfidenceBadgeLabel,
   ocrConfidenceLevel,
+  ocrErrorMessageForDisplay,
   ocrHasPrescriberHints,
   ocrNeedsEmailVerification,
   PRESCRIPTION_OCR_MIN_CONFIDENCE,
@@ -92,5 +93,13 @@ describe("prescriptionOcrDisplay", () => {
 
   it("returns verification badge copy for low confidence", () => {
     expect(ocrConfidenceBadgeLabel("low")).toMatch(/confirm prescriber email/i);
+  });
+
+  it("hides raw Google Vision provider errors from the UI", () => {
+    expect(
+      ocrErrorMessageForDisplay(
+        'Google Vision API failed (403): { "error": { "code": 403 } }',
+      ),
+    ).toBeNull();
   });
 });

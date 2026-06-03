@@ -97,6 +97,31 @@ export function ocrConfidenceBadgeLabel(
   }
 }
 
+export const OCR_FAILED_USER_MESSAGE =
+  "We could not finish reading this scan because of a technical issue. Your original file is still stored safely — enter the prescriber's email below or continue without doctor attestation.";
+
+/** Never render raw provider / infrastructure errors in the UI. */
+export function ocrErrorMessageForDisplay(
+  errorMessage: string | null | undefined,
+): string | null {
+  if (!errorMessage?.trim()) return null;
+  const trimmed = errorMessage.trim();
+  if (trimmed === "patient_opted_out_third_party_ocr") {
+    return "Automatic reading was skipped based on your privacy settings.";
+  }
+  // Legacy rows may still contain provider payloads — hide them.
+  if (
+    trimmed.includes("Google Vision") ||
+    trimmed.includes("googleapis.com") ||
+    trimmed.includes("PERMISSION_DENIED") ||
+    trimmed.includes("BILLING_DISABLED") ||
+    trimmed.startsWith("{")
+  ) {
+    return null;
+  }
+  return trimmed.length <= 120 ? trimmed : null;
+}
+
 export const OCR_REUPLOAD_TIPS = [
   "Retake the photo in good, even light.",
   "Place the prescription flat on a contrasting surface.",

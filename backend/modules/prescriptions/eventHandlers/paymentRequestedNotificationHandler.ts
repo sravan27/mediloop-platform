@@ -1,9 +1,13 @@
 /**
  * Phase 2 PR 6a — outbox handler: in-app notification + email with Stripe
  * checkout link (no SMS).
+ *
+ * In-app delivery uses `persistNotificationAndPush` (same path as prescription
+ * document alerts) so the patient bell works without the Node BullMQ worker.
  */
 
-import { sendNotification } from "../../notifications/services/notificationService.ts";
+import { resolvePersonalHealthNotificationScope } from "../../notifications/services/patientPersonalHealthScope.ts";
+import { persistNotificationAndPush } from "../../notifications/services/persistNotificationAndPush.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import { emailService } from "../../../shared/services/emailService.ts";
 import type {
@@ -17,14 +21,17 @@ const RELEVANT_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export interface PaymentRequestedNotificationHandlerOptions {
-  send?: typeof sendNotification;
+  persist?: typeof persistNotificationAndPush;
+  resolveScope?: typeof resolvePersonalHealthNotificationScope;
   sendEmail?: typeof emailService.sendPharmacyOrderPaymentEmail;
 }
 
 export function createPaymentRequestedNotificationHandler(
   options: PaymentRequestedNotificationHandlerOptions = {},
 ): OutboxEventHandler {
-  const send = options.send ?? sendNotification;
+  const persist = options.persist ?? persistNotificationAndPush;
+  const resolveScope = options.resolveScope ??
+    resolvePersonalHealthNotificationScope;
   const sendEmail = options.sendEmail ??
     emailService.sendPharmacyOrderPaymentEmail.bind(emailService);
 
@@ -57,6 +64,13 @@ export function createPaymentRequestedNotificationHandler(
         );
       }
 
+      const scope = await resolveScope(patientId);
+      if (!scope) {
+        throw new Error(
+          `[paymentRequestedHandler] no personal_health scope for patient ${patientId} (record ${record.id})`,
+        );
+      }
+
       const isRenewal = record.eventType === "order.payment_session_renewed";
       const title = isRenewal
         ? "Updated payment link for your prescription"
@@ -69,33 +83,39 @@ export function createPaymentRequestedNotificationHandler(
         ? `Tap to complete payment of ${amountStr} for your prescription order.`
         : `Your pharmacist has prepared your order. Tap to pay ${amountStr} and confirm delivery.`;
 
-      const notificationResult = await send(patientId, {
+      const notificationData = {
+        type: "order.payment_request",
+        kind: "order.payment_request",
         category: "order_payment",
+        eventType: record.eventType,
+        orderId,
+        paymentRecordId: stringField(payload.paymentRecordId) ?? null,
+        checkoutUrl,
+        amount: amount ?? null,
+        currencyCode,
+        prescriptionId: stringField(payload.prescriptionId) ?? null,
+        pharmacyTenantId: stringField(payload.pharmacyTenantId) ?? null,
+        provider: stringField(payload.provider) ?? null,
+        expiresAt: stringField(payload.expiresAt) ?? null,
+        outboxEventId: record.id,
+        correlationId: record.correlationId,
+        recipient: "patient",
+      };
+
+      const persisted = await persist({
+        recipientUserId: patientId,
         title,
         body,
+        data: notificationData,
+        event_type: record.eventType,
+        scope,
         priority: "high",
-        data: {
-          kind: "order.payment_request",
-          eventType: record.eventType,
-          orderId,
-          paymentRecordId: stringField(payload.paymentRecordId) ?? null,
-          checkoutUrl,
-          amount: amount ?? null,
-          currencyCode,
-          prescriptionId: stringField(payload.prescriptionId) ?? null,
-          pharmacyTenantId: stringField(payload.pharmacyTenantId) ?? null,
-          provider: stringField(payload.provider) ?? null,
-          expiresAt: stringField(payload.expiresAt) ?? null,
-          outboxEventId: record.id,
-          correlationId: record.correlationId,
-        },
+        contains_sensitive_health_data: true,
       });
 
-      if (!notificationResult.success) {
+      if (!persisted.id) {
         throw new Error(
-          `[paymentRequestedHandler] notification queue failed (record ${record.id}): ${
-            notificationResult.error ?? "unknown error"
-          }`,
+          `[paymentRequestedHandler] failed to persist in-app notification (record ${record.id})`,
         );
       }
 

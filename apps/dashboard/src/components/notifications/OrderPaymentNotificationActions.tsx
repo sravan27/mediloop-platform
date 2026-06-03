@@ -55,6 +55,18 @@ export function OrderPaymentNotificationActions({
     });
   };
 
+  const openOrderStatus = async () => {
+    onRequestCloseSurroundingUi?.();
+    try {
+      await onMarkRead(notificationId);
+    } catch {
+      // Navigation still helps even if mark-read fails.
+    }
+    navigate(`/orders/${orderId}/status`, {
+      state: { preserveAuth: true, keepSidebar: true },
+    });
+  };
+
   return (
     <div
       className={compact ? "mt-2 flex flex-wrap gap-2" : "mt-3 flex flex-wrap gap-2"}
@@ -76,12 +88,7 @@ export function OrderPaymentNotificationActions({
           size="sm"
           variant="outline"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onRequestCloseSurroundingUi?.();
-            navigate(`/orders/${orderId}/status`, {
-              state: { preserveAuth: true, keepSidebar: true },
-            });
-          }}
+          onClick={() => void openOrderStatus()}
           data-testid="order-payment-notification-status"
         >
           View order status

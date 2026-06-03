@@ -187,6 +187,10 @@ const AppRoutes = () => {
           element={<PatientDeliveryTrackingPage />}
         />
         <Route
+          path="/orders/:orderId/status"
+          element={<OrderStatusPage />}
+        />
+        <Route
           path="/dashboard/find-pharmacy"
           element={
             <RequireRoleGuard allowedRoles={["patient", "superadmin"]}>
@@ -344,10 +348,6 @@ const AppRoutes = () => {
           <Route
             path="/pharmacy/orders/:orderId/package"
             element={<CreatePackagePage />}
-          />
-          <Route
-            path="/orders/:orderId/status"
-            element={<OrderStatusPage />}
           />
         </Route>
         <Route

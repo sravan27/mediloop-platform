@@ -76,7 +76,35 @@ describe("OrderPaymentNotificationActions", () => {
 
     await user.click(screen.getByTestId("order-payment-notification-pay"));
 
+    expect(onMarkRead).toHaveBeenCalledWith("n-pay-2");
     expect(mockNavigate).toHaveBeenCalledWith("/orders/order-2/status", {
+      state: { preserveAuth: true, keepSidebar: true },
+    });
+  });
+
+  it("navigates to order status from the secondary button", async () => {
+    const user = userEvent.setup();
+    const onMarkRead = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <MemoryRouter>
+        <OrderPaymentNotificationActions
+          notificationId="n-pay-4"
+          meta={{
+            kind: "order.payment_request",
+            orderId: "order-4",
+            checkoutUrl: "https://checkout.stripe.test/cs_test_xyz",
+          }}
+          userRole="patient"
+          onMarkRead={onMarkRead}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByTestId("order-payment-notification-status"));
+
+    expect(onMarkRead).toHaveBeenCalledWith("n-pay-4");
+    expect(mockNavigate).toHaveBeenCalledWith("/orders/order-4/status", {
       state: { preserveAuth: true, keepSidebar: true },
     });
   });

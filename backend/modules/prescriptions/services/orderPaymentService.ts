@@ -95,6 +95,11 @@ import type {
   PrescriptionActor,
   WithTransactionFn,
 } from "./prescriptionService.ts";
+import { buildReimbursementEligibilityInput } from "../../integrations/reimbursement/buildReimbursementEligibilityInput.ts";
+import {
+  evaluateReimbursementEligibility,
+  resolveCheckoutPatientDueAmount,
+} from "../../integrations/reimbursement/reimbursementEligibilityService.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -326,8 +331,34 @@ export class OrderPaymentService {
     const totalAmount = round2(
       pricingPlan.reduce((acc, p) => acc + p.unitPrice * p.quantity, 0),
     );
-    const reimbursedAmount = 0; // PR 6a defers reimbursement.
-    const patientDueAmount = round2(totalAmount - reimbursedAmount);
+
+    // PR 4 — Rail B eligibility hook (no live CNS; disabled adapter by default).
+    const reimbursementInput = buildReimbursementEligibilityInput({
+      patientId: order.patientId,
+      pharmacyTenantId: order.pharmacyTenantId,
+      prescriptionId: prescription.id,
+      orderId: order.id,
+      prescriberId: prescription.prescriberUserId ?? undefined,
+      lines: pricingPlan.map((p) => {
+        const assignment = stockAssignments.get(p.orderItemId);
+        const rxItem = prescriptionItemsById.get(p.prescriptionItemId);
+        return {
+          prescriptionItemId: p.prescriptionItemId,
+          quantity: p.quantity,
+          unitPrice: p.unitPrice,
+          reimbursementRate: assignment?.stockItem.reimbursementRate ?? null,
+          nationalCode: rxItem?.medicationCode ?? null,
+        };
+      }),
+    });
+    const eligibility = await evaluateReimbursementEligibility(
+      reimbursementInput,
+    );
+    const { patientDueAmount, reimbursedAmount } = resolveCheckoutPatientDueAmount(
+      eligibility,
+      { jurisdiction: reimbursementInput.jurisdiction },
+    );
+
     const currencyCode = order.currencyCode || "EUR";
 
     if (patientDueAmount <= 0) {

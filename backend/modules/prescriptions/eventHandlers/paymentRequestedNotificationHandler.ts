@@ -102,21 +102,31 @@ export function createPaymentRequestedNotificationHandler(
         recipient: "patient",
       };
 
-      const persisted = await persist({
-        recipientUserId: patientId,
-        title,
-        body,
-        data: notificationData,
-        event_type: record.eventType,
-        scope,
-        priority: "high",
-        contains_sensitive_health_data: true,
-      });
-
-      if (!persisted.id) {
-        throw new Error(
-          `[paymentRequestedHandler] failed to persist in-app notification (record ${record.id})`,
+      const existingId = await findExistingInAppNotification(
+        patientId,
+        record.id,
+      );
+      if (existingId) {
+        console.info(
+          `[paymentRequestedHandler] in-app already delivered (${existingId}) — skipping duplicate (record ${record.id})`,
         );
+      } else {
+        const persisted = await persist({
+          recipientUserId: patientId,
+          title,
+          body,
+          data: notificationData,
+          event_type: record.eventType,
+          scope,
+          priority: "high",
+          contains_sensitive_health_data: true,
+        });
+
+        if (!persisted.id) {
+          throw new Error(
+            `[paymentRequestedHandler] failed to persist in-app notification (record ${record.id})`,
+          );
+        }
       }
 
       const patientEmail = await loadPatientEmail(patientId);
@@ -135,12 +145,28 @@ export function createPaymentRequestedNotificationHandler(
         isRenewal,
       });
       if (!emailed) {
-        throw new Error(
-          `[paymentRequestedHandler] failed to send payment email (record ${record.id})`,
+        console.warn(
+          `[paymentRequestedHandler] payment email failed — in-app notification kept (record ${record.id})`,
         );
       }
     },
   };
+}
+
+async function findExistingInAppNotification(
+  patientId: string,
+  outboxEventId: string,
+): Promise<string | null> {
+  const result = await postgresService.query(
+    `SELECT id::text AS id
+       FROM public.notifications
+      WHERE user_id = $1::uuid
+        AND data->>'outboxEventId' = $2
+      LIMIT 1`,
+    [patientId, outboxEventId],
+  );
+  const id = result.rows[0]?.id;
+  return typeof id === "string" && id.length > 0 ? id : null;
 }
 
 async function loadPatientEmail(patientId: string): Promise<string | null> {

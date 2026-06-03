@@ -34,6 +34,13 @@ function flagInt(name: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+function flagCsv(name: string): string[] | undefined {
+  const raw = flagValue(name);
+  if (raw == null || raw === "") return undefined;
+  const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  return parts.length ? parts : undefined;
+}
+
 function parseCliOptions(): MedicationImportRunOptions & {
   source: string;
   parseOnly: boolean;
@@ -58,6 +65,7 @@ function parseCliOptions(): MedicationImportRunOptions & {
     sourceVersion: flagValue("source-version"),
     createdBy: flagValue("created-by"),
     limit: flagInt("limit"),
+    cisCodes: flagCsv("cis-codes"),
     chunkSize: flagInt("chunk-size"),
     progressEvery: flagInt("progress-every"),
     disableOutbox,
@@ -112,6 +120,7 @@ const importOptions: MedicationImportRunOptions = {
   sourceVersion: cli.sourceVersion || undefined,
   createdBy: cli.createdBy || undefined,
   limit: cli.limit,
+  cisCodes: cli.cisCodes,
   chunkSize: cli.chunkSize,
   progressEvery: cli.progressEvery,
   disableOutbox: cli.disableOutbox,
@@ -162,6 +171,10 @@ console.log(
   `Import ${adapter.sourceSystem} (dryRun=${cli.dryRun}${
     importOptions.fileDir ? `, fileDir=${importOptions.fileDir}` : ""
   }${importOptions.limit != null ? `, limit=${importOptions.limit}` : ""}${
+    importOptions.cisCodes?.length
+      ? `, cisCodes=${importOptions.cisCodes.join(",")}`
+      : ""
+  }${
     importOptions.chunkSize != null ? `, chunkSize=${importOptions.chunkSize}` : ""
   }${importOptions.resumeBatchId ? `, resume=${importOptions.resumeBatchId}` : ""})...`,
 );

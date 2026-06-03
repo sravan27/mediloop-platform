@@ -54,7 +54,8 @@ interface TopicCall {
   topic: string;
   payload: Record<string, unknown>;
 }
-function makeSenders() {
+
+function makeSenders() {
   const userCalls: UserCall[] = [];
   const topicCalls: TopicCall[] = [];
   const send = (userId: string, payload: Record<string, unknown>) => {
@@ -98,6 +99,7 @@ Deno.test("handler: payment-requested passes category=order_payment", async () =
   const senders = makeSenders();
   const handler = createPaymentRequestedNotificationHandler({
     send: fakeSend(senders.send),
+    sendEmail: async () => true,
   });
   await handler.handle(
     baseRecord("order.payment_requested", {
@@ -105,7 +107,7 @@ Deno.test("handler: payment-requested passes category=order_payment", async () =
       patientId: PATIENT_ID,
       checkoutUrl: "https://checkout.example/x",
       amount: 12.5,
-      currency: "EUR",
+      currencyCode: "EUR",
     }),
   );
   assertEquals(senders.userCalls.length, 1);

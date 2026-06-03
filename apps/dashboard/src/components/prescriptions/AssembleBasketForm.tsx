@@ -48,6 +48,11 @@ import type {
   FulfilmentKind,
   PatientChoice,
 } from "@/services/pharmacyApi";
+import { fulfilmentKindFromOrderItem } from "@/lib/pharmacy/orderItemFulfilment";
+import {
+  assembleStockWarningMessage,
+  evaluateAssembleLineStock,
+} from "@/lib/pharmacy/assembleBasketStock";
 
 // ---------------------------------------------------------------------------
 // Per-item form state
@@ -177,7 +182,7 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
       );
       if (existing) {
         map.set(item.prescriptionItemId, {
-          fulfilmentKind: existing.fulfilmentKind,
+          fulfilmentKind: fulfilmentKindFromOrderItem(existing),
           quantity: String(existing.quantity),
           stockItemId: existing.stockItemId ?? null,
           patientChoice: existing.patientChoice ?? "none",
@@ -211,6 +216,7 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
         items.find((i) => i.prescriptionItemId === itemId)!,
       );
       const merged: ItemState = { ...current, ...patch };
+      const item = items.find((i) => i.prescriptionItemId === itemId);
       // Auto-zero quantity when kind shifts to unavailable/deferred so
       // the backend validator doesn't complain.
       if (
@@ -223,8 +229,15 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
       if (patch.fulfilmentKind === "exact") {
         merged.stockItemId = null;
       }
-      // If patient choice is no longer valid for the new kind, drop it.
-      const item = items.find((i) => i.prescriptionItemId === itemId);
+      if (
+        item &&
+        (patch.fulfilmentKind === "exact" || patch.fulfilmentKind === "generic")
+      ) {
+        const qtyNum = Number.parseFloat(merged.quantity);
+        if (merged.quantity === "" || !Number.isFinite(qtyNum) || qtyNum <= 0) {
+          merged.quantity = String(item.prescribedQuantity);
+        }
+      }
       if (item) {
         const allowed = allowedPatientChoices(merged, item);
         if (
@@ -253,6 +266,19 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
         return;
       }
 
+      const fulfilmentKind = state.fulfilmentKind ?? "exact";
+      if (
+        fulfilmentKind !== "exact" &&
+        fulfilmentKind !== "generic" &&
+        fulfilmentKind !== "unavailable" &&
+        fulfilmentKind !== "deferred"
+      ) {
+        setLocalError(
+          `Please choose how "${item.medicationName}" is being fulfilled.`,
+        );
+        return;
+      }
+
       const qtyNum = state.quantity === ""
         ? 0
         : Number.parseFloat(state.quantity);
@@ -263,8 +289,8 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
         return;
       }
       if (
-        (state.fulfilmentKind === "exact" ||
-          state.fulfilmentKind === "generic") &&
+        (fulfilmentKind === "exact" ||
+          fulfilmentKind === "generic") &&
         qtyNum <= 0
       ) {
         setLocalError(
@@ -278,8 +304,20 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
         );
         return;
       }
+
+      const stockEval = evaluateAssembleLineStock(item, {
+        fulfilmentKind,
+        quantity: state.quantity,
+        stockItemId: state.stockItemId,
+      });
+      const stockWarning = assembleStockWarningMessage(item, stockEval);
+      if (stockWarning) {
+        setLocalError(stockWarning);
+        return;
+      }
+
       if (
-        state.fulfilmentKind === "generic" &&
+        fulfilmentKind === "generic" &&
         (state.stockItemId == null || state.stockItemId === "")
       ) {
         setLocalError(
@@ -303,9 +341,9 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
 
       const line: AssembleOrderInputLine = {
         prescriptionItemId: item.prescriptionItemId,
-        fulfilmentKind: state.fulfilmentKind,
+        fulfilmentKind,
         quantity: qtyNum,
-        stockItemId: state.fulfilmentKind === "generic"
+        stockItemId: fulfilmentKind === "generic"
           ? state.stockItemId
           : null,
         patientChoice: state.patientChoice === "none"
@@ -313,7 +351,7 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
           : state.patientChoice,
         unitPrice: unitPriceNum,
       };
-      if (state.fulfilmentKind === "unavailable" && state.unavailableReason) {
+      if (fulfilmentKind === "unavailable" && state.unavailableReason) {
         line.unavailableReason = state.unavailableReason.trim() || null;
       }
       lines.push(line);
@@ -327,9 +365,9 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
       <CardHeader>
         <CardTitle className="text-lg">Assemble the basket</CardTitle>
         <p className="text-sm text-muted-foreground">
-          For every prescribed line, choose how you will fulfil it and save the
-          basket before requesting payment. You must decide on all lines — leave
-          none blank.
+          For every prescribed line, choose how you will fulfil it and how many
+          units you can dispense now (defaults to the full prescribed quantity).
+          Save the basket before requesting payment.
         </p>
       </CardHeader>
       <CardContent>
@@ -344,7 +382,17 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
           {items.map((item) => {
             const state = states.get(item.prescriptionItemId) ??
               defaultStateFor(item);
+            const fulfilmentKind = state.fulfilmentKind ?? "exact";
             const allowed = allowedPatientChoices(state, item);
+            const stockEval = evaluateAssembleLineStock(item, {
+              fulfilmentKind,
+              quantity: state.quantity,
+              stockItemId: state.stockItemId,
+            });
+            const stockWarning = assembleStockWarningMessage(item, stockEval);
+            const stockDisplay = stockEval.available == null
+              ? "—"
+              : String(stockEval.available);
             return (
               <div
                 key={item.prescriptionItemId}
@@ -363,13 +411,13 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                   </p>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-1">
                     <Label htmlFor={`kind-${item.prescriptionItemId}`}>
                       Fulfilment
                     </Label>
                     <Select
-                      value={state.fulfilmentKind}
+                      value={fulfilmentKind}
                       onValueChange={(v) =>
                         patchState(item.prescriptionItemId, {
                           fulfilmentKind: v as FulfilmentKind,
@@ -400,13 +448,13 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground">
-                      {KIND_HELP[state.fulfilmentKind]}
+                      {KIND_HELP[fulfilmentKind]}
                     </p>
                   </div>
 
                   <div className="space-y-1">
                     <Label htmlFor={`qty-${item.prescriptionItemId}`}>
-                      Quantity
+                      Quantity to dispense
                     </Label>
                     <Input
                       id={`qty-${item.prescriptionItemId}`}
@@ -419,14 +467,40 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                         patchState(item.prescriptionItemId, {
                           quantity: e.target.value,
                         })}
-                      disabled={state.fulfilmentKind === "unavailable" ||
-                        state.fulfilmentKind === "deferred"}
+                      disabled={fulfilmentKind === "unavailable" ||
+                        fulfilmentKind === "deferred"}
                       data-testid={`qty-${item.prescriptionItemId}`}
                     />
+                    <p className="text-xs text-muted-foreground">
+                      Pre-filled from the prescription ({item.prescribedQuantity}{" "}
+                      prescribed). Lower this if you can only supply part of the
+                      line today; it cannot exceed the prescribed amount.
+                    </p>
                   </div>
 
-                  {state.fulfilmentKind === "exact" ||
-                      state.fulfilmentKind === "generic"
+                  <div className="space-y-1">
+                    <Label htmlFor={`stock-qty-${item.prescriptionItemId}`}>
+                      Qty available in stock
+                    </Label>
+                    <Input
+                      id={`stock-qty-${item.prescriptionItemId}`}
+                      readOnly
+                      tabIndex={-1}
+                      value={stockDisplay}
+                      className="bg-muted/50"
+                      data-testid={`stock-qty-${item.prescriptionItemId}`}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {fulfilmentKind === "generic" && !state.stockItemId
+                        ? "Select a generic stock item to see on-hand quantity."
+                        : fulfilmentKind === "exact" && !item.exactStock
+                        ? "No inventory row matches this prescription code."
+                        : "Live snapshot from your pharmacy inventory."}
+                    </p>
+                  </div>
+
+                  {fulfilmentKind === "exact" ||
+                      fulfilmentKind === "generic"
                     ? (
                       <div className="space-y-1">
                         <Label htmlFor={`price-${item.prescriptionItemId}`}>
@@ -453,7 +527,19 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                     : null}
                 </div>
 
-                {state.fulfilmentKind === "generic"
+                {stockWarning
+                  ? (
+                    <div
+                      role="alert"
+                      className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+                      data-testid={`stock-warning-${item.prescriptionItemId}`}
+                    >
+                      {stockWarning}
+                    </div>
+                  )
+                  : null}
+
+                {fulfilmentKind === "generic"
                   ? (
                     <div className="mt-3 space-y-1">
                       <Label htmlFor={`stock-${item.prescriptionItemId}`}>
@@ -497,7 +583,7 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                   )
                   : null}
 
-                {state.fulfilmentKind === "unavailable"
+                {fulfilmentKind === "unavailable"
                   ? (
                     <div className="mt-3 space-y-1">
                       <Label
@@ -565,6 +651,16 @@ export function AssembleBasketForm(props: AssembleBasketFormProps) {
                 data-testid="assemble-error"
               >
                 {localError ?? pageError}
+              </div>
+            )
+            : existingOrder
+            ? (
+              <div
+                className="rounded-md border border-emerald-500/40 bg-emerald-500/5 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200"
+                data-testid="assemble-saved-banner"
+              >
+                Basket saved — you can update lines and save again, or request
+                payment below.
               </div>
             )
             : null}

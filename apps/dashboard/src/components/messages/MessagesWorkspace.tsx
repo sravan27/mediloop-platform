@@ -164,13 +164,35 @@ const MessagesWorkspace: React.FC = () => {
     [conversations, displayedConversations, selectedId],
   );
 
-  const threadContext: ConversationContextUi = threadContextFromClinical(selected);
+  const threadContext: ConversationContextUi = useMemo(() => {
+    if (selected) return threadContextFromClinical(selected);
+    if (selectedId && messages.length > 0) return "pharmacist_patient";
+    return "doctor_patient";
+  }, [selected, selectedId, messages.length]);
 
-  const selectedSummary = useMemo(
-    (): ConversationSummaryUi | null =>
-      summaryForSelectedThread(selected, { role, pharmacyPatientName, viewerUserId: selfId }),
-    [selected, role, pharmacyPatientName, selfId],
-  );
+  const selectedSummary = useMemo((): ConversationSummaryUi | null => {
+    const fromList = summaryForSelectedThread(selected, {
+      role,
+      pharmacyPatientName,
+      viewerUserId: selfId,
+    });
+    if (fromList) return fromList;
+    if (!selectedId || messages.length === 0) return null;
+    const peerId =
+      messages.find((m) => m.sender_id && m.sender_id !== selfId)?.sender_id ??
+      selectedId;
+    return {
+      id: selectedId,
+      counterpartUserId: peerId,
+      patientName: "Your pharmacy",
+      patientMeta: null,
+      headerSubtitle: "Pharmacist–patient",
+      lastMessage: messages[messages.length - 1]?.body ?? "",
+      lastMessageAt: "",
+      unreadCount: 0,
+      isOnline: false,
+    };
+  }, [selected, selectedId, messages, role, pharmacyPatientName, selfId]);
 
   const loadMessages = useCallback(async (conversationId: string) => {
     setMsgLoading(true);

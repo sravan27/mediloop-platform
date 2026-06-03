@@ -5,7 +5,7 @@
 
 import { Worker } from "bullmq";
 import dotenv from "dotenv";
-import { sendViaFCM } from "./handlers/fcmHandler.js";
+import { sendViaFCM } from "./handlers/fcmHandlers.js";
 import { sendViaWebSocket } from "./handlers/websocketHandler.js";
 import { saveToDatabase } from "./handlers/notificationHistoryHandler.js";
 

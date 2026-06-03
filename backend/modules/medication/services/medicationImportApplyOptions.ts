@@ -27,12 +27,15 @@ export interface MedicationImportRunOptions {
   resumeBatchId?: string;
   /** Use an existing batch row (status running) created before async/dashboard import. */
   batchId?: string;
+  /** Keep only rows whose BDPM CIS code is in this list (partial TEST loads). */
+  cisCodes?: string[];
 }
 
 export interface PreparedImportRecords {
   records: NormalizedMedicationRecord[];
   excludedInactive: number;
   excludedByLimit: number;
+  excludedByCisFilter: number;
 }
 
 export function resolveChunkSize(options: MedicationImportRunOptions): number {
@@ -57,10 +60,25 @@ export function isOutboxDisabledForImport(
 
 export function prepareImportRecords(
   records: NormalizedMedicationRecord[],
-  options: Pick<MedicationImportRunOptions, "limit" | "onlyActive">,
+  options: Pick<
+    MedicationImportRunOptions,
+    "limit" | "onlyActive" | "cisCodes"
+  >,
 ): PreparedImportRecords {
   let filtered = records;
   let excludedInactive = 0;
+  let excludedByCisFilter = 0;
+
+  const cisCodes = options.cisCodes?.map((c) => c.trim()).filter(Boolean);
+  if (cisCodes?.length) {
+    const allowed = new Set(cisCodes);
+    const before = filtered.length;
+    filtered = filtered.filter((r) => {
+      const cis = r.metadata?.cisCode;
+      return typeof cis === "string" && allowed.has(cis);
+    });
+    excludedByCisFilter = before - filtered.length;
+  }
 
   if (options.onlyActive) {
     const before = filtered.length;
@@ -75,5 +93,5 @@ export function prepareImportRecords(
     filtered = filtered.slice(0, limit);
   }
 
-  return { records: filtered, excludedInactive, excludedByLimit };
+  return { records: filtered, excludedInactive, excludedByLimit, excludedByCisFilter };
 }

@@ -17,8 +17,7 @@ console.log(
 
 // Import workers (each worker starts automatically when imported)
 import "./stripeWorker.js";
-// import './notificationWorker.js'; // Will add in next phase
-// import './emailWorker.js'; // Will add in next phase
+import "./notificationWorker.js";
 
 console.log("✅ All workers started successfully");
 console.log("⏳ Waiting for jobs...\n");

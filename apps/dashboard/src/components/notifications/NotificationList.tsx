@@ -40,7 +40,7 @@ const NotificationList = ({
   onConsultationActionComplete,
   onRequestCloseSurroundingUi,
 }: NotificationListProps) => {
-  const { userRole } = useAuth();
+  const { userRole, isPharmacist } = useAuth();
 
   if (notifications.length === 0) {
     return (

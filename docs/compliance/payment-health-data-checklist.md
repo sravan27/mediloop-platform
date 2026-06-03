@@ -135,6 +135,11 @@ Rail A (Stripe) and Rail B (CNS) each need distinct lawful basis and documentati
 - `isLuxembourgReimbursementEnabled()` — call instead of reading `LUXEMBOURG_REIMBURSEMENT_ENABLED` directly when CNS adapters ship.
 - Production requires `PAYMENT_HEALTH_COMPLIANCE_REVIEWED=1` when reimbursement flag is on.
 
+**Implemented (PR 5):** `backend/modules/payments/services/doubleBillingGuard.ts`
+
+- `assertNoDoubleBilling()` — blocks checkout when Stripe + CNS split exceeds order total; audit `payment.double_billing_blocked`.
+- Ledger table `payment_reimbursement_ledger` (migration 131); wired in `orderPaymentService.lockForPayment`.
+
 **Implemented (PR 3 hardening):** `backend/modules/integrations/national-billing/services/nationalBillingVerificationGuard.ts`
 
 - Production `national_link_status=linked` only when `verification_source` is `cns_registry_api`, `esante_registry_api`, or `approved_official_channel`.

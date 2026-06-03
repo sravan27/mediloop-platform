@@ -95,7 +95,8 @@ const STOCK_EXACT_ID = "f1111111-1111-4111-8111-111111111111";
 const ORDER_ITEM_EXACT_ID = "10000000-0000-4000-8000-000000000001";
 const ORDER_ITEM_GENERIC_ID = "10000000-0000-4000-8000-000000000002";
 const PAYMENT_RECORD_ID = "20000000-0000-4000-8000-000000000001";
-function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
+
+function fakeRx(overrides: Partial<Prescription> = {}): Prescription {
   return {
     id: RX_ID,
     countryCode: "FR",
@@ -339,6 +340,12 @@ interface ServiceCalls {
   }>;
   orderSetStockAssignment: Array<{ orderItemId: string; stockItemId: string }>;
   orderSetUnitPrice: Array<{ orderItemId: string; unitPrice: number }>;
+  ledgerCreate: Array<{
+    orderId: string;
+    totalAmount: number;
+    stripePatientAmount: number;
+    cnsClaimedAmount: number;
+  }>;
   outbox: Array<{ eventType: string; payload: Record<string, unknown> }>;
   audit: Array<{ purpose: string; metadata: Record<string, unknown> }>;
   tx: { started: number; committed: number; rolledBack: number };
@@ -395,6 +402,7 @@ function makeService(opts: MakeServiceOpts = {}): {
     orderLockCalls: [],
     orderSetStockAssignment: [],
     orderSetUnitPrice: [],
+    ledgerCreate: [],
     outbox: [],
     audit: [],
     tx: { started: 0, committed: 0, rolledBack: 0 },
@@ -565,6 +573,39 @@ function makeService(opts: MakeServiceOpts = {}): {
     },
   } as unknown as ConstructorParameters<typeof OrderPaymentService>[5];
 
+  const reimbursementLedgerRepo = {
+    create: (input: {
+      orderId: string;
+      totalAmount: number;
+      stripePatientAmount: number;
+      cnsClaimedAmount: number;
+    }) => {
+      calls.ledgerCreate.push({
+        orderId: input.orderId,
+        totalAmount: input.totalAmount,
+        stripePatientAmount: input.stripePatientAmount,
+        cnsClaimedAmount: input.cnsClaimedAmount,
+      });
+      return Promise.resolve({
+        id: "ledger-1",
+        orderId: input.orderId,
+        prescriptionId: RX_ID,
+        stripePaymentIntentId: null,
+        stripeCheckoutSessionId: "cs_test_111",
+        claimReference: null,
+        totalAmount: input.totalAmount,
+        stripePatientAmount: input.stripePatientAmount,
+        cnsClaimedAmount: input.cnsClaimedAmount,
+        coveredAmount: 0,
+        patientDueAmount: input.stripePatientAmount,
+        status: "checkout_pending",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    findLatestByOrderId: () => Promise.resolve(null),
+  } as unknown as ConstructorParameters<typeof OrderPaymentService>[6];
+
   const stockMovementRepo = {
     recordReservation: (input: { orderId: string; quantity: number }) => {
       calls.stockMovementCalls.push({
@@ -573,7 +614,7 @@ function makeService(opts: MakeServiceOpts = {}): {
       });
       return Promise.resolve();
     },
-  } as unknown as ConstructorParameters<typeof OrderPaymentService>[6];
+  } as unknown as ConstructorParameters<typeof OrderPaymentService>[7];
 
   const outbox = {
     appendEvent: (event: {
@@ -583,7 +624,7 @@ function makeService(opts: MakeServiceOpts = {}): {
       calls.outbox.push({ eventType: event.eventType, payload: event.payload });
       return Promise.resolve();
     },
-  } as unknown as ConstructorParameters<typeof OrderPaymentService>[7];
+  } as unknown as ConstructorParameters<typeof OrderPaymentService>[8];
 
   const auditFn = ((input: {
     purpose: string;
@@ -591,7 +632,7 @@ function makeService(opts: MakeServiceOpts = {}): {
   }) => {
     calls.audit.push({ purpose: input.purpose, metadata: input.metadata });
     return Promise.resolve(undefined);
-  }) as unknown as ConstructorParameters<typeof OrderPaymentService>[8];
+  }) as unknown as ConstructorParameters<typeof OrderPaymentService>[9];
 
   const txRunner = (async <T>(
     fn: (r: QueryRunner) => Promise<T>,
@@ -605,12 +646,12 @@ function makeService(opts: MakeServiceOpts = {}): {
       calls.tx.rolledBack++;
       throw err;
     }
-  }) as ConstructorParameters<typeof OrderPaymentService>[9];
+  }) as ConstructorParameters<typeof OrderPaymentService>[10];
 
   const orphanLog: OrphanLogCapture = { entries: [] };
   const orphanLogger = ((entry: import("../../../backend/modules/prescriptions/services/orderPaymentService.ts").OrphanSessionLogEntry) => {
     orphanLog.entries.push(entry);
-  }) as ConstructorParameters<typeof OrderPaymentService>[10];
+  }) as ConstructorParameters<typeof OrderPaymentService>[11];
 
   const service = new OrderPaymentService(
     provider,
@@ -619,6 +660,7 @@ function makeService(opts: MakeServiceOpts = {}): {
     orderRepo,
     stockRepo,
     paymentRecordRepo,
+    reimbursementLedgerRepo,
     stockMovementRepo,
     outbox,
     auditFn,
@@ -683,6 +725,11 @@ Deno.test({
     // Payment record inserted.
     assertStrictEquals(calls.paymentRecordCreate.length, 1);
     assertStrictEquals(calls.paymentRecordCreate[0].providerRecordId, "cs_test_111");
+
+    assertStrictEquals(calls.ledgerCreate.length, 1);
+    assertEquals(calls.ledgerCreate[0].totalAmount, 75);
+    assertEquals(calls.ledgerCreate[0].stripePatientAmount, 75);
+    assertEquals(calls.ledgerCreate[0].cnsClaimedAmount, 0);
 
     // Outbox event emitted.
     assertStrictEquals(calls.outbox.length, 1);

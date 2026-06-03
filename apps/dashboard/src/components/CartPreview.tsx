@@ -6,6 +6,7 @@ import { ShoppingCart } from 'lucide-react';
 import { CartItem } from './cart/CartItem';
 import CartFooter from './cart/CartFooter';
 import { useNavigate } from 'react-router-dom';
+import { PharmacyOrderCartSection } from '@/components/prescription-orders/PharmacyOrderCartSection';
 
 const CartPreview = ({ onClose }: { onClose?: () => void }) => {
   const navigate = useNavigate();
@@ -34,10 +35,11 @@ const CartPreview = ({ onClose }: { onClose?: () => void }) => {
   
   return (
     <div className="flex flex-col h-full">
+      <PharmacyOrderCartSection onNavigate={onClose} />
       <div className="px-4 py-3 border-b">
         <h2 className="text-lg font-semibold">Your Cart</h2>
         <p className="text-sm text-muted-foreground">
-          {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'}
+          {cartItems.length} marketplace {cartItems.length === 1 ? 'item' : 'items'}
         </p>
       </div>
       

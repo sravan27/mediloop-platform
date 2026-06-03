@@ -11,6 +11,10 @@ import { registerFCMToken } from "@/utils/firebaseNotificationUtils";
 import type { Notification } from "@/types/notifications";
 import { cn } from "@/lib/utils";
 import { chatAppHeaderIconButtonClass } from "@/lib/chatAppChrome";
+import {
+  isOrderPaymentNotification,
+  orderIdFromNotificationMeta,
+} from "@/lib/notifications/notificationInbox";
 
 const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -159,6 +163,19 @@ const NotificationBell = () => {
       }
       navigate(path, { state: { preserveAuth: true, keepSidebar: true } });
       return;
+    }
+
+    if (
+      isOrderPaymentNotification(n.type, meta) &&
+      (userRole === "patient" || userRole == null)
+    ) {
+      const orderId = orderIdFromNotificationMeta(meta);
+      if (orderId) {
+        navigate(`/orders/${orderId}/status`, {
+          state: { preserveAuth: true, keepSidebar: true },
+        });
+        return;
+      }
     }
 
     const base = notificationsBasePath();

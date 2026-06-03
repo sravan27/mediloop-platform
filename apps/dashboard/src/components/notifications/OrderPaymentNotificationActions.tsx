@@ -45,14 +45,16 @@ export function OrderPaymentNotificationActions({
       // Navigation still helps even if mark-read fails.
     }
 
-    if (checkoutUrl) {
-      window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+    if (orderId) {
+      navigate(`/orders/${orderId}/status`, {
+        state: { preserveAuth: true, keepSidebar: true },
+      });
       return;
     }
 
-    navigate(`/orders/${orderId}/status`, {
-      state: { preserveAuth: true, keepSidebar: true },
-    });
+    if (checkoutUrl) {
+      window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+    }
   };
 
   const openOrderStatus = async () => {

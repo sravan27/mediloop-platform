@@ -38,8 +38,12 @@ import useAuth from "@/hooks/auth/useAuth";
 function OrderStatusPageInner() {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
-  const { userRole } = useAuth();
-  const isPatient = userRole === "patient" || userRole === null;
+  const { userRole, isLoading: authLoading } = useAuth();
+  const isPharmacyStaff =
+    userRole === "pharmacist" ||
+    userRole === "pharmacy_owner" ||
+    userRole === "superadmin";
+  const showPatientCheckout = !isPharmacyStaff && !authLoading;
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["orders", "status", orderId],
@@ -55,7 +59,7 @@ function OrderStatusPageInner() {
   const paymentQuery = useQuery({
     queryKey: ["prescription-orders", "payment-info", orderId],
     queryFn: () => getPrescriptionOrderPaymentInfo(orderId!),
-    enabled: Boolean(orderId) && isPatient,
+    enabled: Boolean(orderId) && showPatientCheckout,
     staleTime: 10_000,
     retry: (failureCount, err) => {
       if (
@@ -80,7 +84,7 @@ function OrderStatusPageInner() {
 
   if (!orderId) return null;
 
-  const pageTitle = isPatient && data?.status === "awaiting_payment"
+  const pageTitle = showPatientCheckout && data?.status === "awaiting_payment"
     ? "Review your pharmacy order"
     : "Order status";
 
@@ -109,7 +113,7 @@ function OrderStatusPageInner() {
           </CardHeader>
         </Card>
 
-        {isPatient && data ? (
+        {showPatientCheckout ? (
           <>
             {paymentQuery.isLoading ? (
               <LoadingPanel label="Loading prepared items…" />
@@ -127,7 +131,7 @@ function OrderStatusPageInner() {
                   onSessionUpdated={reloadPayment}
                 />
               </>
-            ) : data.status === "awaiting_payment" ? (
+            ) : data?.status === "awaiting_payment" ? (
               <PaymentPanel
                 orderId={orderId}
                 paymentInfo={null}

@@ -27,7 +27,7 @@ describe("OrderPaymentNotificationActions", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens Stripe checkout in a new tab for patients", async () => {
+  it("navigates to order checkout when order id is present", async () => {
     const user = userEvent.setup();
     const onMarkRead = vi.fn().mockResolvedValue(undefined);
 
@@ -49,11 +49,10 @@ describe("OrderPaymentNotificationActions", () => {
     await user.click(screen.getByTestId("order-payment-notification-pay"));
 
     expect(onMarkRead).toHaveBeenCalledWith("n-pay-1");
-    expect(openSpy).toHaveBeenCalledWith(
-      "https://checkout.stripe.test/cs_test_abc",
-      "_blank",
-      "noopener,noreferrer",
-    );
+    expect(mockNavigate).toHaveBeenCalledWith("/orders/order-1/status", {
+      state: { preserveAuth: true, keepSidebar: true },
+    });
+    expect(openSpy).not.toHaveBeenCalled();
   });
 
   it("navigates to order status when checkout URL is missing", async () => {

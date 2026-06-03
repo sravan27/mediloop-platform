@@ -69,7 +69,7 @@ export function createPaymentRequestedNotificationHandler(
         ? `Tap to complete payment of ${amountStr} for your prescription order.`
         : `Your pharmacist has prepared your order. Tap to pay ${amountStr} and confirm delivery.`;
 
-      await send(patientId, {
+      const notificationResult = await send(patientId, {
         category: "order_payment",
         title,
         body,
@@ -90,6 +90,14 @@ export function createPaymentRequestedNotificationHandler(
           correlationId: record.correlationId,
         },
       });
+
+      if (!notificationResult.success) {
+        throw new Error(
+          `[paymentRequestedHandler] notification queue failed (record ${record.id}): ${
+            notificationResult.error ?? "unknown error"
+          }`,
+        );
+      }
 
       const patientEmail = await loadPatientEmail(patientId);
       if (!patientEmail) {

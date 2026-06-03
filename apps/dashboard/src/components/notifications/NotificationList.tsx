@@ -6,9 +6,13 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { ConsultationRequestNotificationActions } from "./ConsultationRequestNotificationActions";
 import { PrescriptionNotificationActions } from "./PrescriptionNotificationActions";
+import { OrderPaymentNotificationActions } from "./OrderPaymentNotificationActions";
 import { RescheduleNotificationActions } from "./RescheduleNotificationActions";
-import { isPrescriptionLifecycleNotification } from "@/lib/notifications/notificationInbox";
-import { teleconsultationIdFromNotificationMeta } from "@/lib/notifications/notificationInbox";
+import {
+  isOrderPaymentNotification,
+  isPrescriptionLifecycleNotification,
+  teleconsultationIdFromNotificationMeta,
+} from "@/lib/notifications/notificationInbox";
 
 interface NotificationListProps {
   notifications: Notification[];
@@ -80,6 +84,8 @@ const NotificationList = ({
               (userRole === "patient" && requestedBy === "doctor"));
           const showPrescriptionView =
             isPrescriptionLifecycleNotification(notification.type, meta);
+          const showOrderPayment =
+            isOrderPaymentNotification(notification.type, meta);
 
           const summary = (
             <>
@@ -153,6 +159,16 @@ const NotificationList = ({
                     meta={meta}
                     userRole={userRole}
                     isPharmacist={Boolean(isPharmacist)}
+                    onMarkRead={onMarkRead}
+                    compact={variant === "popover"}
+                    onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}
+                  />
+                )}
+                {showOrderPayment && (
+                  <OrderPaymentNotificationActions
+                    notificationId={notification.id}
+                    meta={meta}
+                    userRole={userRole}
                     onMarkRead={onMarkRead}
                     compact={variant === "popover"}
                     onRequestCloseSurroundingUi={onRequestCloseSurroundingUi}

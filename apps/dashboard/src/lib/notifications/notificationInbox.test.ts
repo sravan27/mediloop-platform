@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkoutUrlFromNotificationMeta,
+  isOrderPaymentNotification,
   mapApiRowToNotification,
   mergeNotificationHistoryById,
+  orderIdFromNotificationMeta,
   resolveMarkInboxForNotification,
   teleconsultationIdFromNotificationMeta,
 } from "./notificationInbox";
@@ -76,6 +79,44 @@ describe("teleconsultationIdFromNotificationMeta", () => {
         teleconsultationId: "abc",
       }),
     ).toBe("abc");
+  });
+});
+
+describe("order payment notification helpers", () => {
+  it("detects payment notifications by kind and event type", () => {
+    expect(
+      isOrderPaymentNotification("order_payment", {
+        kind: "order.payment_request",
+        orderId: "order-1",
+      }),
+    ).toBe(true);
+    expect(
+      isOrderPaymentNotification("order.payment_requested", {
+        orderId: "order-1",
+      }),
+    ).toBe(true);
+    expect(
+      isOrderPaymentNotification("prescription.signed", {
+        prescriptionId: "rx-1",
+      }),
+    ).toBe(false);
+    expect(
+      isOrderPaymentNotification("prescription.signed", {
+        kind: "order.payment_request",
+        orderId: "order-1",
+      }),
+    ).toBe(true);
+  });
+
+  it("reads orderId and checkoutUrl from meta", () => {
+    expect(
+      orderIdFromNotificationMeta({ order_id: "ord-99" }),
+    ).toBe("ord-99");
+    expect(
+      checkoutUrlFromNotificationMeta({
+        checkout_url: "https://checkout.stripe.test/cs_test",
+      }),
+    ).toBe("https://checkout.stripe.test/cs_test");
   });
 });
 

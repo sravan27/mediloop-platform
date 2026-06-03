@@ -211,7 +211,7 @@ function PreparationPageInner() {
       const session = await lockOrderForPayment(inboxId);
       setPaymentSession(session);
       setPaymentOpen(false);
-      toast.success("Payment session created");
+      toast.success("Payment requested — patient notification queued");
       refetchAll();
     } catch (err) {
       if (err instanceof PrescriptionsApiError) {
@@ -768,10 +768,11 @@ function PreparationBody(props: {
             <CardHeader>
               <CardTitle className="text-lg">Payment session</CardTitle>
               <p className="text-sm text-muted-foreground">
-                The basket is locked. The patient has been issued a
-                payment link via Stripe. This page does not show the
-                checkout URL — the patient receives it through their
-                own flow, and Stripe confirms the final payment.
+                The basket is locked and a secure Stripe checkout session was
+                created. The patient is notified asynchronously (in-app alert
+                and email when configured). This page does not show the checkout
+                URL — the patient opens it from their notification or order
+                status, and Stripe confirms the final payment.
               </p>
             </CardHeader>
             <CardContent>

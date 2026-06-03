@@ -333,6 +333,12 @@ app.use(wearablesRoutes.allowedMethods());
 // previously shadowed POST/GET /api/prescriptions.
 app.use(prescriberMedicationCatalogRoutes.routes());
 app.use(prescriberMedicationCatalogRoutes.allowedMethods());
+// Patient order list + payment-info must mount BEFORE prescriptionRoutes —
+// otherwise GET /api/prescriptions/:id captures id="orders" and returns 404.
+app.use(orderPaymentRoutes.routes());
+app.use(orderPaymentRoutes.allowedMethods());
+app.use(patientPharmacyOrdersRoutes.routes());
+app.use(patientPharmacyOrdersRoutes.allowedMethods());
 app.use(prescriptionRoutes.routes());
 app.use(prescriptionRoutes.allowedMethods());
 app.use(prescriptionDocumentVerificationRoutes.routes());
@@ -433,10 +439,6 @@ app.use(pharmacyShortageTransferRoutes.routes());
 app.use(pharmacyShortageTransferRoutes.allowedMethods());
 app.use(pharmacyOrdersRoutes.routes());
 app.use(pharmacyOrdersRoutes.allowedMethods());
-app.use(orderPaymentRoutes.routes());
-app.use(orderPaymentRoutes.allowedMethods());
-app.use(patientPharmacyOrdersRoutes.routes());
-app.use(patientPharmacyOrdersRoutes.allowedMethods());
 app.use(packagingRoutes.routes());
 app.use(packagingRoutes.allowedMethods());
 app.use(deliveryOperationalRoutes.routes());

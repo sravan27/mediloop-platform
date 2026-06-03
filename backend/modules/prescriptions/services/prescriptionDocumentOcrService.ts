@@ -10,6 +10,10 @@ import { sanitizeOcrDbText } from "../ocr/prescriptionOcrExtraction.ts";
 import { rawOcrTextForStorage } from "../ocr/prescriptionOcrPrivacy.ts";
 import { allowsThirdPartyOcr } from "../ocr/prescriptionOcrPatientPreference.ts";
 import { doctorDirectoryLookupService } from "./doctorDirectoryLookupService.ts";
+import {
+  classifyOcrFailure,
+  logOcrFailure,
+} from "../ocr/sanitizeOcrClientError.ts";
 
 export class PrescriptionDocumentOcrServiceError extends Error {
   constructor(
@@ -204,14 +208,13 @@ export const prescriptionDocumentOcrService = {
         });
       }
     } catch (err) {
-      const message = sanitizeOcrDbText(
-        err instanceof Error ? err.message : "OCR failed",
-      ) ?? "OCR failed";
+      logOcrFailure(documentId, err);
+      const errorCode = classifyOcrFailure(err);
       await prescriptionOcrRepository.insertOcrResult({
         prescriptionDocumentId: documentId,
         provider: ocrProviderId,
         status: "FAILED",
-        errorMessage: message,
+        errorMessage: errorCode,
         processedAt: new Date().toISOString(),
       });
       await prescriptionDocumentRepository.updateOcrStatus(
@@ -223,7 +226,7 @@ export const prescriptionDocumentOcrService = {
         eventType: "PRESCRIPTION_DOCUMENT_OCR_FAILED",
         actorType: "system",
         provider: ocrProviderId,
-        metadata: { error: message },
+        metadata: { errorCode },
       });
     }
   },

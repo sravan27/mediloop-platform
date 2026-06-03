@@ -35,6 +35,8 @@ import {
 } from "@/services/prescriptionDocumentsApi";
 import { toast } from "@/components/ui/use-toast";
 import {
+  OCR_FAILED_USER_MESSAGE,
+  ocrErrorMessageForDisplay,
   OCR_REUPLOAD_TIPS,
   ocrConfidenceBadgeLabel,
   ocrConfidenceLevel,
@@ -80,6 +82,7 @@ function OcrAnalysisSummary({
   const confidenceLevel = needsEmailVerification
     ? ocrConfidenceLevel(ocrResult)
     : null;
+  const safeOcrError = ocrErrorMessageForDisplay(ocrResult?.errorMessage);
 
   return (
     <Card data-testid="ocr-analysis-summary">
@@ -90,14 +93,10 @@ function OcrAnalysisSummary({
         {ocrStatus === "FAILED" ? (
           <>
             <p className="text-muted-foreground">
-              We could not finish reading this scan because of a technical issue.
-              Your original file is still stored safely — enter the prescriber&apos;s
-              email below or continue without doctor attestation.
+              {OCR_FAILED_USER_MESSAGE}
             </p>
-            {ocrResult?.errorMessage ? (
-              <p className="text-xs text-muted-foreground">
-                Details: {ocrResult.errorMessage}
-              </p>
+            {safeOcrError ? (
+              <p className="text-xs text-muted-foreground">{safeOcrError}</p>
             ) : null}
           </>
         ) : ocrStatus === "SKIPPED" ? (
@@ -586,7 +585,7 @@ function DocumentDetail({
   }
   if (!data) return null;
 
-  const { document, ocrResult, doctorEmailLookup, doctorAttestation, linkedPrescription } = data;
+  const { document, ocrResult, doctorEmailLookup, doctorAttestation, linkedPrescription, events } = data;
 
   return (
     <div className="space-y-6" data-testid="uploaded-prescription-detail">

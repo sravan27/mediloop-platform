@@ -18,6 +18,10 @@ import type {
   PrescriptionDoctorEmailLookupRow,
   PrescriptionOcrResultRow,
 } from "../types/prescriptionTrust.types.ts";
+import {
+  ocrErrorMessageForClient,
+  sanitizeOcrTrustEventMetadata,
+} from "../ocr/sanitizeOcrClientError.ts";
 
 const router = new Router();
 
@@ -98,7 +102,7 @@ function mapOcrResult(result: PrescriptionOcrResultRow | null) {
     extractedRpps: result.extractedRpps,
     extractedPatientName: result.extractedPatientName,
     confidence: result.confidence,
-    errorMessage: result.errorMessage,
+    errorMessage: ocrErrorMessageForClient(result.errorMessage),
     processedAt: result.processedAt,
     createdAt: result.createdAt,
   };
@@ -321,7 +325,10 @@ router.get("/api/prescriptions/documents/:id", async (ctx) => {
         actorId: event.actorId,
         actorEmail: event.actorEmail,
         provider: event.provider,
-        metadata: event.metadata,
+        metadata: sanitizeOcrTrustEventMetadata(
+          event.eventType,
+          event.metadata,
+        ),
         createdAt: event.createdAt,
       })),
     };

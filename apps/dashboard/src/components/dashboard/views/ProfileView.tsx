@@ -10,6 +10,7 @@ import AddressManagement from "@/components/settings/AddressManagement";
 import PharmacySelection from "@/components/settings/PharmacySelection";
 import DoctorManagement from "@/components/settings/DoctorManagement";
 import NextOfKinManagement from "@/components/settings/NextOfKinManagement";
+import PaymentMethodsSettings from "@/components/settings/PaymentMethodsSettings";
 import DoctorWorkplaceSelection from "@/components/doctor/DoctorWorkplaceSelection";
 import { QualificationsSection } from "@/components/settings/profile/QualificationsSection";
 import { ProfessionalStampSignatureProfilePreview } from "@/components/settings/profile/ProfessionalStampSignatureProfilePreview";
@@ -124,6 +125,15 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
           </div>
         </TabsContent>
         
+        {userRole === 'patient' && (
+          <TabsContent value="payment" className="mt-4">
+            <div className="bg-white shadow rounded-lg p-6">
+              <h2 className="text-xl font-semibold mb-4">Payment Methods</h2>
+              <PaymentMethodsSettings />
+            </div>
+          </TabsContent>
+        )}
+
         {/* Pharmacy Tab - Only for patients */}
         {userRole === 'patient' && (
           <TabsContent value="pharmacy" className="mt-4">

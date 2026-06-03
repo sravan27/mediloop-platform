@@ -23,6 +23,7 @@ import { refillSchedulingReminderSweepService } from "./modules/prescriptions/se
 import { isRefillReminderSweepEnabled } from "./modules/prescriptions/config/refillReminderSweepConfig.ts";
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
+import { patientPaymentMethodsRoutes } from "./modules/payments/routes/patientPaymentMethods.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
 import { notificationPreferencesRoutes } from "./modules/notifications/routes/notificationPreferences.ts";
 import {
@@ -315,6 +316,8 @@ app.use(router.allowedMethods());
 
 app.use(subscriptionRouter.routes());
 app.use(subscriptionRouter.allowedMethods());
+app.use(patientPaymentMethodsRoutes.routes());
+app.use(patientPaymentMethodsRoutes.allowedMethods());
 app.use(notificationRouter.routes());
 app.use(notificationRouter.allowedMethods());
 app.use(notificationPreferencesRoutes.routes());

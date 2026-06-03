@@ -6,7 +6,7 @@
 | **Authors** | Mediloop platform team |
 | **Created** | 2026-05-16 |
 | **Jurisdiction focus** | Luxembourg (`LU`) |
-| **Related RFCs** | [Recurring Secured Refill](./recurring-secured-refill-architecture.md), Option C tenant/audit ([architecture-option-c-decisions.md](../architecture-option-c-decisions.md)) |
+| **Related RFCs** | [Payment & national reimbursement matrix](./payment-and-national-reimbursement-matrix.md), [Payment PR plan](./mediloop-payment-reimbursement-compliance-pr-plan.md), [Recurring Secured Refill](./recurring-secured-refill-architecture.md), Option C tenant/audit ([architecture-option-c-decisions.md](../architecture-option-c-decisions.md)) |
 
 ---
 

@@ -257,9 +257,9 @@ Wire into `orderPaymentService.lockForPayment` **after** PR 5 ledger exists.
 
 ### Suggested tickets
 
-- [ ] `backend/modules/integrations/reimbursement/` adapter port + LU disabled impl
-- [ ] Unit tests for flag gating
-- [ ] Hook point in `orderPaymentService` (no-op until enabled)
+- [x] `backend/modules/integrations/reimbursement/` adapter port + LU disabled impl — see [pr-4-reimbursement-adapter-skeleton.md](./pr-4-reimbursement-adapter-skeleton.md)
+- [x] Unit tests for flag gating
+- [x] Hook point in `orderPaymentService` (no-op until enabled)
 
 ---
 

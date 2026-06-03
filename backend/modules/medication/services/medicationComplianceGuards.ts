@@ -4,6 +4,8 @@
  * Reimbursement data is informational only until tied to an official payer API.
  */
 
+import { reimbursementRateIsInformationalOnly } from "../../integrations/reimbursement/reimbursementEligibilityResolver.ts";
+
 export type CatalogRegulatoryProfile = {
   prescriptionRequired?: boolean;
   requiresSecureFlow?: boolean;
@@ -59,7 +61,7 @@ export function requiresSecuredPrescriptionWorkflow(
 }
 
 export function reimbursementIsInformational(): boolean {
-  return true;
+  return reimbursementRateIsInformationalOnly();
 }
 
 export function aiMedicationReferenceDisclaimer(): string {

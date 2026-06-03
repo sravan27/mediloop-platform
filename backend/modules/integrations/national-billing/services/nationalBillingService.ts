@@ -4,8 +4,19 @@ import {
   type NationalProviderLinkDto,
   rowToDto,
 } from "../types/nationalProviderLink.ts";
-import { auditNationalProviderEvent } from "./nationalProviderAudit.ts";
+import {
+  auditManualVerifyAttempted,
+  auditNationalProviderEvent,
+} from "./nationalProviderAudit.ts";
 import { nationalProviderVerifier } from "./nationalProviderVerifier.ts";
+import {
+  assertManualAdminVerifyAllowed,
+  assertProductionLinkedVerificationSource,
+  isManualAdminVerifyAllowed,
+  manualAdminVerifyBlockReason,
+  NationalBillingVerificationGuardError,
+  NATIONAL_VERIFICATION_SOURCE,
+} from "./nationalBillingVerificationGuard.ts";
 
 export class NationalBillingServiceError extends Error {
   constructor(
@@ -102,7 +113,8 @@ export class NationalBillingService {
     let status: "pending_verification" | "linked" | "not_linked" =
       "pending_verification";
     let verifiedAt: string | null = null;
-    let verificationSource: string | null = "disabled_verifier";
+    let verificationSource: string | null =
+      NATIONAL_VERIFICATION_SOURCE.DISABLED_ADAPTER;
     let verificationNotes: string | null = null;
     let auditEvent: "national_provider.link_requested" |
       "national_provider.verification_failed" = "national_provider.link_requested";
@@ -111,6 +123,14 @@ export class NationalBillingService {
       status = "linked";
       verifiedAt = new Date().toISOString();
       verificationSource = verifierOutcome.verificationSource;
+      try {
+        assertProductionLinkedVerificationSource(verificationSource);
+      } catch (err) {
+        if (err instanceof NationalBillingVerificationGuardError) {
+          throw new NationalBillingServiceError(403, err.code, err.message);
+        }
+        throw err;
+      }
     } else if (verifierOutcome.result === "failed") {
       status = "not_linked";
       verificationNotes = verifierOutcome.reason;
@@ -166,6 +186,30 @@ export class NationalBillingService {
     userAgent?: string;
   }): Promise<NationalProviderLinkDto> {
     const existing = await this.repo.findByTenantId(input.tenantId);
+    const linkId = existing?.id ?? input.tenantId;
+    const allowed = isManualAdminVerifyAllowed();
+    const blockReason = manualAdminVerifyBlockReason();
+
+    await auditManualVerifyAttempted({
+      actorUserId: input.actorUserId,
+      tenantId: input.tenantId,
+      linkId,
+      allowed,
+      blockReason,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+    });
+
+    try {
+      assertManualAdminVerifyAllowed();
+    } catch (err) {
+      throw new NationalBillingServiceError(
+        403,
+        "manual_verify_forbidden",
+        err instanceof Error ? err.message : "Manual verification is not allowed.",
+      );
+    }
+
     if (!existing?.national_provider_id) {
       throw new NationalBillingServiceError(
         404,
@@ -174,11 +218,14 @@ export class NationalBillingService {
       );
     }
 
+    const verificationSource = NATIONAL_VERIFICATION_SOURCE.MANUAL_ADMIN;
+    assertProductionLinkedVerificationSource(verificationSource);
+
     const row = await this.repo.updateStatus({
       tenantId: input.tenantId,
       status: "linked",
       verifiedAt: new Date().toISOString(),
-      verificationSource: "manual_admin",
+      verificationSource,
       verificationNotes: input.notes?.trim() || existing.verification_notes,
     });
 
@@ -197,7 +244,7 @@ export class NationalBillingService {
       event: "national_provider.verified",
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
-      metadata: { verification_source: "manual_admin" },
+      metadata: { verification_source: verificationSource },
     });
 
     return rowToDto(row);

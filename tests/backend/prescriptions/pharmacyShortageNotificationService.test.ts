@@ -17,6 +17,7 @@ import type {
   PrescriptionItem,
 } from "../../../backend/modules/prescriptions/types/index.ts";
 import type { QueryRunner } from "../../../backend/shared/services/transaction.ts";
+import type { OutboxRecord } from "../../../backend/modules/shared/events/outbox.types.ts";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
@@ -367,18 +368,12 @@ Deno.test("respond — other patient blocked", testOpts, async () => {
   );
 });
 
-Deno.test("outbox handler — sends patient notification, no pharmacy fan-out", testOpts, async () => {
+Deno.test("outbox handler — no-op ack after clinical DM at API time", testOpts, async () => {
   const { createPharmacyShortageNotificationHandler } = await import(
     "../../../backend/modules/prescriptions/eventHandlers/pharmacyShortageNotificationHandler.ts"
   );
-  const sent: unknown[] = [];
-  const handler = createPharmacyShortageNotificationHandler({
-    send: async (userId, payload) => {
-      sent.push({ userId, payload });
-      return { success: true, message: "queued" };
-    },
-  });
-  await handler.handle({
+  const handler = createPharmacyShortageNotificationHandler();
+  const record: OutboxRecord = {
     id: "evt-1",
     eventType: "pharmacy.shortage_notification.sent",
     aggregateType: "pharmacy_shortage_notification",
@@ -397,7 +392,7 @@ Deno.test("outbox handler — sends patient notification, no pharmacy fan-out", 
     nextAttemptAt: new Date().toISOString(),
     lastError: null,
     publishedAt: null,
-  });
-  assertEquals(sent.length, 1);
-  assertEquals((sent[0] as { userId: string }).userId, PATIENT_ID);
+  };
+  assertEquals(handler.supports(record), true);
+  await handler.handle(record);
 });

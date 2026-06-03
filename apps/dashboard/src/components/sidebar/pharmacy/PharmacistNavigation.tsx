@@ -22,6 +22,7 @@ import {
   Pill,
   Search,
   ArrowRightLeft,
+  Landmark,
 } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
@@ -251,6 +252,15 @@ const PharmacistNavigation = ({
             onClick={() => {
               setIsProfileOpen(true);
               navigate(profileLink("nextofkin"));
+            }}
+          />
+          <SidebarSubItem
+            icon={<Landmark className="h-4 w-4" />}
+            label="National billing (LU)"
+            isActive={isPharmacyProfile && profileTab === "national-billing"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigate(profileLink("national-billing"));
             }}
           />
           <SidebarSubItem

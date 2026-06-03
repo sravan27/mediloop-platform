@@ -11,6 +11,7 @@ import PharmacySelection from "@/components/settings/PharmacySelection";
 import DoctorManagement from "@/components/settings/DoctorManagement";
 import NextOfKinManagement from "@/components/settings/NextOfKinManagement";
 import PaymentMethodsSettings from "@/components/settings/PaymentMethodsSettings";
+import NationalBillingSettings from "@/components/settings/NationalBillingSettings";
 import DoctorWorkplaceSelection from "@/components/doctor/DoctorWorkplaceSelection";
 import { QualificationsSection } from "@/components/settings/profile/QualificationsSection";
 import { ProfessionalStampSignatureProfilePreview } from "@/components/settings/profile/ProfessionalStampSignatureProfilePreview";
@@ -64,6 +65,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
       case "doctor":
         return [
           ...commonTabs,
+          { id: "national-billing", label: "National billing (LU)" },
           { id: "qualifications", label: "Qualifications" },
           { id: "stamp", label: "Stamp & Signature" },
           { id: "workplace", label: "Workplace" },
@@ -71,6 +73,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
       case "pharmacist":
         return [
           ...commonTabs,
+          { id: "national-billing", label: "National billing (LU)" },
           { id: "qualifications", label: "Qualifications" },
           { id: "stamp", label: "Stamp & Signature" },
         ];
@@ -161,6 +164,17 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
             <NextOfKinManagement />
           </div>
         </TabsContent>
+
+        {(userRole === "doctor" || userRole === "pharmacist") && (
+          <TabsContent value="national-billing" className="mt-4">
+            <div className="bg-white shadow rounded-lg p-6">
+              <h2 className="text-xl font-semibold mb-4">
+                National billing (Luxembourg)
+              </h2>
+              <NationalBillingSettings />
+            </div>
+          </TabsContent>
+        )}
 
         {(userRole === "doctor" || userRole === "pharmacist") && (
           <TabsContent value="qualifications" className="mt-4">

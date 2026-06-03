@@ -24,6 +24,7 @@ import { isRefillReminderSweepEnabled } from "./modules/prescriptions/config/ref
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
 import { patientPaymentMethodsRoutes } from "./modules/payments/routes/patientPaymentMethods.ts";
+import { nationalBillingRoutes } from "./modules/integrations/national-billing/routes/nationalBilling.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
 import { notificationPreferencesRoutes } from "./modules/notifications/routes/notificationPreferences.ts";
 import {
@@ -318,6 +319,8 @@ app.use(subscriptionRouter.routes());
 app.use(subscriptionRouter.allowedMethods());
 app.use(patientPaymentMethodsRoutes.routes());
 app.use(patientPaymentMethodsRoutes.allowedMethods());
+app.use(nationalBillingRoutes.routes());
+app.use(nationalBillingRoutes.allowedMethods());
 app.use(notificationRouter.routes());
 app.use(notificationRouter.allowedMethods());
 app.use(notificationPreferencesRoutes.routes());

@@ -18,6 +18,7 @@ import {
   GraduationCap,
   FileSignature,
   Briefcase,
+  Landmark,
 } from "lucide-react";
 import SidebarItem from "../SidebarItem";
 import SidebarCollapsibleItem from "../SidebarCollapsibleItem";
@@ -116,6 +117,15 @@ const DoctorPlatformSection = ({
             onClick={() => {
               setIsProfileOpen(true);
               navigateToLink("?section=profile&profileTab=nextofkin");
+            }}
+          />
+          <SidebarSubItem
+            icon={<Landmark className="w-4 h-4 mr-3" />}
+            label="National billing (LU)"
+            isActive={section === "profile" && searchParams.get("profileTab") === "national-billing"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=national-billing");
             }}
           />
           <SidebarSubItem

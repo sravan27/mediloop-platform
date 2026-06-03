@@ -50,6 +50,16 @@ const PRESCRIPTION_DOCUMENT_TYPES = new Set([
   "prescription.doctor_attestation_declined",
 ]);
 
+const ORDER_PAYMENT_KINDS = new Set([
+  "order.payment_request",
+  "order.payment_renewal",
+]);
+
+const ORDER_PAYMENT_EVENT_TYPES = new Set([
+  "order.payment_requested",
+  "order.payment_session_renewed",
+]);
+
 /** Resolve prescription document UUID from persisted notification `data` / `meta`. */
 export function prescriptionDocumentIdFromNotificationMeta(
   meta: Record<string, unknown> | undefined,
@@ -78,6 +88,40 @@ export function inboxIdFromNotificationMeta(
   const v = meta.inboxId ?? meta.inbox_id;
   if (typeof v === "string" && v.trim().length > 0) return v.trim();
   return "";
+}
+
+export function orderIdFromNotificationMeta(
+  meta: Record<string, unknown> | undefined,
+): string {
+  if (!meta) return "";
+  const v = meta.orderId ?? meta.order_id;
+  if (typeof v === "string" && v.trim().length > 0) return v.trim();
+  return "";
+}
+
+export function checkoutUrlFromNotificationMeta(
+  meta: Record<string, unknown> | undefined,
+): string {
+  if (!meta) return "";
+  const v = meta.checkoutUrl ?? meta.checkout_url;
+  if (typeof v === "string" && v.trim().length > 0) return v.trim();
+  return "";
+}
+
+export function isOrderPaymentNotification(
+  notificationType: string,
+  meta: Record<string, unknown> | undefined,
+): boolean {
+  if (notificationType === "order_payment") return true;
+  if (ORDER_PAYMENT_EVENT_TYPES.has(notificationType)) return true;
+  const eventType =
+    typeof meta?.eventType === "string" ? meta.eventType.trim() : "";
+  if (ORDER_PAYMENT_EVENT_TYPES.has(eventType)) return true;
+  const kind = typeof meta?.kind === "string" ? meta.kind.trim() : "";
+  if (ORDER_PAYMENT_KINDS.has(kind)) return true;
+  const dataType = typeof meta?.type === "string" ? meta.type.trim() : "";
+  return ORDER_PAYMENT_KINDS.has(dataType) ||
+    ORDER_PAYMENT_EVENT_TYPES.has(dataType);
 }
 
 export function isPrescriptionLifecycleNotification(

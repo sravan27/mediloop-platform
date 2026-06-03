@@ -184,3 +184,33 @@ Deno.test({
     assertStrictEquals(mocks.notificationCalls.length, 0);
   },
 });
+
+Deno.test({
+  ...testOpts,
+  name: "handle() — notification queue failure throws for outbox retry",
+  async fn() {
+    const mocks = makeMocks();
+    const originalQuery = postgresService.query.bind(postgresService);
+    stubPatientEmail(originalQuery);
+
+    try {
+      const handler = createPaymentRequestedNotificationHandler({
+        send: async (userId, payload) => {
+          mocks.notificationCalls.push({ userId, payload });
+          return { success: false, error: "redis unavailable" };
+        },
+        sendEmail: mocks.sendEmail,
+      });
+
+      await assertRejects(
+        () => handler.handle(makeRecord()),
+        Error,
+        "notification queue failed",
+      );
+      assertStrictEquals(mocks.notificationCalls.length, 1);
+      assertStrictEquals(mocks.emailCalls.length, 0);
+    } finally {
+      postgresService.query = originalQuery;
+    }
+  },
+});

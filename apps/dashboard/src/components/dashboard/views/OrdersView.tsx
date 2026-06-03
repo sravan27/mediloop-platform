@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import OrdersHeader from "./OrdersHeader";
 import OrdersTabs from "./OrdersTabs";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { PatientPrescriptionOrdersView } from "@/components/prescription-orders/PatientPrescriptionOrdersView";
 
 interface OrdersViewProps {
   activeTab: string;
@@ -247,6 +248,17 @@ const OrdersView: React.FC<OrdersViewProps> = ({ activeTab, userRole }) => {
       ? "View and track your orders and delivery status."
       : "Manage customer orders and process them efficiently.";
   };
+
+  if (userRole === "patient") {
+    const patientTab =
+      currentActiveTab === "payments" ? "payments" : "orders";
+    return (
+      <PatientPrescriptionOrdersView
+        activeTab={patientTab}
+        onTabChange={(tab) => handleTabChange(tab)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">

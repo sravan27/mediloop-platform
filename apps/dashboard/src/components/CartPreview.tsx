@@ -6,43 +6,54 @@ import { ShoppingCart } from 'lucide-react';
 import { CartItem } from './cart/CartItem';
 import CartFooter from './cart/CartFooter';
 import { useNavigate } from 'react-router-dom';
+import {
+  PharmacyOrderCartSection,
+  PharmacyOrderCartFooter,
+  usePendingPharmacyOrders,
+} from '@/components/prescription-orders/PharmacyOrderCartSection';
 
 const CartPreview = ({ onClose }: { onClose?: () => void }) => {
   const navigate = useNavigate();
   const [cartItems, setCartItems] = useState<any[]>([]);
-  
+  const { pending: pendingPharmacyOrders, isLoading: pharmacyOrdersLoading } =
+    usePendingPharmacyOrders();
+
+  const hasPharmacyOrders = pendingPharmacyOrders.length > 0;
+  const hasMarketplaceItems = cartItems.length > 0;
+  const pharmacyOnly = hasPharmacyOrders && !hasMarketplaceItems;
+
   try {
-    // Try to use the cart context
     const { state } = useCart();
-    
-    // Update local state when the cart context changes
+
     useEffect(() => {
       if (state?.items) {
         setCartItems(state.items);
       }
     }, [state]);
-  } catch (error) {
-    // If outside of CartProvider, keep using the empty cartItems array
+  } catch {
+    // Outside CartProvider — keep empty marketplace items.
   }
-  
+
   const handleStartShopping = () => {
-    if (onClose) {
-      onClose();
-    }
+    onClose?.();
     navigate('/products');
   };
-  
+
   return (
-    <div className="flex flex-col h-full">
-      <div className="px-4 py-3 border-b">
-        <h2 className="text-lg font-semibold">Your Cart</h2>
-        <p className="text-sm text-muted-foreground">
-          {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'}
-        </p>
-      </div>
-      
-      {cartItems.length > 0 ? (
+    <div className="flex flex-col h-full min-h-0">
+      <PharmacyOrderCartSection
+        onNavigate={onClose}
+        mode={pharmacyOnly ? "pharmacy-only" : "mixed"}
+      />
+
+      {hasMarketplaceItems ? (
         <>
+          <div className="px-4 py-3 border-b">
+            <h2 className="text-lg font-semibold">Marketplace</h2>
+            <p className="text-sm text-muted-foreground">
+              {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'}
+            </p>
+          </div>
           <ScrollArea className="flex-1 p-4">
             <div className="space-y-4">
               {cartItems.map((item) => (
@@ -50,21 +61,27 @@ const CartPreview = ({ onClose }: { onClose?: () => void }) => {
               ))}
             </div>
           </ScrollArea>
-          
-          <div className="p-4 mt-auto">
+          <div className="p-4 mt-auto border-t">
             <CartFooter />
           </div>
         </>
-      ) : (
+      ) : pharmacyOnly ? (
+        !pharmacyOrdersLoading ? (
+          <PharmacyOrderCartFooter
+            pending={pendingPharmacyOrders}
+            onNavigate={onClose}
+          />
+        ) : null
+      ) : !pharmacyOrdersLoading && !hasPharmacyOrders ? (
         <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
           <ShoppingCart className="h-12 w-12 text-muted-foreground mb-4" />
           <h3 className="text-lg font-medium mb-2">Your cart is empty</h3>
           <p className="text-sm text-muted-foreground mb-6">
-            Looks like you haven't added any items to your cart yet.
+            Looks like you haven&apos;t added any marketplace items yet.
           </p>
-          <Button onClick={handleStartShopping}>Start Shopping</Button>
+          <Button onClick={handleStartShopping}>Start shopping</Button>
         </div>
-      )}
+      ) : null}
     </div>
   );
 };

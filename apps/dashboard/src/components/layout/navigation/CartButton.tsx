@@ -11,7 +11,11 @@ import CartPreview from "@/components/CartPreview";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { useEffect, useState } from "react";
-import { getCartCount } from "@/utils/cartUtils"; // Import the utility function
+import { getCartCount } from "@/utils/cartUtils";
+import {
+  usePendingPharmacyOrderCount,
+  usePendingPharmacyOrders,
+} from "@/components/prescription-orders/PharmacyOrderCartSection";
 import { cn } from "@/lib/utils";
 import { chatAppHeaderIconButtonClass } from "@/lib/chatAppChrome";
 
@@ -39,6 +43,15 @@ const CartButton = ({ isOpen, onOpenChange }: CartButtonProps) => {
   }
 
   const { isAuthenticated } = useAuth();
+  const pendingPharmacyOrders = usePendingPharmacyOrderCount();
+  const { pending } = usePendingPharmacyOrders();
+  const badgeCount = itemCount + pendingPharmacyOrders;
+  const sheetTitle =
+    pending.length > 0 && itemCount === 0
+      ? "Your pharmacy orders"
+      : pending.length > 0
+        ? "Cart & pharmacy orders"
+        : "Shopping cart";
 
   // Listen for custom closeCart event
   useEffect(() => {
@@ -64,17 +77,19 @@ const CartButton = ({ isOpen, onOpenChange }: CartButtonProps) => {
         onClick={() => onOpenChange(true)}
       >
         <ShoppingCart className="h-5 w-5 text-slate-700" />
-        {itemCount > 0 && (
+        {badgeCount > 0 && (
           <span className="absolute right-2 top-1 grid h-5 w-5 place-items-center rounded-full bg-red-500 text-xs font-bold text-white">
-            {itemCount > 9 ? "9+" : itemCount}
+            {badgeCount > 9 ? "9+" : badgeCount}
           </span>
         )}
       </Button>
-      <SheetContent>
+      <SheetContent className="flex flex-col">
         <SheetHeader>
-          <SheetTitle>Shopping Cart</SheetTitle>
+          <SheetTitle>{sheetTitle}</SheetTitle>
         </SheetHeader>
-        <CartPreview onClose={() => onOpenChange(false)} />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <CartPreview onClose={() => onOpenChange(false)} />
+        </div>
       </SheetContent>
     </Sheet>
   );

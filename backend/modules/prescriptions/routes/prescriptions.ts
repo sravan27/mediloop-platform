@@ -461,6 +461,8 @@ export function listPrescriptionsHandler(
 
 // ---------------------------------------------------------------------------
 // GET /api/prescriptions/:id
+// Static paths under /api/prescriptions/ (e.g. `orders`) must be mounted
+// in main.ts BEFORE this router — see patientPharmacyOrdersRoutes.
 // ---------------------------------------------------------------------------
 
 export function getPrescriptionHandler(

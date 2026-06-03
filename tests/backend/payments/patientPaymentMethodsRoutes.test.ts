@@ -5,9 +5,11 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   listPaymentMethodsHandler,
+  removePaymentMethodHandler,
 } from "../../../backend/modules/payments/routes/patientPaymentMethods.ts";
 import {
   PatientPaymentMethodService,
+  PatientPaymentMethodServiceError,
 } from "../../../backend/modules/payments/services/patientPaymentMethodService.ts";
 import { assertNoSensitivePaymentFields } from "../../../backend/modules/payments/services/paymentDataBoundary.ts";
 import type { PatientPaymentMethodDto } from "../../../backend/modules/payments/types/patientPaymentMethod.ts";
@@ -102,5 +104,58 @@ Deno.test(
       Object.prototype.hasOwnProperty.call(body.paymentMethods[0], "pan"),
       false,
     );
+  },
+);
+
+class StubRemovePaymentMethodService extends PatientPaymentMethodService {
+  constructor(private readonly err: PatientPaymentMethodServiceError) {
+    super({} as never);
+  }
+
+  override remove(
+    _userId: string,
+    _paymentMethodId: string,
+  ): Promise<void> {
+    return Promise.reject(this.err);
+  }
+}
+
+Deno.test(
+  "DELETE returns 409 payment_in_progress when order awaits payment",
+  testOpts,
+  async () => {
+    const stub = new StubRemovePaymentMethodService(
+      new PatientPaymentMethodServiceError(
+        409,
+        "payment_in_progress",
+        "Cannot remove a card while a pharmacy order is awaiting payment.",
+      ),
+    );
+    const { ctx, captured } = fabricateCtx();
+    ctx.params.id = "11111111-1111-4111-8111-111111111111";
+    await removePaymentMethodHandler(stub)(ctx as never);
+    assertEquals(captured.status, 409);
+    const body = captured.body as { code?: string };
+    assertEquals(body.code, "payment_in_progress");
+  },
+);
+
+Deno.test(
+  "DELETE returns 409 active_subscription when card used by subscription",
+  testOpts,
+  async () => {
+    const stub = new StubRemovePaymentMethodService(
+      new PatientPaymentMethodServiceError(
+        409,
+        "active_subscription",
+        "Cannot remove a card used by an active subscription.",
+      ),
+    );
+    const { ctx, captured } = fabricateCtx();
+    ctx.params.id = "11111111-1111-4111-8111-111111111111";
+    await removePaymentMethodHandler(stub)(ctx as never);
+    assertEquals(captured.status, 409);
+    const body = captured.body as { code?: string };
+    assertEquals(body.code, "active_subscription");
   },
 );

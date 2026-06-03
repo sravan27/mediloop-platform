@@ -56,6 +56,8 @@ Rail A (Stripe) and Rail B (CNS) each need distinct lawful basis and documentati
 | M-02 | Claim payload — minimum identifiers (patient national id, provider id, line codes, amounts) | Eng | ☐ | |
 | M-03 | Stripe metadata — no diagnosis text in `metadata` keys | Eng | ☐ | |
 | M-04 | Patient payment method storage — **only** Stripe refs + last4 (see PR 1) | Eng | ☐ | |
+| M-04a | DELETE `/api/me/payment-methods/:id` blocked when `pharmacy_orders.status = awaiting_payment` (409 `payment_in_progress`) | Eng | ☐ | `patientPaymentMethodRepository.hasAwaitingPaymentOrder` |
+| M-04b | DELETE blocked when card is default on Stripe subscription in `active` / `trialing` / `past_due` / `unpaid` (409 `active_subscription`) | Eng | ☐ | `paymentMethodUsedByActiveSubscription` + unit tests |
 | M-05 | Retention schedule for `payment_reimbursement_ledger` and claim audit rows | DPO | ☐ | |
 
 ---

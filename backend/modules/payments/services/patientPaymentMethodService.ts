@@ -306,6 +306,11 @@ export class PatientPaymentMethodService {
     return rowToPublicPaymentMethod(updated!);
   }
 
+  /**
+   * Detach card from Stripe and remove local row.
+   * Compliance: blocked while pharmacy order is awaiting_payment or when this PM
+   * is the default on a non-terminal Stripe subscription (see payment-health-data-checklist M-04a/b).
+   */
   async remove(
     userId: string,
     paymentMethodId: string,

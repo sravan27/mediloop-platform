@@ -464,6 +464,67 @@ export class EmailService {
       return false;
     }
   }
+
+  async sendPharmacyOrderPaymentEmail(params: {
+    email: string;
+    checkoutUrl: string;
+    orderId: string;
+    amountLabel: string | null;
+    isRenewal: boolean;
+  }): Promise<boolean> {
+    if (isOutboundEmailDisabled()) {
+      console.log(
+        "[email] DISABLE_OUTBOUND_EMAILS: skipped sendPharmacyOrderPaymentEmail — pay link:",
+        params.checkoutUrl,
+      );
+      return true;
+    }
+
+    const subject = params.isRenewal
+      ? "Mediloop — updated payment link for your prescription order"
+      : "Mediloop — payment requested for your prescription order";
+
+    const amountLine = params.amountLabel
+      ? ` Amount due: ${params.amountLabel}.`
+      : "";
+    const intro = params.isRenewal
+      ? `Your pharmacy shared an updated secure payment link for order ${params.orderId}.${amountLine}`
+      : `Your pharmacist has prepared your prescription order and requested payment.${amountLine}`;
+
+    const html = `
+      <!DOCTYPE html>
+      <html><body style="font-family: sans-serif; line-height: 1.6; color: #333;">
+        <h2>Prescription order payment</h2>
+        <p>${intro}</p>
+        <p><a href="${params.checkoutUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;background:#4F46E5;color:#fff;text-decoration:none;border-radius:6px;">Pay securely with Stripe</a></p>
+        <p style="color:#666;font-size:14px;">This link is for you only. Do not forward it.</p>
+        <p style="color:#666;font-size:14px;word-break:break-all;">If the button does not open, copy this link into your browser:<br/>${params.checkoutUrl}</p>
+      </body></html>
+    `;
+    const text = this.plainTextLinkBody(intro, params.checkoutUrl);
+
+    try {
+      const response = await this.sendViaResend({
+        to: params.email,
+        subject,
+        html,
+        text,
+      });
+      if (!response.ok) {
+        const error = await response.text();
+        console.error("Failed to send pharmacy order payment email:", error);
+        return false;
+      }
+      console.log(
+        "Pharmacy order payment email sent successfully to:",
+        params.email,
+      );
+      return true;
+    } catch (error) {
+      console.error("Error sending pharmacy order payment email:", error);
+      return false;
+    }
+  }
 }
 
 export const emailService = new EmailService();

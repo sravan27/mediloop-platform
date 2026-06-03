@@ -24,7 +24,8 @@ import {
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 
 const originalAdd = notificationQueue.add;
-function paymentRequestedRecord(): OutboxRecord {
+
+function paymentRequestedRecord(): OutboxRecord {
   return {
     id: "outbox-pay-1",
     eventType: "order.payment_requested",
@@ -61,6 +62,7 @@ Deno.test(
         payloads.push(payload);
         return Promise.resolve({ success: true });
       }) as any,
+      sendEmail: async () => true,
     });
 
     await handler.handle(paymentRequestedRecord());

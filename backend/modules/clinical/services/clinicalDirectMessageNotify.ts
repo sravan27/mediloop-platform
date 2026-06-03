@@ -16,6 +16,16 @@ async function senderDisplayName(senderId: string): Promise<string> {
   return r.rows.length ? String((r.rows[0] as { n?: unknown }).n ?? "Someone") : "Someone";
 }
 
+function buildDirectMessageTitle(
+  senderName: string,
+  conversationContext?: "doctor_patient" | "pharmacist_patient",
+): string {
+  if (conversationContext === "pharmacist_patient") {
+    return `New message from pharmacist ${senderName}`;
+  }
+  return `New message from ${senderName}`;
+}
+
 async function resolvePersonalHealthScope(
   patientUserId: string,
 ): Promise<{ tenantId: string; membershipId: string } | null> {
@@ -57,9 +67,10 @@ export async function notifyRecipientOfClinicalDirectMessage(params: {
   recipientId: string;
   recipientIsProfessional: boolean;
   preview: string;
+  conversationContext?: "doctor_patient" | "pharmacist_patient";
 }): Promise<void> {
   const senderName = await senderDisplayName(params.senderId);
-  const title = `New message from ${senderName}`;
+  const title = buildDirectMessageTitle(senderName, params.conversationContext);
   const preview = params.preview.trim();
   const body =
     preview.length > 180 ? `${preview.slice(0, 177)}…` : preview;

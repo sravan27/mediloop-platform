@@ -83,6 +83,18 @@ function writeError(ctx: Context, err: unknown): void {
     };
     return;
   }
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes("STRIPE_SECRET_KEY")) {
+    ctx.response.status = 503;
+    ctx.response.type = "json";
+    ctx.response.body = {
+      error:
+        "Stripe is not configured. Set STRIPE_SECRET_KEY in backend env and restart the API.",
+      code: "stripe_not_configured",
+      requestId: ctx.response.headers.get("X-Request-Id") ?? undefined,
+    };
+    return;
+  }
   console.error("[orderPaymentRoutes] unexpected error:", err);
   ctx.response.status = 500;
   ctx.response.type = "json";

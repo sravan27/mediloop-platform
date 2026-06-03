@@ -61,13 +61,16 @@ function initializeFirebase() {
   }
 }
 
-// Initialize Firebase on module load
-initializeFirebase();
-
 // PostgreSQL connection
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
+
+// Initialize Firebase on first FCM send (avoid crashing workers when credentials are placeholders)
+function ensureFirebaseReady() {
+  if (firebaseInitialized) return;
+  initializeFirebase();
+}
 
 /**
  * Get FCM tokens for user
@@ -101,6 +104,7 @@ async function removeInvalidToken(token) {
  */
 export async function sendViaFCM({ userId, userIds, topic, notification }) {
   try {
+    ensureFirebaseReady();
     // Build FCM message
     const fcmMessage = {
       notification: {

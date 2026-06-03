@@ -1,6 +1,6 @@
 /**
  * One-shot local dev: start Vault (Docker), seed secrets, Jitsi Meet (Docker), MinIO (Docker),
- * HAPI FHIR (Docker), then run the Deno API (blocks).
+ * HAPI FHIR (Docker), Redis (Docker), Node notification workers, then run the Deno API (blocks).
  *
  * Usage (from `backend/`):
  *   deno task start-app
@@ -8,6 +8,8 @@
  * Prerequisites: Docker running; `docker-compose.vault.yml` in `backend/`; `infra/jitsi/.env` (from `jitsi.docker.env.example` + `gen-passwords.sh`).
  * MinIO: `infra/minio/docker-compose.yml` (S3-compatible API on 127.0.0.1:9000 when using `S3_COMPAT_ENDPOINT` in `.env.development`).
  * HAPI FHIR: `docker-compose.fhir.yml` at repo root (FHIR R4 on http://localhost:8080, PostgreSQL on port 5433).
+ * Redis: `docker-compose.yml` in `backend/` (container `mediloop_redis` on localhost:6379).
+ * Workers: `workers/` at repo root (`npm run dev` — notification queue processing).
  */
 import { load } from "@std/dotenv";
 import { dirname, fromFileUrl, join } from "https://deno.land/std@0.208.0/path/mod.ts";
@@ -20,7 +22,12 @@ const infraMinio = join(repoRoot, "infra", "minio");
 const minioCompose = join(infraMinio, "docker-compose.yml");
 const jitsiEnvFile = join(infraJitsi, ".env");
 const vaultCompose = join(backendRoot, "docker-compose.vault.yml");
+const redisCompose = join(backendRoot, "docker-compose.yml");
 const fhirCompose = join(repoRoot, "docker-compose.fhir.yml");
+const workersRoot = join(repoRoot, "workers");
+
+const isWindows = Deno.build.os === "windows";
+let workersChild: Deno.ChildProcess | null = null;
 
 const VAULT_URL = Deno.env.get("VAULT_URL") || "http://localhost:8200";
 
@@ -124,6 +131,123 @@ async function waitForMinioApiPort(maxSeconds: number): Promise<void> {
   );
 }
 
+async function isRedisContainerRunning(): Promise<boolean> {
+  const c = new Deno.Command("docker", {
+    args: ["ps", "--filter", "name=mediloop_redis", "--format", "{{.Names}}"],
+    stdout: "piped",
+    stderr: "piped",
+  });
+  const out = await c.output();
+  if (!out.success) return false;
+  return new TextDecoder().decode(out.stdout).trim().includes("mediloop_redis");
+}
+
+async function waitForRedisPort(maxSeconds: number): Promise<void> {
+  const host = "127.0.0.1";
+  const port = 6379;
+  for (let i = 0; i < maxSeconds; i++) {
+    try {
+      const conn = await Deno.connect({ hostname: host, port });
+      conn.close();
+      console.log(`✅ Redis is reachable (${host}:${port})`);
+      return;
+    } catch {
+      if (i === 0) {
+        console.log(`⏳ Waiting for Redis on ${host}:${port}…`);
+      }
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  console.error(`❌ Redis did not accept TCP on ${host}:${port} within ${maxSeconds}s`);
+  Deno.exit(1);
+}
+
+async function loadBackendEnvForWorkers(): Promise<Record<string, string>> {
+  const env: Record<string, string> = {};
+  for (const file of [".env", ".env.development"]) {
+    try {
+      const parsed = await load({
+        envPath: join(backendRoot, file),
+        allowEmptyValues: true,
+        export: false,
+      });
+      Object.assign(env, parsed);
+    } catch {
+      /* optional */
+    }
+  }
+  env.NODE_ENV = env.NODE_ENV || "development";
+  env.REDIS_HOST = env.REDIS_HOST || "localhost";
+  env.REDIS_PORT = env.REDIS_PORT || "6379";
+  return env;
+}
+
+async function ensureWorkersDependencies(): Promise<void> {
+  try {
+    await Deno.stat(join(workersRoot, "node_modules"));
+    return;
+  } catch {
+    console.log("📦 Installing worker dependencies (first run)…\n");
+    await run(
+      isWindows ? ["cmd", "/c", "npm", "install"] : ["npm", "install"],
+      { cwd: workersRoot },
+    );
+    console.log("✅ Worker dependencies installed.\n");
+  }
+}
+
+async function spawnWorkers(): Promise<void> {
+  const workerEnv = {
+    ...Deno.env.toObject(),
+    ...(await loadBackendEnvForWorkers()),
+  };
+
+  console.log("\n▶ Notification workers (background)");
+  console.log(`   npm run dev`);
+  console.log(`   (cwd: ${workersRoot})\n`);
+
+  workersChild = isWindows
+    ? new Deno.Command("cmd", {
+      args: ["/c", "npm", "run", "dev"],
+      cwd: workersRoot,
+      env: workerEnv,
+      stdout: "inherit",
+      stderr: "inherit",
+    }).spawn()
+    : new Deno.Command("npm", {
+      args: ["run", "dev"],
+      cwd: workersRoot,
+      env: workerEnv,
+      stdout: "inherit",
+      stderr: "inherit",
+    }).spawn();
+
+  console.log("✅ Workers started in background.\n");
+}
+
+function shutdownWorkers(): void {
+  if (!workersChild) return;
+  try {
+    workersChild.kill(isWindows ? "SIGTERM" : "SIGINT");
+  } catch {
+    /* already exited */
+  }
+  workersChild = null;
+}
+
+Deno.addSignalListener("SIGINT", () => {
+  console.log("\n🛑 Shutting down workers…");
+  shutdownWorkers();
+  Deno.exit(0);
+});
+
+if (!isWindows) {
+  Deno.addSignalListener("SIGTERM", () => {
+    shutdownWorkers();
+    Deno.exit(0);
+  });
+}
+
 async function waitForHapiFhir(maxSeconds: number): Promise<void> {
   const url = "http://localhost:8080/fhir/metadata";
   for (let i = 0; i < maxSeconds; i++) {
@@ -177,7 +301,9 @@ async function printComposePs(
 }
 
 
-console.log("🔐 start-app — Vault + setup-vault + Jitsi + MinIO + HAPI FHIR + API (foreground)\n");
+console.log(
+  "🔐 start-app — Vault + setup-vault + Jitsi + MinIO + HAPI FHIR + Redis + workers + API (foreground)\n",
+);
 
 await runDockerComposeDetached(
   ["-f", vaultCompose, "up", "-d"],
@@ -217,5 +343,25 @@ await runDockerComposeDetached(
 );
 await waitForHapiFhir(180);
 
+if (await isRedisContainerRunning()) {
+  console.log("✅ Redis container already running (mediloop_redis)\n");
+} else {
+  await runDockerComposeDetached(["up", "-d", "redis"], backendRoot, "Redis (localhost:6379)");
+}
+await waitForRedisPort(30);
+await printComposePs(redisCompose, backendRoot, "Redis");
+
+try {
+  await Deno.stat(workersRoot);
+  await ensureWorkersDependencies();
+  await spawnWorkers();
+} catch {
+  console.warn(`⚠️ Workers directory not found at ${workersRoot} — skipping notification workers.\n`);
+}
+
 console.log("\n🚀 Starting API (this process stays in the foreground)…\n");
-await run([Deno.execPath(), "task", "start-dev"], { cwd: backendRoot });
+try {
+  await run([Deno.execPath(), "task", "start-dev"], { cwd: backendRoot });
+} finally {
+  shutdownWorkers();
+}

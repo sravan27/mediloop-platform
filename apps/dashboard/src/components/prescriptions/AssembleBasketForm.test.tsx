@@ -63,6 +63,37 @@ describe("AssembleBasketForm", () => {
     );
     const qty = screen.getByTestId("qty-it-1") as HTMLInputElement;
     expect(qty.value).toBe("14");
+    const stockQty = screen.getByTestId("stock-qty-it-1") as HTMLInputElement;
+    expect(stockQty.value).toBe("100");
+    cleanup();
+  });
+
+  it("shows stock warning when quantity exceeds on-hand stock", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <AssembleBasketForm
+        items={[
+          fakeItem({
+            prescribedQuantity: 14,
+            exactStock: {
+              stockItemId: "stk-exact-1",
+              quantityAvailable: 5,
+              reorderThreshold: 5,
+              expiryDate: null,
+              unitCost: 1,
+              salePrice: 2.5,
+              reimbursementRate: 0.65,
+            },
+          }),
+        ]}
+        onSubmit={onSubmit}
+      />,
+    );
+    expect(screen.getByTestId("stock-qty-it-1")).toHaveValue("5");
+    expect(screen.getByTestId("stock-warning-it-1")).toBeTruthy();
+    await user.click(screen.getByTestId("assemble-submit"));
+    await waitFor(() => expect(onSubmit).not.toHaveBeenCalled());
     cleanup();
   });
 
@@ -241,5 +272,72 @@ describe("AssembleBasketForm", () => {
     expect(onSubmit.mock.calls[0]?.[0].items[0].fulfilmentKind).toBe(
       "deferred",
     );
+  });
+
+  it("rehydrates fulfilment kind from saved order status when API omits fulfilmentKind", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(
+      <AssembleBasketForm
+        items={[fakeItem()]}
+        existingOrder={{
+          order: {
+            id: "ord-1",
+            pharmacyTenantId: "ph-1",
+            patientId: "pat-1",
+            prescriptionId: "rx-1",
+            inboxId: "inbox-1",
+            status: "draft",
+            patientDueAmount: null,
+            currencyCode: "EUR",
+            partialOrderReason: null,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            assembledAt: "2026-01-01T00:00:00.000Z",
+            lockedForPaymentAt: null,
+            paidAt: null,
+            cancelledAt: null,
+            cancellationReason: null,
+          },
+          items: [
+            {
+              id: "line-1",
+              orderId: "ord-1",
+              prescriptionItemId: "it-1",
+              stockItemId: null,
+              isGenericSubstitution: false,
+              status: "selected",
+              quantity: 14,
+              dispensedMedicationCode: "AMX-500",
+              dispensedMedicationName: "Amoxicillin 500 mg",
+              unitPrice: 2.5,
+              reimbursementRate: 0.65,
+              unavailableReason: null,
+              patientChoice: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+          kindCounts: {
+            exact: 1,
+            generic: 0,
+            unavailable: 0,
+            deferred: 0,
+          },
+          patientChoiceCounts: {
+            accepted_generic: 0,
+            refused_generic: 0,
+            wants_later_delivery: 0,
+            transfer_remaining_to_other_pharmacy: 0,
+          },
+        }}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await user.click(screen.getByTestId("assemble-submit"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[0].items[0].fulfilmentKind).toBe("exact");
+    expect(screen.getByTestId("assemble-saved-banner")).toBeTruthy();
   });
 });

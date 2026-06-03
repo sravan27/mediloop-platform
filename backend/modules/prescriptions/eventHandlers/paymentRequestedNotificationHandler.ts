@@ -1,30 +1,11 @@
 /**
- * Phase 2 PR 6a — outbox handler that turns
- *   order.payment_requested
- *   order.payment_session_renewed
- * into a queued patient notification.
- *
- * Design notes
- * ------------
- *   - Notification side-effect: we call `sendNotification(patientId,
- *     payload)` which enqueues a job for the Node worker. The worker
- *     handles FCM / WebSocket / DB persistence; this handler stops
- *     at the queue boundary.
- *   - Idempotency: the outbox publisher gives us at-least-once
- *     delivery. The notification queue worker dedupes via the
- *     event id we forward in `data.outboxEventId`, so a replay
- *     does not produce duplicate FCM pushes.
- *   - Failure mode: the handler throws on a missing `patientId`
- *     payload field — that's a publisher bug, not transient.
- *     Anything else (queue down, network blip) we let bubble so
- *     the publisher retries with backoff.
- *   - Single handler for both event types: the body differs only
- *     in the title (lock vs renew). Keeping them in one class
- *     means the registration list stays short and we have one
- *     test fixture to maintain.
+ * Phase 2 PR 6a — outbox handler: in-app notification + email with Stripe
+ * checkout link (no SMS).
  */
 
 import { sendNotification } from "../../notifications/services/notificationService.ts";
+import { postgresService } from "../../../shared/services/postgresService.ts";
+import { emailService } from "../../../shared/services/emailService.ts";
 import type {
   OutboxEventHandler,
   OutboxRecord,
@@ -36,18 +17,16 @@ const RELEVANT_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export interface PaymentRequestedNotificationHandlerOptions {
-  /**
-   * Override the actual notification dispatch (used by tests).
-   * Defaults to the real `sendNotification` from the notifications
-   * module.
-   */
   send?: typeof sendNotification;
+  sendEmail?: typeof emailService.sendPharmacyOrderPaymentEmail;
 }
 
 export function createPaymentRequestedNotificationHandler(
   options: PaymentRequestedNotificationHandlerOptions = {},
 ): OutboxEventHandler {
   const send = options.send ?? sendNotification;
+  const sendEmail = options.sendEmail ??
+    emailService.sendPharmacyOrderPaymentEmail.bind(emailService);
 
   return {
     name: "payment-requested-notification",
@@ -111,13 +90,41 @@ export function createPaymentRequestedNotificationHandler(
           correlationId: record.correlationId,
         },
       });
+
+      const patientEmail = await loadPatientEmail(patientId);
+      if (!patientEmail) {
+        console.warn(
+          `[paymentRequestedHandler] no patient email — in-app only (record ${record.id})`,
+        );
+        return;
+      }
+
+      const emailed = await sendEmail({
+        email: patientEmail,
+        checkoutUrl,
+        orderId,
+        amountLabel: amount != null ? formatAmount(amount, currencyCode) : null,
+        isRenewal,
+      });
+      if (!emailed) {
+        throw new Error(
+          `[paymentRequestedHandler] failed to send payment email (record ${record.id})`,
+        );
+      }
     },
   };
 }
 
-// ---------------------------------------------------------------------------
-// helpers
-// ---------------------------------------------------------------------------
+async function loadPatientEmail(patientId: string): Promise<string | null> {
+  const result = await postgresService.query(
+    `SELECT email FROM auth.users WHERE id = $1::uuid LIMIT 1`,
+    [patientId],
+  );
+  const email = result.rows[0]?.email;
+  return typeof email === "string" && email.trim()
+    ? email.trim()
+    : null;
+}
 
 function stringField(v: unknown): string | undefined {
   return typeof v === "string" && v.length > 0 ? v : undefined;
@@ -132,11 +139,6 @@ function numberField(v: unknown): number | undefined {
   return undefined;
 }
 
-/**
- * Format an amount for user-facing notification copy. ISO 4217 +
- * locale-neutral output ("12.50 EUR"). The notification worker is
- * free to re-format using the user's locale.
- */
 function formatAmount(amount: number, currencyCode: string): string {
   return `${amount.toFixed(2)} ${currencyCode.toUpperCase()}`;
 }

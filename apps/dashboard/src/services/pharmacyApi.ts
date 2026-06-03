@@ -397,18 +397,21 @@ export interface ApiPharmacyOrder {
 }
 
 export type PharmacyOrderItemStatus =
-  | "fulfilled"
-  | "substituted"
+  | "selected"
   | "unavailable"
+  | "ordered_from_supplier"
+  | "substituted"
   | "deferred"
-  | "partial";
+  | "cancelled"
+  | "dispensed";
 
 export interface ApiPharmacyOrderItem {
   id: string;
   orderId: string;
   prescriptionItemId: string;
   stockItemId: string | null;
-  fulfilmentKind: FulfilmentKind;
+  /** Present when the API sends it; otherwise derive from `status`. */
+  fulfilmentKind?: FulfilmentKind;
   isGenericSubstitution: boolean;
   status: PharmacyOrderItemStatus;
   quantity: number;

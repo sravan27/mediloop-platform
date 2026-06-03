@@ -27,6 +27,7 @@ import type {
   PharmacyShortageReason,
 } from "../types/pharmacyShortageNotification.ts";
 import { PrescriptionServiceError } from "./errors.ts";
+import { postPharmacyShortageDirectMessage } from "./pharmacyShortageDirectMessage.ts";
 import type {
   PrescriptionActor,
   WithTransactionFn,
@@ -178,7 +179,7 @@ export class PharmacyShortageNotificationService {
     const expectedRestockDate = parseOptionalDate(body.expectedRestockDate);
     const patientChoiceRequested = body.patientChoiceRequested !== false;
 
-    return await this.txRunner(async (runner: QueryRunner) => {
+    const notification = await this.txRunner(async (runner: QueryRunner) => {
       const notification = await this.shortageRepo.insertSent(
         {
           pharmacyTenantId: actor.tenantId,
@@ -248,6 +249,17 @@ export class PharmacyShortageNotificationService {
 
       return notification;
     });
+
+    await postPharmacyShortageDirectMessage({
+      pharmacyTenantId: actor.tenantId,
+      pharmacistUserId: actor.userId,
+      patientUserId,
+      reason,
+      pharmacistMessage,
+      notificationId: notification.id,
+    });
+
+    return notification;
   }
 
   async listForInbox(

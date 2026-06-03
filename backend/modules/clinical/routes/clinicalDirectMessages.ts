@@ -88,6 +88,21 @@ async function resolvePharmacistPatientTenant(
   pharmacistId: string,
   patientId: string,
 ): Promise<string | null> {
+  const inbox = await postgresService.query(
+    `SELECT i.pharmacy_tenant_id::text AS tid
+       FROM public.pharmacy_prescription_inbox i
+       INNER JOIN public.user_tenants ut
+         ON ut.tenant_id = i.pharmacy_tenant_id AND ut.user_id = $1::uuid
+       WHERE i.patient_id = $2::uuid
+         AND i.status IN ('received', 'accepted', 'preparing', 'ready', 'dispensed')
+       ORDER BY i.updated_at DESC NULLS LAST, i.created_at DESC
+       LIMIT 1`,
+    [pharmacistId, patientId],
+  );
+  if (inbox.rows.length) {
+    return String(inbox.rows[0].tid);
+  }
+
   const r = await postgresService.query(
     `SELECT pr.professional_tenant_id::text AS tid
        FROM public.legacy_prescriptions_v1 pr
@@ -251,13 +266,25 @@ router.get("/api/clinical/conversations", async (ctx) => {
                    AND dpc.attribution_status = 'attributed'::public.clinical_attribution_status
                ))
                OR
-               (c.context = 'pharmacist_patient'::public.clinical_conversation_context AND EXISTS (
-                 SELECT 1 FROM public.legacy_prescriptions_v1 pr
-                 INNER JOIN public.user_tenants ut ON ut.tenant_id = pr.professional_tenant_id
-                   AND ut.user_id = c.professional_user_id
-                 WHERE pr.patient_id = c.patient_user_id
-                   AND pr.professional_tenant_id = c.tenant_id
-                   AND pr.attribution_status = 'attributed'::public.clinical_attribution_status
+               (c.context = 'pharmacist_patient'::public.clinical_conversation_context AND (
+                 EXISTS (
+                   SELECT 1 FROM public.pharmacy_prescription_inbox i
+                   INNER JOIN public.user_tenants ut
+                     ON ut.tenant_id = i.pharmacy_tenant_id AND ut.user_id = c.professional_user_id
+                   WHERE i.patient_id = c.patient_user_id
+                     AND i.pharmacy_tenant_id = c.tenant_id
+                     AND i.status IN (
+                       'received', 'accepted', 'preparing', 'ready', 'dispensed'
+                     )
+                 )
+                 OR EXISTS (
+                   SELECT 1 FROM public.legacy_prescriptions_v1 pr
+                   INNER JOIN public.user_tenants ut ON ut.tenant_id = pr.professional_tenant_id
+                     AND ut.user_id = c.professional_user_id
+                   WHERE pr.patient_id = c.patient_user_id
+                     AND pr.professional_tenant_id = c.tenant_id
+                     AND pr.attribution_status = 'attributed'::public.clinical_attribution_status
+                 )
                ))
              )
            ${searchClause}
@@ -614,6 +641,11 @@ router.post("/api/clinical/conversations/:conversationId/messages", async (ctx) 
     const profId = String(conv.professional_user_id);
     const patId = String(conv.patient_user_id);
     const tenantIdStr = String(conv.tenant_id);
+    const convContext = String(conv.context);
+    const conversationContext =
+      convContext === "pharmacist_patient" ? "pharmacist_patient" as const
+        : convContext === "doctor_patient" ? "doctor_patient" as const
+        : undefined;
     const recipientId = user.id === profId ? patId : profId;
     const recipientIsProfessional = recipientId === profId;
     void notifyRecipientOfClinicalDirectMessage({
@@ -623,6 +655,7 @@ router.post("/api/clinical/conversations/:conversationId/messages", async (ctx) 
       recipientId,
       recipientIsProfessional,
       preview,
+      conversationContext,
     }).catch((err) => {
       console.error("[clinical-dm-notify] failed", err);
     });

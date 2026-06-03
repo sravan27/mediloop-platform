@@ -73,11 +73,17 @@ export class MedicationImportService {
     options: MedicationImportRunOptions = {},
   ): Promise<MedicationImportReport> {
     const parsed = await this.parseAdapter(adapter, options);
-    const { records, excludedInactive, excludedByLimit } = prepareImportRecords(
+    const { records, excludedInactive, excludedByLimit, excludedByCisFilter } =
+      prepareImportRecords(
       parsed.records,
       options,
     );
     const warnings = [...(parsed.warnings ?? [])];
+    if (excludedByCisFilter > 0) {
+      warnings.push(
+        `cisCodes: kept ${records.length} row(s); excluded ${excludedByCisFilter} not matching filter.`,
+      );
+    }
     if (excludedInactive > 0) {
       warnings.push(
         `onlyActive: excluded ${excludedInactive} inactive row(s) after parse.`,
@@ -119,11 +125,17 @@ export class MedicationImportService {
 
     const parsed = await this.parseAdapter(adapter, options);
     const dryRun = options.dryRun ?? false;
-    const { records, excludedInactive, excludedByLimit } = prepareImportRecords(
+    const { records, excludedInactive, excludedByLimit, excludedByCisFilter } =
+      prepareImportRecords(
       parsed.records,
       options,
     );
     const warnings = [...(parsed.warnings ?? [])];
+    if (excludedByCisFilter > 0) {
+      warnings.push(
+        `cisCodes: kept ${records.length} row(s); excluded ${excludedByCisFilter} not matching filter.`,
+      );
+    }
     if (excludedInactive > 0) {
       warnings.push(
         `onlyActive: excluded ${excludedInactive} inactive row(s) before apply.`,

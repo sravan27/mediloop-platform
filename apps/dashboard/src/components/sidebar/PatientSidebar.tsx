@@ -207,6 +207,12 @@ const PatientSidebar = () => {
               onClick={() => navigateToPatientView("profile", "addresses", "profileTab")}
             />
             <SidebarSubItem
+              icon={<CreditCard className={`${subIconSize}`} />}
+              label="Payment Methods"
+              isActive={view === "profile" && profileTab === "payment"}
+              onClick={() => navigateToPatientView("profile", "payment", "profileTab")}
+            />
+            <SidebarSubItem
               icon={<Heart className={`${subIconSize}`} />}
               label="Default Pharmacy"
               isActive={view === "profile" && profileTab === "pharmacy"}

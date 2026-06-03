@@ -13,6 +13,7 @@
 
 import * as React from "react";
 
+import { getReimbursementAvailabilityLabel } from "@/lib/nationalBillingCopy";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -60,6 +61,11 @@ export function RequestPaymentModal(props: RequestPaymentModalProps) {
   } = props;
 
   const formatted = formatAmount(patientDueAmount, currencyCode);
+  const reimbursementNote = getReimbursementAvailabilityLabel({
+    reimbursementEnabled: false,
+    nationalLinkStatus: "not_linked",
+    hasClaimReference: false,
+  });
 
   return (
     <Dialog
@@ -94,6 +100,13 @@ export function RequestPaymentModal(props: RequestPaymentModalProps) {
               you just saved.
             </p>
           )}
+
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="request-payment-reimbursement-note"
+        >
+          {reimbursementNote}
+        </p>
 
         {errorMessage
           ? (

@@ -1,11 +1,17 @@
 export type PaymentReimbursementLedgerStatus =
   | "checkout_pending"
-  | "checkout_paid"
-  | "claim_submitted"
+  | "payment_paid"
+  | "payment_failed"
+  | "payment_expired"
+  | "payment_refunded"
+  | "chargeback_open"
+  | "claim_pending"
   | "claim_accepted"
   | "claim_rejected"
-  | "manual_review_required"
-  | "cancelled";
+  | "claim_partially_accepted"
+  | "claim_cancelled"
+  | "claim_corrected"
+  | "manual_review_required";
 
 export type PaymentReimbursementLedgerRow = {
   id: string;

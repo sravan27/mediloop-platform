@@ -56,7 +56,8 @@ const STOCK_B = "bb000000-0000-4000-8000-000000000002";
 const ORDER_ITEM_A = "cc000000-0000-4000-8000-000000000001";
 const ORDER_ITEM_B = "cc000000-0000-4000-8000-000000000002";
 const EVT = "evt_test_111";
-function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
+
+function fakeOrder(overrides: Partial<PharmacyOrder> = {}): PharmacyOrder {
   return {
     id: ORDER_ID,
     prescriptionId: RX_ID,
@@ -173,6 +174,9 @@ interface MockCalls {
   tx: { started: number };
   /** Captured structured audit-log entries (added in PR 6b hardening). */
   audit: Array<Record<string, unknown>>;
+  lifecycle: Array<{ method: string; orderId: string; args?: Record<string, unknown> }>;
+  recordRefunded: Array<{ id: string; refundId?: string | null }>;
+  recordSucceededLookup: string[];
 }
 
 interface MakeServiceOpts {
@@ -194,6 +198,10 @@ interface MakeServiceOpts {
   releaseReturns?: unknown;
   /** Throw inside the tx body (after lookups). */
   txThrows?: unknown;
+  /** Succeeded payment record for refund/chargeback paths. */
+  succeededRecord?: PaymentProviderRecord | null;
+  /** Latest ledger status returned by lifecycle mock (for idempotency tests). */
+  lifecycleStatus?: string;
   /**
    * Make `stockRepo.finalizeReservation` throw. This simulates a
    * mid-tx stock-mutation failure; the service must propagate the
@@ -225,6 +233,9 @@ function makeService(opts: MakeServiceOpts = {}): {
     outbox: [],
     tx: { started: 0 },
     audit: [],
+    lifecycle: [],
+    recordRefunded: [],
+    recordSucceededLookup: [],
   };
 
   const webhookEventRepo = {
@@ -278,6 +289,20 @@ function makeService(opts: MakeServiceOpts = {}): {
     markExpired: (id: string) => {
       calls.recordExpired.push(id);
       return Promise.resolve(fakeRecord({ id, status: "cancelled" }));
+    },
+    findSucceededForOrder: (orderId: string) => {
+      calls.recordSucceededLookup.push(orderId);
+      return Promise.resolve(
+        opts.succeededRecord === undefined ? null : opts.succeededRecord,
+      );
+    },
+    findByPaymentIntentId: () => Promise.resolve(null),
+    markRefunded: (
+      id: string,
+      options: { refundId?: string | null },
+    ) => {
+      calls.recordRefunded.push({ id, refundId: options.refundId });
+      return Promise.resolve(fakeRecord({ id, status: "refunded" }));
     },
   } as unknown as ConstructorParameters<typeof PaymentWebhookService>[1];
 
@@ -384,6 +409,44 @@ function makeService(opts: MakeServiceOpts = {}): {
     calls.audit.push(entry);
   }) as ConstructorParameters<typeof PaymentWebhookService>[7];
 
+  let lifecycleStatus = opts.lifecycleStatus ?? "checkout_pending";
+  const reimbursementLifecycle = {
+    markCheckoutPaid: (orderId: string, refs: Record<string, unknown>) => {
+      if (lifecycleStatus === "payment_paid") {
+        return Promise.resolve({ applied: false, ledger: null, previousStatus: "payment_paid" });
+      }
+      calls.lifecycle.push({ method: "markCheckoutPaid", orderId, args: refs });
+      lifecycleStatus = "payment_paid";
+      return Promise.resolve({ applied: true, ledger: null, previousStatus: "checkout_pending" });
+    },
+    markCheckoutExpired: (orderId: string, refs: Record<string, unknown>) => {
+      if (lifecycleStatus === "payment_expired") {
+        return Promise.resolve({ applied: false, ledger: null, previousStatus: "payment_expired" });
+      }
+      calls.lifecycle.push({ method: "markCheckoutExpired", orderId, args: refs });
+      lifecycleStatus = "payment_expired";
+      return Promise.resolve({ applied: true, ledger: null, previousStatus: "checkout_pending" });
+    },
+    markPaymentFailed: (orderId: string, refs: Record<string, unknown>) => {
+      if (lifecycleStatus === "payment_failed") {
+        return Promise.resolve({ applied: false, ledger: null, previousStatus: "payment_failed" });
+      }
+      calls.lifecycle.push({ method: "markPaymentFailed", orderId, args: refs });
+      lifecycleStatus = "payment_failed";
+      return Promise.resolve({ applied: true, ledger: null, previousStatus: "checkout_pending" });
+    },
+    markRefunded: (orderId: string, refs: Record<string, unknown>) => {
+      calls.lifecycle.push({ method: "markRefunded", orderId, args: refs });
+      lifecycleStatus = "payment_refunded";
+      return Promise.resolve({ applied: true, ledger: null, previousStatus: "payment_paid" });
+    },
+    markChargebackOpen: (orderId: string, refs: Record<string, unknown>) => {
+      calls.lifecycle.push({ method: "markChargebackOpen", orderId, args: refs });
+      lifecycleStatus = "chargeback_open";
+      return Promise.resolve({ applied: true, ledger: null, previousStatus: "payment_paid" });
+    },
+  } as unknown as ConstructorParameters<typeof PaymentWebhookService>[8];
+
   const service = new PaymentWebhookService(
     webhookEventRepo,
     paymentRecordRepo,
@@ -393,6 +456,7 @@ function makeService(opts: MakeServiceOpts = {}): {
     outbox,
     txRunner,
     auditLog,
+    reimbursementLifecycle,
   );
 
   return { service, calls };
@@ -1144,5 +1208,158 @@ Deno.test({
       await service.handleEvent(checkoutCompletedEvent());
       assertStrictEquals(calls.audit.length, 0);
     }
+  },
+});
+
+// ===========================================================================
+// PR 6 — reimbursement ledger lifecycle wiring
+// ===========================================================================
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — checkout.session.completed updates ledger to payment_paid idempotently",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem()],
+    });
+
+    const first = await service.handleEvent(checkoutCompletedEvent());
+    assertEquals(first.outcome, "processed");
+    assertStrictEquals(
+      calls.lifecycle.filter((c) => c.method === "markCheckoutPaid").length,
+      1,
+    );
+
+    const { service: service2, calls: calls2 } = makeService({
+      ledgerInsertResult: { inserted: false, row: fakeLedgerRow({ status: "processed" }) },
+    });
+    const duplicate = await service2.handleEvent(checkoutCompletedEvent({ eventId: "evt_dup" }));
+    assertEquals(duplicate.outcome, "duplicate");
+    assertStrictEquals(calls2.lifecycle.length, 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — checkout.session.expired updates ledger to payment_expired without double-update",
+  async fn() {
+    const { service, calls } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem({ stockItemId: STOCK_A })],
+      lifecycleStatus: "checkout_pending",
+    });
+
+    await service.handleEvent(checkoutExpiredEvent());
+    assertStrictEquals(
+      calls.lifecycle.filter((c) => c.method === "markCheckoutExpired").length,
+      1,
+    );
+
+    const { service: service2, calls: calls2 } = makeService({
+      recordBySession: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem({ stockItemId: STOCK_A })],
+      lifecycleStatus: "payment_expired",
+    });
+    await service2.handleEvent(checkoutExpiredEvent());
+    assertStrictEquals(
+      calls2.lifecycle.filter((c) => c.method === "markCheckoutExpired").length,
+      0,
+    );
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — payment_intent.payment_failed updates ledger to payment_failed",
+  async fn() {
+    const { service, calls } = makeService({
+      recordByOrder: fakeRecord(),
+      order: fakeOrder(),
+      items: [fakeOrderItem({ stockItemId: STOCK_A })],
+    });
+
+    await service.handleEvent(paymentFailedEvent());
+    assertStrictEquals(
+      calls.lifecycle.filter((c) => c.method === "markPaymentFailed").length,
+      1,
+    );
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — charge.refunded on paid order records refund lifecycle (no stock release)",
+  async fn() {
+    const { service, calls } = makeService({
+      succeededRecord: fakeRecord({ status: "succeeded" }),
+      order: fakeOrder({ status: "paid" }),
+    });
+
+    const outcome = await service.handleEvent({
+      eventId: EVT,
+      eventType: "charge.refunded",
+      rawEvent: { id: EVT, type: "charge.refunded" },
+      object: {
+        id: "ch_test_123",
+        payment_intent: "pi_test_888",
+        metadata: { order_id: ORDER_ID },
+        refunds: { data: [{ id: "re_test_456" }] },
+      },
+    });
+
+    assertEquals(outcome, {
+      outcome: "processed",
+      orderId: ORDER_ID,
+      transition: "marked_refunded",
+    });
+    assertStrictEquals(calls.recordRefunded.length, 1);
+    assertStrictEquals(
+      calls.lifecycle.filter((c) => c.method === "markRefunded").length,
+      1,
+    );
+    assertStrictEquals(calls.stockRelease.length, 0);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name:
+    "handleEvent — charge.dispute.created updates ledger to chargeback_open",
+  async fn() {
+    const { service, calls } = makeService({
+      succeededRecord: fakeRecord({ status: "succeeded" }),
+      order: fakeOrder({ status: "preparing" }),
+    });
+
+    const outcome = await service.handleEvent({
+      eventId: EVT,
+      eventType: "charge.dispute.created",
+      rawEvent: { id: EVT, type: "charge.dispute.created" },
+      object: {
+        id: "dp_test_789",
+        charge: "ch_test_123",
+        payment_intent: "pi_test_888",
+        metadata: { order_id: ORDER_ID },
+      },
+    });
+
+    assertEquals(outcome, {
+      outcome: "processed",
+      orderId: ORDER_ID,
+      transition: "marked_chargeback",
+    });
+    assertStrictEquals(
+      calls.lifecycle.filter((c) => c.method === "markChargebackOpen").length,
+      1,
+    );
+    assertStrictEquals(calls.stockRelease.length, 0);
   },
 });

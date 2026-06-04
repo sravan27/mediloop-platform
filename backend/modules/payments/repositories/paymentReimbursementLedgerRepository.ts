@@ -129,6 +129,51 @@ export class PaymentReimbursementLedgerRepository {
     if (!rows.length) return null;
     return rowToLedgerDto(mapRow(rows[0] as Record<string, unknown>));
   }
+
+  async updateStatusById(
+    ledgerId: string,
+    input: {
+      status: PaymentReimbursementLedgerStatus;
+      stripePaymentIntentId?: string | null;
+      stripeCheckoutSessionId?: string | null;
+      claimReference?: string | null;
+    },
+    runner: Querier = postgresService,
+  ): Promise<PaymentReimbursementLedgerDto | null> {
+    const { rows } = await runner.query(
+      `UPDATE public.payment_reimbursement_ledger
+          SET status = $2,
+              stripe_payment_intent_id = COALESCE($3, stripe_payment_intent_id),
+              stripe_checkout_session_id = COALESCE($4, stripe_checkout_session_id),
+              claim_reference = COALESCE($5, claim_reference),
+              updated_at = now()
+        WHERE id = $1::uuid
+        RETURNING
+          id::text,
+          order_id::text,
+          prescription_id::text,
+          stripe_payment_intent_id,
+          stripe_checkout_session_id,
+          claim_reference,
+          total_amount,
+          stripe_patient_amount,
+          cns_claimed_amount,
+          covered_amount,
+          patient_due_amount,
+          status,
+          created_at,
+          updated_at`,
+      [
+        ledgerId,
+        input.status,
+        input.stripePaymentIntentId ?? null,
+        input.stripeCheckoutSessionId ?? null,
+        input.claimReference ?? null,
+      ],
+    );
+    if (!rows.length) return null;
+    return rowToLedgerDto(mapRow(rows[0] as Record<string, unknown>));
+  }
 }
 
 export const paymentReimbursementLedgerRepository =

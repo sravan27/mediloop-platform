@@ -32,4 +32,8 @@ Full patient Stripe amount, `cns_claimed_amount = 0` — guard passes; ledger st
 
 ## Next
 
-PR 6 — update ledger on refund/chargeback/claim status changes.
+PR 6 — update ledger on refund/chargeback/claim status changes. See [PR 6 doc](./pr-6-refunds-chargebacks-claim-correction.md).
+
+## Payment renew / orphan sessions
+
+Each successful `lockForPayment` inserts a new `checkout_pending` ledger row. Idempotent re-lock (order already `awaiting_payment` with an open session) does **not** create a second row. If the DB transaction fails after Stripe session creation, the session may be orphaned — reconcile via `payment_provider_records` and Stripe dashboard; webhooks will not mark the order paid without a matching open record.

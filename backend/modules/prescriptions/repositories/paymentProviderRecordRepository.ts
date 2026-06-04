@@ -322,6 +322,76 @@ export class PaymentProviderRecordRepository {
     if (rows.length === 0) return null;
     return rowToRecord(rows[0] as Record<string, unknown>);
   }
+
+  /**
+   * Returns the succeeded payment record for an order, if any.
+   * Used by refund/chargeback webhook handlers.
+   */
+  async findSucceededForOrder(
+    orderId: string,
+    runner: Querier = postgresService,
+  ): Promise<PaymentProviderRecord | null> {
+    const { rows } = await runner.query(
+      `SELECT ${COLUMNS}
+         FROM payment_provider_records
+        WHERE order_id = $1
+          AND status = 'succeeded'
+        ORDER BY succeeded_at DESC NULLS LAST, created_at DESC
+        LIMIT 1`,
+      [orderId],
+    );
+    if (rows.length === 0) return null;
+    return rowToRecord(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Lookup by Stripe payment_intent id stored in metadata at succeed time.
+   */
+  async findByPaymentIntentId(
+    paymentIntentId: string,
+    runner: Querier = postgresService,
+  ): Promise<PaymentProviderRecord | null> {
+    const { rows } = await runner.query(
+      `SELECT ${COLUMNS}
+         FROM payment_provider_records
+        WHERE provider = 'stripe'
+          AND metadata->>'paymentIntentId' = $1
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [paymentIntentId],
+    );
+    if (rows.length === 0) return null;
+    return rowToRecord(rows[0] as Record<string, unknown>);
+  }
+
+  /**
+   * Flip a succeeded row to `refunded`. Guarded — returns null when
+   * already refunded or not succeeded. Safe for idempotent webhook replay.
+   */
+  async markRefunded(
+    id: string,
+    options: { refundId?: string | null; refundedAmount?: number | null } = {},
+    runner: Querier = postgresService,
+  ): Promise<PaymentProviderRecord | null> {
+    const { rows } = await runner.query(
+      `UPDATE payment_provider_records
+          SET status = 'refunded',
+              refunded_at = now(),
+              refunded_amount = COALESCE($2, refunded_amount),
+              metadata = CASE
+                WHEN $3::text IS NOT NULL THEN
+                  COALESCE(metadata, '{}'::jsonb)
+                  || jsonb_build_object('refundId', $3::text)
+                ELSE metadata
+              END
+        WHERE id = $1
+          AND status = 'succeeded'
+        RETURNING ${COLUMNS}`,
+      [id, options.refundedAmount ?? null, options.refundId ?? null],
+    );
+    if (rows.length === 0) return null;
+    return rowToRecord(rows[0] as Record<string, unknown>);
+  }
 }
 
 export const paymentProviderRecordRepository =

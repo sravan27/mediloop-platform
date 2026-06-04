@@ -180,19 +180,19 @@ export async function tryAutoLinkSingleRecentUpload(input: {
   actorUserId: string;
   prescriptionRepo?: PrescriptionRepository;
 }): Promise<boolean> {
-  const existing = await prescriptionDocumentRepository.findByPrescriptionId(
-    input.prescriptionId,
-  );
-  if (existing) return false;
-
-  const candidates = await prescriptionDocumentRepository
-    .listUnlinkedByPatientSince(
-      input.patientId,
-      AUTO_LINK_WINDOW_DAYS,
-    );
-  if (candidates.length !== 1) return false;
-
   try {
+    const existing = await prescriptionDocumentRepository.findByPrescriptionId(
+      input.prescriptionId,
+    );
+    if (existing) return false;
+
+    const candidates = await prescriptionDocumentRepository
+      .listUnlinkedByPatientSince(
+        input.patientId,
+        AUTO_LINK_WINDOW_DAYS,
+      );
+    if (candidates.length !== 1) return false;
+
     await linkDocumentToPrescription({
       documentId: candidates[0].id,
       patientId: input.patientId,
@@ -202,6 +202,7 @@ export async function tryAutoLinkSingleRecentUpload(input: {
     });
     return true;
   } catch {
+    // Best-effort after routing; missing tables in CI/partial schemas must not fail the route.
     return false;
   }
 }

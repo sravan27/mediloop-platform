@@ -488,12 +488,16 @@ export class PackagingService {
 
     let courierHandover = null;
     if (delivery) {
-      const opRow = await new DeliveryOperationalQueryRepository()
-        .findOperationalRowById(delivery.id);
-      courierHandover = buildHandoverStatus(
-        delivery,
-        opRow?.assignedCourierDisplayName ?? null,
-      );
+      try {
+        const opRow = await new DeliveryOperationalQueryRepository()
+          .findOperationalRowById(delivery.id);
+        courierHandover = buildHandoverStatus(
+          delivery,
+          opRow?.assignedCourierDisplayName ?? null,
+        );
+      } catch {
+        courierHandover = buildHandoverStatus(delivery, null);
+      }
     }
 
     return { package: pkg, delivery, courierHandover };

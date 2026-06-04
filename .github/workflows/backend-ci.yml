@@ -61,6 +61,9 @@ jobs:
       - name: Run prescription module tests
         run: deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/prescriptions/
 
+      - name: Run payments module tests
+        run: deno test --allow-net --allow-env --allow-read ../tests/backend/payments/
+
   test-backend-phase3-clinical:
     needs: test-backend
     # Optional until CI Neon is on a clean 018–023 baseline; does not block merges.

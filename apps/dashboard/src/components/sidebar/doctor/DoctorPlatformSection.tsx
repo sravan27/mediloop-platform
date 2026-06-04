@@ -19,6 +19,7 @@ import {
   FileSignature,
   Briefcase,
   Landmark,
+  Wallet,
 } from "lucide-react";
 import SidebarItem from "../SidebarItem";
 import SidebarCollapsibleItem from "../SidebarCollapsibleItem";
@@ -117,6 +118,15 @@ const DoctorPlatformSection = ({
             onClick={() => {
               setIsProfileOpen(true);
               navigateToLink("?section=profile&profileTab=nextofkin");
+            }}
+          />
+          <SidebarSubItem
+            icon={<Wallet className="w-4 h-4 mr-3" />}
+            label="Payout setup"
+            isActive={section === "profile" && searchParams.get("profileTab") === "payout-setup"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigateToLink("?section=profile&profileTab=payout-setup");
             }}
           />
           <SidebarSubItem

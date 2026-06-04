@@ -12,6 +12,7 @@ import DoctorManagement from "@/components/settings/DoctorManagement";
 import NextOfKinManagement from "@/components/settings/NextOfKinManagement";
 import PaymentMethodsSettings from "@/components/settings/PaymentMethodsSettings";
 import NationalBillingSettings from "@/components/settings/NationalBillingSettings";
+import PayoutSetupSettings from "@/components/settings/PayoutSetupSettings";
 import DoctorWorkplaceSelection from "@/components/doctor/DoctorWorkplaceSelection";
 import { QualificationsSection } from "@/components/settings/profile/QualificationsSection";
 import { ProfessionalStampSignatureProfilePreview } from "@/components/settings/profile/ProfessionalStampSignatureProfilePreview";
@@ -65,14 +66,17 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
       case "doctor":
         return [
           ...commonTabs,
+          { id: "payout-setup", label: "Payout setup" },
           { id: "national-billing", label: "National billing (LU)" },
           { id: "qualifications", label: "Qualifications" },
           { id: "stamp", label: "Stamp & Signature" },
           { id: "workplace", label: "Workplace" },
         ];
       case "pharmacist":
+      case "pharmacy_owner":
         return [
           ...commonTabs,
+          { id: "payout-setup", label: "Payout setup" },
           { id: "national-billing", label: "National billing (LU)" },
           { id: "qualifications", label: "Qualifications" },
           { id: "stamp", label: "Stamp & Signature" },
@@ -165,7 +169,16 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
           </div>
         </TabsContent>
 
-        {(userRole === "doctor" || userRole === "pharmacist") && (
+        {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
+          <TabsContent value="payout-setup" className="mt-4">
+            <div className="bg-white shadow rounded-lg p-6">
+              <h2 className="text-xl font-semibold mb-4">Payout setup</h2>
+              <PayoutSetupSettings />
+            </div>
+          </TabsContent>
+        )}
+
+        {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
           <TabsContent value="national-billing" className="mt-4">
             <div className="bg-white shadow rounded-lg p-6">
               <h2 className="text-xl font-semibold mb-4">
@@ -176,7 +189,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
           </TabsContent>
         )}
 
-        {(userRole === "doctor" || userRole === "pharmacist") && (
+        {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
           <TabsContent value="qualifications" className="mt-4">
             <div className="bg-white shadow rounded-lg p-6">
               <QualificationsSection
@@ -187,7 +200,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
           </TabsContent>
         )}
 
-        {(userRole === "doctor" || userRole === "pharmacist") && (
+        {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
           <TabsContent value="stamp" className="mt-4">
             <div className="bg-white shadow rounded-lg p-6 space-y-4">
               <h2 className="text-xl font-semibold">Stamp &amp; signature</h2>

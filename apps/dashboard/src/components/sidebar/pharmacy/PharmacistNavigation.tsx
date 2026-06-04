@@ -23,6 +23,7 @@ import {
   Search,
   ArrowRightLeft,
   Landmark,
+  Wallet,
 } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
@@ -252,6 +253,15 @@ const PharmacistNavigation = ({
             onClick={() => {
               setIsProfileOpen(true);
               navigate(profileLink("nextofkin"));
+            }}
+          />
+          <SidebarSubItem
+            icon={<Wallet className="h-4 w-4" />}
+            label="Payout setup"
+            isActive={isPharmacyProfile && profileTab === "payout-setup"}
+            onClick={() => {
+              setIsProfileOpen(true);
+              navigate(profileLink("payout-setup"));
             }}
           />
           <SidebarSubItem

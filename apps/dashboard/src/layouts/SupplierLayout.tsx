@@ -4,7 +4,8 @@
 
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAutoSupplierOperationalWorkspace } from "@/hooks/auth/useAutoSupplierOperationalWorkspace";
-import { Boxes, KeyRound, LogOut, Package, Store } from "lucide-react";
+import { useAuth } from "@/hooks/auth/useAuth";
+import { Boxes, KeyRound, LogOut, Package, Store, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarLogout } from "@/components/sidebar/hooks/useSidebarLogout";
 import { useWorkspaceContext } from "@/providers/WorkspaceContextProvider";
@@ -18,7 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const NAV = [
+const BASE_NAV = [
   { to: "/supplier/orders", label: "Orders", icon: Package },
   { to: "/supplier/products", label: "Catalog", icon: Boxes },
   { to: "/supplier/marketplace", label: "Marketplace", icon: Store },
@@ -26,12 +27,22 @@ const NAV = [
   { to: "/supplier/settings/api-keys", label: "API keys", icon: KeyRound },
 ] as const;
 
+const PAYOUT_NAV = {
+  to: "/supplier/settings/payout-setup",
+  label: "Payout setup",
+  icon: Wallet,
+} as const;
+
 export default function SupplierLayout() {
   useAutoSupplierOperationalWorkspace();
   const location = useLocation();
+  const { userRole } = useAuth();
   const { handleLogout } = useSidebarLogout();
   const { activeMembership } = useWorkspaceContext();
   const workspaceName = activeMembership?.tenant?.name;
+  const canManagePayouts =
+    userRole === "supplier_admin" || userRole === "supplier_owner";
+  const nav = canManagePayouts ? [...BASE_NAV, PAYOUT_NAV] : [...BASE_NAV];
 
   return (
     <div className="min-h-screen bg-background">
@@ -47,7 +58,7 @@ export default function SupplierLayout() {
             </span>
           ) : null}
           <nav className="flex gap-1">
-            {NAV.map((item) => {
+            {nav.map((item) => {
               const Icon = item.icon;
               const active = location.pathname.startsWith(item.to);
               return (

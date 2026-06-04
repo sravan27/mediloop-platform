@@ -78,6 +78,7 @@ const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
 Deno.test("isPreAuthExactPath lists webhook and delivery scan paths", testOpts, () => {
   assertEquals(isPreAuthExactPath("/api/webhooks/stripe"), true);
   assertEquals(isPreAuthExactPath("/api/webhooks/stripe/orders"), true);
+  assertEquals(isPreAuthExactPath("/api/webhooks/stripe/connect"), true);
   assertEquals(isPreAuthExactPath("/api/delivery/scan"), true);
   assertEquals(isPreAuthExactPath("/api/pharmacy/stock"), false);
 });

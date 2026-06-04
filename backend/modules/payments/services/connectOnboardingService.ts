@@ -9,7 +9,7 @@ import {
 } from "./stripeConnectConfig.ts";
 import {
   type ConnectStripeClient,
-  createDefaultConnectStripeClient,
+  getDefaultConnectStripeClient,
 } from "./stripeConnectClient.ts";
 import {
   mapStripeAccountToOnboardingStatus,
@@ -53,10 +53,20 @@ export function isConnectManagerRole(role: string): boolean {
 }
 
 export class ConnectOnboardingService {
+  private stripeClient: ConnectStripeClient | null = null;
+
   constructor(
     private readonly repo = stripeConnectAccountRepository,
-    private readonly stripe: ConnectStripeClient = createDefaultConnectStripeClient(),
+    private readonly stripeFactory: () => ConnectStripeClient =
+      getDefaultConnectStripeClient,
   ) {}
+
+  private get stripe(): ConnectStripeClient {
+    if (!this.stripeClient) {
+      this.stripeClient = this.stripeFactory();
+    }
+    return this.stripeClient;
+  }
 
   assertConnectManagerRole(role: string): void {
     if (!isConnectManagerRole(role)) {
@@ -210,5 +220,3 @@ export class ConnectOnboardingService {
     };
   }
 }
-
-export const connectOnboardingService = new ConnectOnboardingService();

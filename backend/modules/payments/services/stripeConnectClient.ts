@@ -1,8 +1,9 @@
 /**
  * Thin Stripe Connect client — no transfers/payouts in PR 2.
+ * PR 11 — lazy SDK via getStripeSdk().
  */
 
-import Stripe from "https://esm.sh/stripe@14.21.0";
+import { getStripeSdk } from "./stripeSdkClient.ts";
 
 export type ConnectAccountLinkResult = {
   url: string;
@@ -22,16 +23,10 @@ export type ConnectStripeClient = {
   retrieveAccount(accountId: string): Promise<Record<string, unknown>>;
 };
 
-export function createDefaultConnectStripeClient(): ConnectStripeClient {
-  const key = Deno.env.get("STRIPE_SECRET_KEY");
-  if (!key) {
-    throw new Error("STRIPE_SECRET_KEY is not configured");
-  }
+let cachedClient: ConnectStripeClient | null = null;
 
-  const stripe = new Stripe(key, {
-    apiVersion: "2023-10-16",
-    httpClient: Stripe.createFetchHttpClient(),
-  });
+export function createDefaultConnectStripeClient(): ConnectStripeClient {
+  const stripe = getStripeSdk();
 
   return {
     async createExpressAccount(input) {
@@ -67,4 +62,17 @@ export function createDefaultConnectStripeClient(): ConnectStripeClient {
       return account as unknown as Record<string, unknown>;
     },
   };
+}
+
+/** Lazy singleton Connect client — first use requires STRIPE_SECRET_KEY. */
+export function getDefaultConnectStripeClient(): ConnectStripeClient {
+  if (!cachedClient) {
+    cachedClient = createDefaultConnectStripeClient();
+  }
+  return cachedClient;
+}
+
+/** Test-only */
+export function _resetConnectStripeClientForTests(): void {
+  cachedClient = null;
 }

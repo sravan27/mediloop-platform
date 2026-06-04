@@ -7,11 +7,7 @@
 
 import Stripe from "https://esm.sh/stripe@14.21.0";
 import { postgresService } from "../../../shared/services/postgresService.ts";
-
-const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
-  apiVersion: "2023-10-16",
-  httpClient: Stripe.createFetchHttpClient(),
-});
+import { getStripeSdk } from "./stripeSdkClient.ts";
 
 export interface CreatePharmacyCheckoutParams {
   userId: string;
@@ -52,6 +48,7 @@ export class StripeService {
     }
 
     // 2. Check for existing Stripe customer
+    const stripe = getStripeSdk();
     const customers = await stripe.customers.list({
       email: email,
       limit: 1,
@@ -114,11 +111,13 @@ export class StripeService {
     const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
 
     if (!webhookSecret) {
-      console.warn("⚠️ STRIPE_WEBHOOK_SECRET not set, skipping verification");
-      return JSON.parse(body);
+      throw new Error(
+        "Webhook verification failed: STRIPE_WEBHOOK_SECRET is not set",
+      );
     }
 
     try {
+      const stripe = getStripeSdk();
       const event = stripe.webhooks.constructEvent(
         body,
         signature,
@@ -189,6 +188,7 @@ export class StripeService {
    */
   async getCustomerEmail(customerId: string): Promise<string | null> {
     try {
+      const stripe = getStripeSdk();
       const customer = await stripe.customers.retrieve(customerId);
 
       if ("email" in customer && customer.email) {
@@ -250,6 +250,7 @@ export class StripeService {
     metadata?: Record<string, string>;
   }): Promise<Stripe.PaymentIntent> {
     const { amount, currency, customerId, metadata } = params;
+    const stripe = getStripeSdk();
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount,
@@ -268,6 +269,7 @@ export class StripeService {
   async cancelSubscription(
     subscriptionId: string,
   ): Promise<Stripe.Subscription> {
+    const stripe = getStripeSdk();
     const subscription = await stripe.subscriptions.cancel(subscriptionId);
     console.log(`✅ Subscription cancelled: ${subscriptionId}`);
     return subscription;
@@ -277,6 +279,7 @@ export class StripeService {
    * Get subscription details
    */
   async getSubscription(subscriptionId: string): Promise<Stripe.Subscription> {
+    const stripe = getStripeSdk();
     return await stripe.subscriptions.retrieve(subscriptionId);
   }
 
@@ -286,6 +289,7 @@ export class StripeService {
   async listCustomerSubscriptions(
     customerId: string,
   ): Promise<Stripe.Subscription[]> {
+    const stripe = getStripeSdk();
     const subscriptions = await stripe.subscriptions.list({
       customer: customerId,
       limit: 100,

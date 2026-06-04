@@ -5,7 +5,8 @@ import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
 
 export function MarketplaceCartView() {
-  const { items, total, updateQuantity, removeItem, clearCart } = useMarketplaceCart();
+  const { items, total, updateQuantity, removeItem, clearCart, totalsAreEstimate } =
+    useMarketplaceCart();
   const websiteUrl = getWebsiteHomeUrl();
 
   if (items.length === 0) {
@@ -63,7 +64,14 @@ export function MarketplaceCartView() {
       </ul>
 
       <div className="rounded-lg border border-gray-200 bg-white p-6">
-        <p className="text-lg font-semibold text-gray-900">Total: €{total.toFixed(2)}</p>
+        <p className="text-lg font-semibold text-gray-900">
+          Estimated total: €{total.toFixed(2)}
+        </p>
+        {totalsAreEstimate ? (
+          <p className="mt-1 text-xs text-gray-500">
+            Subtotal is an estimate; checkout will re-price server-side in a later release.
+          </p>
+        ) : null}
         <p className="mt-3 text-sm text-gray-600">
           Checkout and payment are intentionally deferred. The website cart uses a separate domain
           and localStorage scope, so marketplace checkout will ship in a later phase with shared

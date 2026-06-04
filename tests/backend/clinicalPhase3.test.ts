@@ -130,8 +130,75 @@ async function getPrescriptions(
   return { res, data };
 }
 
+const LEGACY_RX_TABLE = "legacy_prescriptions_v1" as const;
+
+/**
+ * Legacy clinical routes and Phase 3 seeds use `legacy_prescriptions_v1` only.
+ * CI Neon may already have workflow-shaped `public.prescriptions` (059+) without
+ * the renamed stub — create the legacy table when missing (see runbook drift).
+ */
+async function ensureLegacyPrescriptionsV1(): Promise<void> {
+  await testDb.execute(`
+    DO $$
+    BEGIN
+      CREATE TYPE prescription_status AS ENUM ('draft', 'active', 'completed');
+    EXCEPTION
+      WHEN duplicate_object THEN NULL;
+    END $$;
+  `);
+  await testDb.execute(`
+    CREATE TABLE IF NOT EXISTS public.legacy_prescriptions_v1 (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      doctor_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+      patient_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+      medication_name TEXT NOT NULL,
+      dosage TEXT NOT NULL,
+      frequency TEXT NOT NULL,
+      duration TEXT NOT NULL,
+      notes TEXT,
+      status prescription_status DEFAULT 'draft',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await testDb.execute(`
+    ALTER TABLE public.legacy_prescriptions_v1
+      ADD COLUMN IF NOT EXISTS professional_tenant_id UUID
+        REFERENCES public.tenants(id) ON DELETE SET NULL,
+      ADD COLUMN IF NOT EXISTS created_by_membership_id UUID
+        REFERENCES public.user_tenants(id) ON DELETE SET NULL;
+  `);
+  await testDb.execute(`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM pg_type t
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE n.nspname = 'public' AND t.typname = 'clinical_attribution_status'
+      ) THEN
+        ALTER TABLE public.legacy_prescriptions_v1
+          ADD COLUMN IF NOT EXISTS attribution_status public.clinical_attribution_status
+            NOT NULL DEFAULT 'legacy_pending';
+      END IF;
+    END $$;
+  `);
+}
+
+async function legacyRxHasAttributionStatus(): Promise<boolean> {
+  const rows = await testDb.query<{ exists: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = $1
+         AND column_name = 'attribution_status'
+     ) AS exists`,
+    [LEGACY_RX_TABLE],
+  );
+  return rows[0]?.exists === true;
+}
+
 clinicalTest("Phase 3 setup - DB + test server", async () => {
   await testDb.connect();
+  await ensureLegacyPrescriptionsV1();
   await testServer.start();
 });
 
@@ -274,24 +341,34 @@ clinicalTest("Phase 3 - register doctor + patient, tenant scope on prescriptions
   );
   otherTenantId = otherT[0].id;
 
+  await ensureLegacyPrescriptionsV1();
+  const withAttr = await legacyRxHasAttributionStatus();
+  const attrCols = withAttr ? ", attribution_status" : "";
+  const attrLegacy = withAttr
+    ? ", 'legacy_pending'::public.clinical_attribution_status"
+    : "";
+  const attrAttributed = withAttr
+    ? ", 'attributed'::public.clinical_attribution_status"
+    : "";
+
   await testDb.execute(
-    `INSERT INTO public.prescriptions
-      (doctor_id, patient_id, medication_name, dosage, frequency, duration, professional_tenant_id, created_by_membership_id)
-     VALUES ($1::uuid, $2::uuid, 'Med-A', '5mg', 'qd', '30d', NULL, NULL)`,
+    `INSERT INTO public.${LEGACY_RX_TABLE}
+      (doctor_id, patient_id, medication_name, dosage, frequency, duration, professional_tenant_id, created_by_membership_id${attrCols})
+     VALUES ($1::uuid, $2::uuid, 'Med-A', '5mg', 'qd', '30d', NULL, NULL${attrLegacy})`,
     [doctorId, patientId],
   );
 
   await testDb.execute(
-    `INSERT INTO public.prescriptions
-      (doctor_id, patient_id, medication_name, dosage, frequency, duration, professional_tenant_id, created_by_membership_id)
-     VALUES ($1::uuid, $2::uuid, 'Med-B', '10mg', 'bid', '14d', $3::uuid, $4::uuid)`,
+    `INSERT INTO public.${LEGACY_RX_TABLE}
+      (doctor_id, patient_id, medication_name, dosage, frequency, duration, professional_tenant_id, created_by_membership_id${attrCols})
+     VALUES ($1::uuid, $2::uuid, 'Med-B', '10mg', 'bid', '14d', $3::uuid, $4::uuid${attrAttributed})`,
     [doctorId, patientId, doctorTenantId, doctorMembershipId],
   );
 
   await testDb.execute(
-    `INSERT INTO public.prescriptions
-      (doctor_id, patient_id, medication_name, dosage, frequency, duration, professional_tenant_id, created_by_membership_id)
-     VALUES ($1::uuid, $2::uuid, 'Med-C', '20mg', 'qd', '7d', $3::uuid, NULL)`,
+    `INSERT INTO public.${LEGACY_RX_TABLE}
+      (doctor_id, patient_id, medication_name, dosage, frequency, duration, professional_tenant_id, created_by_membership_id${attrCols})
+     VALUES ($1::uuid, $2::uuid, 'Med-C', '20mg', 'qd', '7d', $3::uuid, NULL${attrAttributed})`,
     [doctorId, patientId, otherTenantId],
   );
 
@@ -316,7 +393,7 @@ clinicalTest("Phase 3 - register doctor + patient, tenant scope on prescriptions
   assertEquals(names, ["Med-B"]);
 
   const legacyRxRows = await testDb.query<{ id: string }>(
-    `SELECT id FROM public.prescriptions
+    `SELECT id FROM public.${LEGACY_RX_TABLE}
      WHERE doctor_id = $1::uuid AND patient_id = $2::uuid AND medication_name = 'Med-A'
      LIMIT 1`,
     [doctorId, patientId],
@@ -455,7 +532,7 @@ clinicalTest("Phase 3 teardown", async () => {
       [doctorId, patientId],
     );
     await testDb.execute(
-      `DELETE FROM public.prescriptions WHERE doctor_id = $1::uuid`,
+      `DELETE FROM public.${LEGACY_RX_TABLE} WHERE doctor_id = $1::uuid`,
       [doctorId],
     );
   }

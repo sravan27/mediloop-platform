@@ -183,6 +183,59 @@ export class EnhancedJWTService {
   }
 
   /**
+   * Marketplace (and other) sessions that use a fixed partition tenant without
+   * `user_tenants` membership — see migration_136 / marketplaceSessionTenant.ts.
+   */
+  async createTokenWithTenantId(
+    userId: string,
+    email: string,
+    role: string,
+    tenantId: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{
+    token: string;
+    sessionId: string;
+    expiresAt: Date;
+    tenantId: string;
+  }> {
+    const sessionId = crypto.randomUUID();
+    const jti = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const payload = {
+      sub: userId,
+      email,
+      role,
+      tenant_id: tenantId,
+      session_id: sessionId,
+      jti,
+      iss: "luxmed-auth",
+      aud: "luxmed-app",
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(expiresAt.getTime() / 1000),
+    };
+
+    const token = await new jose.SignJWT(payload)
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime("24h")
+      .sign(this.secret);
+
+    const tokenHash = await this.hashToken(token);
+    await sessionService.createSession(
+      userId,
+      tenantId,
+      tokenHash,
+      expiresAt,
+      ipAddress,
+      userAgent,
+    );
+
+    return { token, sessionId, expiresAt, tenantId };
+  }
+
+  /**
    * Cross-check JWT claims against the current `auth.users` row.
    *
    * The blacklist / `auth.jwt_sessions` checks alone are not enough: a JWT can

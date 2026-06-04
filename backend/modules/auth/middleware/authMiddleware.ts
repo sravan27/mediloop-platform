@@ -28,6 +28,8 @@ const PUBLIC_ROUTES = [
   "/api/clinical/platform-stats",
   "/api/subscriptions/plans",
   "/api/partner-applications",
+  "/api/marketplace/auth/register",
+  "/api/marketplace/auth/login",
   "/ws/notifications",
 ];
 

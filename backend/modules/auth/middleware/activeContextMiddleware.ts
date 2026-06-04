@@ -106,6 +106,12 @@ async function supplierWorkspaceBlockReason(
  * Sets `ctx.state.activeContext` and syncs `ctx.state.user.tenant_id` to the resolved tenant.
  */
 export async function activeContextMiddleware(ctx: Context, next: Next) {
+  const path = ctx.request.url.pathname;
+  if (path.startsWith("/api/marketplace/")) {
+    await next();
+    return;
+  }
+
   const user = ctx.state.user as
     | {
         id: string;

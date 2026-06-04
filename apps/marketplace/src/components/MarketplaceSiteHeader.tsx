@@ -1,9 +1,11 @@
 import Link from "next/link";
 import {
-  getDashboardLoginUrl,
+  getDashboardSignupUrl,
   getDevelopersHomeUrl,
   getWebsiteHomeUrl,
 } from "@/lib/publicAppUrls";
+import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
+import { MarketplaceAuthNav } from "@/components/MarketplaceAuthNav";
 
 const navItems = [
   { href: "/products", label: "Products", testId: "marketplace-nav-products" },
@@ -11,10 +13,11 @@ const navItems = [
   { href: "/cart", label: "Cart", testId: "marketplace-nav-cart" },
 ];
 
-export function MarketplaceSiteHeader() {
+export async function MarketplaceSiteHeader() {
+  const session = await getMarketplaceSession();
   const websiteUrl = getWebsiteHomeUrl();
   const developersUrl = getDevelopersHomeUrl();
-  const dashboardLoginUrl = getDashboardLoginUrl();
+  const dashboardSignupUrl = getDashboardSignupUrl();
 
   return (
     <header className="border-b border-ml-teal-100 bg-white">
@@ -53,13 +56,10 @@ export function MarketplaceSiteHeader() {
           >
             Developers
           </a>
-          <a
-            href={dashboardLoginUrl}
-            className="text-gray-600 hover:text-ml-teal-700"
-            data-testid="marketplace-nav-login"
-          >
-            Login
-          </a>
+          <MarketplaceAuthNav
+            session={session}
+            dashboardSignupUrl={dashboardSignupUrl}
+          />
         </nav>
       </div>
     </header>

@@ -15,6 +15,7 @@ import {
 import { marketplaceCustomerAuthService } from "../../marketplace/services/marketplaceCustomerAuthService.ts";
 import { MarketplaceProfileNotActiveError } from "../../marketplace/services/marketplaceCustomerProfileService.ts";
 import { MARKETPLACE_SESSION_TENANT_ID } from "../../marketplace/constants/marketplaceSessionTenant.ts";
+import { safeMarketplaceReturnTo } from "../../marketplace/utils/safeMarketplaceReturnTo.ts";
 
 const oauthPublicAppSsoRoutes = new Router();
 
@@ -31,12 +32,7 @@ function getUserAgent(ctx: { request: { headers: Headers } }): string {
 }
 
 function isSafeReturnTo(raw: string | null | undefined): string | null {
-  if (!raw || typeof raw !== "string") return null;
-  const path = raw.trim();
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://")) {
-    return null;
-  }
-  return path;
+  return safeMarketplaceReturnTo(raw);
 }
 
 type AuthorizeParams = {

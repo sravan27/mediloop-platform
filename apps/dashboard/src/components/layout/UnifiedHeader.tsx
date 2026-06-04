@@ -10,6 +10,7 @@ import NotificationBell from '@/components/NotificationBell';
 import WorkspaceSwitcher from '@/components/tenant/WorkspaceSwitcher';
 import { useIsMobile } from '@/hooks/use-mobile';
 import UserMenu from '@/components/UserMenu';
+import OpenMarketplaceButton from '@/components/marketplace/OpenMarketplaceButton';
 
 const UnifiedHeader = () => {
   const { isAuthenticated } = useAuth();
@@ -39,6 +40,7 @@ const UnifiedHeader = () => {
             {isAuthenticated ? <NotificationBell /> : null}
           </div>
           <CartButton isOpen={isCartOpen} onOpenChange={setIsCartOpen} />
+          {isAuthenticated ? <OpenMarketplaceButton /> : null}
           <UserMenu />
         </div>
       </div>

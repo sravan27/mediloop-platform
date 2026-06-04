@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createPkcePair } from "@/lib/oauthPkce";
-import { getMediloopApiBase } from "@/lib/publicAppUrls";
+import { getMediloopApiBase, getMarketplaceSiteUrl } from "@/lib/publicAppUrls";
+import { safeMarketplaceReturnTo } from "@/lib/safeReturnTo";
 
 const PKCE_COOKIE = "mediloop_oauth_pkce_verifier";
 const STATE_COOKIE = "mediloop_oauth_state";
@@ -9,14 +10,11 @@ const COOKIE_MAX_AGE = 300;
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const returnTo = url.searchParams.get("returnTo")?.trim() || "/products";
-  const safeReturnTo =
-    returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("://")
-      ? returnTo
-      : "/products";
+  const returnTo = safeMarketplaceReturnTo(url.searchParams.get("returnTo"));
+  const safeReturnTo = returnTo;
 
   const redirectUri =
-    `${url.origin}/auth/callback`;
+    `${new URL(getMarketplaceSiteUrl()).origin}/auth/callback`;
   const { codeVerifier, codeChallenge } = await createPkcePair();
   const state = crypto.randomUUID();
 

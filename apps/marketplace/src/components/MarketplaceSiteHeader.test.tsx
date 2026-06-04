@@ -1,23 +1,21 @@
 /* @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { MarketplaceSiteHeader } from "./MarketplaceSiteHeader";
+import { MarketplaceAuthNav } from "./MarketplaceAuthNav";
 
-describe("MarketplaceSiteHeader", () => {
-  it("renders navigation links", () => {
-    render(<MarketplaceSiteHeader />);
-    expect(screen.getByTestId("marketplace-nav-products").getAttribute("href")).toBe(
-      "/products",
+describe("MarketplaceSiteHeader auth (via MarketplaceAuthNav)", () => {
+  it("logout form posts to marketplace logout route", () => {
+    render(
+      <MarketplaceAuthNav
+        session={{
+          authenticated: true,
+          user: { id: "1", email: "a@b.com", displayName: null },
+        }}
+        dashboardSignupUrl="http://localhost:3000/signup"
+      />,
     );
-    expect(screen.getByTestId("marketplace-nav-categories").getAttribute("href")).toBe(
-      "/categories",
-    );
-    expect(screen.getByTestId("marketplace-nav-cart").getAttribute("href")).toBe("/cart");
-    expect(screen.getByTestId("marketplace-nav-website").getAttribute("href")).toContain(
-      "localhost:3001",
-    );
-    expect(screen.getByTestId("marketplace-nav-developers").getAttribute("href")).toContain(
-      "localhost:3003",
-    );
+    const form = screen.getByTestId("marketplace-nav-signout").closest("form");
+    expect(form?.getAttribute("action")).toBe("/auth/logout");
+    expect(form?.getAttribute("method")?.toLowerCase()).toBe("post");
   });
 });

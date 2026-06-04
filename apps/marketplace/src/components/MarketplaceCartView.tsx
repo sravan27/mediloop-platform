@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { MarketplaceCartCheckoutButton } from "@/components/MarketplaceCartCheckoutButton";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
-import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
 
 export function MarketplaceCartView() {
   const {
@@ -15,7 +15,6 @@ export function MarketplaceCartView() {
     mergeNotice,
     clearMergeNotice,
   } = useMarketplaceCart();
-  const websiteUrl = getWebsiteHomeUrl();
 
   if (items.length === 0) {
     return (
@@ -92,15 +91,14 @@ export function MarketplaceCartView() {
         </p>
         {totalsAreEstimate ? (
           <p className="mt-1 text-xs text-gray-500">
-            Subtotal is an estimate; checkout will re-price server-side in a later release.
+            Subtotal is an estimate; checkout re-prices server-side before payment.
           </p>
         ) : null}
         <p className="mt-3 text-sm text-gray-600">
-          Checkout and payment are intentionally deferred. The website cart uses a separate domain
-          and localStorage scope, so marketplace checkout will ship in a later phase with shared
-          cart/checkout APIs.
+          Sign in to create an order, then pay securely with Stripe Checkout.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
+          <MarketplaceCartCheckoutButton />
           <button
             type="button"
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
@@ -108,12 +106,12 @@ export function MarketplaceCartView() {
           >
             Clear cart
           </button>
-          <a
-            href={`${websiteUrl}/products`}
-            className="rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white"
+          <Link
+            href="/products"
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
           >
-            Continue on website (transition)
-          </a>
+            Continue shopping
+          </Link>
         </div>
       </div>
     </div>

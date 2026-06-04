@@ -48,7 +48,7 @@ export default async function AccountPage() {
       </section>
 
       <p className="mt-6 text-sm text-gray-500">
-        Order history and checkout will be added in a later release.
+        After checkout you can pay for your order with Stripe from the order detail page.
       </p>
 
       <div className="mt-6 flex gap-4">

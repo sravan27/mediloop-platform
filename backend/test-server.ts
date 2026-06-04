@@ -43,6 +43,7 @@ import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.t
 import { marketplaceAuthRoutes } from "./modules/marketplace/routes/marketplaceAuth.ts";
 import { marketplaceCartRoutes } from "./modules/marketplace/routes/marketplaceCart.ts";
 import { marketplaceCheckoutRoutes } from "./modules/marketplace/routes/marketplaceCheckout.ts";
+import { _setMarketplaceStripeCheckoutClientForTests } from "./modules/marketplace/services/marketplaceOrderPaymentService.ts";
 import { publicPharmacyMarketplaceListingsRoutes } from "./modules/prescriptions/routes/publicPharmacyMarketplaceListings.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
 import { resolveEnvTestPath } from "./shared/config/resolveEnvTestPath.ts";
@@ -245,6 +246,39 @@ app.use((ctx) => {
     };
   }
 });
+
+if (Deno.env.get("DENO_ENV") === "test") {
+  const stubSessions = new Map<
+    string,
+    { url: string; expires_at: number; status: string }
+  >();
+  let stubCreateCount = 0;
+
+  _setMarketplaceStripeCheckoutClientForTests({
+    create(_params, _options) {
+      stubCreateCount += 1;
+      const id = stubCreateCount === 1
+        ? "cs_test_marketplace_stub"
+        : `cs_test_marketplace_${stubCreateCount}`;
+      const url = `https://checkout.stripe.test/c/pay/${id}`;
+      const expires_at = Math.floor(Date.now() / 1000) + 3600;
+      stubSessions.set(id, { url, expires_at, status: "open" });
+      return Promise.resolve({ id, url, expires_at, status: "open" });
+    },
+    retrieve(sessionId) {
+      const stored = stubSessions.get(sessionId);
+      if (stored) {
+        return Promise.resolve({ id: sessionId, ...stored });
+      }
+      return Promise.resolve({
+        id: sessionId,
+        url: `https://checkout.stripe.test/c/pay/${sessionId}`,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        status: "open",
+      });
+    },
+  });
+}
 
 // Start server
 const port = parseInt(Deno.env.get("TEST_PORT") || "8001");

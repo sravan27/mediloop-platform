@@ -75,9 +75,11 @@ Use a **dedicated CI-only Neon branch**; do not point CI at production.
 
 ### CI migration drift (common failure)
 
-If Phase 3 fails on `migration_018` with `column "doctor_id" does not exist`, the CI database already has a **workflow-shaped** `public.prescriptions` table (from migration **059+**) while **018** only creates indexes when legacy `doctor_id` exists. Fix options:
+If Phase 3 fails with `column "doctor_id" of relation "prescriptions" does not exist`, the CI database already has a **workflow-shaped** `public.prescriptions` table (from migration **059+**) while legacy clinical APIs and tests use **`public.legacy_prescriptions_v1`**. Phase 3 tests call `ensureLegacyPrescriptionsV1()` in setup to create the stub when missing (no need to reset Neon for that case alone).
 
-1. **Reset** the CI Neon branch (recommended): create a fresh branch or drop/recreate the CI database, then re-run the workflow.
+If **018** itself errors on `doctor_id` during `apply-clinical-option-c-migrations`, the same drift applies to **018** index creation — fix options:
+
+1. **Reset** the CI Neon branch (optional): fresh branch if you want a clean 018–023-only `prescriptions` stub.
 2. **Re-run** after pulling migration **018** guards (indexes skipped when `doctor_id` is absent).
 
 Do **not** run the full `apply-clinical-option-c-migrations` chain (018–083) against CI for Phase 3 — the workflow sets `CI_PHASE3_ONLY=1` for that job only.

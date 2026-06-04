@@ -272,6 +272,30 @@ Deno.test({
 });
 
 Deno.test({
+  name:
+    "tryAutoLinkSingleRecentUpload — returns false when document repository is unavailable",
+  ...testOpts,
+  fn: async () => {
+    await withLinkRepoMocks(({ prescriptionDocumentRepository }) => {
+      prescriptionDocumentRepository.findByPrescriptionId = async () => {
+        const err = new Error(
+          'relation "public.prescription_documents" does not exist',
+        ) as Error & { code: string };
+        err.code = "42P01";
+        throw err;
+      };
+    }, async () => {
+      const linked = await tryAutoLinkSingleRecentUpload({
+        patientId: PATIENT_ID,
+        prescriptionId: RX_ID,
+        actorUserId: ACTOR_ID,
+      });
+      assertEquals(linked, false);
+    });
+  },
+});
+
+Deno.test({
   name: "tryAutoLinkSingleRecentUpload — skips when zero or multiple candidates",
   ...testOpts,
   fn: async () => {

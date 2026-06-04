@@ -67,6 +67,7 @@ function MarketplaceProductCard({
               event.stopPropagation();
               addItem({
                 id: product.id,
+                listingId: product.id,
                 name: product.name,
                 price: product.price,
                 imageUrl: product.image,

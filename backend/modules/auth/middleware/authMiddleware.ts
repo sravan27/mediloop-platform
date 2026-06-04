@@ -30,6 +30,8 @@ const PUBLIC_ROUTES = [
   "/api/partner-applications",
   "/api/marketplace/auth/register",
   "/api/marketplace/auth/login",
+  "/api/auth/oauth/token",
+  "/api/auth/oauth/authorize",
   "/ws/notifications",
 ];
 

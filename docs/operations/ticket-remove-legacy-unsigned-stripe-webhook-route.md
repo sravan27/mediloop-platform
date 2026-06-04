@@ -6,6 +6,7 @@
 | **Priority** | Low |
 | **Status** | Open (follow-up — not in PR 11) |
 | **Backlog** | [docs/backlog/ticket-remove-legacy-unsigned-stripe-webhook-route.md](../backlog/ticket-remove-legacy-unsigned-stripe-webhook-route.md) |
+| **GitHub** | [#211](https://github.com/sbenou/mediloop-platform/issues/211) |
 | **Source** | [PR 11 payment production readiness](../architecture/pr-11-payment-production-readiness.md) pre-merge review |
 | **Reason** | Not a production blocker (route unmounted), but dead payment/webhook code increases security risk and confusion |
 

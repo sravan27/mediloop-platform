@@ -4,7 +4,7 @@ Tracked follow-up work that is **not** tied to an active PR. Use this folder for
 
 | ID | Title | Priority | Status | Doc |
 |----|-------|----------|--------|-----|
-| PAY-LEGACY-WH-01 | Remove legacy unsigned Stripe webhook route | Low | Open | [ticket](./ticket-remove-legacy-unsigned-stripe-webhook-route.md) |
+| PAY-LEGACY-WH-01 | Remove legacy unsigned Stripe webhook route | Low | Open | [#211](https://github.com/sbenou/mediloop-platform/issues/211) · [ticket](./ticket-remove-legacy-unsigned-stripe-webhook-route.md) |
 
 ## How to add an item
 

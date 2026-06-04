@@ -4,6 +4,7 @@
 
 **Related:**
 
+- [public-apps-sso-identity.md](./public-apps-sso-identity.md) — cross-app SSO target (authorization-code, per-app callbacks)
 - [public-app-subdomain-strategy.md](./public-app-subdomain-strategy.md) — shared URL config and subdomain boundaries
 - [developer-platform-foundation.md](./developer-platform-foundation.md) — current developer docs in `apps/website`
 - [shared-design-tokens.md](./shared-design-tokens.md) — `@mediloop/design-tokens`
@@ -17,14 +18,16 @@ Prepare **SEO-facing** Mediloop frontends for Next.js migration without blocking
 
 **Operational dashboard stays React SPA** — SEO is not a requirement there.
 
+> **⚠️ Not all public surfaces are Next.js yet:** `apps/marketplace`, `apps/careers`, and `apps/developers-next` are **shipped Next.js** apps. **`apps/website` remains Vite** (`vite` dev/build in `package.json`) — the marketing site has **not** migrated. Do not assume `mediloop.com` runs the same stack as `shop.mediloop.com` until the website Next.js migration PR lands.
+
 ---
 
 ## Target app topology
 
 | App | Current | Target domain | Next.js target | Auth (public layer) |
 |-----|---------|---------------|----------------|---------------------|
-| `apps/website` | React (Vite) | `mediloop.com` | Migrate in place or `website-next` | Public marketing |
-| `apps/marketplace` | Routes in website (`/products`) | `shop.mediloop.com` | **New Next.js app** | Public browse; checkout TBD |
+| `apps/website` | React (Vite) — **target: Next.js** | `mediloop.com` | Migrate in place or `website-next` | Public marketing; SSO callback planned |
+| `apps/marketplace` | **Shipped** — `apps/marketplace` | `shop.mediloop.com` | **Next.js app** (done) | Public browse; checkout TBD; `/auth/callback` planned |
 | `apps/developers` | Routes in website (`/developers/*`) | `developers.mediloop.com` | **`apps/developers-next` POC + auth** | Supabase login; public docs without login |
 | `apps/careers` | Routes in website (careers/jobs) | `careers.mediloop.com` | **`apps/careers` (shipped foundation)** | Supabase login (identity); Neon HR later |
 | `apps/dashboard` | React (Vite) SPA | `app.mediloop.com` | **No migration** | Mediloop backend auth |
@@ -241,7 +244,7 @@ Become Partner **View API Documentation** → `https://developers.mediloop.com/d
 |------|-----|------------------|
 | `mediloop.com` | website | 5173 (current Vite) |
 | `developers.mediloop.com` | developers-next → developers | 3003 |
-| `shop.mediloop.com` | marketplace | TBD |
+| `shop.mediloop.com` | marketplace | 3004 |
 | `careers.mediloop.com` | careers | 3005 |
 | `app.mediloop.com` | dashboard | 5174 |
 
@@ -299,6 +302,18 @@ GitHub Actions today: `backend-ci.yml` only — frontend matrix is **future work
 
 ---
 
+## SSO / identity (PR-0+)
+
+Canonical design: [public-apps-sso-identity.md](./public-apps-sso-identity.md).
+
+- Mediloop Auth at `auth.mediloop.com`; **authorization-code exchange** to each public Next app
+- Per-app `/auth/callback` and **httpOnly** session cookies (`shop`, `developers`, `careers`, `mediloop.com` when website is Next)
+- `marketplace.customer_profiles`; same `auth.users` can upgrade to patient/professional/supplier
+- **Dashboard** stays Vite on `app.mediloop.com` — initiates SSO, does not host public callbacks
+- **Supabase** on developers/careers is transitional until PR-9 cutover
+
+---
+
 ## Verification
 
 ```bash
@@ -320,6 +335,7 @@ POC builds should not affect `npm run build:website` or `npm run build:dashboard
 
 | Date | Change |
 |------|--------|
+| 2026-06-01 | PR-0 `public-apps-sso-identity.md`; website Vite vs Next callouts; marketplace shipped |
 | 2026-05-28 | Initial migration plan + `apps/developers-next` POC |
 | 2026-05-28 | Supabase auth foundation for developers + careers apps |
 | 2026-05-28 | Migrate developer/careers pages to dedicated apps; website transition CTAs |

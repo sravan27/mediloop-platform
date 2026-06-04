@@ -1,0 +1,73 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { MarketplaceOrderPayButton } from "@/components/MarketplaceOrderPayButton";
+import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
+import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
+
+type PageProps = { params: Promise<{ orderId: string }> };
+
+export async function generateMetadata({ params }: PageProps) {
+  const { orderId } = await params;
+  return { title: `Order ${orderId.slice(0, 8)}…` };
+}
+
+export default async function MarketplaceOrderDetailPage({ params }: PageProps) {
+  const { orderId } = await params;
+  const session = await getMarketplaceSession();
+  if (!session.authenticated) {
+    redirect(`/auth/sso-start?returnTo=${encodeURIComponent(`/account/orders/${orderId}`)}`);
+  }
+
+  const res = await marketplaceBackendFetch(
+    `/api/marketplace/orders/${encodeURIComponent(orderId)}`,
+  );
+  if (res.status === 404) {
+    return (
+      <main className="mx-auto max-w-2xl px-6 py-10">
+        <h1 className="text-2xl font-semibold text-gray-900">Order not found</h1>
+        <Link href="/account" className="mt-4 inline-block text-sm text-ml-teal-700 underline">
+          Back to account
+        </Link>
+      </main>
+    );
+  }
+
+  const data = (await res.json()) as Record<string, unknown>;
+  const order = data.order as Record<string, unknown>;
+  const items = (order.items as Array<Record<string, unknown>>) ?? [];
+  const canPay = order.status === "awaiting_payment" && order.paymentStatus === "pending";
+
+  return (
+    <main className="mx-auto max-w-2xl px-6 py-10">
+      <h1 className="text-2xl font-semibold text-gray-900">Order summary</h1>
+      <p className="mt-2 text-sm text-gray-600">
+        Status: {String(order.status)} · Payment: {String(order.paymentStatus)}
+      </p>
+
+      <ul className="mt-6 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
+        {items.map((item) => (
+          <li key={String(item.id)} className="flex justify-between p-4 text-sm">
+            <span>{String(item.displayName)} × {Number(item.quantity)}</span>
+            <span>
+              €{((Number(item.lineTotalAmount) ?? 0) / 100).toFixed(2)}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <p className="mt-4 text-lg font-semibold text-gray-900">
+        Total: €{((Number(order.totalAmount) ?? 0) / 100).toFixed(2)}
+      </p>
+
+      {canPay ? (
+        <div className="mt-6">
+          <MarketplaceOrderPayButton orderId={orderId} />
+        </div>
+      ) : null}
+
+      <Link href="/account" className="mt-8 inline-block text-sm text-ml-teal-700 underline">
+        Back to account
+      </Link>
+    </main>
+  );
+}

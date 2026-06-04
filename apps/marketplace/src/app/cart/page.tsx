@@ -3,7 +3,7 @@ import { MarketplaceCartView } from "@/components/MarketplaceCartView";
 
 export const metadata: Metadata = {
   title: "Cart",
-  description: "Marketplace cart — checkout deferred to a later phase.",
+  description: "Marketplace cart — create an order and pay with Stripe Checkout.",
   alternates: {
     canonical: "/cart",
   },
@@ -14,8 +14,8 @@ export default function CartPage() {
     <main className="mx-auto max-w-3xl px-6 py-12">
       <h1 className="text-3xl font-semibold text-gray-900">Cart</h1>
       <p className="mt-3 text-base text-gray-600">
-        Marketplace cart state is stored on shop.mediloop.com. Checkout, payment, and prescription
-        fulfilment flows remain unchanged on the operational stack.
+        Marketplace cart state is stored on shop.mediloop.com. Create an order from your cart,
+        then pay securely with Stripe Checkout.
       </p>
 
       <div className="mt-8">

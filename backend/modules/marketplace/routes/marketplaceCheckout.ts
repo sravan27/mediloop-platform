@@ -3,6 +3,10 @@ import {
   MarketplaceCheckoutError,
   marketplaceCheckoutService,
 } from "../services/marketplaceCheckoutService.ts";
+import {
+  getMarketplaceOrderPaymentService,
+  MarketplaceOrderPaymentError,
+} from "../services/marketplaceOrderPaymentService.ts";
 import { MarketplaceProfileNotActiveError } from "../services/marketplaceCustomerProfileService.ts";
 
 const marketplaceCheckoutRoutes = new Router();
@@ -76,6 +80,51 @@ function checkoutErrorResponse(
   ctx.response.body = { error: "Checkout operation failed" };
 }
 
+function paymentErrorResponse(
+  ctx: { response: { status: number; body: unknown } },
+  err: unknown,
+) {
+  if (err instanceof MarketplaceOrderPaymentError) {
+    if (err.code === "ORDER_NOT_FOUND") {
+      ctx.response.status = 404;
+      ctx.response.body = { error: err.message, code: err.code };
+      return;
+    }
+    if (err.code === "ORDER_NOT_PAYABLE" || err.code === "ORDER_AMOUNT_MISMATCH") {
+      ctx.response.status = 409;
+      ctx.response.body = {
+        error: err.message,
+        code: err.code,
+        details: err.details,
+      };
+      return;
+    }
+    if (err.code === "STRIPE_NOT_CONFIGURED") {
+      ctx.response.status = 503;
+      ctx.response.body = { error: err.message, code: err.code };
+      return;
+    }
+    if (err.code === "PAYMENT_PROVIDER_ERROR") {
+      ctx.response.status = 502;
+      ctx.response.body = { error: err.message, code: err.code };
+      return;
+    }
+  }
+
+  if (err instanceof MarketplaceProfileNotActiveError) {
+    ctx.response.status = 403;
+    ctx.response.body = {
+      error: "Marketplace account is not active",
+      status: err.status,
+    };
+    return;
+  }
+
+  console.error("[marketplace/payment] error:", err);
+  ctx.response.status = 500;
+  ctx.response.body = { error: "Payment request failed" };
+}
+
 marketplaceCheckoutRoutes.post("/api/marketplace/checkout", async (ctx) => {
   const userId = requireUserId(ctx);
   if (!userId) {
@@ -126,6 +175,42 @@ marketplaceCheckoutRoutes.get(
       );
     } catch (err) {
       checkoutErrorResponse(ctx, err);
+    }
+  },
+);
+
+marketplaceCheckoutRoutes.post(
+  "/api/marketplace/orders/:orderId/request-payment",
+  async (ctx) => {
+    const userId = requireUserId(ctx);
+    if (!userId) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Unauthorized" };
+      return;
+    }
+    try {
+      const orderId = ctx.params.orderId?.trim() ?? "";
+      if (!orderId) {
+        ctx.response.status = 400;
+        ctx.response.body = { error: "orderId is required" };
+        return;
+      }
+      let body: Record<string, unknown> = {};
+      try {
+        body = await ctx.request.body({ type: "json" }).value as Record<
+          string,
+          unknown
+        >;
+      } catch {
+        body = {};
+      }
+      ctx.response.body = await getMarketplaceOrderPaymentService().requestPayment(
+        userId,
+        orderId,
+        body,
+      );
+    } catch (err) {
+      paymentErrorResponse(ctx, err);
     }
   },
 );

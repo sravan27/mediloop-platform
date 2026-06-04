@@ -33,9 +33,11 @@ type ServerCartPayload = {
       displayName: string;
       imageUrl: string | null;
       categoryLabel: string | null;
+      publicAvailability?: string;
     }>;
     totalsAreEstimate?: boolean;
   };
+  mergeWarnings?: Array<{ code: string; message: string; listingId: string }>;
 };
 
 type MarketplaceCartContextValue = {
@@ -52,6 +54,8 @@ type MarketplaceCartContextValue = {
   isAuthenticated: boolean;
   isLoading: boolean;
   totalsAreEstimate: boolean;
+  mergeNotice: string | null;
+  clearMergeNotice: () => void;
 };
 
 const STORAGE_KEY = "mediloop_marketplace_cart_v1";
@@ -123,7 +127,10 @@ export function MarketplaceCartProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [totalsAreEstimate, setTotalsAreEstimate] = useState(true);
+  const [mergeNotice, setMergeNotice] = useState<string | null>(null);
   const mergeAttempted = useRef(false);
+
+  const clearMergeNotice = useCallback(() => setMergeNotice(null), []);
 
   const syncServerCart = useCallback(async () => {
     const res = await fetch("/api/marketplace/cart", { cache: "no-store" });
@@ -171,6 +178,9 @@ export function MarketplaceCartProvider({ children }: { children: ReactNode }) {
       window.sessionStorage.setItem(MERGE_FLAG_KEY, "1");
       const data = (await res.json()) as ServerCartPayload;
       setItems(serverPayloadToItems(data));
+      if (data.mergeWarnings?.length) {
+        setMergeNotice("Some items were updated because stock changed.");
+      }
     }
   }, []);
 
@@ -334,6 +344,8 @@ export function MarketplaceCartProvider({ children }: { children: ReactNode }) {
       isAuthenticated,
       isLoading,
       totalsAreEstimate,
+      mergeNotice,
+      clearMergeNotice,
     }),
     [
       items,
@@ -346,6 +358,8 @@ export function MarketplaceCartProvider({ children }: { children: ReactNode }) {
       isAuthenticated,
       isLoading,
       totalsAreEstimate,
+      mergeNotice,
+      clearMergeNotice,
     ],
   );
 

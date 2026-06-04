@@ -1,5 +1,8 @@
 import { Router } from "oak";
-import { marketplaceCartService } from "../services/marketplaceCartService.ts";
+import {
+  MarketplaceCartError,
+  marketplaceCartService,
+} from "../services/marketplaceCartService.ts";
 import { MarketplaceProfileNotActiveError } from "../services/marketplaceCustomerProfileService.ts";
 
 const marketplaceCartRoutes = new Router();
@@ -11,6 +14,37 @@ function requireUserId(ctx: {
 }
 
 function cartErrorResponse(ctx: { response: { status: number; body: unknown } }, err: unknown) {
+  if (err instanceof MarketplaceCartError) {
+    if (err.code === "LISTING_NOT_AVAILABLE") {
+      ctx.response.status = 404;
+      ctx.response.body = {
+        error: err.message,
+        code: err.code,
+        details: err.details,
+      };
+      return;
+    }
+    if (err.code === "CART_ITEM_NOT_FOUND") {
+      ctx.response.status = 404;
+      ctx.response.body = { error: err.message, code: err.code };
+      return;
+    }
+    if (err.code === "INVALID_QUANTITY") {
+      ctx.response.status = 400;
+      ctx.response.body = { error: err.message, code: err.code };
+      return;
+    }
+    if (err.code === "QUANTITY_EXCEEDS_AVAILABLE") {
+      ctx.response.status = 409;
+      ctx.response.body = {
+        error: err.message,
+        code: err.code,
+        details: err.details,
+      };
+      return;
+    }
+  }
+
   const msg = err instanceof Error ? err.message : String(err);
   if (msg === "LISTING_NOT_AVAILABLE") {
     ctx.response.status = 404;

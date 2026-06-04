@@ -97,8 +97,15 @@ export function assertNotPublicMarketplacePublishable(input: {
 }
 
 export function toSanitizedProduct(
-  row: import("../types/b2bSupplierProduct.ts").B2bSupplierProduct,
+  row: import("../types/b2bSupplierProduct.ts").B2bSupplierProduct & {
+    availableQuantity?: string | number | null;
+  },
 ): import("../types/b2bSupplierProduct.ts").SanitizedB2bSupplierProduct {
+  let availableQuantity: number | null = null;
+  if (row.availableQuantity != null && row.availableQuantity !== "") {
+    const n = Number(row.availableQuantity);
+    if (Number.isFinite(n) && n >= 0) availableQuantity = n;
+  }
   return {
     productId: row.id,
     supplierSku: row.supplierSku,
@@ -108,6 +115,7 @@ export function toSanitizedProduct(
     currency: row.currency,
     minimumOrderQuantity: row.minimumOrderQuantity,
     packSize: row.packSize,
+    availableQuantity,
     availabilityStatus: row.availabilityStatus,
     regulatoryType: row.regulatoryType,
     status: row.status,

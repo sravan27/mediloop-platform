@@ -7,6 +7,13 @@ import { postgresService } from "../../../shared/services/postgresService.ts";
 import { PUBLIC_MARKETPLACE_LISTING_SQL } from "../../prescriptions/repositories/pharmacyMarketplaceListingRepository.ts";
 import { MARKETPLACE_ELIGIBILITY_SQL } from "../../prescriptions/repositories/marketplaceProductWhereClause.ts";
 import { PUBLIC_SUPPLIER_MARKETPLACE_LISTING_SQL } from "../../supplier/repositories/supplierMarketplaceListingRepository.ts";
+import {
+  parseAvailableQuantity,
+  resolveSupplierMarketplaceAvailability,
+  SUPPLIER_CATALOG_PUBLIC_AVAILABILITY_SQL,
+  type PublicSupplierAvailabilityLabel,
+} from "../../supplier/services/supplierMarketplaceAvailability.ts";
+import type { B2bProductAvailabilityStatus } from "../../supplier/types/b2bSupplierProduct.ts";
 
 export type PublicListingSnapshot = {
   listingId: string;
@@ -15,6 +22,10 @@ export type PublicListingSnapshot = {
   productId: string | null;
   unitPriceAmount: number | null;
   currency: string;
+  /** Safe public label for supplier listings only. */
+  publicAvailability?: PublicSupplierAvailabilityLabel;
+  /** Known supplier stock cap; null when quantity unknown. */
+  maxPurchasableQuantity?: number | null;
   metadata: {
     publicTitle: string;
     imageUrl: string | null;
@@ -84,10 +95,14 @@ export async function resolvePublicListingById(
        l.currency,
        l.title,
        l.images_json,
-       l.category
+       l.category,
+       p.available_quantity::text AS available_quantity,
+       p.availability_status
      FROM supplier_marketplace_listings l
+     JOIN b2b_supplier_products p ON p.id = l.supplier_catalog_item_id
      WHERE l.id = $1::uuid
        AND ${PUBLIC_SUPPLIER_MARKETPLACE_LISTING_SQL}
+       AND ${SUPPLIER_CATALOG_PUBLIC_AVAILABILITY_SQL}
      LIMIT 1`,
     [listingId],
   );
@@ -95,6 +110,17 @@ export async function resolvePublicListingById(
   if (!supplier.rows.length) return null;
 
   const row = supplier.rows[0] as Record<string, unknown>;
+  const availability = resolveSupplierMarketplaceAvailability({
+    availableQuantity: parseAvailableQuantity(
+      row.available_quantity as string | null,
+    ),
+    availabilityStatus: String(
+      row.availability_status,
+    ) as B2bProductAvailabilityStatus,
+  });
+
+  if (!availability.isPubliclyAvailable) return null;
+
   let imageUrl: string | null = null;
   if (row.images_json && typeof row.images_json === "object") {
     const images = row.images_json as { url?: string }[] | { url?: string };
@@ -114,6 +140,8 @@ export async function resolvePublicListingById(
       ? null
       : Number(row.public_price_cents),
     currency: String(row.currency ?? "EUR"),
+    publicAvailability: availability.publicLabel,
+    maxPurchasableQuantity: availability.maxPurchasableQuantity,
     metadata: {
       publicTitle: String(row.title),
       imageUrl,

@@ -12,6 +12,12 @@ import {
 export const MAX_CART_LINE_QUANTITY = 99;
 export const MAX_MERGE_GUEST_ITEMS = 50;
 
+export type MarketplaceCartMergeWarning = {
+  listingId: string;
+  code: string;
+  message: string;
+};
+
 export type MarketplaceCartItemRow = {
   id: string;
   listing_id: string;
@@ -38,17 +44,88 @@ export type MarketplaceCartResponse = {
       imageUrl: string | null;
       categoryLabel: string | null;
       lineSubtotalEstimate: number | null;
+      /** Safe supplier availability label when known. */
+      publicAvailability?: string;
     }>;
     itemCount: number;
     subtotalEstimate: number | null;
     totalsAreEstimate: true;
   };
+  mergeWarnings?: MarketplaceCartMergeWarning[];
 };
+
+export class MarketplaceCartError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly details?: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = "MarketplaceCartError";
+  }
+}
 
 function clampQuantity(qty: number): number {
   const n = Math.floor(qty);
   if (!Number.isFinite(n) || n < 1) return 0;
   return Math.min(n, MAX_CART_LINE_QUANTITY);
+}
+
+function resolveAllowedQuantity(
+  snapshot: PublicListingSnapshot,
+  requested: number,
+): number {
+  const raw = Math.floor(requested);
+  if (!Number.isFinite(raw) || raw < 1) return 0;
+
+  let qty = clampQuantity(raw);
+  if (qty === 0) return 0;
+
+  if (
+    snapshot.sellerType === "supplier" &&
+    snapshot.maxPurchasableQuantity != null
+  ) {
+    qty = Math.min(qty, snapshot.maxPurchasableQuantity);
+  }
+  return qty;
+}
+
+function validateDirectAddQuantity(
+  snapshot: PublicListingSnapshot,
+  requested: number,
+): number {
+  const raw = Math.floor(requested);
+  if (!Number.isFinite(raw) || raw < 1) {
+    throw new MarketplaceCartError(
+      "Quantity must be greater than zero",
+      "INVALID_QUANTITY",
+    );
+  }
+
+  if (
+    snapshot.sellerType === "supplier" &&
+    snapshot.maxPurchasableQuantity != null &&
+    raw > snapshot.maxPurchasableQuantity
+  ) {
+    throw new MarketplaceCartError(
+      "Requested quantity exceeds available stock",
+      "QUANTITY_EXCEEDS_AVAILABLE",
+      {
+        maxQuantity: snapshot.maxPurchasableQuantity,
+        publicAvailability: snapshot.publicAvailability ?? "limited",
+      },
+    );
+  }
+
+  const qty = clampQuantity(raw);
+  if (qty === 0) {
+    throw new MarketplaceCartError(
+      "Quantity must be greater than zero",
+      "INVALID_QUANTITY",
+    );
+  }
+
+  return qty;
 }
 
 function metadataDisplayName(metadata: Record<string, unknown>): string {
@@ -59,6 +136,7 @@ function metadataDisplayName(metadata: Record<string, unknown>): string {
 function toCartResponse(
   cart: { id: string; currency: string; updated_at: string },
   items: MarketplaceCartItemRow[],
+  mergeWarnings?: MarketplaceCartMergeWarning[],
 ): MarketplaceCartResponse {
   let subtotal: number | null = 0;
   let itemCount = 0;
@@ -74,6 +152,10 @@ function toCartResponse(
     }
     itemCount += row.quantity;
 
+    const publicAvailability = typeof meta.publicAvailability === "string"
+      ? meta.publicAvailability
+      : undefined;
+
     return {
       id: row.id,
       listingId: row.listing_id,
@@ -86,6 +168,7 @@ function toCartResponse(
         ? meta.categoryLabel
         : null,
       lineSubtotalEstimate: lineSubtotal,
+      ...(publicAvailability ? { publicAvailability } : {}),
     };
   });
 
@@ -99,6 +182,7 @@ function toCartResponse(
       subtotalEstimate: hasAnyPrice ? subtotal : null,
       totalsAreEstimate: true,
     },
+    ...(mergeWarnings?.length ? { mergeWarnings } : {}),
   };
 }
 
@@ -176,20 +260,32 @@ async function touchCart(cartId: string): Promise<void> {
 }
 
 function listingMetadata(snapshot: PublicListingSnapshot): Record<string, unknown> {
-  return {
+  const meta: Record<string, unknown> = {
     publicTitle: snapshot.metadata.publicTitle,
     imageUrl: snapshot.metadata.imageUrl,
     categoryLabel: snapshot.metadata.categoryLabel,
     sellerType: snapshot.metadata.sellerType,
   };
+  if (snapshot.publicAvailability) {
+    meta.publicAvailability = snapshot.publicAvailability;
+  }
+  return meta;
 }
 
 async function upsertCartLineFromListing(
   cartId: string,
   snapshot: PublicListingSnapshot,
   quantity: number,
+  replaceQuantity = false,
 ): Promise<void> {
   const meta = listingMetadata(snapshot);
+  const qtyExpr = replaceQuantity
+    ? "EXCLUDED.quantity"
+    : `LEAST(
+         marketplace.cart_items.quantity + EXCLUDED.quantity,
+         ${MAX_CART_LINE_QUANTITY}
+       )`;
+
   await postgresService.query(
     `INSERT INTO marketplace.cart_items
        (cart_id, listing_id, product_id, seller_tenant_id, quantity,
@@ -197,10 +293,7 @@ async function upsertCartLineFromListing(
      VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8::jsonb)
      ON CONFLICT (cart_id, listing_id)
      DO UPDATE SET
-       quantity = LEAST(
-         marketplace.cart_items.quantity + EXCLUDED.quantity,
-         ${MAX_CART_LINE_QUANTITY}
-       ),
+       quantity = ${qtyExpr},
        unit_price_amount = EXCLUDED.unit_price_amount,
        currency = EXCLUDED.currency,
        metadata = EXCLUDED.metadata,
@@ -233,15 +326,15 @@ export class MarketplaceCartService {
     listingId: string,
     quantity: number,
   ): Promise<MarketplaceCartResponse> {
-    const qty = clampQuantity(quantity);
-    if (qty === 0) {
-      throw new Error("INVALID_QUANTITY");
-    }
-
     const snapshot = await resolvePublicListingById(listingId);
     if (!snapshot) {
-      throw new Error("LISTING_NOT_AVAILABLE");
+      throw new MarketplaceCartError(
+        "Listing is not available for public marketplace cart",
+        "LISTING_NOT_AVAILABLE",
+      );
     }
+
+    const qty = validateDirectAddQuantity(snapshot, quantity);
 
     const profileId = await getProfileIdForUser(userId);
     const cart = await getOrCreateActiveCartRow(profileId);
@@ -266,7 +359,33 @@ export class MarketplaceCartService {
       return this.getOrCreateCart(userId);
     }
 
-    const qty = clampQuantity(quantity);
+    const existing = await postgresService.query(
+      `SELECT ci.listing_id::text AS listing_id
+         FROM marketplace.cart_items ci
+         JOIN marketplace.carts c ON c.id = ci.cart_id
+        WHERE ci.id = $1::uuid
+          AND c.id = $2::uuid
+          AND c.customer_profile_id = $3::uuid
+          AND c.status = 'active'`,
+      [itemId, cart.id, profileId],
+    );
+    if (!existing.rows.length) {
+      throw new MarketplaceCartError("Cart item not found", "CART_ITEM_NOT_FOUND");
+    }
+
+    const listingId = String(
+      (existing.rows[0] as Record<string, unknown>).listing_id,
+    );
+    const snapshot = await resolvePublicListingById(listingId);
+    if (!snapshot) {
+      throw new MarketplaceCartError(
+        "Listing is no longer available",
+        "LISTING_NOT_AVAILABLE",
+      );
+    }
+
+    const qty = validateDirectAddQuantity(snapshot, quantity);
+
     const updated = await postgresService.query(
       `UPDATE marketplace.cart_items ci
        SET quantity = $1, updated_at = now()
@@ -280,7 +399,7 @@ export class MarketplaceCartService {
       [qty, itemId, cart.id, profileId],
     );
     if (!updated.rows.length) {
-      throw new Error("CART_ITEM_NOT_FOUND");
+      throw new MarketplaceCartError("Cart item not found", "CART_ITEM_NOT_FOUND");
     }
 
     await touchCart(cart.id);
@@ -305,7 +424,7 @@ export class MarketplaceCartService {
       [itemId, cart.id, profileId],
     );
     if (!deleted.rows.length) {
-      throw new Error("CART_ITEM_NOT_FOUND");
+      throw new MarketplaceCartError("Cart item not found", "CART_ITEM_NOT_FOUND");
     }
 
     await touchCart(cart.id);
@@ -320,6 +439,7 @@ export class MarketplaceCartService {
   ): Promise<MarketplaceCartResponse> {
     const profileId = await getProfileIdForUser(userId);
     const cart = await getOrCreateActiveCartRow(profileId);
+    const mergeWarnings: MarketplaceCartMergeWarning[] = [];
 
     const merged = new Map<string, number>();
     for (const item of guestItems.slice(0, MAX_MERGE_GUEST_ITEMS)) {
@@ -332,16 +452,46 @@ export class MarketplaceCartService {
       ));
     }
 
-    for (const [listingId, quantity] of merged) {
+    for (const [listingId, requestedQty] of merged) {
       const snapshot = await resolvePublicListingById(listingId);
-      if (!snapshot) continue;
-      await upsertCartLineFromListing(cart.id, snapshot, quantity);
+      if (!snapshot) {
+        mergeWarnings.push({
+          listingId,
+          code: "LISTING_NOT_AVAILABLE",
+          message: "Item removed because it is no longer available.",
+        });
+        continue;
+      }
+
+      const allowedQty = resolveAllowedQuantity(snapshot, requestedQty);
+      if (allowedQty === 0) {
+        mergeWarnings.push({
+          listingId,
+          code: "LISTING_OUT_OF_STOCK",
+          message: "Item removed because it is out of stock.",
+        });
+        continue;
+      }
+
+      if (
+        snapshot.sellerType === "supplier" &&
+        snapshot.maxPurchasableQuantity != null &&
+        requestedQty > snapshot.maxPurchasableQuantity
+      ) {
+        mergeWarnings.push({
+          listingId,
+          code: "QUANTITY_CAPPED",
+          message: "Quantity reduced to match available stock.",
+        });
+      }
+
+      await upsertCartLineFromListing(cart.id, snapshot, allowedQty);
     }
 
     await touchCart(cart.id);
     const items = await loadCartItems(cart.id);
     const cartRow = await getOrCreateActiveCartRow(profileId);
-    return toCartResponse(cartRow, items);
+    return toCartResponse(cartRow, items, mergeWarnings);
   }
 
   async clearCart(userId: string): Promise<MarketplaceCartResponse> {

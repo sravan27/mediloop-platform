@@ -1,4 +1,10 @@
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import {
+  parseAvailableQuantity,
+  resolveSupplierMarketplaceAvailability,
+  SUPPLIER_CATALOG_PUBLIC_AVAILABILITY_SQL,
+} from "../services/supplierMarketplaceAvailability.ts";
+import type { B2bProductAvailabilityStatus } from "../types/b2bSupplierProduct.ts";
 import type {
   SupplierMarketplaceComplianceStatus,
   SupplierMarketplaceListingRow,
@@ -299,6 +305,7 @@ export class SupplierMarketplaceListingRepository {
       imageUrl: string | null;
       categoryLabel: string | null;
       regulatoryType: string;
+      publicAvailability: "available" | "limited";
     }>
   > {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100);
@@ -320,36 +327,52 @@ export class SupplierMarketplaceListingRepository {
            ELSE NULL
          END AS image_url,
          l.category AS category_label,
-         p.regulatory_type
+         p.regulatory_type,
+         p.available_quantity::text AS available_quantity,
+         p.availability_status
        FROM supplier_marketplace_listings l
        JOIN b2b_supplier_products p ON p.id = l.supplier_catalog_item_id
        JOIN supplier_tenants st ON st.tenant_id = l.supplier_tenant_id
        WHERE ${PUBLIC_SUPPLIER_MARKETPLACE_LISTING_SQL}
-         AND p.status = 'active'
-         AND p.availability_status IN ('available', 'limited')
+         AND ${SUPPLIER_CATALOG_PUBLIC_AVAILABILITY_SQL}
        ORDER BY l.published_at DESC NULLS LAST, l.updated_at DESC
        LIMIT $1 OFFSET $2`,
       [limit, offset],
     );
-    return (rows as Record<string, unknown>[]).map((row) => ({
-      listingId: String(row.listing_id),
-      supplierTenantId: String(row.supplier_tenant_id),
-      supplierDisplayName: String(row.supplier_display_name),
-      publicTitle: String(row.public_title),
-      publicSubtitle: row.public_subtitle != null
-        ? String(row.public_subtitle)
-        : null,
-      publicDescription: row.public_description != null
-        ? String(row.public_description)
-        : null,
-      publicPrice: row.public_price != null ? String(row.public_price) : null,
-      currency: String(row.currency ?? "EUR"),
-      imageUrl: row.image_url != null ? String(row.image_url) : null,
-      categoryLabel: row.category_label != null
-        ? String(row.category_label)
-        : null,
-      regulatoryType: String(row.regulatory_type),
-    }));
+    return (rows as Record<string, unknown>[]).map((row) => {
+      const availability = resolveSupplierMarketplaceAvailability({
+        availableQuantity: parseAvailableQuantity(
+          row.available_quantity as string | null,
+        ),
+        availabilityStatus: String(
+          row.availability_status,
+        ) as B2bProductAvailabilityStatus,
+      });
+      const publicAvailability = availability.publicLabel === "limited"
+        ? "limited"
+        : "available";
+
+      return {
+        listingId: String(row.listing_id),
+        supplierTenantId: String(row.supplier_tenant_id),
+        supplierDisplayName: String(row.supplier_display_name),
+        publicTitle: String(row.public_title),
+        publicSubtitle: row.public_subtitle != null
+          ? String(row.public_subtitle)
+          : null,
+        publicDescription: row.public_description != null
+          ? String(row.public_description)
+          : null,
+        publicPrice: row.public_price != null ? String(row.public_price) : null,
+        currency: String(row.currency ?? "EUR"),
+        imageUrl: row.image_url != null ? String(row.image_url) : null,
+        categoryLabel: row.category_label != null
+          ? String(row.category_label)
+          : null,
+        regulatoryType: String(row.regulatory_type),
+        publicAvailability,
+      };
+    });
   }
 }
 

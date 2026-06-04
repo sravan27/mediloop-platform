@@ -22,6 +22,14 @@ import type { CatalogImportBatchInput, CatalogImportNormalizedRow, CatalogImport
 import type { B2bProductAvailabilityStatus, B2bSupplierProductStatus, ProductRegulationType } from "../types/b2bSupplierProduct.ts";
 import { hashSupplierApiKey } from "../utils/supplierApiKeyCrypto.ts";
 import type { SupplierActor } from "../types/supplierActor.ts";
+import {
+  deriveAvailabilityStatusFromQuantity,
+  parseAvailableQuantity,
+} from "./supplierMarketplaceAvailability.ts";
+import {
+  SupplierMarketplaceStockSyncService,
+  supplierMarketplaceStockSyncService,
+} from "./supplierMarketplaceStockSyncService.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -82,13 +90,10 @@ async function fingerprintRow(
   return await hashSupplierApiKey(stable);
 }
 
-function deriveAvailability(
-  availableQuantity: number | null | undefined,
+function deriveImportAvailabilityStatus(
+  availableQuantity: number | null,
 ): B2bProductAvailabilityStatus {
-  if (availableQuantity == null) return "available";
-  if (availableQuantity <= 0) return "out_of_stock";
-  if (availableQuantity < 10) return "limited";
-  return "available";
+  return deriveAvailabilityStatusFromQuantity(availableQuantity) ?? "available";
 }
 
 export class SupplierCatalogImportService {
@@ -100,6 +105,8 @@ export class SupplierCatalogImportService {
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: typeof withTransaction = withTransaction,
+    private readonly stockSync: SupplierMarketplaceStockSyncService =
+      supplierMarketplaceStockSyncService,
   ) {}
 
   private async assertActiveSupplierTenant(supplierTenantId: string): Promise<void> {
@@ -320,12 +327,40 @@ export class SupplierCatalogImportService {
             availableQuantity: row.availableQuantity,
             leadTimeDays: row.leadTimeDays,
             imagesJson: row.imagesJson,
-            availabilityStatus: deriveAvailability(row.availableQuantity),
+            availabilityStatus: deriveImportAvailabilityStatus(row.availableQuantity),
             regulatoryType: row.regulatoryType as ProductRegulationType,
             status: row.status,
             medicationCatalogId: row.medicationCatalogId,
             contentFingerprint: fingerprint,
           }, runner);
+
+          const previousStock = existing
+            ? {
+              availableQuantity: parseAvailableQuantity(
+                existing.availableQuantity,
+              ),
+              availabilityStatus: existing.availabilityStatus,
+            }
+            : null;
+
+          const stockTouched = !existing ||
+            existing.availableQuantity !==
+              (row.availableQuantity == null
+                ? null
+                : String(row.availableQuantity)) ||
+            existing.availabilityStatus !==
+              deriveImportAvailabilityStatus(row.availableQuantity);
+
+          if (stockTouched) {
+            await this.stockSync.syncAfterCatalogStockChange(
+              {
+                catalogItemId: upserted.id,
+                supplierTenantId: principal.supplierTenantId,
+                previous: previousStock,
+              },
+              runner,
+            );
+          }
 
           if (existing) {
             stats.updated++;

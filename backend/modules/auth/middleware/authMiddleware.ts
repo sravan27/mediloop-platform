@@ -73,6 +73,14 @@ export const authMiddleware = async (ctx: Context, next: Next) => {
     return;
   }
 
+  if (
+    path.startsWith("/api/public/marketplace") ||
+    path.startsWith("/api/public/pharmacy/")
+  ) {
+    await next();
+    return;
+  }
+
   // Skip authentication for public routes
   if (PUBLIC_ROUTES.some((route) => path.includes(route))) {
     await next();

@@ -432,6 +432,8 @@ export type DomainEventType =
   | "stock.supplier_order_received"
   | "supplier_catalog.imported"
   | "supplier_catalog.item_upserted"
+  | "supplier_marketplace.stock_synced"
+  | "supplier_marketplace.low_stock_detected"
   // Order
   | "order.created"
   | "order.awaiting_patient_confirmation"
@@ -483,6 +485,8 @@ export type DomainAggregateType =
   | "stock_item"
   | "reorder_proposal"
   | "supplier_order"
+  | "b2b_supplier_product"
+  | "supplier_marketplace_listing"
   | "package"
   | "delivery"
   | "medication_catalog"

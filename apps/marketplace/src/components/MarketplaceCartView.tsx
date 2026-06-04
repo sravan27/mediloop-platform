@@ -5,8 +5,16 @@ import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 import { getWebsiteHomeUrl } from "@/lib/publicAppUrls";
 
 export function MarketplaceCartView() {
-  const { items, total, updateQuantity, removeItem, clearCart, totalsAreEstimate } =
-    useMarketplaceCart();
+  const {
+    items,
+    total,
+    updateQuantity,
+    removeItem,
+    clearCart,
+    totalsAreEstimate,
+    mergeNotice,
+    clearMergeNotice,
+  } = useMarketplaceCart();
   const websiteUrl = getWebsiteHomeUrl();
 
   if (items.length === 0) {
@@ -27,6 +35,21 @@ export function MarketplaceCartView() {
 
   return (
     <div className="space-y-6" data-testid="marketplace-cart-panel">
+      {mergeNotice ? (
+        <div
+          className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          data-testid="marketplace-cart-merge-notice"
+        >
+          {mergeNotice}
+          <button
+            type="button"
+            className="ml-3 underline"
+            onClick={clearMergeNotice}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <ul className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
         {items.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-4 p-4">

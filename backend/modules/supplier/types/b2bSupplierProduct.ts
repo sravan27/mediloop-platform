@@ -71,6 +71,8 @@ export interface SanitizedB2bSupplierProduct {
   currency: string;
   minimumOrderQuantity: number;
   packSize: number;
+  /** Known stock count; null when supplier has not declared quantity. */
+  availableQuantity: number | null;
   availabilityStatus: B2bProductAvailabilityStatus;
   regulatoryType: ProductRegulationType;
   status: B2bSupplierProductStatus;

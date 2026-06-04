@@ -80,6 +80,7 @@ function mapSupplierPublicItem(
     imageUrl: item.imageUrl,
     categoryLabel: item.categoryLabel,
     regulatoryType: item.regulatoryType,
+    publicAvailability: item.publicAvailability,
     pharmacyDisplayName: undefined,
     pharmacyTenantId: undefined,
     supplierDisplayName: item.supplierDisplayName,

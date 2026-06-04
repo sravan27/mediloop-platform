@@ -75,6 +75,7 @@ const product = {
   currency: "EUR",
   minimumOrderQuantity: 1,
   packSize: 1,
+  availableQuantity: null,
   availabilityStatus: "available" as const,
   regulatoryType: "otc" as const,
   status: "draft" as const,

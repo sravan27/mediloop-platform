@@ -19,6 +19,14 @@ import {
   b2bSupplierProductRepository,
 } from "../repositories/b2bSupplierProductRepository.ts";
 import { SupplierTenantRepository, supplierTenantRepository } from "../repositories/supplierTenantRepository.ts";
+import {
+  deriveAvailabilityStatusFromQuantity,
+  parseAvailableQuantity,
+} from "./supplierMarketplaceAvailability.ts";
+import {
+  SupplierMarketplaceStockSyncService,
+  supplierMarketplaceStockSyncService,
+} from "./supplierMarketplaceStockSyncService.ts";
 import type { SupplierActor } from "../types/supplierActor.ts";
 import type {
   B2bProductAvailabilityStatus,
@@ -63,6 +71,7 @@ export interface CreateB2bProductBody {
   currency?: string;
   minimumOrderQuantity?: number;
   packSize?: number;
+  availableQuantity?: number | null;
   availabilityStatus?: string;
   regulatoryType: string;
   status?: string;
@@ -81,6 +90,8 @@ export class SupplierCatalogService {
       supplierTenantRepository,
     private readonly auditFn: typeof logFhirAuditEvent = logFhirAuditEvent,
     private readonly txRunner: typeof withTransaction = withTransaction,
+    private readonly stockSync: SupplierMarketplaceStockSyncService =
+      supplierMarketplaceStockSyncService,
   ) {}
 
   private async assertActiveSupplier(
@@ -132,9 +143,24 @@ export class SupplierCatalogService {
     const status = body.status
       ? parseProductStatus(body.status)
       : "draft";
-    const availabilityStatus = body.availabilityStatus
-      ? parseAvailabilityStatus(body.availabilityStatus)
-      : "available";
+
+    let availableQuantity: number | null = null;
+    if (body.availableQuantity !== undefined && body.availableQuantity !== null) {
+      const qty = Number(body.availableQuantity);
+      if (!Number.isFinite(qty) || qty < 0) {
+        throw PrescriptionServiceError.badRequest(
+          "invalid_available_quantity",
+          "availableQuantity must be non-negative.",
+        );
+      }
+      availableQuantity = qty;
+    }
+
+    const derivedFromQty = deriveAvailabilityStatusFromQuantity(availableQuantity);
+    const availabilityStatus = derivedFromQty ??
+      (body.availabilityStatus
+        ? parseAvailabilityStatus(body.availabilityStatus)
+        : "available");
 
     const medicationCatalogId = body.medicationCatalogId?.trim()
       ? parseUuid(
@@ -152,10 +178,23 @@ export class SupplierCatalogService {
       currency: (body.currency?.trim() || "EUR").toUpperCase().slice(0, 3),
       minimumOrderQuantity: Math.max(1, body.minimumOrderQuantity ?? 1),
       packSize: Math.max(1, body.packSize ?? 1),
+      availableQuantity,
       availabilityStatus,
       regulatoryType,
       status,
       medicationCatalogId,
+    };
+  }
+
+  private stockSnapshotFromProduct(
+    row: {
+      availableQuantity?: string | number | null;
+      availabilityStatus: B2bProductAvailabilityStatus;
+    },
+  ) {
+    return {
+      availableQuantity: parseAvailableQuantity(row.availableQuantity),
+      availabilityStatus: row.availabilityStatus,
     };
   }
 
@@ -332,7 +371,26 @@ export class SupplierCatalogService {
     if (body.packSize !== undefined) {
       patch.packSize = Math.max(1, body.packSize);
     }
-    if (body.availabilityStatus !== undefined) {
+    const previousStock = this.stockSnapshotFromProduct(existing);
+
+    if (body.availableQuantity !== undefined) {
+      if (body.availableQuantity === null) {
+        patch.availableQuantity = null;
+      } else {
+        const qty = Number(body.availableQuantity);
+        if (!Number.isFinite(qty) || qty < 0) {
+          throw PrescriptionServiceError.badRequest(
+            "invalid_available_quantity",
+            "availableQuantity must be non-negative.",
+          );
+        }
+        patch.availableQuantity = qty;
+      }
+      const derived = deriveAvailabilityStatusFromQuantity(
+        body.availableQuantity === null ? null : Number(body.availableQuantity),
+      );
+      if (derived) patch.availabilityStatus = derived;
+    } else if (body.availabilityStatus !== undefined) {
       patch.availabilityStatus = parseAvailabilityStatus(
         body.availabilityStatus,
       );
@@ -396,6 +454,20 @@ export class SupplierCatalogService {
         },
         { runner, propagateErrors: true },
       );
+
+      if (
+        body.availableQuantity !== undefined ||
+        body.availabilityStatus !== undefined
+      ) {
+        await this.stockSync.syncAfterCatalogStockChange(
+          {
+            catalogItemId: updated.id,
+            supplierTenantId: actor.supplierTenantId,
+            previous: previousStock,
+          },
+          runner,
+        );
+      }
 
       return toSanitizedProduct(updated);
     });

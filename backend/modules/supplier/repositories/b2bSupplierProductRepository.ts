@@ -7,6 +7,7 @@ import type {
   ProductRegulationType,
 } from "../types/b2bSupplierProduct.ts";
 import { B2B_SUPPLIER_PRODUCT_VISIBILITY } from "../types/b2bSupplierProduct.ts";
+import { deriveAvailabilityStatusFromQuantity } from "../services/supplierMarketplaceAvailability.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -22,13 +23,16 @@ const RETURNING = `
   minimum_order_quantity,
   pack_size,
   availability_status,
+  available_quantity::text AS available_quantity,
   regulatory_type,
   visibility,
   status,
   created_at,
   updated_at`;
 
-function rowToProduct(row: Record<string, unknown>): B2bSupplierProduct {
+function rowToProduct(
+  row: Record<string, unknown>,
+): B2bSupplierProduct & { availableQuantity?: string | null } {
   return {
     id: String(row.id),
     supplierTenantId: String(row.supplier_tenant_id),
@@ -45,6 +49,9 @@ function rowToProduct(row: Record<string, unknown>): B2bSupplierProduct {
     availabilityStatus: String(
       row.availability_status,
     ) as B2bProductAvailabilityStatus,
+    availableQuantity: row.available_quantity != null
+      ? String(row.available_quantity)
+      : null,
     regulatoryType: String(row.regulatory_type) as ProductRegulationType,
     visibility: String(row.visibility) as B2bSupplierProduct["visibility"],
     status: String(row.status) as B2bSupplierProductStatus,
@@ -148,6 +155,7 @@ export class B2bSupplierProductRepository {
       currency: string;
       minimumOrderQuantity: number;
       packSize: number;
+      availableQuantity?: number | null;
       availabilityStatus: B2bProductAvailabilityStatus;
       regulatoryType: ProductRegulationType;
       status: B2bSupplierProductStatus;
@@ -165,12 +173,13 @@ export class B2bSupplierProductRepository {
          currency,
          minimum_order_quantity,
          pack_size,
+         available_quantity,
          availability_status,
          regulatory_type,
          visibility,
          status
        )
-       VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9, $10, $11, $12, $13)
+       VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING ${RETURNING}`,
       [
         input.supplierTenantId,
@@ -182,6 +191,7 @@ export class B2bSupplierProductRepository {
         input.currency,
         input.minimumOrderQuantity,
         input.packSize,
+        input.availableQuantity ?? null,
         input.availabilityStatus,
         input.regulatoryType,
         B2B_SUPPLIER_PRODUCT_VISIBILITY,
@@ -203,6 +213,7 @@ export class B2bSupplierProductRepository {
       currency?: string;
       minimumOrderQuantity?: number;
       packSize?: number;
+      availableQuantity?: number | null;
       availabilityStatus?: B2bProductAvailabilityStatus;
       regulatoryType?: ProductRegulationType;
       status?: B2bSupplierProductStatus;
@@ -229,6 +240,9 @@ export class B2bSupplierProductRepository {
       add("minimum_order_quantity", patch.minimumOrderQuantity);
     }
     if (patch.packSize !== undefined) add("pack_size", patch.packSize);
+    if (patch.availableQuantity !== undefined) {
+      add("available_quantity", patch.availableQuantity);
+    }
     if (patch.availabilityStatus !== undefined) {
       add("availability_status", patch.availabilityStatus);
     }
@@ -260,7 +274,9 @@ export class B2bSupplierProductRepository {
     const availability = input.availableQuantity != null &&
         input.availableQuantity <= 0
       ? "out_of_stock"
-      : input.availabilityStatus;
+      : (input.availabilityStatus ??
+        deriveAvailabilityStatusFromQuantity(input.availableQuantity) ??
+        "available");
 
     const { rows } = await runner.query(
       `INSERT INTO b2b_supplier_products (

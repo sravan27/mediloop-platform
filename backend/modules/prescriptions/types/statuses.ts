@@ -434,6 +434,8 @@ export type DomainEventType =
   | "supplier_catalog.item_upserted"
   | "supplier_marketplace.stock_synced"
   | "supplier_marketplace.low_stock_detected"
+  // Marketplace checkout (PR-9 — Stripe webhook paid lifecycle)
+  | "marketplace_order.paid"
   // Order
   | "order.created"
   | "order.awaiting_patient_confirmation"
@@ -492,4 +494,5 @@ export type DomainAggregateType =
   | "medication_catalog"
   | "pharmacy_shortage_notification"
   | "pharmacy_shortage_transfer_request"
-  | "prescription_document";
+  | "prescription_document"
+  | "marketplace_order";

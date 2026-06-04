@@ -82,6 +82,7 @@ import { pharmacyOrdersRoutes } from "./modules/prescriptions/routes/pharmacyOrd
 import { orderPaymentRoutes } from "./modules/prescriptions/routes/orderPayment.ts";
 import { patientPharmacyOrdersRoutes } from "./modules/prescriptions/routes/patientPharmacyOrders.ts";
 import { stripeOrderWebhookRoutes } from "./modules/prescriptions/routes/stripeOrderWebhook.ts";
+import { marketplaceStripeWebhookRoutes } from "./modules/marketplace/routes/marketplaceStripeWebhook.ts";
 import { packagingRoutes } from "./modules/prescriptions/routes/packaging.ts";
 import { deliveryScanRoutes } from "./modules/prescriptions/routes/deliveryScan.ts";
 import { deliveryOperationalRoutes } from "./modules/prescriptions/routes/deliveryOperational.ts";
@@ -222,6 +223,8 @@ app.use(webhookRouter.routes());
 app.use(webhookRouter.allowedMethods());
 app.use(stripeOrderWebhookRoutes.routes());
 app.use(stripeOrderWebhookRoutes.allowedMethods());
+app.use(marketplaceStripeWebhookRoutes.routes());
+app.use(marketplaceStripeWebhookRoutes.allowedMethods());
 app.use(stripeConnectWebhookRoutes.routes());
 app.use(stripeConnectWebhookRoutes.allowedMethods());
 app.use(deliveryScanRoutes.routes());

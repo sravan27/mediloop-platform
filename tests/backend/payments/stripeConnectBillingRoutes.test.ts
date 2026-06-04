@@ -3,6 +3,7 @@ import type { Context } from "https://deno.land/x/oak@v12.6.1/mod.ts";
 import {
   connectOnboardingLinkHandler,
   connectStatusHandler,
+  connectSyncHandler,
   resolveConnectRouteAccess,
 } from "../../../backend/modules/payments/routes/stripeConnectBilling.ts";
 
@@ -196,5 +197,34 @@ Deno.test({
     });
     await connectStatusHandler(readOnlyService as never)(ctx);
     assertStrictEquals(captured.status, 403);
+  },
+});
+
+Deno.test({
+  ...testOpts,
+  name: "connect sync — 503 when STRIPE_CONNECT_ENABLED=false",
+  async fn() {
+    const prev = Deno.env.get("STRIPE_CONNECT_ENABLED");
+    Deno.env.delete("STRIPE_CONNECT_ENABLED");
+    try {
+      const { ctx, captured } = fabricate({
+        activeContext: {
+          tenantId: TENANT_A,
+          membershipId: MEMBERSHIP,
+          tenantRole: "pharmacy_owner",
+        },
+        url: "http://test.local/api/billing/connect/sync",
+      });
+
+      await connectSyncHandler()(ctx);
+      assertStrictEquals(captured.status, 503);
+      assertEquals(
+        (captured.body as { code?: string }).code,
+        "stripe_connect_disabled",
+      );
+    } finally {
+      if (prev === undefined) Deno.env.delete("STRIPE_CONNECT_ENABLED");
+      else Deno.env.set("STRIPE_CONNECT_ENABLED", prev);
+    }
   },
 });

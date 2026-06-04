@@ -8,6 +8,7 @@ import { tokenRotationRoutes } from "./modules/auth/routes/tokenRotation.ts";
 import { domainVerificationRoutes } from "./modules/auth/routes/domainVerification.ts";
 import { config } from "./shared/config/env.ts";
 import { logJitsiStartup } from "./shared/config/logJitsiStartup.ts";
+import { logStripePaymentEnvValidation } from "./modules/payments/services/stripePaymentEnv.ts";
 import { authMiddleware } from "./modules/auth/middleware/authMiddleware.ts";
 import { activeContextMiddleware } from "./modules/auth/middleware/activeContextMiddleware.ts";
 import { tokenBlacklistMiddleware } from "./shared/middleware/tokenBlacklistMiddleware.ts";
@@ -517,6 +518,7 @@ console.log(
 );
 
 await logJitsiStartup();
+logStripePaymentEnvValidation();
 
 // Start automatic token rotation cron job
 console.log("[TokenRotation] Starting automatic token rotation service");

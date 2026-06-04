@@ -135,7 +135,7 @@ Deno.test({
         retrieveAccount: () => Promise.resolve({}),
       };
 
-      const service = new ConnectOnboardingService(repo as never, stripe);
+      const service = new ConnectOnboardingService(repo as never, () => stripe);
       const result = await service.createOnboardingLink({
         tenantId: TENANT_ID,
         actorUserId: "user-1",
@@ -166,11 +166,11 @@ Deno.test({
           updateFromSync: () => Promise.resolve(fakeAccount()),
           findByStripeAccountId: () => Promise.resolve(null),
         } as never,
-        {
+        () => ({
           createExpressAccount: () => Promise.reject(new Error("should not call stripe")),
           createAccountLink: () => Promise.reject(new Error("should not call stripe")),
           retrieveAccount: () => Promise.resolve({}),
-        },
+        }),
       );
 
       await assertRejects(
@@ -235,7 +235,7 @@ Deno.test({
         findByStripeAccountId: () => Promise.resolve(null),
       };
 
-      const service = new ConnectOnboardingService(repo as never, stripe);
+      const service = new ConnectOnboardingService(repo as never, () => stripe);
       const status = await service.syncAccount({
         tenantId: TENANT_ID,
         actorUserId: "user-1",
@@ -268,11 +268,11 @@ Deno.test({
             updateFromSync: () => Promise.resolve(fakeAccount()),
             findByStripeAccountId: () => Promise.resolve(null),
           } as never,
-          {
+          () => ({
             createExpressAccount: () => Promise.resolve({ id: ACCOUNT_ID }),
             createAccountLink: () => Promise.resolve({ url: "x", expiresAt: 1 }),
             retrieveAccount: () => Promise.resolve({ id: ACCOUNT_ID }),
-          },
+          }),
         );
         await service.getStatus(TENANT_ID);
         assertStrictEquals(fetchCalled, false);

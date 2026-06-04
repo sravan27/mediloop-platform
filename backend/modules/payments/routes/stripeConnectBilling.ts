@@ -11,9 +11,9 @@ import {
 import {
   ConnectOnboardingService,
   ConnectOnboardingServiceError,
-  connectOnboardingService,
   isConnectManagerRole,
 } from "../services/connectOnboardingService.ts";
+import { defaultConnectOnboardingService } from "../services/connectOnboardingServiceFactory.ts";
 
 const router = new Router();
 
@@ -88,7 +88,7 @@ function clientMeta(ctx: Context) {
 }
 
 export function connectStatusHandler(
-  service: ConnectOnboardingService = connectOnboardingService,
+  service?: ConnectOnboardingService,
 ) {
   return async (ctx: Context) => {
     const url = new URL(ctx.request.url);
@@ -106,8 +106,9 @@ export function connectStatusHandler(
     }
 
     try {
-      service.assertConnectManagerRole(access.role);
-      const status = await service.getStatus(access.tenantId);
+      const resolved = service ?? defaultConnectOnboardingService();
+      resolved.assertConnectManagerRole(access.role);
+      const status = await resolved.getStatus(access.tenantId);
       ctx.response.status = 200;
       ctx.response.body = {
         ...status,
@@ -120,7 +121,7 @@ export function connectStatusHandler(
 }
 
 export function connectOnboardingLinkHandler(
-  service: ConnectOnboardingService = connectOnboardingService,
+  service?: ConnectOnboardingService,
 ) {
   return async (ctx: Context) => {
     const access = resolveConnectRouteAccess(ctx);
@@ -173,8 +174,9 @@ export function connectOnboardingLinkHandler(
     }
 
     try {
-      service.assertConnectManagerRole(access.role);
-      const result = await service.createOnboardingLink({
+      const resolved = service ?? defaultConnectOnboardingService();
+      resolved.assertConnectManagerRole(access.role);
+      const result = await resolved.createOnboardingLink({
         tenantId: access.tenantId,
         actorUserId: access.userId,
         returnUrl,
@@ -191,7 +193,7 @@ export function connectOnboardingLinkHandler(
 }
 
 export function connectSyncHandler(
-  service: ConnectOnboardingService = connectOnboardingService,
+  service?: ConnectOnboardingService,
 ) {
   return async (ctx: Context) => {
     const url = new URL(ctx.request.url);
@@ -209,8 +211,9 @@ export function connectSyncHandler(
     }
 
     try {
-      service.assertConnectManagerRole(access.role);
-      const status = await service.syncAccount({
+      const resolved = service ?? defaultConnectOnboardingService();
+      resolved.assertConnectManagerRole(access.role);
+      const status = await resolved.syncAccount({
         tenantId: access.tenantId,
         actorUserId: access.userId,
         ...clientMeta(ctx),

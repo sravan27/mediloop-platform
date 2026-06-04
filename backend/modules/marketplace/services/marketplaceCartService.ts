@@ -90,7 +90,7 @@ function resolveAllowedQuantity(
   return qty;
 }
 
-function validateDirectAddQuantity(
+export function validateMarketplaceLineQuantity(
   snapshot: PublicListingSnapshot,
   requested: number,
 ): number {
@@ -334,7 +334,7 @@ export class MarketplaceCartService {
       );
     }
 
-    const qty = validateDirectAddQuantity(snapshot, quantity);
+    const qty = validateMarketplaceLineQuantity(snapshot, quantity);
 
     const profileId = await getProfileIdForUser(userId);
     const cart = await getOrCreateActiveCartRow(profileId);
@@ -384,7 +384,7 @@ export class MarketplaceCartService {
       );
     }
 
-    const qty = validateDirectAddQuantity(snapshot, quantity);
+    const qty = validateMarketplaceLineQuantity(snapshot, quantity);
 
     const updated = await postgresService.query(
       `UPDATE marketplace.cart_items ci

@@ -117,6 +117,7 @@ import {
 } from "./modules/visibility/routes/boostProducts.ts";
 import { marketplaceAuthRoutes } from "./modules/marketplace/routes/marketplaceAuth.ts";
 import { marketplaceCartRoutes } from "./modules/marketplace/routes/marketplaceCart.ts";
+import { marketplaceCheckoutRoutes } from "./modules/marketplace/routes/marketplaceCheckout.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -302,6 +303,9 @@ app.use(marketplaceAuthRoutes.allowedMethods());
 
 app.use(marketplaceCartRoutes.routes());
 app.use(marketplaceCartRoutes.allowedMethods());
+
+app.use(marketplaceCheckoutRoutes.routes());
+app.use(marketplaceCheckoutRoutes.allowedMethods());
 
 // Slice 8: in-app password change + account deletion (JWT-protected).
 app.use(accountManagementRoutes.routes());

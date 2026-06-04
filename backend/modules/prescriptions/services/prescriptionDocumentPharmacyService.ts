@@ -156,35 +156,39 @@ export class PrescriptionDocumentPharmacyService {
   private async buildTrustSummary(
     inbox: PharmacyInboxItem,
   ): Promise<PreparationUploadedDocumentTrust | null> {
-    const resolved = await this.resolveDocument(inbox);
-    if (!resolved) return null;
+    try {
+      const resolved = await this.resolveDocument(inbox);
+      if (!resolved) return null;
 
-    const { document: resolvedDocument, linkSource } = resolved;
-    if (!inbox.patientId || resolvedDocument.patientId !== inbox.patientId) {
+      const { document: resolvedDocument, linkSource } = resolved;
+      if (!inbox.patientId || resolvedDocument.patientId !== inbox.patientId) {
+        return null;
+      }
+
+      const document = (await prescriptionDocumentRepository.getById(
+        resolvedDocument.id,
+      )) ?? resolvedDocument;
+
+      const [ocrResult, doctorAttestation, events] = await Promise.all([
+        prescriptionOcrRepository.getOcrResultByDocumentId(document.id),
+        prescriptionDoctorAttestationRepository.getLatestByDocumentId(document.id),
+        prescriptionDocumentRepository.listTrustEvents(document.id),
+      ]);
+
+      const pharmacyReviewed =
+        document.trustStatus === PrescriptionTrustStatus.PHARMACY_VERIFIED ||
+        events.some((event) => event.eventType === "PRESCRIPTION_PHARMACY_REVIEWED");
+
+      return mapTrustSummary({
+        document,
+        linkSource,
+        pharmacyReviewed,
+        ocrResult,
+        doctorAttestation,
+      });
+    } catch {
       return null;
     }
-
-    const document = (await prescriptionDocumentRepository.getById(
-      resolvedDocument.id,
-    )) ?? resolvedDocument;
-
-    const [ocrResult, doctorAttestation, events] = await Promise.all([
-      prescriptionOcrRepository.getOcrResultByDocumentId(document.id),
-      prescriptionDoctorAttestationRepository.getLatestByDocumentId(document.id),
-      prescriptionDocumentRepository.listTrustEvents(document.id),
-    ]);
-
-    const pharmacyReviewed =
-      document.trustStatus === PrescriptionTrustStatus.PHARMACY_VERIFIED ||
-      events.some((event) => event.eventType === "PRESCRIPTION_PHARMACY_REVIEWED");
-
-    return mapTrustSummary({
-      document,
-      linkSource,
-      pharmacyReviewed,
-      ocrResult,
-      doctorAttestation,
-    });
   }
 
   private async resolveDocument(
@@ -193,24 +197,28 @@ export class PrescriptionDocumentPharmacyService {
     document: PrescriptionDocumentRow;
     linkSource: "prescription" | "patient_latest";
   } | null> {
-    if (inbox.prescriptionId) {
-      const byPrescription = await prescriptionDocumentRepository
-        .findByPrescriptionId(inbox.prescriptionId);
-      if (byPrescription) {
-        return { document: byPrescription, linkSource: "prescription" };
+    try {
+      if (inbox.prescriptionId) {
+        const byPrescription = await prescriptionDocumentRepository
+          .findByPrescriptionId(inbox.prescriptionId);
+        if (byPrescription) {
+          return { document: byPrescription, linkSource: "prescription" };
+        }
       }
-    }
 
-    if (inbox.patientId) {
-      const latest = await prescriptionDocumentRepository.findLatestByPatientId(
-        inbox.patientId,
-      );
-      if (latest) {
-        return { document: latest, linkSource: "patient_latest" };
+      if (inbox.patientId) {
+        const latest = await prescriptionDocumentRepository.findLatestByPatientId(
+          inbox.patientId,
+        );
+        if (latest) {
+          return { document: latest, linkSource: "patient_latest" };
+        }
       }
-    }
 
-    return null;
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   private async loadInboxForActor(

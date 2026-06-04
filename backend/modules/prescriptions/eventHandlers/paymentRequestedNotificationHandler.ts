@@ -9,6 +9,7 @@
 import { resolvePersonalHealthNotificationScope } from "../../notifications/services/patientPersonalHealthScope.ts";
 import { persistNotificationAndPush } from "../../notifications/services/persistNotificationAndPush.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { isUndefinedTableError } from "../../../shared/utils/postgresSchemaErrors.ts";
 import { emailService } from "../../../shared/services/emailService.ts";
 import type {
   OutboxEventHandler,
@@ -157,27 +158,37 @@ async function findExistingInAppNotification(
   patientId: string,
   outboxEventId: string,
 ): Promise<string | null> {
-  const result = await postgresService.query(
-    `SELECT id::text AS id
-       FROM public.notifications
-      WHERE user_id = $1::uuid
-        AND data->>'outboxEventId' = $2
-      LIMIT 1`,
-    [patientId, outboxEventId],
-  );
-  const id = result.rows[0]?.id;
-  return typeof id === "string" && id.length > 0 ? id : null;
+  try {
+    const result = await postgresService.query(
+      `SELECT id::text AS id
+         FROM public.notifications
+        WHERE user_id = $1::uuid
+          AND data->>'outboxEventId' = $2
+        LIMIT 1`,
+      [patientId, outboxEventId],
+    );
+    const id = result.rows[0]?.id;
+    return typeof id === "string" && id.length > 0 ? id : null;
+  } catch (err) {
+    if (isUndefinedTableError(err)) return null;
+    throw err;
+  }
 }
 
 async function loadPatientEmail(patientId: string): Promise<string | null> {
-  const result = await postgresService.query(
-    `SELECT email FROM auth.users WHERE id = $1::uuid LIMIT 1`,
-    [patientId],
-  );
-  const email = result.rows[0]?.email;
-  return typeof email === "string" && email.trim()
-    ? email.trim()
-    : null;
+  try {
+    const result = await postgresService.query(
+      `SELECT email FROM auth.users WHERE id = $1::uuid LIMIT 1`,
+      [patientId],
+    );
+    const email = result.rows[0]?.email;
+    return typeof email === "string" && email.trim()
+      ? email.trim()
+      : null;
+  } catch (err) {
+    if (isUndefinedTableError(err)) return null;
+    throw err;
+  }
 }
 
 function stringField(v: unknown): string | undefined {

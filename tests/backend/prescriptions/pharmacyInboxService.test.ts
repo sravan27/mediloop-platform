@@ -305,13 +305,20 @@ function makeService(opts: {
     }
   };
 
+  const documentTrustService = {
+    buildTrustSummaryForInbox: () => Promise.resolve(null),
+    buildTrustSummary: () => Promise.resolve(null),
+    acknowledgePharmacyReview: () =>
+      Promise.reject(new Error("not used in unit test")),
+  } as unknown as ConstructorParameters<typeof PharmacyInboxService>[5];
+
   const service = new PharmacyInboxService(
     inboxRepo,
     prescriptionRepo,
     outbox,
     auditFn as never,
     txRunner,
-    undefined,
+    documentTrustService,
     emptyUserProfileHints,
     passthroughEnrichPrescription,
   );

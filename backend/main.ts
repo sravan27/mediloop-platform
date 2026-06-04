@@ -24,6 +24,8 @@ import { isRefillReminderSweepEnabled } from "./modules/prescriptions/config/ref
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
 import { patientPaymentMethodsRoutes } from "./modules/payments/routes/patientPaymentMethods.ts";
+import { reconciliationReportRoutes } from "./modules/payments/routes/reconciliationReports.ts";
+import { reconciliationReportService } from "./modules/payments/services/reconciliationReportService.ts";
 import { nationalBillingRoutes } from "./modules/integrations/national-billing/routes/nationalBilling.ts";
 import notificationRouter from "./modules/notifications/routes/notifications.ts";
 import { notificationPreferencesRoutes } from "./modules/notifications/routes/notificationPreferences.ts";
@@ -365,6 +367,8 @@ app.use(legacyClinicalAdminRoutes.allowedMethods());
 
 app.use(superadminPlatformRoutes.routes());
 app.use(superadminPlatformRoutes.allowedMethods());
+app.use(reconciliationReportRoutes.routes());
+app.use(reconciliationReportRoutes.allowedMethods());
 app.use(supplierApplicationSuperadminRoutes.routes());
 app.use(supplierApplicationSuperadminRoutes.allowedMethods());
 
@@ -541,6 +545,24 @@ if (isRefillReminderSweepEnabled()) {
       }
     } catch (err) {
       console.error("[RefillReminderSweep] Sweep failed:", err);
+    }
+  });
+}
+
+if (Deno.env.get("RECONCILIATION_SNAPSHOT_DISABLED") !== "1") {
+  console.log(
+    "[Reconciliation] Starting nightly payment reconciliation snapshot (02:00 UTC)",
+  );
+  Deno.cron("Reconciliation Snapshot", "0 2 * * *", async () => {
+    try {
+      const snapshot = await reconciliationReportService.persistDailySnapshot();
+      console.info("[Reconciliation] Daily snapshot persisted", {
+        date: snapshot.snapshotDate,
+        totalRows: snapshot.totalRows,
+        unresolvedRows: snapshot.unresolvedRows,
+      });
+    } catch (err) {
+      console.error("[Reconciliation] Snapshot failed:", err);
     }
   });
 }

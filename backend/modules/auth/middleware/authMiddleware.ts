@@ -38,6 +38,7 @@ const PUBLIC_ROUTES = [
 export const PRE_AUTH_EXACT_PATHS: ReadonlySet<string> = new Set([
   "/api/webhooks/stripe",
   "/api/webhooks/stripe/orders",
+  "/api/webhooks/stripe/connect",
   "/api/delivery/scan",
 ]);
 

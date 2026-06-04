@@ -92,6 +92,7 @@ import SupplierProductDetailPage from "@/pages/supplier/SupplierProductDetailPag
 import SupplierProductNewPage from "@/pages/supplier/SupplierProductNewPage";
 import SupplierCatalogImportPage from "@/pages/supplier/SupplierCatalogImportPage";
 import SupplierApiKeysPage from "@/pages/supplier/SupplierApiKeysPage";
+import ProfessionalPayoutSetupPage from "@/pages/shared/ProfessionalPayoutSetupPage";
 import SupplierMarketplacePage from "@/pages/supplier/SupplierMarketplacePage";
 import SupplierAccessDeniedPage from "@/pages/supplier/SupplierAccessDeniedPage";
 import {
@@ -364,6 +365,10 @@ const AppRoutes = () => {
           />
           <Route path="/delivery/drivers" element={<DeliveryDriversPage />} />
           <Route path="/delivery/scan" element={<DeliveryScanPage />} />
+          <Route
+            path="/delivery/settings/payout-setup"
+            element={<ProfessionalPayoutSetupPage />}
+          />
         </Route>
       </Route>
       {/* External carrier scan (no Mediloop login) — provider API key only */}
@@ -413,6 +418,10 @@ const AppRoutes = () => {
         <Route
           path="/supplier/settings/api-keys"
           element={<SupplierApiKeysPage />}
+        />
+        <Route
+          path="/supplier/settings/payout-setup"
+          element={<ProfessionalPayoutSetupPage />}
         />
         <Route
           path="/supplier/integrations/api-keys"

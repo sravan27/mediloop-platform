@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { ClipboardList, Home, Settings, Users } from "lucide-react";
+import { ClipboardList, Home, Settings, Users, Wallet } from "lucide-react";
 import { useSidebarNavigation } from "../hooks/useSidebarNavigation";
 import SidebarSection from "../SidebarSection";
 import SidebarLink from "../SidebarLink";
@@ -33,6 +33,8 @@ const DeliveryNavigation = ({
 
   const showDrivers =
     navRole === "delivery_admin" || navRole === "delivery_dispatcher";
+
+  const showPayoutSetup = navRole === "delivery_admin";
 
   useEffect(() => {
     if (opsActive) setIsOperationsOpen(true);
@@ -87,6 +89,14 @@ const DeliveryNavigation = ({
 
       <div className="mt-8">
         <SidebarSection title="SETTINGS">
+          {showPayoutSetup ? (
+            <SidebarLink
+              icon={<Wallet className="h-4 w-4" />}
+              label="Payout setup"
+              onClick={() => navigateToLink("/delivery/settings/payout-setup")}
+              active={location.pathname === "/delivery/settings/payout-setup"}
+            />
+          ) : null}
           <SidebarLink
             icon={<Settings className="h-4 w-4" />}
             label="Account"

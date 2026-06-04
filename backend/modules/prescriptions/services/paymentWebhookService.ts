@@ -60,7 +60,11 @@
  *   - Stripe API calls. All decisions are made from the verified
  *     event body the route handed us; we never round-trip back to
  *     Stripe in this PR.
- *   - Refunds / partial refunds. Out of scope for PR 6b.
+ *   - Refunds / chargebacks / ledger lifecycle. PR 6 wires
+ *     `payment_reimbursement_ledger` updates via
+ *     PaymentReimbursementLifecycleService. Refunds after
+ *     fulfillment start route to manual_review_required — no
+ *     automatic restock or silent patient re-charge.
  */
 
 import type {
@@ -75,6 +79,10 @@ import { PharmacyStockRepository } from "../repositories/pharmacyStockRepository
 import { StockMovementRepository } from "../repositories/stockMovementRepository.ts";
 import { StripeWebhookEventRepository } from "../repositories/stripeWebhookEventRepository.ts";
 import { OutboxRepository } from "../../shared/events/outboxRepository.ts";
+import {
+  type PaymentReimbursementLifecycleService,
+  defaultPaymentReimbursementLifecycleService,
+} from "../../payments/services/paymentReimbursementLifecycleService.ts";
 import {
   type QueryRunner,
   withTransaction,
@@ -144,6 +152,9 @@ const HANDLED_EVENT_TYPES = new Set<string>([
   "payment_intent.succeeded",
   "checkout.session.expired",
   "payment_intent.payment_failed",
+  "payment_intent.canceled",
+  "charge.refunded",
+  "charge.dispute.created",
 ]);
 
 /**
@@ -166,6 +177,18 @@ const FAILED_EVENT_TYPES = new Set<string>([
   "payment_intent.payment_failed",
 ]);
 
+const CANCELED_EVENT_TYPES = new Set<string>([
+  "payment_intent.canceled",
+]);
+
+const REFUND_EVENT_TYPES = new Set<string>([
+  "charge.refunded",
+]);
+
+const DISPUTE_EVENT_TYPES = new Set<string>([
+  "charge.dispute.created",
+]);
+
 export class PaymentWebhookService {
   constructor(
     private readonly webhookEventRepo: StripeWebhookEventRepository =
@@ -181,6 +204,8 @@ export class PaymentWebhookService {
     private readonly outbox: OutboxRepository = new OutboxRepository(),
     private readonly txRunner: WithTransactionFn = withTransaction,
     private readonly auditLog: PaymentWebhookAuditLogger = defaultAuditLogger(),
+    private readonly reimbursementLifecycle: PaymentReimbursementLifecycleService =
+      defaultPaymentReimbursementLifecycleService(),
   ) {}
 
   /**
@@ -242,6 +267,36 @@ export class PaymentWebhookService {
         FAILED_EVENT_TYPES.has(input.eventType)
       ) {
         const transition = await this.handleFailureOrExpiryEvent(input);
+        await this.webhookEventRepo.markProcessed(input.eventId);
+        return {
+          outcome: "processed",
+          orderId: transition.orderId,
+          transition: transition.kind,
+        };
+      }
+
+      if (CANCELED_EVENT_TYPES.has(input.eventType)) {
+        const transition = await this.handlePaymentCanceledEvent(input);
+        await this.webhookEventRepo.markProcessed(input.eventId);
+        return {
+          outcome: "processed",
+          orderId: transition.orderId,
+          transition: transition.kind,
+        };
+      }
+
+      if (REFUND_EVENT_TYPES.has(input.eventType)) {
+        const transition = await this.handleRefundEvent(input);
+        await this.webhookEventRepo.markProcessed(input.eventId);
+        return {
+          outcome: "processed",
+          orderId: transition.orderId,
+          transition: transition.kind,
+        };
+      }
+
+      if (DISPUTE_EVENT_TYPES.has(input.eventType)) {
+        const transition = await this.handleChargebackEvent(input);
         await this.webhookEventRepo.markProcessed(input.eventId);
         return {
           outcome: "processed",
@@ -495,6 +550,17 @@ export class PaymentWebhookService {
         runner,
       );
 
+      await this.reimbursementLifecycle.markCheckoutPaid(
+        orderId,
+        {
+          stripePaymentIntentId: paymentIntentId ?? null,
+          stripeCheckoutSessionId: sessionId ?? null,
+          sourceEventId: input.eventId,
+          sourceEventType: input.eventType,
+        },
+        runner,
+      );
+
       return { kind: "marked_paid" as const };
     });
 
@@ -669,6 +735,28 @@ export class PaymentWebhookService {
         runner,
       );
 
+      if (isExpiry) {
+        await this.reimbursementLifecycle.markCheckoutExpired(
+          orderId,
+          {
+            stripeCheckoutSessionId: sessionId ?? null,
+            sourceEventId: input.eventId,
+            sourceEventType: input.eventType,
+          },
+          runner,
+        );
+      } else {
+        await this.reimbursementLifecycle.markPaymentFailed(
+          orderId,
+          {
+            stripePaymentIntentId: extractPaymentIntentId(input),
+            sourceEventId: input.eventId,
+            sourceEventType: input.eventType,
+          },
+          runner,
+        );
+      }
+
       return { kind: "marked_payment_failed" as const };
     });
 
@@ -694,6 +782,132 @@ export class PaymentWebhookService {
     }
 
     return { orderId, kind: result.kind };
+  }
+
+  // =========================================================
+  // REFUND / CHARGEBACK / CANCELED paths (PR 6)
+  // =========================================================
+
+  private async handleRefundEvent(
+    input: PaymentWebhookInput,
+  ): Promise<{ orderId: string | null; kind: "marked_refunded" | "no_op" }> {
+    const orderId = await this.resolveOrderIdForPostPaymentEvent(input);
+    if (!orderId) return { orderId: null, kind: "no_op" };
+
+    const paymentIntentId = extractPaymentIntentIdFromCharge(input);
+    const refundId = extractRefundId(input);
+    const record = await this.paymentRecordRepo.findSucceededForOrder(orderId);
+    if (!record) return { orderId, kind: "no_op" };
+
+    const result = await this.txRunner(async (runner: QueryRunner) => {
+      await this.paymentRecordRepo.markRefunded(
+        record.id,
+        { refundId, refundedAmount: record.amount },
+        runner,
+      );
+      await this.reimbursementLifecycle.markRefunded(
+        orderId,
+        {
+          stripePaymentIntentId: paymentIntentId,
+          refundId,
+          sourceEventId: input.eventId,
+          sourceEventType: input.eventType,
+        },
+        runner,
+      );
+      return { kind: "marked_refunded" as const };
+    });
+
+    return { orderId, kind: result.kind };
+  }
+
+  private async handleChargebackEvent(
+    input: PaymentWebhookInput,
+  ): Promise<{ orderId: string | null; kind: "marked_chargeback" | "no_op" }> {
+    const orderId = await this.resolveOrderIdForPostPaymentEvent(input);
+    if (!orderId) return { orderId: null, kind: "no_op" };
+
+    const paymentIntentId = extractPaymentIntentIdFromCharge(input);
+    const disputeId = extractDisputeId(input);
+    const record = await this.paymentRecordRepo.findSucceededForOrder(orderId);
+    if (!record) return { orderId, kind: "no_op" };
+
+    const result = await this.txRunner(async (runner: QueryRunner) => {
+      await this.reimbursementLifecycle.markChargebackOpen(
+        orderId,
+        {
+          stripePaymentIntentId: paymentIntentId,
+          disputeId,
+          sourceEventId: input.eventId,
+          sourceEventType: input.eventType,
+        },
+        runner,
+      );
+      return { kind: "marked_chargeback" as const };
+    });
+
+    return { orderId, kind: result.kind };
+  }
+
+  /**
+   * `payment_intent.canceled` — treat as failure while awaiting payment,
+   * or as a refund signal once the order has moved past checkout.
+   */
+  private async handlePaymentCanceledEvent(
+    input: PaymentWebhookInput,
+  ): Promise<
+    {
+      orderId: string | null;
+      kind: "marked_refunded" | "marked_payment_failed" | "no_op";
+    }
+  > {
+    const orderId = extractOrderId(input);
+    if (!orderId) return { orderId: null, kind: "no_op" };
+
+    const order = await this.orderRepo.findById(orderId);
+    if (!order) return { orderId, kind: "no_op" };
+
+    if (order.status === "awaiting_payment") {
+      return this.handleFailureOrExpiryEvent({
+        ...input,
+        eventType: "payment_intent.payment_failed",
+      });
+    }
+
+    const paymentIntentId = extractPaymentIntentId(input);
+    const record = await this.paymentRecordRepo.findSucceededForOrder(orderId);
+    if (!record) return { orderId, kind: "no_op" };
+
+    const result = await this.txRunner(async (runner: QueryRunner) => {
+      await this.paymentRecordRepo.markRefunded(record.id, {}, runner);
+      await this.reimbursementLifecycle.markRefunded(
+        orderId,
+        {
+          stripePaymentIntentId: paymentIntentId,
+          sourceEventId: input.eventId,
+          sourceEventType: input.eventType,
+        },
+        runner,
+      );
+      return { kind: "marked_refunded" as const };
+    });
+
+    return { orderId, kind: result.kind };
+  }
+
+  private async resolveOrderIdForPostPaymentEvent(
+    input: PaymentWebhookInput,
+  ): Promise<string | null> {
+    const fromMetadata = extractOrderId(input);
+    if (fromMetadata) return fromMetadata;
+
+    const paymentIntentId = extractPaymentIntentIdFromCharge(input);
+    if (!paymentIntentId) return null;
+
+    const record = await this.paymentRecordRepo.findByPaymentIntentId(
+      paymentIntentId,
+    );
+    return record?.orderId ?? null;
   }
 }
 
@@ -729,7 +943,7 @@ function extractCheckoutSessionId(input: PaymentWebhookInput): string | null {
  */
 function extractPaymentIntentId(input: PaymentWebhookInput): string | null {
   const obj = input.object as Record<string, unknown>;
-  if (input.eventType === "payment_intent.succeeded") {
+  if (input.eventType.startsWith("payment_intent.")) {
     const id = obj.id;
     return typeof id === "string" && id.startsWith("pi_") ? id : null;
   }
@@ -740,6 +954,34 @@ function extractPaymentIntentId(input: PaymentWebhookInput): string | null {
     if (typeof piId === "string" && piId.startsWith("pi_")) return piId;
   }
   return null;
+}
+
+function extractPaymentIntentIdFromCharge(
+  input: PaymentWebhookInput,
+): string | null {
+  return extractPaymentIntentId(input);
+}
+
+function extractRefundId(input: PaymentWebhookInput): string | null {
+  const obj = input.object as Record<string, unknown>;
+  const id = obj.id;
+  if (typeof id === "string" && id.startsWith("re_")) return id;
+  const refunds = obj.refunds;
+  if (refunds && typeof refunds === "object") {
+    const data = (refunds as { data?: unknown[] }).data;
+    const first = data?.[0];
+    if (first && typeof first === "object") {
+      const refundId = (first as { id?: unknown }).id;
+      if (typeof refundId === "string") return refundId;
+    }
+  }
+  return null;
+}
+
+function extractDisputeId(input: PaymentWebhookInput): string | null {
+  const obj = input.object as Record<string, unknown>;
+  const id = obj.id;
+  return typeof id === "string" && id.startsWith("dp_") ? id : null;
 }
 
 /**

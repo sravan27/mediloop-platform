@@ -97,4 +97,6 @@ export type WebhookProcessingOutcome =
 export type WebhookTransition =
   | "marked_paid"
   | "marked_payment_failed"
+  | "marked_refunded"
+  | "marked_chargeback"
   | "no_op";

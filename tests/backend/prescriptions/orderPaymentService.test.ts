@@ -850,6 +850,7 @@ Deno.test({
     assertStrictEquals(calls.stripeCalls.length, 0);
     assertStrictEquals(calls.paymentRecordCreate.length, 0);
     assertStrictEquals(calls.orderLockCalls.length, 0);
+    assertStrictEquals(calls.ledgerCreate.length, 0);
     assertStrictEquals(calls.tx.started, 0);
   },
 });

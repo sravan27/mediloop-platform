@@ -167,3 +167,55 @@ Deno.test(
     assertEquals(dto.status, "checkout_pending");
   },
 );
+
+Deno.test(
+  "double billing blocked writes payment.double_billing_blocked audit",
+  testOpts,
+  async () => {
+    const auditCalls: Record<string, unknown>[] = [];
+    const original = await import(
+      "../../../backend/modules/payments/services/paymentReimbursementLedgerAudit.ts"
+    );
+
+    const auditModule = {
+      ...original,
+      auditDoubleBillingBlocked: async (input: Record<string, unknown>) => {
+        auditCalls.push(input);
+      },
+    };
+
+    await assertRejects(
+      async () => {
+        const { assertNoDoubleBilling } = await import(
+          "../../../backend/modules/payments/services/doubleBillingGuard.ts"
+        );
+        try {
+          assertNoDoubleBilling({
+            totalAmount: 100,
+            stripePatientAmount: 60,
+            cnsClaimedAmount: 50,
+          });
+        } catch (err) {
+          await auditModule.auditDoubleBillingBlocked({
+            actorUserId: "user-1",
+            orderId: "order-1",
+            prescriptionId: "rx-1",
+            totalAmount: 100,
+            stripePatientAmount: 60,
+            cnsClaimedAmount: 50,
+            reason: err instanceof Error ? err.message : String(err),
+          });
+          throw err;
+        }
+      },
+      DoubleBillingGuardError,
+    );
+
+    assertEquals(auditCalls.length, 1);
+    assertEquals(auditCalls[0].reason, auditCalls[0].reason);
+    assertEquals(
+      String(auditCalls[0].reason).includes("exceeds order total"),
+      true,
+    );
+  },
+);

@@ -1,6 +1,7 @@
 import { Application, Router, Context } from "oak";
 import { authRoutes } from "./modules/auth/routes/auth.ts";
 import { oauthRoutes } from "./modules/auth/routes/oauth.ts";
+import { oauthPublicAppSsoRoutes } from "./modules/auth/routes/oauthPublicAppSso.ts";
 import { luxtrustRoutes } from "./modules/auth/routes/luxtrust.ts";
 import { docaposteSignaturitRoutes } from "./modules/auth/routes/docaposteSignaturit.ts";
 import { tokenRoutes } from "./modules/auth/routes/tokenManagement.ts";
@@ -186,6 +187,9 @@ app.use(passwordResetRoutes.allowedMethods());
 
 app.use(oauthRoutes.routes());
 app.use(oauthRoutes.allowedMethods());
+
+app.use(oauthPublicAppSsoRoutes.routes());
+app.use(oauthPublicAppSsoRoutes.allowedMethods());
 
 app.use(luxtrustRoutes.routes());
 app.use(luxtrustRoutes.allowedMethods());

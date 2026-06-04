@@ -4,6 +4,7 @@
 
 **Related:**
 
+- [public-apps-sso-identity.md](./public-apps-sso-identity.md) — **canonical** cross-app SSO (authorization-code exchange, per-app callbacks)
 - [nextjs-public-app-migration-plan.md](./nextjs-public-app-migration-plan.md)
 - [developer-platform-foundation.md](./developer-platform-foundation.md)
 - [shared-design-tokens.md](./shared-design-tokens.md)
@@ -22,15 +23,17 @@ Prepare Mediloop for **independent public frontend apps** on subdomains while:
 
 ## Target topology
 
-| App | Monorepo path | Production domain | Local dev |
-|-----|---------------|-------------------|-----------|
-| Marketing website | `apps/website` | `mediloop.com` | http://localhost:3001 |
-| Operational dashboard | `apps/dashboard` | `app.mediloop.com` | http://localhost:3000 |
-| Developer platform | `apps/developers-next` → `apps/developers` | `developers.mediloop.com` | http://localhost:3003 |
-| Marketplace | `apps/marketplace` | `shop.mediloop.com` | http://localhost:3004 |
-| Careers | `apps/careers` | `careers.mediloop.com` | http://localhost:3005 |
+| App | Monorepo path | Production domain | Local dev | Framework (repo today) |
+|-----|---------------|-------------------|-----------|-------------------------|
+| Marketing website | `apps/website` | `mediloop.com` | http://localhost:3001 | **Vite** — Next.js is the **target**, not shipped |
+| Operational dashboard | `apps/dashboard` | `app.mediloop.com` | http://localhost:3000 | **Vite SPA** (no SEO migration) |
+| Developer platform | `apps/developers-next` | `developers.mediloop.com` | http://localhost:3003 | **Next.js** (shipped) |
+| Marketplace | `apps/marketplace` | `shop.mediloop.com` | http://localhost:3004 | **Next.js** (shipped) |
+| Careers | `apps/careers` | `careers.mediloop.com` | http://localhost:3005 | **Next.js** (shipped) |
 
-**Dashboard stays React SPA** — not a public SEO app.
+**Dashboard stays Vite SPA** — not a public SEO app.
+
+> **⚠️ `apps/website` is still Vite:** Only marketplace, careers, and developers-next are separate **Next.js** apps in the monorepo today. The main marketing site (`mediloop.com`) has **not** migrated to Next.js yet — verify `apps/website/package.json` before assuming SSR/sitemaps or `/auth/callback` on the website build.
 
 ---
 
@@ -125,20 +128,20 @@ Supplier tenant membership, roles, and API keys stay in **Neon/backend** — nev
 
 ## Auth boundaries (Supabase vs Neon)
 
+**Target (see [public-apps-sso-identity.md](./public-apps-sso-identity.md)):** Mediloop Auth at `auth.mediloop.com` with authorization-code SSO to each public Next app. Supabase login on developers/careers is **transitional**.
+
 ```text
-Supabase (public apps)              Neon / Mediloop backend
-────────────────────────            ─────────────────────────
-Identity + session only             Supplier tenant membership
-developers.mediloop.com /login      supplier_admin | supplier_staff | supplier_developer
-careers.mediloop.com /login         API key authority
-                                    Marketplace entitlements
-                                    Operational RBAC
-                                    Prescription / clinical workflows
+Supabase (transitional — developers/careers)   Neon / Mediloop backend (target for all)
+────────────────────────────────────────────   ─────────────────────────────────────
+Identity + session only (until PR-9 cutover)   auth.users — source of truth
+                                               Supplier tenant membership, API keys
+                                               Marketplace entitlements, customer_profiles
+                                               Operational RBAC, clinical workflows
 ```
 
 **Do not store supplier tenant authority in Supabase.**  
 **Do not create API keys in Supabase.**  
-**Dashboard auth is unchanged** — operational portal stays on Mediloop backend auth.
+**Dashboard auth** — Vite SPA on `app.mediloop.com`; Mediloop backend JWT today; initiates SSO to public apps.
 
 ### Developers app
 
@@ -304,3 +307,4 @@ Not wired in this PR — documented for post-UAT automation.
 | 2026-05-28 | Developer + careers page migration to dedicated apps; website transition CTAs |
 | 2026-05-30 | Public app content migration — marketplace browse/detail, careers job content, developer doc test coverage |
 | 2026-05-28 | Marketplace app foundation (`apps/marketplace`); website `/products` transition CTAs |
+| 2026-06-01 | Link to `public-apps-sso-identity.md`; auth boundary notes updated for Mediloop SSO target |

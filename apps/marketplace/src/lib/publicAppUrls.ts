@@ -2,6 +2,7 @@ import {
   careersHomeUrl,
   dashboardUrl,
   developersHomeUrl,
+  marketplaceHomeUrl,
   resolvePublicAppUrls,
 } from "@mediloop/public-app-urls";
 
@@ -23,6 +24,14 @@ export function getCareersHomeUrl(): string {
 
 export function getDashboardLoginUrl(): string {
   return dashboardUrl(getMarketplacePublicAppUrls(), "/login");
+}
+
+export function getDashboardSignupUrl(): string {
+  return dashboardUrl(getMarketplacePublicAppUrls(), "/signup");
+}
+
+export function getMarketplaceHomeUrl(): string {
+  return marketplaceHomeUrl(getMarketplacePublicAppUrls());
 }
 
 export function getMediloopApiBase(): string {

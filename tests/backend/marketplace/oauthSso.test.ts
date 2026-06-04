@@ -430,6 +430,35 @@ oauthTest(
   },
 );
 
+oauthTest("OAuth SSO - authorize/link stores safe returnTo", async () => {
+  const { token, userId } = await createVerifiedUserWithToken({
+    skipMarketplaceLogin: true,
+  });
+  const link = await authorizeLink(token, { returnTo: "/products/item-1" });
+  assertEquals(link.res.status, 200);
+  const code = parseCodeFromRedirect(String(link.data.redirect_url));
+  const tokenRes = await exchangeToken(code, link.codeVerifier);
+  const body = await tokenRes.json() as Record<string, unknown>;
+  assertEquals(tokenRes.status, 200);
+  assertEquals(body.return_to, "/products/item-1");
+  await testDb.execute(`DELETE FROM auth.users WHERE id = $1::uuid`, [userId]);
+});
+
+oauthTest("OAuth SSO - authorize/link rejects unsafe returnTo", async () => {
+  const { token, userId } = await createVerifiedUserWithToken({
+    skipMarketplaceLogin: true,
+  });
+  const link = await authorizeLink(token, { returnTo: "https://evil.com" });
+  assertEquals(link.res.status, 200);
+  const rows = await testDb.query<{ return_to: string | null }>(
+    `SELECT return_to FROM auth.oauth_authorization_codes
+     WHERE user_id = $1::uuid ORDER BY created_at DESC LIMIT 1`,
+    [userId],
+  );
+  assertEquals(rows[0]?.return_to, null);
+  await testDb.execute(`DELETE FROM auth.users WHERE id = $1::uuid`, [userId]);
+});
+
 oauthTest("OAuth SSO - teardown", async () => {
   await testServer.stop();
   await testDb.close();

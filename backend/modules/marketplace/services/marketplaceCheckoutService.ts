@@ -22,6 +22,12 @@ import {
   type BuyerFulfilmentStatusResponse,
 } from "../types/sellerFulfilment.ts";
 import { marketplaceSellerFulfilmentService } from "./marketplaceSellerFulfilmentService.ts";
+import {
+  type BuyerShipmentStatusResponse,
+} from "../types/shipment.ts";
+import { marketplaceShipmentService } from "./marketplaceShipmentService.ts";
+import { marketplaceOrderShippingAddressService } from "./marketplaceOrderShippingAddressService.ts";
+import type { ShippingAddressSnapshot } from "../types/shipment.ts";
 
 export type MarketplaceOrderItemResponse = {
   id: string;
@@ -50,6 +56,8 @@ export type MarketplaceOrderResponse = {
     items: MarketplaceOrderItemResponse[];
     itemCount: number;
     sellerFulfilments?: BuyerFulfilmentStatusResponse[];
+    shipments?: BuyerShipmentStatusResponse[];
+    shippingAddress?: ShippingAddressSnapshot;
   };
 };
 
@@ -215,7 +223,11 @@ function mapOrderItemRow(row: OrderItemRow): MarketplaceOrderItemResponse {
 function toOrderResponse(
   order: OrderRow,
   items: OrderItemRow[],
-  sellerFulfilments?: BuyerFulfilmentStatusResponse[],
+  extras?: {
+    sellerFulfilments?: BuyerFulfilmentStatusResponse[];
+    shipments?: BuyerShipmentStatusResponse[];
+    shippingAddress?: ShippingAddressSnapshot;
+  },
 ): MarketplaceOrderResponse {
   const mappedItems = items.map(mapOrderItemRow);
   const itemCount = mappedItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -232,7 +244,11 @@ function toOrderResponse(
       updatedAt: order.updated_at,
       items: mappedItems,
       itemCount,
-      ...(sellerFulfilments?.length ? { sellerFulfilments } : {}),
+      ...(extras?.sellerFulfilments?.length
+        ? { sellerFulfilments: extras.sellerFulfilments }
+        : {}),
+      ...(extras?.shipments?.length ? { shipments: extras.shipments } : {}),
+      ...(extras?.shippingAddress ? { shippingAddress: extras.shippingAddress } : {}),
     },
   };
 }
@@ -420,6 +436,9 @@ async function loadOrderForProfile(
   }));
 
   let sellerFulfilments: BuyerFulfilmentStatusResponse[] | undefined;
+  let shipments: BuyerShipmentStatusResponse[] | undefined;
+  let shippingAddress: ShippingAddressSnapshot | undefined;
+
   if (order.status === "paid") {
     const statuses = await marketplaceSellerFulfilmentService()
       .listBuyerFulfilmentStatuses(orderId);
@@ -428,9 +447,20 @@ async function loadOrderForProfile(
       buyerStatusLabel: buyerStatusLabel(row.status),
       itemCount: row.itemCount,
     }));
+
+    const shipmentRows = await marketplaceShipmentService()
+      .listBuyerShipmentStatuses(orderId);
+    if (shipmentRows.length) shipments = shipmentRows;
   }
 
-  return toOrderResponse(order, items, sellerFulfilments);
+  shippingAddress = await marketplaceOrderShippingAddressService
+    .getShippingAddressForOrder(orderId) ?? undefined;
+
+  return toOrderResponse(order, items, {
+    sellerFulfilments,
+    shipments,
+    shippingAddress,
+  });
 }
 
 export class MarketplaceCheckoutService {

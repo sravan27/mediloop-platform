@@ -55,6 +55,39 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
         </ul>
       ) : null}
 
+      {Array.isArray(order.shipments) && order.shipments.length > 0 ? (
+        <ul className="mt-4 space-y-2 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700">
+          <li className="font-medium text-gray-900">Delivery status</li>
+          {(order.shipments as Array<Record<string, unknown>>).map((s, i) => (
+            <li key={i}>
+              {String(s.buyerStatusLabel ?? s.status)}
+              {typeof s.deliveryMethod === "string"
+                ? ` · ${String(s.deliveryMethod).replace(/_/g, " ")}`
+                : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {order.shippingAddress && typeof order.shippingAddress === "object" ? (
+        <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700">
+          <p className="font-medium text-gray-900">Shipping to</p>
+          <p className="mt-1">
+            {String((order.shippingAddress as Record<string, unknown>).fullName)}
+          </p>
+          <p>
+            {String((order.shippingAddress as Record<string, unknown>).addressLine1)}
+            {(order.shippingAddress as Record<string, unknown>).addressLine2
+              ? `, ${String((order.shippingAddress as Record<string, unknown>).addressLine2)}`
+              : ""}
+          </p>
+          <p>
+            {String((order.shippingAddress as Record<string, unknown>).postalCode)}{" "}
+            {String((order.shippingAddress as Record<string, unknown>).city)}
+          </p>
+        </div>
+      ) : null}
+
       <ul className="mt-6 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
         {items.map((item) => (
           <li key={String(item.id)} className="flex justify-between p-4 text-sm">

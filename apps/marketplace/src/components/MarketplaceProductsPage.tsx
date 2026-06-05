@@ -53,6 +53,14 @@ import {
 import { ImageWithFallback } from "@/components/ui/ImageWithFallback";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { MarketplaceCatalogProductCard } from "@/components/MarketplaceCatalogProductCard";
+import { MarketplaceSponsoredCarousel } from "@/components/MarketplaceSponsoredCarousel";
+import {
+  applySearchBoostOrdering,
+  fetchAdPlacements,
+  sponsoredLabelForCatalogProduct,
+  type PublicAdPlacementItem,
+  type SponsoredLabel,
+} from "@/lib/marketplaceAds";
 
 const SORT_OPTIONS: CatalogSortOption[] = [
   { value: "newest", label: "Newest First" },
@@ -195,6 +203,9 @@ export function MarketplaceProductsPage({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
+  const [sponsoredSearch, setSponsoredSearch] = useState<PublicAdPlacementItem[]>([]);
+  const [sponsoredCategory, setSponsoredCategory] = useState<PublicAdPlacementItem[]>([]);
+  const [sponsoredFeatured, setSponsoredFeatured] = useState<PublicAdPlacementItem[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -225,6 +236,41 @@ export function MarketplaceProductsPage({
       cancelled = true;
     };
   }, [apiBase]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const base = apiBase.replace(/\/+$/, "");
+      const [featured, search, category] = await Promise.all([
+        fetchAdPlacements(base, { placement: "homepage", limit: 8 }),
+        searchTerm
+          ? fetchAdPlacements(base, { placement: "search", limit: 6 })
+          : Promise.resolve([]),
+        selectedCategory
+          ? fetchAdPlacements(base, {
+            placement: "category",
+            category: selectedCategory,
+            limit: 6,
+          })
+          : Promise.resolve([]),
+      ]);
+      if (cancelled) return;
+      setSponsoredFeatured(featured);
+      setSponsoredSearch(search);
+      setSponsoredCategory(category);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase, searchTerm, selectedCategory]);
+
+  const sponsoredLabelsByListingId = useMemo(() => {
+    const map = new Map<string, SponsoredLabel>();
+    for (const item of [...sponsoredSearch, ...sponsoredCategory, ...sponsoredFeatured]) {
+      map.set(item.listingId, item.sponsoredLabel);
+    }
+    return map;
+  }, [sponsoredCategory, sponsoredFeatured, sponsoredSearch]);
 
   const allProducts = useMemo(
     () => products.map((p) => normalizeBrowseProduct(p) as Product),
@@ -316,8 +362,18 @@ export function MarketplaceProductsPage({
 
   const hasActiveFilters = selectedCategory || selectedSubcategory || selectedType || searchTerm;
 
+  const boostedProducts = useMemo(
+    () =>
+      applySearchBoostOrdering(
+        filteredAndSortedProducts,
+        sponsoredSearch.map((item) => item.listingId),
+        searchTerm,
+      ),
+    [filteredAndSortedProducts, searchTerm, sponsoredSearch],
+  );
+
   const { pageItems: paginatedProducts, totalPages } = paginateCatalogProducts(
-    filteredAndSortedProducts,
+    boostedProducts,
     currentPage,
     itemsPerPage,
   );
@@ -787,9 +843,36 @@ export function MarketplaceProductsPage({
             ) : null}
           </div>
 
+          {sponsoredFeatured.length > 0 ? (
+            <MarketplaceSponsoredCarousel
+              title="Featured products"
+              items={sponsoredFeatured}
+              placement="homepage"
+              apiBase={apiBase}
+            />
+          ) : null}
+
+          {sponsoredCategory.length > 0 ? (
+            <MarketplaceSponsoredCarousel
+              title="Promoted in this category"
+              items={sponsoredCategory}
+              placement="category"
+              apiBase={apiBase}
+            />
+          ) : null}
+
+          {searchTerm && sponsoredSearch.length > 0 ? (
+            <MarketplaceSponsoredCarousel
+              title="Sponsored search results"
+              items={sponsoredSearch}
+              placement="search"
+              apiBase={apiBase}
+            />
+          ) : null}
+
           <div className="flex items-center justify-between">
             <p className="text-gray-600">
-              {isLoading ? "Loading..." : `${filteredAndSortedProducts.length} products found`}
+              {isLoading ? "Loading..." : `${boostedProducts.length} products found`}
             </p>
           </div>
 
@@ -822,6 +905,10 @@ export function MarketplaceProductsPage({
                   key={product.id}
                   product={product}
                   viewMode={viewMode}
+                  sponsoredLabel={sponsoredLabelForCatalogProduct(
+                    product.id,
+                    sponsoredLabelsByListingId,
+                  )}
                   onNavigate={() => handleProductClick(product.id)}
                 />
               ))}
@@ -833,7 +920,7 @@ export function MarketplaceProductsPage({
               currentPage={currentPage}
               totalPages={totalPages}
               itemsPerPage={itemsPerPage}
-              totalItems={filteredAndSortedProducts.length}
+              totalItems={boostedProducts.length}
               onPageChange={setCurrentPage}
               onPageSizeChange={setItemsPerPage}
             />

@@ -132,6 +132,10 @@ import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/admin
 import { marketplaceSavedProductRoutes } from "./modules/marketplace/routes/marketplaceSavedProducts.ts";
 import { marketplaceBuyAgainRoutes } from "./modules/marketplace/routes/marketplaceBuyAgain.ts";
 import { marketplaceSellerAnalyticsRoutes } from "./modules/marketplace/routes/marketplaceSellerAnalytics.ts";
+import { marketplaceSellerApiKeyRoutes } from "./modules/marketplace/routes/marketplaceSellerApiKeys.ts";
+import { marketplaceSellerWebhookRoutes } from "./modules/marketplace/routes/marketplaceSellerWebhooks.ts";
+import { supplierV1ApiRoutes } from "./modules/marketplace/routes/supplierV1Api.ts";
+import { marketplaceSupplierWebhookDeliveryService } from "./modules/marketplace/services/marketplaceSupplierWebhookDeliveryService.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -588,6 +592,21 @@ Deno.cron("Token Rotation", "*/5 * * * *", async () => {
   console.log("[TokenRotation] Running scheduled token rotation check");
   await tokenRotationService.processScheduledRotations();
 });
+
+if (Deno.env.get("SUPPLIER_WEBHOOK_DELIVERY_DISABLED") !== "1") {
+  console.log("[SupplierWebhook] Starting webhook delivery sweep (every minute)");
+  Deno.cron("Supplier Webhook Delivery", "* * * * *", async () => {
+    try {
+      const result = await marketplaceSupplierWebhookDeliveryService()
+        .processPendingDeliveries(25);
+      if (result.delivered > 0 || result.failed > 0) {
+        console.info("[SupplierWebhook] Delivery sweep", result);
+      }
+    } catch (err) {
+      console.error("[SupplierWebhook] Delivery sweep failed:", err);
+    }
+  });
+}
 
 if (Deno.env.get("LOW_STOCK_SWEEP_DISABLED") !== "1") {
   console.log("[LowStock] Starting hourly low-stock detection sweep");

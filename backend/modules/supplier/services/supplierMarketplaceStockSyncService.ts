@@ -15,6 +15,7 @@ import {
   type SupplierCatalogAvailabilityInput,
 } from "./supplierMarketplaceAvailability.ts";
 import { recordSupplierAnalyticsEvent } from "../../marketplace/services/marketplaceSupplierAnalyticsRecorder.ts";
+import { emitSupplierStockWebhook } from "../../marketplace/services/marketplaceSupplierWebhookEventBridge.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -175,6 +176,13 @@ export class SupplierMarketplaceStockSyncService {
         runner,
       );
       lowStockEvents++;
+      emitSupplierStockWebhook("marketplace.stock.low", {
+        sellerTenantId: input.supplierTenantId,
+        catalogItemId: input.catalogItemId,
+        supplierSku: snapshot.supplierSku,
+        availableQuantity: snapshot.availableQuantity,
+        publicLabel: after.publicLabel,
+      });
 
       const listings = await listLinkedPublishedListings(
         input.catalogItemId,
@@ -193,6 +201,19 @@ export class SupplierMarketplaceStockSyncService {
           },
         });
       }
+    }
+
+    if (
+      after.publicLabel === "out_of_stock" &&
+      before.publicLabel !== "out_of_stock"
+    ) {
+      emitSupplierStockWebhook("marketplace.stock.out", {
+        sellerTenantId: input.supplierTenantId,
+        catalogItemId: input.catalogItemId,
+        supplierSku: snapshot.supplierSku,
+        availableQuantity: snapshot.availableQuantity,
+        publicLabel: after.publicLabel,
+      });
     }
 
     return {

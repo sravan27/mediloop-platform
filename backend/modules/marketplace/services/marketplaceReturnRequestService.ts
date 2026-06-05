@@ -14,6 +14,7 @@ import {
   getCustomerProfile,
 } from "./marketplaceCustomerProfileService.ts";
 import type { MarketplaceSellerActor } from "../types/sellerFulfilment.ts";
+import { emitSupplierReturnRequestedWebhook } from "./marketplaceSupplierWebhookEventBridge.ts";
 import {
   BUYER_RETURN_TRANSITIONS,
   isReturnPolicyEligible,
@@ -506,6 +507,15 @@ export class MarketplaceReturnRequestService {
     });
 
     for (const rr of created) {
+      if (await isSupplierSellerTenantId(rr.sellerTenantId)) {
+        emitSupplierReturnRequestedWebhook({
+          returnRequestId: rr.id,
+          orderId: parsedOrderId,
+          sellerTenantId: rr.sellerTenantId,
+          reason: rr.reason,
+          itemCount: rr.items.length,
+        });
+      }
       if (!(await isSupplierSellerTenantId(rr.sellerTenantId))) continue;
       for (const item of rr.items) {
         const orderItem = orderItemsById.get(item.orderItemId);

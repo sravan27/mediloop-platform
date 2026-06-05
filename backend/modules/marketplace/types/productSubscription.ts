@@ -6,7 +6,22 @@ export type ProductSubscriptionStatus =
   | "cancelled"
   | "failed";
 
-export type ProductSubscriptionPaymentMode = "manual_checkout";
+export type ProductSubscriptionPaymentMode =
+  | "manual_checkout"
+  | "automatic_billing_authorized";
+
+export type ProductSubscriptionPaymentMethodSummary = {
+  id: string;
+  brand: string | null;
+  last4: string | null;
+  expMonth: number | null;
+  expYear: number | null;
+} | null;
+
+export type ProductSubscriptionBillingConsentPreview = {
+  version: string;
+  text: string;
+};
 
 export type ProductSubscriptionRunStatus =
   | "scheduled"
@@ -50,6 +65,10 @@ export type ProductSubscriptionResponse = {
   nextRunAt: string;
   deliveryMethod: string | null;
   paymentMode: ProductSubscriptionPaymentMode;
+  offSessionBillingEnabled: boolean;
+  defaultPaymentMethod: ProductSubscriptionPaymentMethodSummary;
+  offSessionBillingConsentedAt: string | null;
+  offSessionBillingConsentVersion: string | null;
   createdAt: string;
   updatedAt: string;
   pausedAt: string | null;

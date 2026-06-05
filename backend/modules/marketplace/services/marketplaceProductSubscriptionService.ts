@@ -17,9 +17,17 @@ import {
   resolvePublicListingById,
   type PublicListingSnapshot,
 } from "./marketplacePublicListingResolver.ts";
+import { marketplacePaymentMethodRepository } from "../repositories/marketplacePaymentMethodRepository.ts";
+import {
+  MARKETPLACE_AUTO_BILLING_CONSENT_V1,
+  resolveBillingConsentVersion,
+} from "../config/marketplaceSubscriptionBillingConsent.ts";
 import type {
+  ProductSubscriptionBillingConsentPreview,
   ProductSubscriptionFrequency,
   ProductSubscriptionItemResponse,
+  ProductSubscriptionPaymentMethodSummary,
+  ProductSubscriptionPaymentMode,
   ProductSubscriptionResponse,
   ProductSubscriptionRunResponse,
   ProductSubscriptionRunResultResponse,
@@ -56,7 +64,13 @@ type SubscriptionRow = {
   interval_count: number;
   next_run_at: string;
   delivery_method: string | null;
-  payment_mode: "manual_checkout";
+  payment_mode: ProductSubscriptionPaymentMode;
+  default_payment_method_id: string | null;
+  off_session_billing_enabled: boolean;
+  off_session_billing_consented_at: string | null;
+  off_session_billing_consent_version: string | null;
+  off_session_billing_consent_text: string | null;
+  off_session_billing_disabled_at: string | null;
   created_at: string;
   updated_at: string;
   paused_at: string | null;
@@ -181,9 +195,48 @@ function itemResponseFromRow(row: SubscriptionItemRow): ProductSubscriptionItemR
   };
 }
 
+function paymentMethodSummaryFromRow(
+  row: {
+    id: string;
+    brand: string | null;
+    last4: string | null;
+    exp_month: number | null;
+    exp_year: number | null;
+  } | null,
+): ProductSubscriptionPaymentMethodSummary {
+  if (!row) return null;
+  return {
+    id: row.id,
+    brand: row.brand,
+    last4: row.last4,
+    expMonth: row.exp_month,
+    expYear: row.exp_year,
+  };
+}
+
+async function loadDefaultPaymentMethodSummary(
+  paymentMethodId: string | null,
+  customerProfileId: string,
+): Promise<ProductSubscriptionPaymentMethodSummary> {
+  if (!paymentMethodId) return null;
+  const row = await marketplacePaymentMethodRepository.findActiveByIdForProfile(
+    paymentMethodId,
+    customerProfileId,
+  );
+  if (!row) return null;
+  return paymentMethodSummaryFromRow({
+    id: row.id,
+    brand: row.brand,
+    last4: row.last4,
+    exp_month: row.exp_month,
+    exp_year: row.exp_year,
+  });
+}
+
 function subscriptionResponseFromRow(
   row: SubscriptionRow,
   items: SubscriptionItemRow[],
+  defaultPaymentMethod: ProductSubscriptionPaymentMethodSummary = null,
 ): ProductSubscriptionResponse {
   return {
     id: row.id,
@@ -193,6 +246,10 @@ function subscriptionResponseFromRow(
     nextRunAt: row.next_run_at,
     deliveryMethod: row.delivery_method,
     paymentMode: row.payment_mode,
+    offSessionBillingEnabled: row.off_session_billing_enabled,
+    defaultPaymentMethod,
+    offSessionBillingConsentedAt: row.off_session_billing_consented_at,
+    offSessionBillingConsentVersion: row.off_session_billing_consent_version,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     pausedAt: row.paused_at,
@@ -201,13 +258,31 @@ function subscriptionResponseFromRow(
   };
 }
 
+async function subscriptionResponseForRow(
+  row: SubscriptionRow,
+  items: SubscriptionItemRow[],
+): Promise<ProductSubscriptionResponse> {
+  const defaultPaymentMethod = await loadDefaultPaymentMethodSummary(
+    row.default_payment_method_id,
+    row.customer_profile_id,
+  );
+  return subscriptionResponseFromRow(row, items, defaultPaymentMethod);
+}
+
 async function loadSubscriptionRow(
   subscriptionId: string,
 ): Promise<SubscriptionRow | null> {
   const r = await postgresService.query(
     `SELECT id::text, customer_profile_id::text, buyer_user_id::text, status,
             frequency, interval_count, next_run_at::text, delivery_method,
-            payment_mode, created_at::text, updated_at::text,
+            payment_mode,
+            default_payment_method_id::text,
+            off_session_billing_enabled,
+            off_session_billing_consented_at::text,
+            off_session_billing_consent_version,
+            off_session_billing_consent_text,
+            off_session_billing_disabled_at::text,
+            created_at::text, updated_at::text,
             paused_at::text, cancelled_at::text
      FROM marketplace.product_subscriptions
      WHERE id = $1::uuid
@@ -350,7 +425,7 @@ export class MarketplaceProductSubscriptionService {
       const subRow = await loadSubscriptionRow(id);
       if (!subRow) continue;
       const items = await loadSubscriptionItems(id);
-      subscriptions.push(subscriptionResponseFromRow(subRow, items));
+      subscriptions.push(await subscriptionResponseForRow(subRow, items));
     }
     return { subscriptions };
   }
@@ -361,7 +436,7 @@ export class MarketplaceProductSubscriptionService {
   ): Promise<ProductSubscriptionResponse> {
     const id = parseUuid(subscriptionId, "subscriptionId");
     const { row, items } = await assertSubscriptionOwnedByUser(userId, id);
-    return subscriptionResponseFromRow(row, items);
+    return subscriptionResponseForRow(row, items);
   }
 
   async createSubscription(
@@ -441,7 +516,7 @@ export class MarketplaceProductSubscriptionService {
         "INTERNAL_ERROR",
       );
     }
-    return subscriptionResponseFromRow(row, items);
+    return subscriptionResponseForRow(row, items);
   }
 
   async updateSubscription(
@@ -494,7 +569,7 @@ export class MarketplaceProductSubscriptionService {
       );
     }
     if (row.status === "paused") {
-      return subscriptionResponseFromRow(row, await loadSubscriptionItems(id));
+      return subscriptionResponseForRow(row, await loadSubscriptionItems(id));
     }
 
     await postgresService.query(
@@ -732,13 +807,116 @@ export class MarketplaceProductSubscriptionService {
     };
 
     return {
-      subscription: subscriptionResponseFromRow(updatedRow, updatedItems),
+      subscription: await subscriptionResponseForRow(updatedRow, updatedItems),
       run,
       cart: {
         id: cart.cart.id,
         itemCount: cart.cart.itemCount,
       },
     };
+  }
+
+  getBillingConsentPreview(): ProductSubscriptionBillingConsentPreview {
+    const consent = resolveBillingConsentVersion(MARKETPLACE_AUTO_BILLING_CONSENT_V1);
+    if (!consent) {
+      throw new MarketplaceProductSubscriptionError(
+        "Billing consent is not configured.",
+        "INTERNAL_ERROR",
+      );
+    }
+    return { version: consent.version, text: consent.text };
+  }
+
+  async enableAutoBilling(
+    userId: string,
+    subscriptionId: string,
+    body: Record<string, unknown>,
+  ): Promise<ProductSubscriptionResponse> {
+    const id = parseUuid(subscriptionId, "subscriptionId");
+    const profileId = await getProfileIdForUser(userId);
+    const { row } = await assertSubscriptionOwnedByUser(userId, id);
+
+    if (row.status === "cancelled") {
+      throw new MarketplaceProductSubscriptionError(
+        "Cancelled subscriptions cannot enable automatic billing.",
+        "SUBSCRIPTION_CANCELLED",
+      );
+    }
+    if (row.status !== "active" && row.status !== "paused") {
+      throw new MarketplaceProductSubscriptionError(
+        "Only active or paused subscriptions can enable automatic billing.",
+        "SUBSCRIPTION_NOT_ELIGIBLE",
+      );
+    }
+
+    const consentAccepted = body.consentAccepted === true ||
+      String(body.consentAccepted ?? "").toLowerCase() === "true";
+    if (!consentAccepted) {
+      throw new MarketplaceProductSubscriptionError(
+        "Consent must be accepted to enable automatic billing.",
+        "BILLING_CONSENT_REQUIRED",
+      );
+    }
+
+    const consentVersion = String(body.consentVersion ?? "").trim();
+    const consent = resolveBillingConsentVersion(consentVersion);
+    if (!consent) {
+      throw new MarketplaceProductSubscriptionError(
+        "Unknown billing consent version.",
+        "UNKNOWN_CONSENT_VERSION",
+      );
+    }
+
+    const paymentMethodId = parseUuid(
+      String(body.paymentMethodId ?? body.payment_method_id ?? ""),
+      "paymentMethodId",
+    );
+    const paymentMethod = await marketplacePaymentMethodRepository.findActiveByIdForProfile(
+      paymentMethodId,
+      profileId,
+    );
+    if (!paymentMethod) {
+      throw new MarketplaceProductSubscriptionError(
+        "Payment method not found or not active.",
+        "PAYMENT_METHOD_NOT_FOUND",
+      );
+    }
+
+    await postgresService.query(
+      `UPDATE marketplace.product_subscriptions
+       SET default_payment_method_id = $2::uuid,
+           off_session_billing_enabled = true,
+           off_session_billing_consented_at = now(),
+           off_session_billing_consent_version = $3,
+           off_session_billing_consent_text = $4,
+           off_session_billing_disabled_at = NULL,
+           payment_mode = 'automatic_billing_authorized',
+           updated_at = now()
+       WHERE id = $1::uuid`,
+      [id, paymentMethod.id, consent.version, consent.text],
+    );
+
+    return this.getSubscription(userId, id);
+  }
+
+  async disableAutoBilling(
+    userId: string,
+    subscriptionId: string,
+  ): Promise<ProductSubscriptionResponse> {
+    const id = parseUuid(subscriptionId, "subscriptionId");
+    await assertSubscriptionOwnedByUser(userId, id);
+
+    await postgresService.query(
+      `UPDATE marketplace.product_subscriptions
+       SET off_session_billing_enabled = false,
+           off_session_billing_disabled_at = now(),
+           payment_mode = 'manual_checkout',
+           updated_at = now()
+       WHERE id = $1::uuid`,
+      [id],
+    );
+
+    return this.getSubscription(userId, id);
   }
 }
 

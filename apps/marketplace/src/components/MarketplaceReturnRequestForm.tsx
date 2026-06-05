@@ -2,6 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Stack,
+  Textarea,
+} from "@mediloop/ui";
 
 type ReturnItem = {
   id: string;
@@ -74,62 +88,56 @@ export function MarketplaceReturnRequestForm({ orderId, items }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-      <div>
-        <label htmlFor="return-item" className="block text-sm font-medium text-gray-700">
-          Item
-        </label>
-        <select
-          id="return-item"
-          value={selectedItemId}
-          onChange={(e) => setSelectedItemId(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        >
-          {items.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.displayName} × {item.quantity}
-            </option>
-          ))}
-        </select>
-      </div>
+    <form onSubmit={handleSubmit} className="mt-6">
+      <Stack gap={4}>
+        <div className="space-y-2">
+          <Label htmlFor="return-item">Item</Label>
+          <Select value={selectedItemId} onValueChange={setSelectedItemId}>
+            <SelectTrigger id="return-item" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {items.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  {item.displayName} × {item.quantity}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      <div>
-        <label htmlFor="return-reason" className="block text-sm font-medium text-gray-700">
-          Reason
-        </label>
-        <input
-          id="return-reason"
-          type="text"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="e.g. damaged, wrong item, changed mind"
-          className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-          required
-        />
-      </div>
+        <div className="space-y-2">
+          <Label htmlFor="return-reason">Reason</Label>
+          <Input
+            id="return-reason"
+            type="text"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. damaged, wrong item, changed mind"
+            required
+          />
+        </div>
 
-      <div>
-        <label htmlFor="return-message" className="block text-sm font-medium text-gray-700">
-          Message (optional)
-        </label>
-        <textarea
-          id="return-message"
-          value={customerMessage}
-          onChange={(e) => setCustomerMessage(e.target.value)}
-          rows={3}
-          className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        />
-      </div>
+        <div className="space-y-2">
+          <Label htmlFor="return-message">Message (optional)</Label>
+          <Textarea
+            id="return-message"
+            value={customerMessage}
+            onChange={(e) => setCustomerMessage(e.target.value)}
+            rows={3}
+          />
+        </div>
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-      >
-        {loading ? "Submitting…" : "Submit return request"}
-      </button>
+        <Button type="submit" disabled={loading}>
+          {loading ? "Submitting…" : "Submit return request"}
+        </Button>
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+        {error ? (
+          <Alert variant="error">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </Stack>
     </form>
   );
 }

@@ -12,6 +12,16 @@ export {
   CardContent,
 } from "./components/card";
 export { Input } from "./components/input";
+export { Label } from "./components/label";
+export { Textarea } from "./components/textarea";
+export { Alert, AlertTitle, AlertDescription, alertVariants } from "./components/alert";
+export { StarRating } from "./components/star-rating";
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+} from "./components/popover";
 export {
   Select,
   SelectContent,

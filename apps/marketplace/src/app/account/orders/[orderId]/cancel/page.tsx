@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Button } from "@mediloop/ui";
 
 type PageProps = { params: Promise<{ orderId: string }> };
 
@@ -11,12 +12,9 @@ export default async function MarketplaceOrderCancelPage({ params }: PageProps) 
       <p className="mt-3 text-sm text-gray-600">
         You can return to your order and try again when ready.
       </p>
-      <Link
-        href={`/account/orders/${orderId}`}
-        className="mt-6 inline-block rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white"
-      >
-        Back to order
-      </Link>
+      <Button asChild className="mt-6">
+        <Link href={`/account/orders/${orderId}`}>Back to order</Link>
+      </Button>
     </main>
   );
 }

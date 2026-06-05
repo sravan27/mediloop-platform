@@ -2,6 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+} from "@mediloop/ui";
 
 type Warning = {
   code: string;
@@ -52,31 +57,35 @@ export function MarketplaceBuyAgainButton({ orderId }: Props) {
 
   return (
     <div className="mt-4 space-y-3" data-testid="marketplace-buy-again">
-      <button
+      <Button
         type="button"
+        variant="outline"
         disabled={busy}
         onClick={onBuyAgain}
-        className="rounded-lg border border-ml-teal-600 px-4 py-2 text-sm font-medium text-ml-teal-700 hover:bg-ml-teal-50 disabled:opacity-60"
       >
         {busy ? "Adding to cart…" : "Buy again"}
-      </button>
+      </Button>
       {message ? <p className="text-sm text-gray-700">{message}</p> : null}
       {warnings.length > 0 ? (
-        <ul className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          {warnings.map((w, i) => (
-            <li key={`${w.listingId}-${i}`}>
-              {w.message}
-              {w.code === "QUANTITY_CAPPED" && w.addedQuantity != null
-                ? ` (added ${w.addedQuantity} of ${w.requestedQuantity ?? "?"})`
-                : ""}
-            </li>
-          ))}
-        </ul>
+        <Alert variant="warning">
+          <AlertDescription>
+            <ul className="space-y-1 text-xs">
+              {warnings.map((w, i) => (
+                <li key={`${w.listingId}-${i}`}>
+                  {w.message}
+                  {w.code === "QUANTITY_CAPPED" && w.addedQuantity != null
+                    ? ` (added ${w.addedQuantity} of ${w.requestedQuantity ?? "?"})`
+                    : ""}
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
       ) : null}
       {addedCount > 0 ? (
-        <Link href="/cart" className="inline-block text-sm text-ml-teal-700 underline">
-          View cart
-        </Link>
+        <Button variant="link" asChild className="h-auto p-0">
+          <Link href="/cart">View cart</Link>
+        </Button>
       ) : null}
     </div>
   );

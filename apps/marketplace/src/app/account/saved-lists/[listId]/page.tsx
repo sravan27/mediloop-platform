@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Button } from "@mediloop/ui";
 import { MarketplaceSavedListDetailClient } from "@/components/MarketplaceSavedListDetailClient";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
@@ -20,9 +21,9 @@ export default async function MarketplaceSavedListDetailPage({ params }: PagePro
     return (
       <main className="mx-auto max-w-2xl px-6 py-10">
         <h1 className="text-xl font-semibold text-gray-900">List not found</h1>
-        <Link href="/account/saved-products" className="mt-4 inline-block text-sm text-ml-teal-700 underline">
-          Back to saved products
-        </Link>
+        <Button variant="link" asChild className="mt-4 h-auto p-0 text-sm">
+          <Link href="/account/saved-products">Back to saved products</Link>
+        </Button>
       </main>
     );
   }
@@ -38,9 +39,9 @@ export default async function MarketplaceSavedListDetailPage({ params }: PagePro
         listId={listId}
         items={(data.items as Array<Record<string, unknown>>) ?? []}
       />
-      <Link href="/account/saved-products" className="mt-8 inline-block text-sm text-ml-teal-700 underline">
-        All saved products
-      </Link>
+      <Button variant="link" asChild className="mt-8 h-auto p-0 text-sm">
+        <Link href="/account/saved-products">All saved products</Link>
+      </Button>
     </main>
   );
 }

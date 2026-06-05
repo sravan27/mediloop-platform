@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Alert, AlertDescription, Button } from "@mediloop/ui";
 
 type Props = {
   returnId: string;
@@ -35,15 +36,19 @@ export function MarketplaceReturnCancelButton({ returnId }: Props) {
 
   return (
     <div>
-      <button
+      <Button
         type="button"
+        variant="outline"
         onClick={handleCancel}
         disabled={loading}
-        className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 disabled:opacity-50"
       >
         {loading ? "Cancelling…" : "Cancel return request"}
-      </button>
-      {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+      </Button>
+      {error ? (
+        <Alert variant="error" className="mt-2">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
     </div>
   );
 }

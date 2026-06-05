@@ -1,8 +1,9 @@
 /* @vitest-environment jsdom */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { normalizeBrowseProduct } from "@mediloop/public-marketplace-catalog";
 import { MarketplaceCartProvider } from "@/context/MarketplaceCartContext";
+import { MarketplaceSavedProductsProvider } from "@/context/MarketplaceSavedProductsContext";
 import { ProductDetailView } from "./ProductDetailView";
 
 const product = normalizeBrowseProduct({
@@ -21,10 +22,22 @@ const product = normalizeBrowseProduct({
 });
 
 describe("ProductDetailView", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        status: 401,
+        json: async () => ({}),
+      }),
+    );
+  });
+
   it("renders real product detail content", () => {
     render(
       <MarketplaceCartProvider>
-        <ProductDetailView product={product} siblingProducts={[product]} />
+        <MarketplaceSavedProductsProvider>
+          <ProductDetailView product={product} siblingProducts={[product]} />
+        </MarketplaceSavedProductsProvider>
       </MarketplaceCartProvider>,
     );
     expect(screen.getByTestId("marketplace-product-detail")).toBeTruthy();

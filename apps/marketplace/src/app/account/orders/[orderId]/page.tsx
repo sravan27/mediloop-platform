@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Button, Card, CardContent } from "@mediloop/ui";
 import { MarketplaceOrderPayButton } from "@/components/MarketplaceOrderPayButton";
 import { MarketplaceBuyAgainButton } from "@/components/MarketplaceBuyAgainButton";
 import { MarketplaceDeliveryQuotePanel } from "@/components/MarketplaceDeliveryQuotePanel";
@@ -27,9 +28,9 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
     return (
       <main className="mx-auto max-w-2xl px-6 py-10">
         <h1 className="text-2xl font-semibold text-gray-900">Order not found</h1>
-        <Link href="/account" className="mt-4 inline-block text-sm text-ml-teal-700 underline">
-          Back to account
-        </Link>
+        <Button variant="link" asChild className="mt-4 h-auto p-0 text-sm">
+          <Link href="/account">Back to account</Link>
+        </Button>
       </main>
     );
   }
@@ -50,80 +51,91 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
       </p>
 
       {Array.isArray(order.sellerFulfilments) && order.sellerFulfilments.length > 0 ? (
-        <ul className="mt-4 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
-          {(order.sellerFulfilments as Array<Record<string, unknown>>).map((f, i) => (
-            <li key={i}>
-              {String(f.buyerStatusLabel ?? f.status)}
-              {typeof f.itemCount === "number" ? ` · ${f.itemCount} item(s)` : ""}
-            </li>
-          ))}
-        </ul>
+        <Card className="mt-4 bg-muted/30">
+          <CardContent className="pt-6 text-sm text-gray-700">
+            <ul className="space-y-2">
+              {(order.sellerFulfilments as Array<Record<string, unknown>>).map((f, i) => (
+                <li key={i}>
+                  {String(f.buyerStatusLabel ?? f.status)}
+                  {typeof f.itemCount === "number" ? ` · ${f.itemCount} item(s)` : ""}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       ) : null}
 
       {Array.isArray(order.shipments) && order.shipments.length > 0 ? (
-        <ul className="mt-4 space-y-2 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700">
-          <li className="font-medium text-gray-900">Delivery status</li>
-          {(order.shipments as Array<Record<string, unknown>>).map((s, i) => (
-            <li key={i}>
-              {String(s.buyerStatusLabel ?? s.status)}
-              {typeof s.deliveryMethod === "string"
-                ? ` · ${String(s.deliveryMethod).replace(/_/g, " ")}`
-                : ""}
-            </li>
-          ))}
-        </ul>
+        <Card className="mt-4">
+          <CardContent className="pt-6 text-sm text-gray-700">
+            <p className="font-medium text-gray-900">Delivery status</p>
+            <ul className="mt-2 space-y-2">
+              {(order.shipments as Array<Record<string, unknown>>).map((s, i) => (
+                <li key={i}>
+                  {String(s.buyerStatusLabel ?? s.status)}
+                  {typeof s.deliveryMethod === "string"
+                    ? ` · ${String(s.deliveryMethod).replace(/_/g, " ")}`
+                    : ""}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       ) : null}
 
       {order.shippingAddress && typeof order.shippingAddress === "object" ? (
-        <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700">
-          <p className="font-medium text-gray-900">Shipping to</p>
-          <p className="mt-1">
-            {String((order.shippingAddress as Record<string, unknown>).fullName)}
-          </p>
-          <p>
-            {String((order.shippingAddress as Record<string, unknown>).addressLine1)}
-            {(order.shippingAddress as Record<string, unknown>).addressLine2
-              ? `, ${String((order.shippingAddress as Record<string, unknown>).addressLine2)}`
-              : ""}
-          </p>
-          <p>
-            {String((order.shippingAddress as Record<string, unknown>).postalCode)}{" "}
-            {String((order.shippingAddress as Record<string, unknown>).city)}
-          </p>
-        </div>
+        <Card className="mt-4">
+          <CardContent className="pt-6 text-sm text-gray-700">
+            <p className="font-medium text-gray-900">Shipping to</p>
+            <p className="mt-1">
+              {String((order.shippingAddress as Record<string, unknown>).fullName)}
+            </p>
+            <p>
+              {String((order.shippingAddress as Record<string, unknown>).addressLine1)}
+              {(order.shippingAddress as Record<string, unknown>).addressLine2
+                ? `, ${String((order.shippingAddress as Record<string, unknown>).addressLine2)}`
+                : ""}
+            </p>
+            <p>
+              {String((order.shippingAddress as Record<string, unknown>).postalCode)}{" "}
+              {String((order.shippingAddress as Record<string, unknown>).city)}
+            </p>
+          </CardContent>
+        </Card>
       ) : null}
 
-      <ul className="mt-6 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
-        {items.map((item) => {
-          const itemId = String(item.id);
-          const canReview =
-            order.status === "paid" &&
-            Array.isArray(order.shipments) &&
-            (order.shipments as Array<Record<string, unknown>>).some(
-              (s) => String(s.status) === "delivered",
-            );
-          return (
-            <li key={itemId} className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:justify-between">
-              <span>
-                {String(item.displayName)} × {Number(item.quantity)}
-              </span>
-              <div className="flex flex-col items-start gap-2 sm:items-end">
+      <Card className="mt-6 divide-y divide-gray-200 p-0">
+        <ul>
+          {items.map((item) => {
+            const itemId = String(item.id);
+            const canReview =
+              order.status === "paid" &&
+              Array.isArray(order.shipments) &&
+              (order.shipments as Array<Record<string, unknown>>).some(
+                (s) => String(s.status) === "delivered",
+              );
+            return (
+              <li key={itemId} className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:justify-between">
                 <span>
-                  €{((Number(item.lineTotalAmount) ?? 0) / 100).toFixed(2)}
+                  {String(item.displayName)} × {Number(item.quantity)}
                 </span>
-                {canReview ? (
-                  <Link
-                    href={`/account/orders/${orderId}/reviews/${itemId}`}
-                    className="text-xs text-ml-teal-700 underline"
-                  >
-                    Write a review
-                  </Link>
-                ) : null}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                <div className="flex flex-col items-start gap-2 sm:items-end">
+                  <span>
+                    €{((Number(item.lineTotalAmount) ?? 0) / 100).toFixed(2)}
+                  </span>
+                  {canReview ? (
+                    <Button variant="link" asChild className="h-auto p-0 text-xs">
+                      <Link href={`/account/orders/${orderId}/reviews/${itemId}`}>
+                        Write a review
+                      </Link>
+                    </Button>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
 
       <p className="mt-4 text-lg font-semibold text-gray-900">
         Subtotal: €{((Number(order.subtotalAmount) ?? Number(order.totalAmount) ?? 0) / 100).toFixed(2)}
@@ -165,18 +177,15 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
           (s) => String(s.status) === "delivered",
         ) ? (
         <div className="mt-6">
-          <Link
-            href={`/account/orders/${orderId}/returns/new`}
-            className="inline-block rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:border-ml-teal-600 hover:text-ml-teal-700"
-          >
-            Request return
-          </Link>
+          <Button variant="outline" asChild>
+            <Link href={`/account/orders/${orderId}/returns/new`}>Request return</Link>
+          </Button>
         </div>
       ) : null}
 
-      <Link href="/account" className="mt-8 inline-block text-sm text-ml-teal-700 underline">
-        Back to account
-      </Link>
+      <Button variant="link" asChild className="mt-8 h-auto p-0 text-sm">
+        <Link href="/account">Back to account</Link>
+      </Button>
     </main>
   );
 }

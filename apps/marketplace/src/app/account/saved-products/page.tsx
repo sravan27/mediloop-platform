@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Button } from "@mediloop/ui";
 import { MarketplaceSavedProductsClient } from "@/components/MarketplaceSavedProductsClient";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
@@ -23,9 +24,9 @@ export default async function MarketplaceSavedProductsPage() {
         Your private wishlists — not shared with sellers or used for ads.
       </p>
       <MarketplaceSavedProductsClient initialLists={lists} />
-      <Link href="/account" className="mt-8 inline-block text-sm text-ml-teal-700 underline">
-        Back to account
-      </Link>
+      <Button variant="link" asChild className="mt-8 h-auto p-0 text-sm">
+        <Link href="/account">Back to account</Link>
+      </Button>
     </main>
   );
 }

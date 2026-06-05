@@ -1,5 +1,6 @@
 "use client";
 
+import { Button, Card } from "@mediloop/ui";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 import { useMarketplaceSavedProducts } from "@/context/MarketplaceSavedProductsContext";
 
@@ -17,43 +18,47 @@ export function MarketplaceSavedListDetailClient({ listId, items }: Props) {
   }
 
   return (
-    <ul className="mt-6 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
-      {items.map((item) => (
-        <li
-          key={String(item.id)}
-          className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:justify-between"
-        >
-          <div>
-            <p className="font-medium text-gray-900">{String(item.displayName)}</p>
-            {item.priceLabel ? (
-              <p className="text-gray-600">{String(item.priceLabel)}</p>
-            ) : null}
-          </div>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              className="text-ml-teal-700 underline"
-              onClick={() =>
-                addItem({
-                  id: String(item.listingId),
-                  listingId: String(item.listingId),
-                  name: String(item.displayName),
-                  price: 0,
-                })
-              }
-            >
-              Add to cart
-            </button>
-            <button
-              type="button"
-              className="text-gray-600 underline"
-              onClick={() => removeFromList(listId, String(item.id))}
-            >
-              Remove
-            </button>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <Card className="mt-6 divide-y divide-gray-200 p-0">
+      <ul>
+        {items.map((item) => (
+          <li
+            key={String(item.id)}
+            className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:justify-between"
+          >
+            <div>
+              <p className="font-medium text-gray-900">{String(item.displayName)}</p>
+              {item.priceLabel ? (
+                <p className="text-gray-600">{String(item.priceLabel)}</p>
+              ) : null}
+            </div>
+            <div className="flex gap-3">
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0"
+                onClick={() =>
+                  addItem({
+                    id: String(item.listingId),
+                    listingId: String(item.listingId),
+                    name: String(item.displayName),
+                    price: 0,
+                  })
+                }
+              >
+                Add to cart
+              </Button>
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 text-gray-600"
+                onClick={() => removeFromList(listId, String(item.id))}
+              >
+                Remove
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

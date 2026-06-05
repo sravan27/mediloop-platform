@@ -12,6 +12,11 @@ import {
   type MarketplaceStripeCheckoutClient,
 } from "./marketplaceStripeCheckoutProvider.ts";
 import { defaultMarketplaceStripeCheckoutClient } from "./marketplaceStripeCheckoutClientFactory.ts";
+import {
+  marketplaceDeliveryPricingService,
+  MarketplaceDeliveryPricingError,
+} from "./marketplaceDeliveryPricingService.ts";
+import { deliveryMethodLabel } from "../types/deliveryPricing.ts";
 
 export type MarketplacePaymentRequestResponse = {
   checkoutUrl: string;
@@ -40,6 +45,8 @@ type OrderPaymentRow = {
   payment_status: string;
   stripe_checkout_session_id: string | null;
   payment_expires_at: string | null;
+  delivery_method: string | null;
+  delivery_fee_amount: number;
 };
 
 type OrderItemPaymentRow = {
@@ -100,15 +107,27 @@ function validateOrderItemTotals(
     0,
   );
 
-  if (computedSubtotal !== order.subtotal_amount ||
-    computedSubtotal !== order.total_amount) {
+  if (computedSubtotal !== order.subtotal_amount) {
     throw new MarketplaceOrderPaymentError(
-      "Order amount does not match line items",
+      "Order subtotal does not match line items",
       "ORDER_AMOUNT_MISMATCH",
       {
         subtotalAmount: order.subtotal_amount,
-        totalAmount: order.total_amount,
         computedSubtotal,
+      },
+    );
+  }
+
+  const expectedTotal = order.subtotal_amount + (order.delivery_fee_amount ?? 0);
+  if (expectedTotal !== order.total_amount) {
+    throw new MarketplaceOrderPaymentError(
+      "Order total does not match subtotal plus delivery fee",
+      "ORDER_AMOUNT_MISMATCH",
+      {
+        subtotalAmount: order.subtotal_amount,
+        deliveryFeeAmount: order.delivery_fee_amount,
+        totalAmount: order.total_amount,
+        expectedTotal,
       },
     );
   }
@@ -121,7 +140,8 @@ async function loadOwnedOrder(
   const result = await postgresService.query(
     `SELECT id::text, customer_profile_id::text, buyer_user_id::text,
             status, currency, subtotal_amount, total_amount, payment_status,
-            stripe_checkout_session_id, payment_expires_at::text
+            stripe_checkout_session_id, payment_expires_at::text,
+            delivery_method, delivery_fee_amount
      FROM marketplace.orders
      WHERE id = $1::uuid AND customer_profile_id = $2::uuid
      LIMIT 1`,
@@ -144,6 +164,8 @@ async function loadOwnedOrder(
     payment_expires_at: row.payment_expires_at == null
       ? null
       : String(row.payment_expires_at),
+    delivery_method: row.delivery_method == null ? null : String(row.delivery_method),
+    delivery_fee_amount: Number(row.delivery_fee_amount ?? 0),
   };
 }
 
@@ -206,7 +228,7 @@ export class MarketplaceOrderPaymentService {
   async requestPayment(
     userId: string,
     orderId: string,
-    _body?: Record<string, unknown>,
+    body?: Record<string, unknown>,
   ): Promise<MarketplacePaymentRequestResponse> {
     if (!this.stripeProvider) {
       throw new MarketplaceOrderPaymentError(
@@ -216,12 +238,37 @@ export class MarketplaceOrderPaymentService {
     }
 
     const profileId = await getProfileIdForUser(userId);
-    const order = await loadOwnedOrder(orderId.trim(), profileId);
+    const pricingService = marketplaceDeliveryPricingService();
+    let order = await loadOwnedOrder(orderId.trim(), profileId);
     if (!order) {
       throw new MarketplaceOrderPaymentError("Order not found", "ORDER_NOT_FOUND");
     }
 
     assertOrderPayable(order);
+
+    const requestedMethod = body?.deliveryMethod ?? body?.delivery_method;
+    if (order.delivery_method == null) {
+      if (String(requestedMethod ?? "pickup") === "pickup") {
+        await pricingService.applyPickupIfNeeded(order.id);
+        order = await loadOwnedOrder(order.id, profileId);
+        if (!order) {
+          throw new MarketplaceOrderPaymentError("Order not found", "ORDER_NOT_FOUND");
+        }
+      }
+    }
+
+    try {
+      await pricingService.assertOrderReadyForPayment(order);
+    } catch (err) {
+      if (err instanceof MarketplaceDeliveryPricingError) {
+        throw new MarketplaceOrderPaymentError(
+          err.message,
+          err.code,
+          err.details,
+        );
+      }
+      throw err;
+    }
 
     const items = await loadOrderItems(order.id);
     validateOrderItemTotals(order, items);
@@ -238,6 +285,25 @@ export class MarketplaceOrderPaymentService {
     const { successUrl, cancelUrl } = resolveMarketplacePaymentUrls(order.id);
     const idempotencyKey = marketplaceOrderPaymentIdempotencyKey(order.id);
 
+    const stripeLineItems = items.map((item) => ({
+      quantity: item.quantity,
+      unitPriceAmount: item.unit_price_amount,
+      displayName: metadataDisplayName(item.metadata),
+    }));
+
+    if (order.delivery_fee_amount > 0) {
+      const methodLabel = order.delivery_method
+        ? deliveryMethodLabel(
+          order.delivery_method as "pickup" | "local_delivery" | "carrier_delivery",
+        )
+        : "Delivery";
+      stripeLineItems.push({
+        quantity: 1,
+        unitPriceAmount: order.delivery_fee_amount,
+        displayName: methodLabel,
+      });
+    }
+
     let session;
     try {
       session = await this.stripeProvider.createCheckoutSession({
@@ -245,11 +311,7 @@ export class MarketplaceOrderPaymentService {
         buyerUserId: order.buyer_user_id,
         customerProfileId: order.customer_profile_id,
         currency: order.currency,
-        lineItems: items.map((item) => ({
-          quantity: item.quantity,
-          unitPriceAmount: item.unit_price_amount,
-          displayName: metadataDisplayName(item.metadata),
-        })),
+        lineItems: stripeLineItems,
         successUrl,
         cancelUrl,
         idempotencyKey,

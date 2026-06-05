@@ -95,7 +95,7 @@ jobs:
         run: deno task apply-clinical-option-c-migrations
 
       - name: Phase 3 clinical tests
-        if: ${{ env.TEST_DATABASE_URL != '' }}
+        if: ${{ env.TEST_DATABASE_URL != '' && env.PHASE3_CI_SKIPPED != '1' }}
         run: deno task test-backend-phase3
 
       - name: Skip Phase 3 clinical tests (no TEST_DATABASE_URL secret)

@@ -108,7 +108,8 @@ function paymentErrorResponse(
       ctx.response.body = { error: err.message, code: err.code };
       return;
     }
-    if (err.code === "ORDER_NOT_PAYABLE" || err.code === "ORDER_AMOUNT_MISMATCH") {
+    if (err.code === "ORDER_NOT_PAYABLE" || err.code === "ORDER_AMOUNT_MISMATCH" ||
+      err.code === "DELIVERY_QUOTE_REQUIRED") {
       ctx.response.status = 409;
       ctx.response.body = {
         error: err.message,

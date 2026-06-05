@@ -55,6 +55,9 @@ export type MarketplaceOrderResponse = {
     updatedAt: string;
     items: MarketplaceOrderItemResponse[];
     itemCount: number;
+    deliveryMethod?: string | null;
+    deliveryFeeAmount?: number;
+    deliveryFeeCurrency?: string | null;
     sellerFulfilments?: BuyerFulfilmentStatusResponse[];
     shipments?: BuyerShipmentStatusResponse[];
     shippingAddress?: ShippingAddressSnapshot;
@@ -107,6 +110,9 @@ type OrderRow = {
   payment_status: string;
   created_at: string;
   updated_at: string;
+  delivery_method: string | null;
+  delivery_fee_amount: number;
+  delivery_fee_currency: string | null;
 };
 
 type OrderItemRow = {
@@ -245,6 +251,13 @@ function toOrderResponse(
       updatedAt: order.updated_at,
       items: mappedItems,
       itemCount,
+      ...(order.delivery_method != null
+        ? { deliveryMethod: order.delivery_method }
+        : {}),
+      deliveryFeeAmount: order.delivery_fee_amount ?? 0,
+      ...(order.delivery_fee_currency
+        ? { deliveryFeeCurrency: order.delivery_fee_currency }
+        : {}),
       ...(extras?.sellerFulfilments?.length
         ? { sellerFulfilments: extras.sellerFulfilments }
         : {}),
@@ -401,7 +414,8 @@ async function loadOrderForProfile(
 ): Promise<MarketplaceOrderResponse | null> {
   const orderResult = await postgresService.query(
     `SELECT id::text, status, currency, subtotal_amount, total_amount,
-            payment_status, created_at::text, updated_at::text
+            payment_status, created_at::text, updated_at::text,
+            delivery_method, delivery_fee_amount, delivery_fee_currency
      FROM marketplace.orders
      WHERE id = $1::uuid AND customer_profile_id = $2::uuid
      LIMIT 1`,
@@ -409,7 +423,22 @@ async function loadOrderForProfile(
   );
   if (!orderResult.rows.length) return null;
 
-  const order = orderResult.rows[0] as OrderRow;
+  const order = orderResult.rows[0] as Record<string, unknown>;
+  const orderRow: OrderRow = {
+    id: String(order.id),
+    status: String(order.status),
+    currency: String(order.currency ?? "EUR"),
+    subtotal_amount: Number(order.subtotal_amount),
+    total_amount: Number(order.total_amount),
+    payment_status: String(order.payment_status),
+    created_at: String(order.created_at),
+    updated_at: String(order.updated_at),
+    delivery_method: order.delivery_method == null ? null : String(order.delivery_method),
+    delivery_fee_amount: Number(order.delivery_fee_amount ?? 0),
+    delivery_fee_currency: order.delivery_fee_currency == null
+      ? null
+      : String(order.delivery_fee_currency),
+  };
   const itemsResult = await postgresService.query(
     `SELECT id::text, listing_id::text, quantity, unit_price_amount,
             line_total_amount, currency, public_availability_snapshot, metadata
@@ -457,7 +486,7 @@ async function loadOrderForProfile(
   shippingAddress = await marketplaceOrderShippingAddressService
     .getShippingAddressForOrder(orderId) ?? undefined;
 
-  return toOrderResponse(order, items, {
+  return toOrderResponse(orderRow, items, {
     sellerFulfilments,
     shipments,
     shippingAddress,

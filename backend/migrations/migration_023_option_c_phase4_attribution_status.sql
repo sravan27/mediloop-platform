@@ -177,20 +177,50 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_prescriptions_sync_attribution_status ON public.prescriptions;
-CREATE TRIGGER trg_prescriptions_sync_attribution_status
-  BEFORE INSERT OR UPDATE OF professional_tenant_id ON public.prescriptions
-  FOR EACH ROW EXECUTE PROCEDURE public.sync_clinical_attribution_status();
+DO $trg_pr$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'prescriptions'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_trigger WHERE tgname = 'trg_prescriptions_sync_attribution_status'
+  ) THEN
+    CREATE TRIGGER trg_prescriptions_sync_attribution_status
+      BEFORE INSERT OR UPDATE OF professional_tenant_id ON public.prescriptions
+      FOR EACH ROW EXECUTE PROCEDURE public.sync_clinical_attribution_status();
+  END IF;
+END
+$trg_pr$;
 
-DROP TRIGGER IF EXISTS trg_teleconsultations_sync_attribution_status ON public.teleconsultations;
-CREATE TRIGGER trg_teleconsultations_sync_attribution_status
-  BEFORE INSERT OR UPDATE OF professional_tenant_id ON public.teleconsultations
-  FOR EACH ROW EXECUTE PROCEDURE public.sync_clinical_attribution_status();
+DO $trg_tc$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'teleconsultations'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_trigger WHERE tgname = 'trg_teleconsultations_sync_attribution_status'
+  ) THEN
+    CREATE TRIGGER trg_teleconsultations_sync_attribution_status
+      BEFORE INSERT OR UPDATE OF professional_tenant_id ON public.teleconsultations
+      FOR EACH ROW EXECUTE PROCEDURE public.sync_clinical_attribution_status();
+  END IF;
+END
+$trg_tc$;
 
-DROP TRIGGER IF EXISTS trg_dpc_sync_attribution_status ON public.doctor_patient_connections;
-CREATE TRIGGER trg_dpc_sync_attribution_status
-  BEFORE INSERT OR UPDATE OF professional_tenant_id ON public.doctor_patient_connections
-  FOR EACH ROW EXECUTE PROCEDURE public.sync_clinical_attribution_status();
+DO $trg_dpc$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'doctor_patient_connections'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_trigger WHERE tgname = 'trg_dpc_sync_attribution_status'
+  ) THEN
+    CREATE TRIGGER trg_dpc_sync_attribution_status
+      BEFORE INSERT OR UPDATE OF professional_tenant_id ON public.doctor_patient_connections
+      FOR EACH ROW EXECUTE PROCEDURE public.sync_clinical_attribution_status();
+  END IF;
+END
+$trg_dpc$;
 
 COMMENT ON FUNCTION public.sync_clinical_attribution_status IS
   'Phase 4: when professional_tenant_id is set, force attribution_status = attributed.';

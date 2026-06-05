@@ -1,5 +1,7 @@
 import { Context, Next } from "oak";
 import { enhancedJwtService } from "../services/enhancedJwtService.ts";
+import { isMarketplaceSupplierApiKeyFormat } from "../../marketplace/utils/marketplaceSupplierApiKeyCrypto.ts";
+import { isSupplierApiKeyFormat } from "../../supplier/utils/supplierApiKeyCrypto.ts";
 
 // Public routes that don't require authentication
 const PUBLIC_ROUTES = [
@@ -96,7 +98,15 @@ export const authMiddleware = async (ctx: Context, next: Next) => {
     return;
   }
 
-  const token = authHeader.substring(7); // Remove "Bearer " prefix
+  const token = authHeader.substring(7).trim(); // Remove "Bearer " prefix
+
+  // Machine credentials — route handlers verify hash + scopes (PR-18 / legacy supplier import).
+  if (
+    isMarketplaceSupplierApiKeyFormat(token) || isSupplierApiKeyFormat(token)
+  ) {
+    await next();
+    return;
+  }
 
   try {
     // Get client IP for security logging

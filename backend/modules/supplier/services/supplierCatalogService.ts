@@ -94,13 +94,11 @@ export class SupplierCatalogService {
       supplierMarketplaceStockSyncService,
   ) {}
 
-  private async assertActiveSupplier(
-    actor: SupplierActor,
-    capability: "supplier.catalog.read" | "supplier.catalog.manage",
+  private async assertActiveSupplierTenantOnly(
+    supplierTenantId: string,
   ): Promise<void> {
-    requireSupplierCapability(actor, capability);
     const profile = await this.supplierTenantRepo.findByTenantId(
-      actor.supplierTenantId,
+      supplierTenantId,
     );
     if (!profile) {
       throw PrescriptionServiceError.notFound(
@@ -115,6 +113,58 @@ export class SupplierCatalogService {
         { status: profile.status },
       );
     }
+  }
+
+  private async assertActiveSupplier(
+    actor: SupplierActor,
+    capability: "supplier.catalog.read" | "supplier.catalog.manage",
+  ): Promise<void> {
+    requireSupplierCapability(actor, capability);
+    await this.assertActiveSupplierTenantOnly(actor.supplierTenantId);
+  }
+
+  /** PR-18 — Machine API key catalog read (scope validated at route layer). */
+  async listProductsForApiKey(
+    supplierTenantId: string,
+    query: {
+      status?: string | null;
+      availabilityStatus?: string | null;
+      limit?: number | string | null;
+      offset?: number | string | null;
+    } = {},
+  ): Promise<{ items: SanitizedB2bSupplierProduct[] }> {
+    await this.assertActiveSupplierTenantOnly(supplierTenantId);
+    const status = query.status?.trim()
+      ? parseProductStatus(query.status)
+      : null;
+    const availabilityStatus = query.availabilityStatus?.trim()
+      ? parseAvailabilityStatus(query.availabilityStatus)
+      : null;
+    const limit = query.limit != null ? Number(query.limit) : 100;
+    const offset = query.offset != null ? Number(query.offset) : 0;
+    const rows = await this.productRepo.listForSupplier(
+      supplierTenantId,
+      { status, availabilityStatus, limit, offset },
+    );
+    return { items: rows.map(toSanitizedProduct) };
+  }
+
+  /** PR-18 — Machine API key catalog write (scope validated at route layer). */
+  async updateProductForApiKey(
+    supplierTenantId: string,
+    productIdRaw: string,
+    body: UpdateB2bProductBody,
+  ): Promise<SanitizedB2bSupplierProduct> {
+    await this.assertActiveSupplierTenantOnly(supplierTenantId);
+    const actor: SupplierActor = {
+      userId: "system:marketplace_supplier_api_key",
+      role: "supplier_api_key",
+      supplierTenantId,
+      membershipId: "system",
+    };
+    return await this.updateProductForActor(actor, productIdRaw, body, {
+      skipCapabilityCheck: true,
+    });
   }
 
   private validateCreateBody(body: CreateB2bProductBody) {
@@ -305,7 +355,14 @@ export class SupplierCatalogService {
     productIdRaw: string,
     body: UpdateB2bProductBody,
   ): Promise<SanitizedB2bSupplierProduct> {
-    await this.assertActiveSupplier(actor, "supplier.catalog.manage");
+    return await this.updateProductForActor(actor, productIdRaw, body);
+  }
+
+  private async updateProductCore(
+    actor: SupplierActor,
+    productIdRaw: string,
+    body: UpdateB2bProductBody,
+  ): Promise<SanitizedB2bSupplierProduct> {
     const productId = parseUuid(
       productIdRaw,
       "invalid_product_id",
@@ -471,6 +528,20 @@ export class SupplierCatalogService {
 
       return toSanitizedProduct(updated);
     });
+  }
+
+  private async updateProductForActor(
+    actor: SupplierActor,
+    productIdRaw: string,
+    body: UpdateB2bProductBody,
+    options?: { skipCapabilityCheck?: boolean },
+  ): Promise<SanitizedB2bSupplierProduct> {
+    if (!options?.skipCapabilityCheck) {
+      await this.assertActiveSupplier(actor, "supplier.catalog.manage");
+    } else {
+      await this.assertActiveSupplierTenantOnly(actor.supplierTenantId);
+    }
+    return await this.updateProductCore(actor, productIdRaw, body);
   }
 
   async activateProduct(

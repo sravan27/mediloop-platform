@@ -56,6 +56,9 @@ import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/admin
 import { marketplaceSavedProductRoutes } from "./modules/marketplace/routes/marketplaceSavedProducts.ts";
 import { marketplaceBuyAgainRoutes } from "./modules/marketplace/routes/marketplaceBuyAgain.ts";
 import { marketplaceSellerAnalyticsRoutes } from "./modules/marketplace/routes/marketplaceSellerAnalytics.ts";
+import { marketplaceSellerApiKeyRoutes } from "./modules/marketplace/routes/marketplaceSellerApiKeys.ts";
+import { marketplaceSellerWebhookRoutes } from "./modules/marketplace/routes/marketplaceSellerWebhooks.ts";
+import { supplierV1ApiRoutes } from "./modules/marketplace/routes/supplierV1Api.ts";
 import { marketplaceStripeWebhookRoutes } from "./modules/marketplace/routes/marketplaceStripeWebhook.ts";
 import { _setMarketplaceStripeCheckoutClientForTests } from "./modules/marketplace/services/marketplaceOrderPaymentService.ts";
 import { publicPharmacyMarketplaceListingsRoutes } from "./modules/prescriptions/routes/publicPharmacyMarketplaceListings.ts";
@@ -214,6 +217,12 @@ app.use(marketplaceSellerReturnRequestRoutes.allowedMethods());
 
 app.use(marketplaceSellerAnalyticsRoutes.routes());
 app.use(marketplaceSellerAnalyticsRoutes.allowedMethods());
+app.use(marketplaceSellerApiKeyRoutes.routes());
+app.use(marketplaceSellerApiKeyRoutes.allowedMethods());
+app.use(marketplaceSellerWebhookRoutes.routes());
+app.use(marketplaceSellerWebhookRoutes.allowedMethods());
+app.use(supplierV1ApiRoutes.routes());
+app.use(supplierV1ApiRoutes.allowedMethods());
 
 app.use(marketplaceDeliveryQuoteRoutes.routes());
 app.use(marketplaceDeliveryQuoteRoutes.allowedMethods());

@@ -9,6 +9,7 @@
 
 import type { QueryRunner } from "../../../shared/services/transaction.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { emitSupplierFulfilmentWebhook } from "./marketplaceSupplierWebhookEventBridge.ts";
 
 type OrderItemForFulfilment = {
   id: string;
@@ -80,6 +81,12 @@ export async function ensureSellerFulfilmentsForPaidOrder(
     if (insert.rows.length) {
       fulfilmentId = String((insert.rows[0] as Record<string, unknown>).id);
       createdCount += 1;
+      emitSupplierFulfilmentWebhook("marketplace.fulfilment.created", {
+        fulfilmentId,
+        orderId,
+        sellerTenantId,
+        status: "pending",
+      });
     } else {
       const existing = await runner.query(
         `SELECT id::text AS id

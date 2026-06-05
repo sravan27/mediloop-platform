@@ -18,6 +18,7 @@ import {
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import { ensureSellerFulfilmentsForPaidOrder } from "./marketplaceSellerFulfilmentCreationService.ts";
 import { recordSupplierAnalyticsForPaidOrder } from "./marketplaceSupplierAnalyticsRecorder.ts";
+import { emitSupplierOrderPaidWebhook } from "./marketplaceSupplierWebhookEventBridge.ts";
 
 const PAID_EVENT_TYPES = new Set<string>([
   "checkout.session.completed",
@@ -196,6 +197,13 @@ export class MarketplacePaymentWebhookService {
         String(row.customer_profile_id),
       ).catch((err) => {
         console.error("[marketplacePaymentWebhook] order_paid analytics failed:", err);
+      });
+
+      emitSupplierOrderPaidWebhook({
+        orderId: order.id,
+        currency: String(row.currency),
+        totalAmount: Number(row.total_amount),
+        paidAt: String(row.paid_at),
       });
 
       await this.outbox.appendEvent(

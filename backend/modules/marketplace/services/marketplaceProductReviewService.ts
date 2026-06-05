@@ -19,6 +19,7 @@ import {
   isSupplierSellerTenantId,
   recordSupplierAnalyticsEvent,
 } from "./marketplaceSupplierAnalyticsRecorder.ts";
+import { emitSupplierReviewSubmittedWebhook } from "./marketplaceSupplierWebhookEventBridge.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -317,6 +318,14 @@ export class MarketplaceProductReviewService {
     }
 
     if (await isSupplierSellerTenantId(ctx.sellerTenantId)) {
+      emitSupplierReviewSubmittedWebhook({
+        reviewId: review.id,
+        orderId: ctx.orderId,
+        orderItemId: ctx.orderItemId,
+        listingId: ctx.listingId,
+        sellerTenantId: ctx.sellerTenantId,
+        rating,
+      });
       recordSupplierAnalyticsEvent({
         sellerTenantId: ctx.sellerTenantId,
         listingId: ctx.listingId,

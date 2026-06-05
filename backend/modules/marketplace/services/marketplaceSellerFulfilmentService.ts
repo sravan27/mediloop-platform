@@ -9,6 +9,7 @@ import {
   withTransaction,
 } from "../../../shared/services/transaction.ts";
 import { ensureShipmentForReadyFulfilment } from "./marketplaceShipmentCreationService.ts";
+import { emitSupplierFulfilmentWebhook } from "./marketplaceSupplierWebhookEventBridge.ts";
 import type {
   MarketplaceSellerActor,
   SellerFulfilmentItemResponse,
@@ -294,6 +295,21 @@ export class MarketplaceSellerFulfilmentService {
 
       const mapped = mapFulfilmentRow(refreshed.rows[0] as Record<string, unknown>);
       const items = await loadFulfilmentItems(mapped.id, runner);
+      if (targetStatus === "accepted") {
+        emitSupplierFulfilmentWebhook("marketplace.fulfilment.accepted", {
+          fulfilmentId: mapped.id,
+          orderId: mapped.order_id,
+          sellerTenantId: mapped.seller_tenant_id,
+          status: mapped.status,
+        });
+      } else if (targetStatus === "ready_for_pickup") {
+        emitSupplierFulfilmentWebhook("marketplace.fulfilment.ready", {
+          fulfilmentId: mapped.id,
+          orderId: mapped.order_id,
+          sellerTenantId: mapped.seller_tenant_id,
+          status: mapped.status,
+        });
+      }
       return toResponse(mapped, items);
     });
   }

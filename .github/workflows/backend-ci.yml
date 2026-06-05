@@ -95,14 +95,15 @@ jobs:
 
   test-backend-marketplace-integration:
     needs: test-backend
-    # Optional until MARKETPLACE_CI_DATABASE_URL (or reset TEST_DATABASE_URL Neon) has headroom.
+    # Runs only when MARKETPLACE_CI_DATABASE_URL is configured (dedicated Neon branch).
+    # Shared TEST_DATABASE_URL is at Neon 512 MB cap — do not use it for the full suite here.
     continue-on-error: true
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     env:
-      TEST_DATABASE_URL: ${{ secrets.MARKETPLACE_CI_DATABASE_URL || secrets.TEST_DATABASE_URL }}
+      MARKETPLACE_CI_DATABASE_URL: ${{ secrets.MARKETPLACE_CI_DATABASE_URL }}
       SKIP_AUTH_RESEND_ROUTES: "1"
       DISABLE_OUTBOUND_EMAILS: "1"
     steps:
@@ -113,12 +114,17 @@ jobs:
           deno-version: v2.x
 
       - name: Run marketplace integration tests
-        if: ${{ env.TEST_DATABASE_URL != '' }}
+        if: ${{ env.MARKETPLACE_CI_DATABASE_URL != '' }}
+        env:
+          TEST_DATABASE_URL: ${{ secrets.MARKETPLACE_CI_DATABASE_URL }}
         run: deno test --allow-net --allow-env --allow-read --allow-run --unstable-kv ../tests/backend/marketplace/
 
-      - name: Skip marketplace integration tests (no database URL secret)
-        if: ${{ env.TEST_DATABASE_URL == '' }}
-        run: echo "No MARKETPLACE_CI_DATABASE_URL or TEST_DATABASE_URL secret. Skipping marketplace integration tests."
+      - name: Skip marketplace integration tests (MARKETPLACE_CI_DATABASE_URL not configured)
+        if: ${{ env.MARKETPLACE_CI_DATABASE_URL == '' }}
+        run: |
+          echo "Skipping marketplace integration tests."
+          echo "Set repo secret MARKETPLACE_CI_DATABASE_URL to a dedicated Neon branch when ready."
+          echo "Shared TEST_DATABASE_URL is over Neon storage limit for the full marketplace suite."
 
   test-backend-phase3-clinical:
     needs: test-backend

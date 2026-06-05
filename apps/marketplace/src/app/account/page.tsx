@@ -51,9 +51,12 @@ export default async function AccountPage() {
         After checkout you can pay for your order with Stripe from the order detail page.
       </p>
 
-      <div className="mt-6 flex gap-4">
+      <div className="mt-6 flex flex-wrap gap-4">
         <Link href="/products" className="text-sm text-ml-teal-700 hover:underline">
           Browse products
+        </Link>
+        <Link href="/account/returns" className="text-sm text-ml-teal-700 hover:underline">
+          My returns
         </Link>
         <form action="/auth/logout" method="POST" className="inline">
           <input type="hidden" name="returnTo" value="/products" />

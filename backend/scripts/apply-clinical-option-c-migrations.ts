@@ -131,6 +131,39 @@ async function runPsql(filePath: string): Promise<void> {
   }
 }
 
+/** Returns trimmed psql scalar output, or empty string on failure. */
+async function psqlScalar(sql: string): Promise<string> {
+  const output = await new Deno.Command("psql", {
+    args: ["--dbname=" + conn, "-t", "-A", "-c", sql],
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  if (!output.success) return "";
+  return new TextDecoder().decode(output.stdout).trim();
+}
+
+/**
+ * Phase 3 CI baseline: migration 023 attribution sync triggers installed.
+ * When true, re-applying 018–023 is unnecessary and can fail on small Neon branches
+ * (512 MB limit) during DROP/CREATE TRIGGER even when schema is already correct.
+ */
+async function isPhase3BaselineMet(): Promise<boolean> {
+  const count = await psqlScalar(`
+    SELECT COUNT(*)::text
+    FROM pg_trigger t
+    JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND NOT t.tgisinternal
+      AND t.tgname IN (
+        'trg_prescriptions_sync_attribution_status',
+        'trg_teleconsultations_sync_attribution_status',
+        'trg_dpc_sync_attribution_status'
+      )
+  `);
+  return count === "3";
+}
+
 const onlyPhase3 = Deno.env.get("CI_PHASE3_ONLY") === "1";
 const toApply = onlyPhase3 ? [...PHASE3_CLINICAL_MIGRATIONS] : [...MIGRATIONS];
 
@@ -138,10 +171,24 @@ if (onlyPhase3) {
   console.log(
     "CI_PHASE3_ONLY=1 — applying Phase 3 clinical migrations (018–023) only.",
   );
+  if (await isPhase3BaselineMet()) {
+    console.log(
+      "Phase 3 baseline already satisfied (023 attribution triggers present). Skipping 018–023 apply.",
+    );
+    Deno.exit(0);
+  }
 }
 
 for (const name of toApply) {
   const path = join(migrationsDir, name);
+  if (
+    onlyPhase3 &&
+    name === "migration_023_option_c_phase4_attribution_status.sql" &&
+    await isPhase3BaselineMet()
+  ) {
+    console.log(`Skipping ${name} (attribution triggers already present).`);
+    continue;
+  }
   console.log(`Applying ${name}...`);
   await runPsql(path);
 }

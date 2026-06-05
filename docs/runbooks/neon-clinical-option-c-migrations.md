@@ -82,6 +82,8 @@ If **018** itself errors on `doctor_id` during `apply-clinical-option-c-migratio
 1. **Reset** the CI Neon branch (optional): fresh branch if you want a clean 018–023-only `prescriptions` stub.
 2. **Re-run** after pulling migration **018** guards (indexes skipped when `doctor_id` is absent).
 
+If apply fails with **`project size limit (512 MB) has been exceeded`** on migration **023** (`CREATE TRIGGER`), the CI Neon branch is out of disk space. The apply script skips **018–023** when all three `trg_*_sync_attribution_status` triggers already exist; if **023** never completed, reset or upgrade the CI Neon branch, then re-run.
+
 Do **not** run the full `apply-clinical-option-c-migrations` chain (018–083) against CI for Phase 3 — the workflow sets `CI_PHASE3_ONLY=1` for that job only.
 
 ### Where to add `TEST_DATABASE_URL` in GitHub

@@ -23,6 +23,7 @@ import { tokenRotationService } from "./modules/auth/services/tokenRotationServi
 import { lowStockDetectionService } from "./modules/prescriptions/services/lowStockDetectionService.ts";
 import { refillSchedulingReminderSweepService } from "./modules/prescriptions/services/refillSchedulingReminderSweepService.ts";
 import { isRefillReminderSweepEnabled } from "./modules/prescriptions/config/refillReminderSweepConfig.ts";
+import { isMarketplaceSubscriptionSweepEnabled } from "./modules/marketplace/config/marketplaceSubscriptionSweepConfig.ts";
 import webhookRouter from "./modules/payments/routes/webhooks.ts";
 import subscriptionRouter from "./modules/payments/routes/subscriptions.ts";
 import { patientPaymentMethodsRoutes } from "./modules/payments/routes/patientPaymentMethods.ts";
@@ -130,6 +131,7 @@ import { marketplaceProductReviewRoutes } from "./modules/marketplace/routes/mar
 import { publicMarketplaceReviewRoutes } from "./modules/marketplace/routes/publicMarketplaceReviews.ts";
 import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/adminMarketplaceReviews.ts";
 import { marketplaceSavedProductRoutes } from "./modules/marketplace/routes/marketplaceSavedProducts.ts";
+import { marketplaceProductSubscriptionRoutes } from "./modules/marketplace/routes/marketplaceProductSubscriptions.ts";
 import { marketplaceBuyAgainRoutes } from "./modules/marketplace/routes/marketplaceBuyAgain.ts";
 import { marketplaceSellerAnalyticsRoutes } from "./modules/marketplace/routes/marketplaceSellerAnalytics.ts";
 import { marketplaceSellerApiKeyRoutes } from "./modules/marketplace/routes/marketplaceSellerApiKeys.ts";
@@ -332,6 +334,9 @@ app.use(marketplaceProductReviewRoutes.allowedMethods());
 
 app.use(marketplaceSavedProductRoutes.routes());
 app.use(marketplaceSavedProductRoutes.allowedMethods());
+
+app.use(marketplaceProductSubscriptionRoutes.routes());
+app.use(marketplaceProductSubscriptionRoutes.allowedMethods());
 
 app.use(marketplaceBuyAgainRoutes.routes());
 app.use(marketplaceBuyAgainRoutes.allowedMethods());
@@ -654,6 +659,30 @@ if (Deno.env.get("RECONCILIATION_SNAPSHOT_DISABLED") !== "1") {
       console.error("[Reconciliation] Snapshot failed:", err);
     }
   });
+}
+
+if (isMarketplaceSubscriptionSweepEnabled()) {
+  console.log(
+    "[MarketplaceSubscriptions] Starting due subscription sweep (every 15 minutes)",
+  );
+  const { marketplaceProductSubscriptionService } = await import(
+    "./modules/marketplace/services/marketplaceProductSubscriptionService.ts"
+  );
+  Deno.cron("Marketplace Subscription Sweep", "*/15 * * * *", async () => {
+    try {
+      const result = await marketplaceProductSubscriptionService()
+        .processDueSubscriptions(25);
+      if (result.processed > 0 || result.errors > 0) {
+        console.info("[MarketplaceSubscriptions] Due sweep complete", result);
+      }
+    } catch (err) {
+      console.error("[MarketplaceSubscriptions] Due sweep failed:", err);
+    }
+  });
+} else {
+  console.log(
+    "[MarketplaceSubscriptions] Due subscription sweep disabled (MARKETPLACE_SUBSCRIPTION_SWEEP_DISABLED=1, test/preview env, or DENO_ENV=test)",
+  );
 }
 
 // ---------------------------------------------------------------------------

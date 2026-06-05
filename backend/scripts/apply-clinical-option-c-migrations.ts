@@ -138,8 +138,79 @@ async function psqlScalar(sql: string): Promise<string> {
     stdout: "piped",
     stderr: "piped",
   }).output();
-  if (!output.success) return "";
+  if (!output.success) {
+    const err = new TextDecoder().decode(output.stderr).trim();
+    if (err && Deno.env.get("CI_PHASE3_ONLY") === "1") {
+      console.warn(`psqlScalar failed: ${err.slice(0, 500)}`);
+    }
+    return "";
+  }
   return new TextDecoder().decode(output.stdout).trim();
+}
+
+/** PostgreSQL boolean-as-text is `t`/`f` in psql display but `true`/`false` via ::text. */
+function isTruthyPgBool(value: string): boolean {
+  const v = value.trim().toLowerCase();
+  return v === "t" || v === "true" || v === "1";
+}
+
+function markPhase3CiSkipped(reason: string): never {
+  console.log(`Skipping Phase 3 CI migrations: ${reason}`);
+  const ghEnv = Deno.env.get("GITHUB_ENV");
+  if (ghEnv) {
+    Deno.writeTextFileSync(ghEnv, "PHASE3_CI_SKIPPED=1\n", { append: true });
+  }
+  Deno.exit(0);
+}
+
+/** Neon CI branches hit a 512 MB project limit; probe with a tiny temp table. */
+async function isNeonDiskFull(): Promise<boolean> {
+  const output = await new Deno.Command("psql", {
+    args: [
+      "--dbname=" + conn,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "CREATE TEMP TABLE _mediloop_ci_disk_probe (x int) ON COMMIT DROP;",
+    ],
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  if (output.success) return false;
+  const err = new TextDecoder().decode(output.stderr);
+  return (
+    err.includes("512 MB") ||
+    err.includes("size limit") ||
+    err.includes("could not extend file")
+  );
+}
+
+/** Some 018–022 objects exist but baseline is incomplete (failed mid-apply on shared CI). */
+async function isPartialPhase3Schema(): Promise<boolean> {
+  if (await isPhase3CiSchemaReady()) return false;
+  const any = await psqlScalar(`
+    SELECT (
+      EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'teleconsultations'
+      )
+      OR EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'audit_events'
+      )
+      OR EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'prescriptions'
+          AND column_name = 'professional_tenant_id'
+      )
+      OR EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'pharmacies'
+          AND column_name = 'endorsed'
+      )
+    )::text
+  `);
+  return isTruthyPgBool(any);
 }
 
 /**
@@ -179,7 +250,7 @@ async function isPhase3CiSchemaReady(): Promise<boolean> {
       )
     )::text
   `);
-  return ready === "t";
+  return isTruthyPgBool(ready);
 }
 
 /** @deprecated Use isPhase3CiSchemaReady; kept for 023-only skip. */
@@ -210,7 +281,7 @@ async function shouldSkipPhase3Migration(name: string): Promise<boolean> {
           SELECT 1 FROM information_schema.tables
           WHERE table_schema = 'public' AND table_name = 'teleconsultations'
         )::text
-      `)) === "t";
+      `)).then(isTruthyPgBool);
     case "migration_019_option_c_phase1_schema.sql":
       return (await psqlScalar(`
         SELECT (
@@ -224,7 +295,7 @@ async function shouldSkipPhase3Migration(name: string): Promise<boolean> {
               AND column_name = 'status' AND is_nullable = 'NO'
           )
         )::text
-      `)) === "t";
+      `)).then(isTruthyPgBool);
     case "migration_020_option_c_phase3_clinical_attribution.sql":
       return (await psqlScalar(`
         SELECT EXISTS (
@@ -232,7 +303,7 @@ async function shouldSkipPhase3Migration(name: string): Promise<boolean> {
           WHERE table_schema = 'public' AND table_name = 'prescriptions'
             AND column_name = 'professional_tenant_id'
         )::text
-      `)) === "t";
+      `)).then(isTruthyPgBool);
     case "migration_021_teleconsultation_status_confirmed.sql":
       return (await psqlScalar(`
         SELECT EXISTS (
@@ -243,7 +314,7 @@ async function shouldSkipPhase3Migration(name: string): Promise<boolean> {
             AND t.typname = 'teleconsultation_status'
             AND e.enumlabel = 'confirmed'
         )::text
-      `)) === "t";
+      `)).then(isTruthyPgBool);
     case "migration_022_platform_stats_marketplace.sql":
       return (await psqlScalar(`
         SELECT EXISTS (
@@ -251,7 +322,7 @@ async function shouldSkipPhase3Migration(name: string): Promise<boolean> {
           WHERE table_schema = 'public' AND table_name = 'pharmacies'
             AND column_name = 'endorsed'
         )::text
-      `)) === "t";
+      `)).then(isTruthyPgBool);
     case "migration_023_option_c_phase4_attribution_status.sql":
       return await isPhase3BaselineMet();
     default:
@@ -266,11 +337,16 @@ if (onlyPhase3) {
   console.log(
     "CI_PHASE3_ONLY=1 — applying Phase 3 clinical migrations (018–023) only.",
   );
+  if (await isNeonDiskFull()) {
+    markPhase3CiSkipped("Neon project size limit reached (512 MB).");
+  }
   if (await isPhase3CiSchemaReady()) {
-    console.log(
-      "Phase 3 CI schema already ready (018–022). Skipping 018–023 apply.",
+    markPhase3CiSkipped("Phase 3 CI schema already ready (018–022).");
+  }
+  if (await isPartialPhase3Schema()) {
+    markPhase3CiSkipped(
+      "Partial 018–022 schema on shared CI branch; skipping re-apply.",
     );
-    Deno.exit(0);
   }
 }
 

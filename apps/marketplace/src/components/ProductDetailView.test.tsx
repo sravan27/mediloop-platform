@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { normalizeBrowseProduct } from "@mediloop/public-marketplace-catalog";
 import { MarketplaceCartProvider } from "@/context/MarketplaceCartContext";
+import { MarketplaceCartDrawerProvider } from "@/context/MarketplaceCartDrawerContext";
 import { MarketplaceSavedProductsProvider } from "@/context/MarketplaceSavedProductsContext";
 import { ProductDetailView } from "./ProductDetailView";
 
@@ -35,9 +36,11 @@ describe("ProductDetailView", () => {
   it("renders real product detail content", () => {
     render(
       <MarketplaceCartProvider>
-        <MarketplaceSavedProductsProvider>
-          <ProductDetailView product={product} siblingProducts={[product]} />
-        </MarketplaceSavedProductsProvider>
+        <MarketplaceCartDrawerProvider>
+          <MarketplaceSavedProductsProvider>
+            <ProductDetailView product={product} siblingProducts={[product]} />
+          </MarketplaceSavedProductsProvider>
+        </MarketplaceCartDrawerProvider>
       </MarketplaceCartProvider>,
     );
     expect(screen.getByTestId("marketplace-product-detail")).toBeTruthy();

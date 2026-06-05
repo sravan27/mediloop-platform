@@ -24,6 +24,7 @@ import {
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
 import { MarketplaceListingReviewsSection } from "@/components/MarketplaceListingReviewsSection";
 import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
+import { useMarketplaceCartDrawer } from "@/context/MarketplaceCartDrawerContext";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 
 type ProductDetailViewProps = {
@@ -33,6 +34,7 @@ type ProductDetailViewProps = {
 
 export function ProductDetailView({ product, siblingProducts }: ProductDetailViewProps) {
   const { addItem } = useMarketplaceCart();
+  const { openCart } = useMarketplaceCartDrawer();
   const [quantity, setQuantity] = useState(1);
   const compliance = getCatalogComplianceState(product);
 
@@ -197,8 +199,8 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
                 >
                   Add to cart
                 </Button>
-                <Button variant="link" asChild className="w-full">
-                  <Link href="/cart">View cart</Link>
+                <Button variant="link" type="button" className="w-full" onClick={openCart}>
+                  View cart
                 </Button>
               </div>
             ) : (

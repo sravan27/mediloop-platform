@@ -1,6 +1,8 @@
 /* @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { MarketplaceCartProvider } from "@/context/MarketplaceCartContext";
+import { MarketplaceCartDrawerProvider } from "@/context/MarketplaceCartDrawerContext";
 import { MarketplaceWriteReviewForm } from "./MarketplaceWriteReviewForm";
 import { MarketplaceBuyAgainButton } from "./MarketplaceBuyAgainButton";
 import { MarketplaceCartCheckoutButton } from "./MarketplaceCartCheckoutButton";
@@ -11,6 +13,16 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Marketplace UI harmonization", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        status: 401,
+        json: async () => ({}),
+      }),
+    );
+  });
+
   it("renders write review form with shared submit button", () => {
     render(
       <MarketplaceWriteReviewForm
@@ -25,7 +37,13 @@ describe("Marketplace UI harmonization", () => {
   });
 
   it("renders buy again with outline button", () => {
-    render(<MarketplaceBuyAgainButton orderId="order-1" />);
+    render(
+      <MarketplaceCartProvider>
+        <MarketplaceCartDrawerProvider>
+          <MarketplaceBuyAgainButton orderId="order-1" />
+        </MarketplaceCartDrawerProvider>
+      </MarketplaceCartProvider>,
+    );
     expect(screen.getByTestId("marketplace-buy-again")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Buy again" })).toBeTruthy();
   });

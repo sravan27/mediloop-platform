@@ -77,3 +77,23 @@ export {
   PublicMarketingFooter,
   type PublicMarketingFooterProps,
 } from "./components/public-marketing-footer";
+
+export {
+  CART_PLACEHOLDER_IMAGE,
+  type ShoppingCartLine,
+} from "./cart/types";
+export {
+  formatEuroPrice,
+  getShoppingCartCount,
+  getShoppingCartTotal,
+  toShoppingCartLine,
+} from "./cart/utils";
+export { CartLineItem, type CartLineItemProps } from "./components/cart/cart-line-item";
+export {
+  ShoppingCartFooter,
+  type ShoppingCartFooterProps,
+} from "./components/cart/shopping-cart-footer";
+export {
+  ShoppingCartPreview,
+  type ShoppingCartPreviewProps,
+} from "./components/cart/shopping-cart-preview";

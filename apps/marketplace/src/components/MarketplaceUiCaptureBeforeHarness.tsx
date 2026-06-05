@@ -79,19 +79,27 @@ export function MarketplaceUiCaptureBeforeHarness() {
         </section>
       </Frame>
 
-      <Frame id="capture-cart" title="Cart (before)">
-        <h1 className="text-3xl font-semibold text-gray-900">Cart</h1>
-        <ul className="mt-8 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
-          <li className="flex flex-wrap items-center gap-4 p-4">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium text-gray-900">Vitamin C 1000mg</p>
-              <p className="mt-1 text-sm text-gray-700">€9.99 each</p>
-            </div>
-            <button type="button" className="rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white">
+      <Frame id="capture-cart" title="Cart — header drawer (before)">
+        <header className="border-b border-gray-200 bg-white">
+          <div className="flex items-center justify-between px-4 py-3 text-sm">
+            <span className="font-medium text-ml-teal-600">Mediloop Marketplace</span>
+            <nav className="flex items-center gap-3 text-gray-600">
+              <span>Products</span>
+              <span>Categories</span>
+              <span className="rounded border px-2 py-1">Cart</span>
+            </nav>
+          </div>
+        </header>
+        <div className="relative min-h-[280px] bg-gray-50 p-6 text-sm text-gray-500">
+          Catalog page
+          <aside className="absolute bottom-4 right-4 top-4 w-72 rounded-lg border border-gray-200 bg-white p-4 shadow-xl">
+            <p className="font-medium text-gray-900">Cart page (full route)</p>
+            <p className="mt-3 text-sm text-gray-700">Vitamin C 1000mg · €9.99</p>
+            <button type="button" className="mt-4 rounded-lg bg-ml-teal-600 px-4 py-2 text-sm text-white">
               Proceed to checkout
             </button>
-          </li>
-        </ul>
+          </aside>
+        </div>
       </Frame>
 
       <Frame id="capture-order-buy-again" title="Order detail — Buy again (before)">

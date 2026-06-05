@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import {
   Alert,
   AlertDescription,
   Button,
 } from "@mediloop/ui";
+import { useMarketplaceCartDrawer } from "@/context/MarketplaceCartDrawerContext";
 
 type Warning = {
   code: string;
@@ -21,6 +21,7 @@ type Props = {
 };
 
 export function MarketplaceBuyAgainButton({ orderId }: Props) {
+  const { openCart } = useMarketplaceCartDrawer();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<Warning[]>([]);
@@ -83,8 +84,8 @@ export function MarketplaceBuyAgainButton({ orderId }: Props) {
         </Alert>
       ) : null}
       {addedCount > 0 ? (
-        <Button variant="link" asChild className="h-auto p-0">
-          <Link href="/cart">View cart</Link>
+        <Button variant="link" type="button" className="h-auto p-0" onClick={openCart}>
+          View cart
         </Button>
       ) : null}
     </div>

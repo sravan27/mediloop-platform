@@ -34,9 +34,11 @@ export function MarketplaceCartCheckoutButton() {
   }
 
   return (
-    <div>
+    <div className="w-full">
       <Button
         type="button"
+        className="w-full"
+        size="lg"
         onClick={handleCheckout}
         disabled={loading}
         data-testid="marketplace-cart-checkout-button"

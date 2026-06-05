@@ -3,6 +3,7 @@ import "./globals.css";
 import { MarketplaceSiteFooter } from "@/components/MarketplaceSiteFooter";
 import { MarketplaceSiteHeader } from "@/components/MarketplaceSiteHeader";
 import { MarketplaceCartProvider } from "@/context/MarketplaceCartContext";
+import { MarketplaceCartDrawerProvider } from "@/context/MarketplaceCartDrawerContext";
 import { MarketplaceSavedProductsProvider } from "@/context/MarketplaceSavedProductsContext";
 import { getMarketplaceSiteUrl } from "@/lib/publicAppUrls";
 
@@ -43,9 +44,11 @@ export default function RootLayout({
       <body>
         <MarketplaceCartProvider>
           <MarketplaceSavedProductsProvider>
-            <MarketplaceSiteHeader />
-            {children}
-            <MarketplaceSiteFooter />
+            <MarketplaceCartDrawerProvider>
+              <MarketplaceSiteHeader />
+              {children}
+              <MarketplaceSiteFooter />
+            </MarketplaceCartDrawerProvider>
           </MarketplaceSavedProductsProvider>
         </MarketplaceCartProvider>
       </body>

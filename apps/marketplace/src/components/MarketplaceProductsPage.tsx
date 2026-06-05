@@ -55,7 +55,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { MarketplaceCatalogProductCard } from "@/components/MarketplaceCatalogProductCard";
 import { MarketplaceSponsoredCarousel } from "@/components/MarketplaceSponsoredCarousel";
 import {
+  applySearchBoostOrdering,
   fetchAdPlacements,
+  sponsoredLabelForCatalogProduct,
   type PublicAdPlacementItem,
   type SponsoredLabel,
 } from "@/lib/marketplaceAds";
@@ -360,13 +362,15 @@ export function MarketplaceProductsPage({
 
   const hasActiveFilters = selectedCategory || selectedSubcategory || selectedType || searchTerm;
 
-  const boostedProducts = useMemo(() => {
-    if (!searchTerm || sponsoredSearch.length === 0) return filteredAndSortedProducts;
-    const boostedIds = new Set(sponsoredSearch.map((item) => item.listingId));
-    const boosted = filteredAndSortedProducts.filter((product) => boostedIds.has(product.id));
-    const rest = filteredAndSortedProducts.filter((product) => !boostedIds.has(product.id));
-    return [...boosted, ...rest];
-  }, [filteredAndSortedProducts, searchTerm, sponsoredSearch]);
+  const boostedProducts = useMemo(
+    () =>
+      applySearchBoostOrdering(
+        filteredAndSortedProducts,
+        sponsoredSearch.map((item) => item.listingId),
+        searchTerm,
+      ),
+    [filteredAndSortedProducts, searchTerm, sponsoredSearch],
+  );
 
   const { pageItems: paginatedProducts, totalPages } = paginateCatalogProducts(
     boostedProducts,
@@ -901,7 +905,10 @@ export function MarketplaceProductsPage({
                   key={product.id}
                   product={product}
                   viewMode={viewMode}
-                  sponsoredLabel={sponsoredLabelsByListingId.get(product.id)}
+                  sponsoredLabel={sponsoredLabelForCatalogProduct(
+                    product.id,
+                    sponsoredLabelsByListingId,
+                  )}
                   onNavigate={() => handleProductClick(product.id)}
                 />
               ))}

@@ -50,6 +50,28 @@ export async function recordAdImpression(
   }
 }
 
+/** Reorder public catalog results only — never inject listings missing from the catalog. */
+export function applySearchBoostOrdering<T extends { id: string }>(
+  catalogProducts: readonly T[],
+  sponsoredListingIds: readonly string[],
+  searchTerm: string,
+): T[] {
+  const term = searchTerm.trim();
+  if (!term || sponsoredListingIds.length === 0) return [...catalogProducts];
+
+  const boostedIds = new Set(sponsoredListingIds);
+  const boosted = catalogProducts.filter((product) => boostedIds.has(product.id));
+  const rest = catalogProducts.filter((product) => !boostedIds.has(product.id));
+  return [...boosted, ...rest];
+}
+
+export function sponsoredLabelForCatalogProduct(
+  productId: string,
+  labelsByListingId: ReadonlyMap<string, SponsoredLabel>,
+): SponsoredLabel | undefined {
+  return labelsByListingId.get(productId);
+}
+
 export async function recordAdClick(
   apiBase: string,
   body: { campaignId: string; listingId: string },

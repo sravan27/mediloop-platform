@@ -15,6 +15,10 @@ import {
   type ReviewStatus,
   type ReviewVoteType,
 } from "../types/productReview.ts";
+import {
+  isSupplierSellerTenantId,
+  recordSupplierAnalyticsEvent,
+} from "./marketplaceSupplierAnalyticsRecorder.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -311,6 +315,19 @@ export class MarketplaceProductReviewService {
     if (!review) {
       throw new MarketplaceProductReviewError("Review could not be loaded.", "INTERNAL");
     }
+
+    if (await isSupplierSellerTenantId(ctx.sellerTenantId)) {
+      recordSupplierAnalyticsEvent({
+        sellerTenantId: ctx.sellerTenantId,
+        listingId: ctx.listingId,
+        eventType: "review_submitted",
+        customerProfileId: ctx.profileId,
+        orderId: ctx.orderId,
+        orderItemId: ctx.orderItemId,
+        metadata: { rating },
+      });
+    }
+
     return { review: toBuyerResponse(review) };
   }
 

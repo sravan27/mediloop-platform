@@ -9,6 +9,7 @@ import {
   getCustomerProfile,
 } from "./marketplaceCustomerProfileService.ts";
 import { resolvePublicListingById } from "./marketplacePublicListingResolver.ts";
+import { recordSupplierAnalyticsFromSnapshot } from "./marketplaceSupplierAnalyticsRecorder.ts";
 import {
   DEFAULT_FAVORITES_LIST_NAME,
   type ListingSaveStateResponse,
@@ -442,6 +443,11 @@ export class MarketplaceSavedProductService {
       `UPDATE marketplace.saved_product_lists SET updated_at = now() WHERE id = $1::uuid`,
       [id],
     );
+
+    const profileId = await getProfileIdForUser(userId);
+    recordSupplierAnalyticsFromSnapshot(snapshot, "product_saved", {
+      customerProfileId: profileId,
+    });
 
     return {
       item: mapItemRow(inserted.rows[0] as Record<string, unknown>),

@@ -27,6 +27,7 @@ import {
 } from "../types/shipment.ts";
 import { marketplaceShipmentService } from "./marketplaceShipmentService.ts";
 import { marketplaceOrderShippingAddressService } from "./marketplaceOrderShippingAddressService.ts";
+import { recordSupplierAnalyticsCheckoutStarted } from "./marketplaceSupplierAnalyticsRecorder.ts";
 import type { ShippingAddressSnapshot } from "../types/shipment.ts";
 
 export type MarketplaceOrderItemResponse = {
@@ -521,6 +522,11 @@ export class MarketplaceCheckoutService {
         "ORDER_LOAD_FAILED",
       );
     }
+
+    recordSupplierAnalyticsCheckoutStarted(orderId, profileId).catch((err) => {
+      console.error("[checkout] supplier analytics checkout_started failed:", err);
+    });
+
     return order;
   }
 

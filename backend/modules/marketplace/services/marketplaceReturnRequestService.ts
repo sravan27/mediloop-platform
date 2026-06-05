@@ -25,6 +25,10 @@ import {
   type ReturnRequestResponse,
   type ReturnRequestStatus,
 } from "../types/returnRequest.ts";
+import {
+  isSupplierSellerTenantId,
+  recordSupplierAnalyticsEvent,
+} from "./marketplaceSupplierAnalyticsRecorder.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -378,7 +382,7 @@ export class MarketplaceReturnRequestService {
     const items = parseReturnItemsInput(body.items);
 
     const orderItemsResult = await postgresService.query(
-      `SELECT id::text, seller_tenant_id::text, quantity, metadata
+      `SELECT id::text, listing_id::text, seller_tenant_id::text, quantity, metadata
        FROM marketplace.order_items
        WHERE order_id = $1::uuid`,
       [parsedOrderId],
@@ -500,6 +504,25 @@ export class MarketplaceReturnRequestService {
 
       return responses;
     });
+
+    for (const rr of created) {
+      if (!(await isSupplierSellerTenantId(rr.sellerTenantId))) continue;
+      for (const item of rr.items) {
+        const orderItem = orderItemsById.get(item.orderItemId);
+        const listingId = orderItem
+          ? String((orderItem as Record<string, unknown>).listing_id ?? "")
+          : null;
+        recordSupplierAnalyticsEvent({
+          sellerTenantId: rr.sellerTenantId,
+          listingId: listingId || null,
+          eventType: "return_requested",
+          customerProfileId: profileId,
+          orderId: parsedOrderId,
+          orderItemId: item.orderItemId,
+          metadata: { quantity: item.quantity },
+        });
+      }
+    }
 
     return { returnRequests: created };
   }

@@ -14,6 +14,7 @@ import {
   type ResolvedSupplierMarketplaceAvailability,
   type SupplierCatalogAvailabilityInput,
 } from "./supplierMarketplaceAvailability.ts";
+import { recordSupplierAnalyticsEvent } from "../../marketplace/services/marketplaceSupplierAnalyticsRecorder.ts";
 
 type Querier = Pick<QueryRunner, "query">;
 
@@ -174,6 +175,24 @@ export class SupplierMarketplaceStockSyncService {
         runner,
       );
       lowStockEvents++;
+
+      const listings = await listLinkedPublishedListings(
+        input.catalogItemId,
+        input.supplierTenantId,
+        runner,
+      );
+      for (const listing of listings) {
+        recordSupplierAnalyticsEvent({
+          sellerTenantId: input.supplierTenantId,
+          listingId: listing.listingId,
+          productId: input.catalogItemId,
+          eventType: "low_stock",
+          metadata: {
+            availableQuantity: snapshot.availableQuantity,
+            publicLabel: after.publicLabel,
+          },
+        });
+      }
     }
 
     return {

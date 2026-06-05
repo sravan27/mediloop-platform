@@ -13,6 +13,7 @@ import {
   type CatalogBrowseProduct,
 } from "@mediloop/public-marketplace-catalog";
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
+import { MarketplaceListingReviewsSection } from "@/components/MarketplaceListingReviewsSection";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 
 type ProductDetailViewProps = {
@@ -73,6 +74,11 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
             />
           </div>
         ),
+      },
+      {
+        id: "reviews",
+        label: "Reviews",
+        content: <MarketplaceListingReviewsSection listingId={product.id} />,
       },
       {
         id: "shipping",

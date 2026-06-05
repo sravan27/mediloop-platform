@@ -126,6 +126,9 @@ import { marketplaceSellerReturnRequestRoutes } from "./modules/marketplace/rout
 import { marketplaceDeliveryQuoteRoutes } from "./modules/marketplace/routes/marketplaceDeliveryQuote.ts";
 import { marketplaceSellerDeliveryCapabilitiesRoutes } from "./modules/marketplace/routes/marketplaceSellerDeliveryCapabilities.ts";
 import { adminMarketplaceDeliveryPricingRoutes } from "./modules/marketplace/routes/adminMarketplaceDeliveryPricing.ts";
+import { marketplaceProductReviewRoutes } from "./modules/marketplace/routes/marketplaceProductReview.ts";
+import { publicMarketplaceReviewRoutes } from "./modules/marketplace/routes/publicMarketplaceReviews.ts";
+import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/adminMarketplaceReviews.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -317,6 +320,9 @@ app.use(marketplaceCartRoutes.allowedMethods());
 app.use(marketplaceCheckoutRoutes.routes());
 app.use(marketplaceCheckoutRoutes.allowedMethods());
 
+app.use(marketplaceProductReviewRoutes.routes());
+app.use(marketplaceProductReviewRoutes.allowedMethods());
+
 // Slice 8: in-app password change + account deletion (JWT-protected).
 app.use(accountManagementRoutes.routes());
 app.use(accountManagementRoutes.allowedMethods());
@@ -449,6 +455,8 @@ app.use(pharmacyMarketplaceRoutes.routes());
 app.use(pharmacyMarketplaceRoutes.allowedMethods());
 app.use(publicPharmacyMarketplaceListingsRoutes.routes());
 app.use(publicPharmacyMarketplaceListingsRoutes.allowedMethods());
+app.use(publicMarketplaceReviewRoutes.routes());
+app.use(publicMarketplaceReviewRoutes.allowedMethods());
 console.log(
   "[startup] Pharmacy marketplace routes mounted: /api/pharmacy/marketplace-products, /api/pharmacy/marketplace",
 );
@@ -482,6 +490,8 @@ app.use(marketplaceSellerDeliveryCapabilitiesRoutes.routes());
 app.use(marketplaceSellerDeliveryCapabilitiesRoutes.allowedMethods());
 app.use(adminMarketplaceDeliveryPricingRoutes.routes());
 app.use(adminMarketplaceDeliveryPricingRoutes.allowedMethods());
+app.use(adminMarketplaceReviewRoutes.routes());
+app.use(adminMarketplaceReviewRoutes.allowedMethods());
 app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyShortageNotificationRoutes.routes());

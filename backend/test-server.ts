@@ -50,6 +50,9 @@ import { marketplaceSellerReturnRequestRoutes } from "./modules/marketplace/rout
 import { marketplaceDeliveryQuoteRoutes } from "./modules/marketplace/routes/marketplaceDeliveryQuote.ts";
 import { marketplaceSellerDeliveryCapabilitiesRoutes } from "./modules/marketplace/routes/marketplaceSellerDeliveryCapabilities.ts";
 import { adminMarketplaceDeliveryPricingRoutes } from "./modules/marketplace/routes/adminMarketplaceDeliveryPricing.ts";
+import { marketplaceProductReviewRoutes } from "./modules/marketplace/routes/marketplaceProductReview.ts";
+import { publicMarketplaceReviewRoutes } from "./modules/marketplace/routes/publicMarketplaceReviews.ts";
+import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/adminMarketplaceReviews.ts";
 import { marketplaceStripeWebhookRoutes } from "./modules/marketplace/routes/marketplaceStripeWebhook.ts";
 import { _setMarketplaceStripeCheckoutClientForTests } from "./modules/marketplace/services/marketplaceOrderPaymentService.ts";
 import { publicPharmacyMarketplaceListingsRoutes } from "./modules/prescriptions/routes/publicPharmacyMarketplaceListings.ts";
@@ -185,6 +188,9 @@ app.use(marketplaceCartRoutes.allowedMethods());
 app.use(marketplaceCheckoutRoutes.routes());
 app.use(marketplaceCheckoutRoutes.allowedMethods());
 
+app.use(marketplaceProductReviewRoutes.routes());
+app.use(marketplaceProductReviewRoutes.allowedMethods());
+
 app.use(marketplaceSellerFulfilmentRoutes.routes());
 app.use(marketplaceSellerFulfilmentRoutes.allowedMethods());
 
@@ -206,8 +212,14 @@ app.use(marketplaceSellerDeliveryCapabilitiesRoutes.allowedMethods());
 app.use(adminMarketplaceDeliveryPricingRoutes.routes());
 app.use(adminMarketplaceDeliveryPricingRoutes.allowedMethods());
 
+app.use(adminMarketplaceReviewRoutes.routes());
+app.use(adminMarketplaceReviewRoutes.allowedMethods());
+
 app.use(publicPharmacyMarketplaceListingsRoutes.routes());
 app.use(publicPharmacyMarketplaceListingsRoutes.allowedMethods());
+
+app.use(publicMarketplaceReviewRoutes.routes());
+app.use(publicMarketplaceReviewRoutes.allowedMethods());
 
 app.use(tokenRoutes.routes());
 app.use(tokenRoutes.allowedMethods());

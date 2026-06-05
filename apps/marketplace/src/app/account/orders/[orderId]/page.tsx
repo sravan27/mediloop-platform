@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MarketplaceOrderPayButton } from "@/components/MarketplaceOrderPayButton";
+import { MarketplaceDeliveryQuotePanel } from "@/components/MarketplaceDeliveryQuotePanel";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
 
@@ -36,6 +37,9 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
   const order = data.order as Record<string, unknown>;
   const items = (order.items as Array<Record<string, unknown>>) ?? [];
   const canPay = order.status === "awaiting_payment" && order.paymentStatus === "pending";
+  const shipping = order.shippingAddress && typeof order.shippingAddress === "object"
+    ? order.shippingAddress as Record<string, unknown>
+    : null;
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-10">
@@ -100,8 +104,28 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
       </ul>
 
       <p className="mt-4 text-lg font-semibold text-gray-900">
-        Total: €{((Number(order.totalAmount) ?? 0) / 100).toFixed(2)}
+        Subtotal: €{((Number(order.subtotalAmount) ?? Number(order.totalAmount) ?? 0) / 100).toFixed(2)}
+        {typeof order.deliveryFeeAmount === "number" && order.deliveryFeeAmount > 0 ? (
+          <span className="block text-base font-normal text-gray-600">
+            Delivery: €{(Number(order.deliveryFeeAmount) / 100).toFixed(2)}
+          </span>
+        ) : null}
+        <span className="block">Total: €{((Number(order.totalAmount) ?? 0) / 100).toFixed(2)}</span>
       </p>
+
+      {canPay ? (
+        <MarketplaceDeliveryQuotePanel
+          orderId={orderId}
+          subtotalAmount={Number(order.subtotalAmount ?? order.totalAmount ?? 0)}
+          shippingCountry={shipping ? String(shipping.country) : "LU"}
+          shippingPostalCode={shipping ? String(shipping.postalCode) : ""}
+          shippingCity={shipping ? String(shipping.city) : ""}
+          initialDeliveryMethod={
+            typeof order.deliveryMethod === "string" ? order.deliveryMethod : null
+          }
+          initialDeliveryFeeAmount={Number(order.deliveryFeeAmount ?? 0)}
+        />
+      ) : null}
 
       {canPay ? (
         <div className="mt-6">

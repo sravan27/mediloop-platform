@@ -123,6 +123,9 @@ import { marketplaceSellerFulfilmentRoutes } from "./modules/marketplace/routes/
 import { marketplaceSellerShipmentRoutes } from "./modules/marketplace/routes/marketplaceSellerShipment.ts";
 import { marketplaceReturnRequestRoutes } from "./modules/marketplace/routes/marketplaceReturnRequest.ts";
 import { marketplaceSellerReturnRequestRoutes } from "./modules/marketplace/routes/marketplaceSellerReturnRequest.ts";
+import { marketplaceDeliveryQuoteRoutes } from "./modules/marketplace/routes/marketplaceDeliveryQuote.ts";
+import { marketplaceSellerDeliveryCapabilitiesRoutes } from "./modules/marketplace/routes/marketplaceSellerDeliveryCapabilities.ts";
+import { adminMarketplaceDeliveryPricingRoutes } from "./modules/marketplace/routes/adminMarketplaceDeliveryPricing.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -473,6 +476,12 @@ app.use(marketplaceReturnRequestRoutes.routes());
 app.use(marketplaceReturnRequestRoutes.allowedMethods());
 app.use(marketplaceSellerReturnRequestRoutes.routes());
 app.use(marketplaceSellerReturnRequestRoutes.allowedMethods());
+app.use(marketplaceDeliveryQuoteRoutes.routes());
+app.use(marketplaceDeliveryQuoteRoutes.allowedMethods());
+app.use(marketplaceSellerDeliveryCapabilitiesRoutes.routes());
+app.use(marketplaceSellerDeliveryCapabilitiesRoutes.allowedMethods());
+app.use(adminMarketplaceDeliveryPricingRoutes.routes());
+app.use(adminMarketplaceDeliveryPricingRoutes.allowedMethods());
 app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyShortageNotificationRoutes.routes());

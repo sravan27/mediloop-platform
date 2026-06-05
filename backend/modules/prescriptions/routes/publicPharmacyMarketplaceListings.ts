@@ -15,6 +15,8 @@ import {
 import { SupplierMarketplaceListingRepository } from "../../supplier/repositories/supplierMarketplaceListingRepository.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
 import { MARKETPLACE_ELIGIBILITY_SQL } from "../repositories/marketplaceProductWhereClause.ts";
+import { resolvePublicListingById } from "../../marketplace/services/marketplacePublicListingResolver.ts";
+import { recordSupplierAnalyticsFromSnapshot } from "../../marketplace/services/marketplaceSupplierAnalyticsRecorder.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -87,6 +89,59 @@ function mapSupplierPublicItem(
     supplierTenantId: item.supplierTenantId,
   };
 }
+
+router.get("/api/public/marketplace/listings/:listingId", async (ctx) => {
+  const listingId = ctx.params.listingId?.trim() ?? "";
+  if (!UUID_RE.test(listingId)) {
+    ctx.response.status = 400;
+    ctx.response.type = "json";
+    ctx.response.body = { error: "Invalid listingId" };
+    return;
+  }
+
+  const snapshot = await resolvePublicListingById(listingId);
+  if (!snapshot) {
+    ctx.response.status = 404;
+    ctx.response.type = "json";
+    ctx.response.body = { error: "Listing not found" };
+    return;
+  }
+
+  recordSupplierAnalyticsFromSnapshot(snapshot, "listing_viewed");
+
+  const item = snapshot.sellerType === "supplier"
+    ? {
+      listingId: snapshot.listingId,
+      sellerType: "supplier" as const,
+      publicTitle: snapshot.metadata.publicTitle,
+      publicPrice: snapshot.unitPriceAmount == null
+        ? null
+        : String((snapshot.unitPriceAmount / 100).toFixed(2)),
+      currency: snapshot.currency,
+      imageUrl: snapshot.metadata.imageUrl,
+      categoryLabel: snapshot.metadata.categoryLabel,
+      regulatoryType: "parapharmacy",
+      publicAvailability: snapshot.publicAvailability,
+      supplierTenantId: snapshot.sellerTenantId,
+    }
+    : {
+      listingId: snapshot.listingId,
+      sellerType: "pharmacy" as const,
+      publicTitle: snapshot.metadata.publicTitle,
+      publicPrice: snapshot.unitPriceAmount == null
+        ? null
+        : String((snapshot.unitPriceAmount / 100).toFixed(2)),
+      currency: snapshot.currency,
+      imageUrl: snapshot.metadata.imageUrl,
+      categoryLabel: snapshot.metadata.categoryLabel,
+      regulatoryType: "parapharmacy",
+      pharmacyTenantId: snapshot.sellerTenantId,
+    };
+
+  ctx.response.status = 200;
+  ctx.response.type = "json";
+  ctx.response.body = { item };
+});
 
 router.get("/api/public/marketplace/listings", async (ctx) => {
   const { limit, offset } = parsePagination(ctx);

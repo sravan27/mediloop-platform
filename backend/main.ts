@@ -131,6 +131,7 @@ import { publicMarketplaceReviewRoutes } from "./modules/marketplace/routes/publ
 import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/adminMarketplaceReviews.ts";
 import { marketplaceSavedProductRoutes } from "./modules/marketplace/routes/marketplaceSavedProducts.ts";
 import { marketplaceBuyAgainRoutes } from "./modules/marketplace/routes/marketplaceBuyAgain.ts";
+import { marketplaceSellerAnalyticsRoutes } from "./modules/marketplace/routes/marketplaceSellerAnalytics.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -492,6 +493,9 @@ app.use(marketplaceReturnRequestRoutes.routes());
 app.use(marketplaceReturnRequestRoutes.allowedMethods());
 app.use(marketplaceSellerReturnRequestRoutes.routes());
 app.use(marketplaceSellerReturnRequestRoutes.allowedMethods());
+
+app.use(marketplaceSellerAnalyticsRoutes.routes());
+app.use(marketplaceSellerAnalyticsRoutes.allowedMethods());
 app.use(marketplaceDeliveryQuoteRoutes.routes());
 app.use(marketplaceDeliveryQuoteRoutes.allowedMethods());
 app.use(marketplaceSellerDeliveryCapabilitiesRoutes.routes());

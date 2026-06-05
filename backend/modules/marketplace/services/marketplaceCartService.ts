@@ -8,6 +8,7 @@ import {
   resolvePublicListingById,
   type PublicListingSnapshot,
 } from "./marketplacePublicListingResolver.ts";
+import { recordSupplierAnalyticsFromSnapshot } from "./marketplaceSupplierAnalyticsRecorder.ts";
 
 export const MAX_CART_LINE_QUANTITY = 99;
 export const MAX_MERGE_GUEST_ITEMS = 50;
@@ -341,6 +342,11 @@ export class MarketplaceCartService {
     const cart = await getOrCreateActiveCartRow(profileId);
     await upsertCartLineFromListing(cart.id, snapshot, qty);
     await touchCart(cart.id);
+
+    recordSupplierAnalyticsFromSnapshot(snapshot, "added_to_cart", {
+      customerProfileId: profileId,
+      metadata: { quantity: qty },
+    });
 
     const refreshed = await getOrCreateActiveCartRow(profileId);
     const items = await loadCartItems(refreshed.id);

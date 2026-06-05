@@ -43,9 +43,23 @@ export async function loadPublicProducts(): Promise<LoadPublicProductsResult> {
 export async function loadPublicProductById(
   productId: string,
 ): Promise<{ product: CatalogBrowseProduct; siblings: CatalogBrowseProduct[] } | null> {
-  const { products } = await loadPublicProducts();
+  const { products, apiBase } = await loadPublicProducts();
   const product = findCatalogProductById(products, productId);
   if (!product) return null;
+
+  const listingUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (listingUuid.test(product.id)) {
+    try {
+      await fetch(
+        `${apiBase}/api/public/marketplace/listings/${encodeURIComponent(product.id)}`,
+        { cache: "no-store" },
+      );
+    } catch {
+      // View tracking is best-effort and must not block product pages.
+    }
+  }
+
   return { product, siblings: products };
 }
 

@@ -25,6 +25,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
+import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
 
 const SORT_OPTIONS: CatalogSortOption[] = [
   { value: "newest", label: "Newest First" },
@@ -58,6 +59,11 @@ function MarketplaceProductCard({
       item={presentation}
       viewMode={viewMode}
       onClick={onNavigate}
+      topLeftAction={
+        compliance.canAddToCart ? (
+          <MarketplaceSaveProductButton listingId={product.id} className="relative" />
+        ) : null
+      }
       primaryAction={
         compliance.canAddToCart ? (
           <button

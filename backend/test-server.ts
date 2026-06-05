@@ -53,6 +53,7 @@ import { adminMarketplaceDeliveryPricingRoutes } from "./modules/marketplace/rou
 import { marketplaceProductReviewRoutes } from "./modules/marketplace/routes/marketplaceProductReview.ts";
 import { publicMarketplaceReviewRoutes } from "./modules/marketplace/routes/publicMarketplaceReviews.ts";
 import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/adminMarketplaceReviews.ts";
+import { marketplaceSavedProductRoutes } from "./modules/marketplace/routes/marketplaceSavedProducts.ts";
 import { marketplaceStripeWebhookRoutes } from "./modules/marketplace/routes/marketplaceStripeWebhook.ts";
 import { _setMarketplaceStripeCheckoutClientForTests } from "./modules/marketplace/services/marketplaceOrderPaymentService.ts";
 import { publicPharmacyMarketplaceListingsRoutes } from "./modules/prescriptions/routes/publicPharmacyMarketplaceListings.ts";
@@ -190,6 +191,9 @@ app.use(marketplaceCheckoutRoutes.allowedMethods());
 
 app.use(marketplaceProductReviewRoutes.routes());
 app.use(marketplaceProductReviewRoutes.allowedMethods());
+
+app.use(marketplaceSavedProductRoutes.routes());
+app.use(marketplaceSavedProductRoutes.allowedMethods());
 
 app.use(marketplaceSellerFulfilmentRoutes.routes());
 app.use(marketplaceSellerFulfilmentRoutes.allowedMethods());

@@ -56,6 +56,7 @@ import {
 import { ImageWithFallback } from "@/components/ui/ImageWithFallback";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
+import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
 
 const SORT_OPTIONS: CatalogSortOption[] = [
   { value: "newest", label: "Newest First" },
@@ -199,6 +200,11 @@ function MarketplaceCatalogProductCard({
       renderImage={({ src, alt, className }) => (
         <ImageWithFallback src={src} alt={alt} className={className} />
       )}
+      topLeftAction={
+        compliance.canAddToCart ? (
+          <MarketplaceSaveProductButton listingId={product.id} className="relative" />
+        ) : null
+      }
       primaryAction={
         compliance.canAddToCart ? (
           <Button

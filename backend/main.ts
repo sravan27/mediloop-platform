@@ -129,6 +129,7 @@ import { adminMarketplaceDeliveryPricingRoutes } from "./modules/marketplace/rou
 import { marketplaceProductReviewRoutes } from "./modules/marketplace/routes/marketplaceProductReview.ts";
 import { publicMarketplaceReviewRoutes } from "./modules/marketplace/routes/publicMarketplaceReviews.ts";
 import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/adminMarketplaceReviews.ts";
+import { marketplaceSavedProductRoutes } from "./modules/marketplace/routes/marketplaceSavedProducts.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -322,6 +323,9 @@ app.use(marketplaceCheckoutRoutes.allowedMethods());
 
 app.use(marketplaceProductReviewRoutes.routes());
 app.use(marketplaceProductReviewRoutes.allowedMethods());
+
+app.use(marketplaceSavedProductRoutes.routes());
+app.use(marketplaceSavedProductRoutes.allowedMethods());
 
 // Slice 8: in-app password change + account deletion (JWT-protected).
 app.use(accountManagementRoutes.routes());

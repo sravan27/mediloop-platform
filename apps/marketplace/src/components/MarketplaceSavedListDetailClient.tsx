@@ -1,0 +1,59 @@
+"use client";
+
+import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
+import { useMarketplaceSavedProducts } from "@/context/MarketplaceSavedProductsContext";
+
+type Props = {
+  listId: string;
+  items: Array<Record<string, unknown>>;
+};
+
+export function MarketplaceSavedListDetailClient({ listId, items }: Props) {
+  const { addItem } = useMarketplaceCart();
+  const { removeFromList } = useMarketplaceSavedProducts();
+
+  if (items.length === 0) {
+    return <p className="mt-6 text-sm text-gray-500">This list is empty.</p>;
+  }
+
+  return (
+    <ul className="mt-6 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
+      {items.map((item) => (
+        <li
+          key={String(item.id)}
+          className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:justify-between"
+        >
+          <div>
+            <p className="font-medium text-gray-900">{String(item.displayName)}</p>
+            {item.priceLabel ? (
+              <p className="text-gray-600">{String(item.priceLabel)}</p>
+            ) : null}
+          </div>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              className="text-ml-teal-700 underline"
+              onClick={() =>
+                addItem({
+                  id: String(item.listingId),
+                  listingId: String(item.listingId),
+                  name: String(item.displayName),
+                  price: 0,
+                })
+              }
+            >
+              Add to cart
+            </button>
+            <button
+              type="button"
+              className="text-gray-600 underline"
+              onClick={() => removeFromList(listId, String(item.id))}
+            >
+              Remove
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}

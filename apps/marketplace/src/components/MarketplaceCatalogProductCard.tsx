@@ -10,17 +10,20 @@ import { Button } from "@mediloop/ui";
 import { ImageWithFallback } from "@/components/ui/ImageWithFallback";
 import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
+import type { SponsoredLabel } from "@/lib/marketplaceAds";
 
 type Props = {
   product: CatalogBrowseProduct;
   viewMode: CatalogViewMode;
   onNavigate: () => void;
+  sponsoredLabel?: SponsoredLabel;
 };
 
 export function MarketplaceCatalogProductCard({
   product,
   viewMode,
   onNavigate,
+  sponsoredLabel,
 }: Props) {
   const { addItem } = useMarketplaceCart();
   const compliance = getCatalogComplianceState(product);
@@ -37,6 +40,16 @@ export function MarketplaceCatalogProductCard({
       topLeftAction={
         compliance.canAddToCart ? (
           <MarketplaceSaveProductButton listingId={product.id} className="relative" />
+        ) : null
+      }
+      overlayBadges={
+        sponsoredLabel ? (
+          <span
+            className="absolute left-3 top-3 z-10 rounded-md bg-gray-900/80 px-2 py-0.5 text-xs font-medium text-white"
+            data-testid="marketplace-sponsored-badge"
+          >
+            {sponsoredLabel}
+          </span>
         ) : null
       }
       primaryAction={

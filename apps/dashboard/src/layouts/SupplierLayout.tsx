@@ -5,7 +5,7 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAutoSupplierOperationalWorkspace } from "@/hooks/auth/useAutoSupplierOperationalWorkspace";
 import { useAuth } from "@/hooks/auth/useAuth";
-import { BarChart3, Boxes, KeyRound, LogOut, Package, Store, Wallet } from "lucide-react";
+import { BarChart3, Boxes, KeyRound, LogOut, Megaphone, Package, Store, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarLogout } from "@/components/sidebar/hooks/useSidebarLogout";
 import { useWorkspaceContext } from "@/providers/WorkspaceContextProvider";
@@ -24,6 +24,7 @@ const BASE_NAV = [
   { to: "/supplier/products", label: "Catalog", icon: Boxes },
   { to: "/supplier/marketplace", label: "Marketplace", icon: Store },
   { to: "/supplier/marketplace/analytics", label: "Analytics", icon: BarChart3 },
+  { to: "/supplier/marketplace/advertising", label: "Advertising", icon: Megaphone },
   { to: "/supplier/catalog/import", label: "Import", icon: Boxes },
   { to: "/supplier/settings/api-keys", label: "API keys", icon: KeyRound },
 ] as const;

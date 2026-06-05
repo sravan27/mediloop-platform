@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@mediloop/ui";
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
+import { MarketplaceHomePromotedSection } from "@/components/MarketplaceHomePromotedSection";
 
 export const metadata: Metadata = {
   title: "Public product discovery",
@@ -33,6 +34,7 @@ export default function MarketplaceHomePage() {
           </Button>
         </div>
       </section>
+      <MarketplaceHomePromotedSection />
       <div className="mt-10 max-w-3xl">
         <MarketplaceComplianceNotice />
       </div>

@@ -21,6 +21,7 @@
     "@mediloop/catalog-ui": "file:../../packages/catalog-ui",
     "@mediloop/design-tokens": "file:../../packages/design-tokens",
     "@mediloop/public-app-urls": "file:../../packages/public-app-urls",
+    "@mediloop/ui": "file:../../packages/ui",
     "@neondatabase/serverless": "^1.0.1",
     "@radix-ui/react-accordion": "^1.2.0",
     "@radix-ui/react-alert-dialog": "^1.1.1",

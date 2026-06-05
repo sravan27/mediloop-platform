@@ -1,11 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { ScrollArea } from '@/components/ui/scroll-area';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Button,
+  ShoppingCartFooter,
+  ShoppingCartPreview,
+  getShoppingCartTotal,
+  toShoppingCartLine,
+} from '@mediloop/ui';
 import { useCart } from '@/contexts/CartContext';
-import { Button } from '@/components/ui/button';
-import { ShoppingCart } from 'lucide-react';
-import { CartItem } from './cart/CartItem';
-import CartFooter from './cart/CartFooter';
-import { useNavigate } from 'react-router-dom';
+import { useCurrency } from '@/contexts/CurrencyContext';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '@/hooks/auth/useAuth';
+import { useSupabaseClient } from '@supabase/auth-helpers-react';
+import { toast } from '@/components/ui/use-toast';
+import { PlanCartItem } from '@/types/cart';
 import {
   PharmacyOrderCartSection,
   PharmacyOrderCartFooter,
@@ -14,29 +22,118 @@ import {
 
 const CartPreview = ({ onClose }: { onClose?: () => void }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { formatCurrency } = useCurrency();
+  const { isAuthenticated } = useAuth();
+  const supabase = useSupabaseClient();
+  const { state, updateQuantity, removeFromCart } = useCart();
   const [cartItems, setCartItems] = useState<any[]>([]);
   const { pending: pendingPharmacyOrders, isLoading: pharmacyOrdersLoading } =
     usePendingPharmacyOrders();
 
+  const lines = useMemo(
+    () => cartItems.map((item) => toShoppingCartLine(item)),
+    [cartItems],
+  );
   const hasPharmacyOrders = pendingPharmacyOrders.length > 0;
-  const hasMarketplaceItems = cartItems.length > 0;
+  const hasMarketplaceItems = lines.length > 0;
   const pharmacyOnly = hasPharmacyOrders && !hasMarketplaceItems;
 
-  try {
-    const { state } = useCart();
-
-    useEffect(() => {
-      if (state?.items) {
-        setCartItems(state.items);
-      }
-    }, [state]);
-  } catch {
-    // Outside CartProvider — keep empty marketplace items.
-  }
+  useEffect(() => {
+    if (state?.items) {
+      setCartItems(state.items);
+    }
+  }, [state]);
 
   const handleStartShopping = () => {
     onClose?.();
     navigate('/products');
+  };
+
+  const handleCheckout = async () => {
+    if (!isAuthenticated) {
+      toast({
+        title: "Authentication required",
+        description: "Please login to proceed with checkout",
+        variant: "destructive",
+      });
+      navigate('/login');
+      return;
+    }
+
+    if (state.items.length === 0) {
+      toast({
+        title: "Empty Cart",
+        description: "Please add items to your cart before checkout",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const hasLegacyBoost = state.items.some(
+      (item) => "type" in item && item.type === "boost",
+    );
+    if (hasLegacyBoost) {
+      toast({
+        title: "Boost checkout unavailable",
+        description:
+          "Legacy Supabase boost purchases are deprecated. View the boost catalog under Upgrade → Boosts (activation coming soon).",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const apiItems = state.items.map(item => {
+        if ('type' in item) {
+          if (item.type === 'boost') {
+            throw new Error("Legacy boost cart items are deprecated");
+          } else if (item.type === 'plan') {
+            const planItem = item as PlanCartItem;
+            return {
+              id: planItem.id,
+              name: planItem.name,
+              price: planItem.price,
+              type: 'plan',
+              interval: planItem.interval,
+              features: planItem.features,
+              quantity: 1
+            };
+          }
+        }
+        return item;
+      });
+
+      const { data, error } = await supabase.functions.invoke('create-delivery-payment', {
+        body: {
+          items: apiItems,
+          comment: ''
+        }
+      });
+
+      if (error) throw error;
+
+      if (data?.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error('No checkout URL returned');
+      }
+    } catch (error) {
+      console.error('Error creating checkout session:', error);
+      toast({
+        title: "Checkout Failed",
+        description: "There was a problem initiating checkout. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleContinueShopping = () => {
+    window.dispatchEvent(new CustomEvent('closeCart'));
+    const isProductsListPage = location.pathname === '/products' || location.pathname === '/products/';
+    if (!isProductsListPage) {
+      navigate('/products');
+    }
   };
 
   return (
@@ -47,24 +144,31 @@ const CartPreview = ({ onClose }: { onClose?: () => void }) => {
       />
 
       {hasMarketplaceItems ? (
-        <>
-          <div className="px-4 py-3 border-b">
-            <h2 className="text-lg font-semibold">Marketplace</h2>
-            <p className="text-sm text-muted-foreground">
-              {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'}
-            </p>
-          </div>
-          <ScrollArea className="flex-1 p-4">
-            <div className="space-y-4">
-              {cartItems.map((item) => (
-                <CartItem key={item.id} item={item} />
-              ))}
-            </div>
-          </ScrollArea>
-          <div className="p-4 mt-auto border-t">
-            <CartFooter />
-          </div>
-        </>
+        <ShoppingCartPreview
+          items={lines}
+          onUpdateQuantity={updateQuantity}
+          onRemoveItem={removeFromCart}
+          formatPrice={formatCurrency}
+          sectionTitle="Marketplace"
+          footer={
+            <ShoppingCartFooter
+              totalFormatted={formatCurrency(getShoppingCartTotal(lines))}
+            >
+              <Button type="button" className="w-full" size="lg" onClick={handleCheckout}>
+                Checkout
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                size="lg"
+                onClick={handleContinueShopping}
+              >
+                Continue Shopping
+              </Button>
+            </ShoppingCartFooter>
+          }
+        />
       ) : pharmacyOnly ? (
         !pharmacyOrdersLoading ? (
           <PharmacyOrderCartFooter
@@ -73,14 +177,14 @@ const CartPreview = ({ onClose }: { onClose?: () => void }) => {
           />
         ) : null
       ) : !pharmacyOrdersLoading && !hasPharmacyOrders ? (
-        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
-          <ShoppingCart className="h-12 w-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium mb-2">Your cart is empty</h3>
-          <p className="text-sm text-muted-foreground mb-6">
-            Looks like you haven&apos;t added any marketplace items yet.
-          </p>
-          <Button onClick={handleStartShopping}>Start shopping</Button>
-        </div>
+        <ShoppingCartPreview
+          items={[]}
+          onRemoveItem={() => undefined}
+          emptyTitle="Your cart is empty"
+          emptyDescription="Looks like you haven't added any marketplace items yet."
+          emptyActionLabel="Start shopping"
+          onEmptyAction={handleStartShopping}
+        />
       ) : null}
     </div>
   );

@@ -1,6 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Card,
+  CardContent,
+  Label,
+} from "@mediloop/ui";
 
 type Props = {
   orderId: string;
@@ -67,39 +75,46 @@ export function MarketplaceDeliveryQuotePanel({
   const total = subtotalAmount + feeAmount;
 
   return (
-    <div className="mt-6 rounded-lg border border-gray-200 bg-white p-4 text-sm">
-      <p className="font-medium text-gray-900">Delivery</p>
-      <div className="mt-3 space-y-2">
-        {METHODS.map((m) => (
-          <label key={m.value} className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="delivery-method"
-              value={m.value}
-              checked={method === m.value}
-              onChange={() => {
-                setMethod(m.value);
-                setQuoted(false);
-              }}
-            />
-            {m.label}
-          </label>
-        ))}
-      </div>
-      <button
-        type="button"
-        onClick={requestQuote}
-        disabled={loading}
-        className="mt-4 rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
-      >
-        {loading ? "Calculating…" : "Get delivery quote"}
-      </button>
-      {quoted ? (
-        <p className="mt-3 text-gray-700">
-          Delivery fee: €{(feeAmount / 100).toFixed(2)} · Total: €{(total / 100).toFixed(2)}
-        </p>
-      ) : null}
-      {error ? <p className="mt-2 text-red-600">{error}</p> : null}
-    </div>
+    <Card className="mt-6 text-sm">
+      <CardContent className="pt-6">
+        <p className="font-medium text-gray-900">Delivery</p>
+        <div className="mt-3 space-y-2">
+          {METHODS.map((m) => (
+            <Label key={m.value} className="flex items-center gap-2 font-normal">
+              <input
+                type="radio"
+                name="delivery-method"
+                value={m.value}
+                checked={method === m.value}
+                onChange={() => {
+                  setMethod(m.value);
+                  setQuoted(false);
+                }}
+              />
+              {m.label}
+            </Label>
+          ))}
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-4"
+          onClick={requestQuote}
+          disabled={loading}
+        >
+          {loading ? "Calculating…" : "Get delivery quote"}
+        </Button>
+        {quoted ? (
+          <p className="mt-3 text-gray-700">
+            Delivery fee: €{(feeAmount / 100).toFixed(2)} · Total: €{(total / 100).toFixed(2)}
+          </p>
+        ) : null}
+        {error ? (
+          <Alert variant="error" className="mt-2">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }

@@ -1,70 +1,91 @@
-import React, { useState, useEffect } from "react";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Button,
+  ShoppingCartFooter,
+  ShoppingCartPreview,
+  formatEuroPrice,
+  getShoppingCartTotal,
+  toShoppingCartLine,
+} from "@mediloop/ui";
 import { useCart } from "../CartContext";
-import { Button } from "@/components/ui/button";
-import { ShoppingCart } from "lucide-react";
-import { CartItem } from "./CartItem";
-import CartFooter from "./CartFooter";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 const CartPreview = ({ onClose }: { onClose?: () => void }) => {
   const navigate = useNavigate();
+  const { state, updateQuantity, removeFromCart } = useCart();
   const [cartItems, setCartItems] = useState<unknown[]>([]);
 
-  try {
-    const { state } = useCart();
-    useEffect(() => {
-      if (state?.items) {
-        setCartItems(state.items);
-      }
-    }, [state]);
-  } catch {
-    // Outside CartProvider
-  }
+  const lines = useMemo(
+    () => cartItems.map((item) => toShoppingCartLine(item as never)),
+    [cartItems],
+  );
+
+  useEffect(() => {
+    if (state?.items) {
+      setCartItems(state.items);
+    }
+  }, [state]);
 
   const handleStartShopping = () => {
     onClose?.();
     navigate("/products");
   };
 
-  return (
-    <div className="flex flex-col h-full">
-      <div className="px-4 py-3 border-b">
-        <h2 className="text-lg">Your Cart</h2>
-        <p className="text-sm text-gray-600">
-          {cartItems.length} {cartItems.length === 1 ? "item" : "items"}
-        </p>
-      </div>
+  const handleCheckout = async () => {
+    if (state.items.length === 0) {
+      toast.error("Empty Cart", {
+        description: "Please add items to your cart before checkout",
+      });
+      return;
+    }
+    toast.success("Proceeding to checkout...");
+  };
 
-      {cartItems.length > 0 ? (
-        <>
-          <ScrollArea className="flex-1 p-4">
-            <div className="space-y-4">
-              {cartItems.map((item: { id: string }) => (
-                <CartItem key={item.id} item={item as never} />
-              ))}
-            </div>
-          </ScrollArea>
-          <div className="p-4 mt-auto">
-            <CartFooter />
-          </div>
-        </>
-      ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
-          <ShoppingCart className="h-12 w-12 text-gray-400 mb-4" />
-          <h3 className="text-lg mb-2">Your cart is empty</h3>
-          <p className="text-sm text-gray-600 mb-6">
-            Looks like you haven&apos;t added any items to your cart yet.
-          </p>
-          <Button
-            onClick={handleStartShopping}
-            className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-lg"
+  const handleContinueShopping = () => {
+    onClose?.();
+    window.dispatchEvent(new CustomEvent("closeCart"));
+    const isProductsListPage =
+      window.location.hash.includes("/products") &&
+      !window.location.hash.match(/\/products\/[^/]+/);
+    if (!isProductsListPage) {
+      navigate("/products");
+    }
+  };
+
+  return (
+    <ShoppingCartPreview
+      items={lines}
+      onUpdateQuantity={updateQuantity}
+      onRemoveItem={removeFromCart}
+      formatPrice={formatEuroPrice}
+      onEmptyAction={handleStartShopping}
+      footer={
+        lines.length > 0 ? (
+          <ShoppingCartFooter
+            totalFormatted={formatEuroPrice(getShoppingCartTotal(lines))}
           >
-            Start Shopping
-          </Button>
-        </div>
-      )}
-    </div>
+            <Button
+              type="button"
+              className="w-full bg-teal-600 text-white shadow-lg hover:bg-teal-700"
+              size="lg"
+              onClick={handleCheckout}
+            >
+              Checkout
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              size="lg"
+              onClick={handleContinueShopping}
+            >
+              Continue Shopping
+            </Button>
+          </ShoppingCartFooter>
+        ) : undefined
+      }
+    />
   );
 };
 

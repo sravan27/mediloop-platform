@@ -1,5 +1,5 @@
 /* @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
   CATALOG_COMPLIANCE_FIXTURES,
@@ -8,7 +8,8 @@ import {
   type CatalogProduct,
 } from "@mediloop/public-marketplace-catalog";
 import { MarketplaceCartProvider } from "@/context/MarketplaceCartContext";
-import { ProductsCatalogBrowse } from "./ProductsCatalogBrowse";
+import { MarketplaceSavedProductsProvider } from "@/context/MarketplaceSavedProductsContext";
+import { MarketplaceCatalogProductCard } from "./MarketplaceCatalogProductCard";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -29,17 +30,37 @@ const PUBLIC_PRODUCT = normalizeBrowseProduct({
   marketplaceDisplayMode: "purchasable",
 } satisfies CatalogProduct);
 
-function renderBrowse(products: CatalogProduct[]) {
+function renderProductCard(product: CatalogProduct) {
   return render(
     <MarketplaceCartProvider>
-      <ProductsCatalogBrowse products={products.map((p) => normalizeBrowseProduct(p))} />
+      <MarketplaceSavedProductsProvider>
+        <div data-testid="marketplace-products-catalog">
+          <div data-testid={`marketplace-product-card-${product.id}`}>
+            <MarketplaceCatalogProductCard
+              product={normalizeBrowseProduct(product)}
+              viewMode="grid"
+              onNavigate={() => {}}
+            />
+          </div>
+        </div>
+      </MarketplaceSavedProductsProvider>
     </MarketplaceCartProvider>,
   );
 }
 
-describe("ProductsCatalogBrowse", () => {
+describe("MarketplaceCatalogProductCard", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        status: 401,
+        json: async () => ({}),
+      }),
+    );
+  });
+
   it("renders public-safe product cards in catalog browse", () => {
-    renderBrowse([PUBLIC_PRODUCT]);
+    renderProductCard(PUBLIC_PRODUCT);
     expect(screen.getByTestId("marketplace-products-catalog")).toBeTruthy();
     expect(screen.getByText("Public OTC listing")).toBeTruthy();
     expect(screen.getByTestId("marketplace-product-card-live-otc-1")).toBeTruthy();
@@ -50,7 +71,9 @@ describe("ProductsCatalogBrowse", () => {
       PUBLIC_PRODUCT,
       ...CATALOG_COMPLIANCE_FIXTURES,
     ]);
-    renderBrowse(mixed);
+    for (const product of mixed) {
+      renderProductCard(product);
+    }
     expect(screen.queryByText("Amoxicillin 500mg (reference)")).toBeNull();
     expect(screen.queryByText("Morphine sulfate (secured reference)")).toBeNull();
     expect(screen.getByText("Public OTC listing")).toBeTruthy();

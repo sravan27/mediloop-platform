@@ -22,7 +22,6 @@ import {
   CatalogSearchBar,
   CatalogSortSelect,
   CatalogViewToggle,
-  CatalogProductCard,
   type CatalogSortOption,
   type CatalogViewMode,
 } from "@mediloop/catalog-ui";
@@ -31,8 +30,6 @@ import {
   countCatalogProductsMatching,
   filterAndSortCatalogProducts,
   paginateCatalogProducts,
-  getCatalogComplianceState,
-  mapCatalogProductToPresentation,
   normalizeBrowseProduct,
   type CatalogBrowseProduct,
   type CatalogSortKey,
@@ -55,8 +52,7 @@ import {
 } from "@mediloop/ui";
 import { ImageWithFallback } from "@/components/ui/ImageWithFallback";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
-import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
+import { MarketplaceCatalogProductCard } from "@/components/MarketplaceCatalogProductCard";
 
 const SORT_OPTIONS: CatalogSortOption[] = [
   { value: "newest", label: "Newest First" },
@@ -178,60 +174,6 @@ type MarketplaceProductsPageProps = {
   fetchError?: string | null;
   apiBase?: string;
 };
-
-function MarketplaceCatalogProductCard({
-  product,
-  viewMode,
-  onNavigate,
-}: {
-  product: Product;
-  viewMode: CatalogViewMode;
-  onNavigate: () => void;
-}) {
-  const { addItem } = useMarketplaceCart();
-  const compliance = getCatalogComplianceState(product);
-  const presentation = mapCatalogProductToPresentation(product);
-
-  return (
-    <CatalogProductCard
-      item={presentation}
-      viewMode={viewMode}
-      onClick={onNavigate}
-      renderImage={({ src, alt, className }) => (
-        <ImageWithFallback src={src} alt={alt} className={className} />
-      )}
-      topLeftAction={
-        compliance.canAddToCart ? (
-          <MarketplaceSaveProductButton listingId={product.id} className="relative" />
-        ) : null
-      }
-      primaryAction={
-        compliance.canAddToCart ? (
-          <Button
-            type="button"
-            size="sm"
-            className="bg-teal-600 hover:bg-teal-700"
-            onClick={(event) => {
-              event.stopPropagation();
-              addItem({
-                id: product.id,
-                listingId: product.id,
-                name: product.name,
-                price: product.price,
-                imageUrl: product.image,
-                category: product.category,
-              });
-            }}
-          >
-            Add to cart
-          </Button>
-        ) : (
-          <span className="text-xs text-gray-500">Not for public sale</span>
-        )
-      }
-    />
-  );
-}
 
 export function MarketplaceProductsPage({
   products: initialProducts,
@@ -767,7 +709,7 @@ export function MarketplaceProductsPage({
                       <Filter className="mr-2 h-4 w-4" />
                       Filters
                       {hasActiveFilters ? (
-                        <Badge className="ml-2 bg-teal-600">
+                        <Badge className="ml-2">
                           {
                             [selectedCategory, selectedSubcategory, selectedType, searchTerm].filter(
                               Boolean,

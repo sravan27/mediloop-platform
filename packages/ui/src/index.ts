@@ -12,6 +12,16 @@ export {
   CardContent,
 } from "./components/card";
 export { Input } from "./components/input";
+export { Label } from "./components/label";
+export { Textarea } from "./components/textarea";
+export { Alert, AlertTitle, AlertDescription, alertVariants } from "./components/alert";
+export { StarRating } from "./components/star-rating";
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+} from "./components/popover";
 export {
   Select,
   SelectContent,
@@ -67,3 +77,23 @@ export {
   PublicMarketingFooter,
   type PublicMarketingFooterProps,
 } from "./components/public-marketing-footer";
+
+export {
+  CART_PLACEHOLDER_IMAGE,
+  type ShoppingCartLine,
+} from "./cart/types";
+export {
+  formatEuroPrice,
+  getShoppingCartCount,
+  getShoppingCartTotal,
+  toShoppingCartLine,
+} from "./cart/utils";
+export { CartLineItem, type CartLineItemProps } from "./components/cart/cart-line-item";
+export {
+  ShoppingCartFooter,
+  type ShoppingCartFooterProps,
+} from "./components/cart/shopping-cart-footer";
+export {
+  ShoppingCartPreview,
+  type ShoppingCartPreviewProps,
+} from "./components/cart/shopping-cart-preview";

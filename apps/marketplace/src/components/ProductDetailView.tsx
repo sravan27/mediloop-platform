@@ -12,9 +12,19 @@ import {
   PRESCRIPTION_REFERENCE_COPY,
   type CatalogBrowseProduct,
 } from "@mediloop/public-marketplace-catalog";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Label,
+} from "@mediloop/ui";
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
 import { MarketplaceListingReviewsSection } from "@/components/MarketplaceListingReviewsSection";
 import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
+import { useMarketplaceCartDrawer } from "@/context/MarketplaceCartDrawerContext";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 
 type ProductDetailViewProps = {
@@ -24,6 +34,7 @@ type ProductDetailViewProps = {
 
 export function ProductDetailView({ product, siblingProducts }: ProductDetailViewProps) {
   const { addItem } = useMarketplaceCart();
+  const { openCart } = useMarketplaceCartDrawer();
   const [quantity, setQuantity] = useState(1);
   const compliance = getCatalogComplianceState(product);
 
@@ -40,40 +51,42 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
         id: "details",
         label: "Details",
         content: (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-700">
-            <dl className="space-y-3">
-              <div className="flex gap-4">
-                <dt className="w-28 text-gray-500">Category</dt>
-                <dd>{product.category}</dd>
-              </div>
-              <div className="flex gap-4">
-                <dt className="w-28 text-gray-500">Type</dt>
-                <dd>{product.type}</dd>
-              </div>
-              {product.brand ? (
+          <Card>
+            <CardContent className="pt-6 text-sm text-gray-700">
+              <dl className="space-y-3">
                 <div className="flex gap-4">
-                  <dt className="w-28 text-gray-500">Brand</dt>
-                  <dd>{product.brand}</dd>
+                  <dt className="w-28 text-gray-500">Category</dt>
+                  <dd>{product.category}</dd>
                 </div>
-              ) : null}
-            </dl>
-            <CatalogPrevNextNav
-              className="mt-6"
-              previous={
-                prevProduct
-                  ? { id: prevProduct.id, title: prevProduct.name, imageUrl: prevProduct.image }
-                  : null
-              }
-              next={
-                nextProduct
-                  ? { id: nextProduct.id, title: nextProduct.name, imageUrl: nextProduct.image }
-                  : null
-              }
-              onNavigate={(id) => {
-                window.location.href = `/products/${encodeURIComponent(id)}`;
-              }}
-            />
-          </div>
+                <div className="flex gap-4">
+                  <dt className="w-28 text-gray-500">Type</dt>
+                  <dd>{product.type}</dd>
+                </div>
+                {product.brand ? (
+                  <div className="flex gap-4">
+                    <dt className="w-28 text-gray-500">Brand</dt>
+                    <dd>{product.brand}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <CatalogPrevNextNav
+                className="mt-6"
+                previous={
+                  prevProduct
+                    ? { id: prevProduct.id, title: prevProduct.name, imageUrl: prevProduct.image }
+                    : null
+                }
+                next={
+                  nextProduct
+                    ? { id: nextProduct.id, title: nextProduct.name, imageUrl: nextProduct.image }
+                    : null
+                }
+                onNavigate={(id) => {
+                  window.location.href = `/products/${encodeURIComponent(id)}`;
+                }}
+              />
+            </CardContent>
+          </Card>
         ),
       },
       {
@@ -85,17 +98,19 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
         id: "shipping",
         label: "Shipping",
         content: (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-700">
-            <p>
-              <strong>Standard delivery:</strong> 2–3 business days
-            </p>
-            <p className="mt-2">
-              <strong>Free delivery:</strong> on eligible orders over €50
-            </p>
-            <p className="mt-4 text-xs text-gray-500">
-              Checkout and payment remain on the marketing website during transition.
-            </p>
-          </div>
+          <Card>
+            <CardContent className="pt-6 text-sm text-gray-700">
+              <p>
+                <strong>Standard delivery:</strong> 2–3 business days
+              </p>
+              <p className="mt-2">
+                <strong>Free delivery:</strong> on eligible orders over €50
+              </p>
+              <p className="mt-4 text-xs text-gray-500">
+                Checkout and payment remain on the marketing website during transition.
+              </p>
+            </CardContent>
+          </Card>
         ),
       },
     ],
@@ -106,9 +121,9 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
     <div data-testid="marketplace-product-detail">
       <CatalogDetailLayout
         breadcrumb={
-          <Link href="/products" className="text-sm text-ml-teal-600 hover:underline">
-            ← Back to products
-          </Link>
+          <Button variant="link" asChild className="h-auto p-0 text-sm">
+            <Link href="/products">← Back to products</Link>
+          </Button>
         }
         gallery={
           product.image ? (
@@ -135,13 +150,13 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
             </div>
 
             {compliance.showPrescriptionNotice ? (
-              <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                {PRESCRIPTION_REFERENCE_COPY}
-              </p>
+              <Alert variant="warning">
+                <AlertDescription>{PRESCRIPTION_REFERENCE_COPY}</AlertDescription>
+              </Alert>
             ) : null}
 
             <div className="border-y border-gray-200 py-4">
-              <p className="text-3xl font-semibold text-ml-teal-700">
+              <p className="text-3xl font-semibold text-primary">
                 {compliance.canAddToCart ? `€${product.price.toFixed(2)}` : "Reference listing"}
               </p>
             </div>
@@ -152,10 +167,8 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
               <div className="space-y-4">
                 <MarketplaceSaveProductButton listingId={product.id} className="relative inline-block" />
                 <div className="flex items-center gap-3">
-                  <label htmlFor="quantity" className="text-sm text-gray-700">
-                    Quantity
-                  </label>
-                  <input
+                  <Label htmlFor="quantity">Quantity</Label>
+                  <Input
                     id="quantity"
                     type="number"
                     min={1}
@@ -164,12 +177,12 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
                     onChange={(event) =>
                       setQuantity(Math.max(1, Number(event.target.value) || 1))
                     }
-                    className="w-20 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                    className="w-20"
                   />
                 </div>
-                <button
+                <Button
                   type="button"
-                  className="w-full rounded-lg bg-ml-teal-600 px-4 py-3 text-sm font-medium text-white hover:bg-ml-teal-700"
+                  className="w-full"
                   onClick={() =>
                     addItem(
                       {
@@ -185,10 +198,10 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
                   }
                 >
                   Add to cart
-                </button>
-                <Link href="/cart" className="block text-center text-sm text-ml-teal-700 underline">
+                </Button>
+                <Button variant="link" type="button" className="w-full" onClick={openCart}>
                   View cart
-                </Link>
+                </Button>
               </div>
             ) : (
               <p className="text-sm text-gray-500">Not available for public marketplace purchase.</p>

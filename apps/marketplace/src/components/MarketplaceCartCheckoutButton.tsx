@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Alert, AlertDescription, Button } from "@mediloop/ui";
 
 export function MarketplaceCartCheckoutButton() {
   const router = useRouter();
@@ -33,20 +34,21 @@ export function MarketplaceCartCheckoutButton() {
   }
 
   return (
-    <div>
-      <button
+    <div className="w-full">
+      <Button
         type="button"
+        className="w-full"
+        size="lg"
         onClick={handleCheckout}
         disabled={loading}
-        className="rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         data-testid="marketplace-cart-checkout-button"
       >
         {loading ? "Creating order…" : "Proceed to checkout"}
-      </button>
+      </Button>
       {error ? (
-        <p className="mt-2 text-sm text-red-600" data-testid="marketplace-cart-checkout-error">
-          {error}
-        </p>
+        <Alert variant="error" className="mt-2" data-testid="marketplace-cart-checkout-error">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       ) : null}
     </div>
   );

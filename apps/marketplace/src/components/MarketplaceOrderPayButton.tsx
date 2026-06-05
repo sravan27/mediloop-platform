@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Alert, AlertDescription, Button } from "@mediloop/ui";
 
 type Props = {
   orderId: string;
@@ -39,19 +40,18 @@ export function MarketplaceOrderPayButton({ orderId, disabled = false }: Props) 
 
   return (
     <div>
-      <button
+      <Button
         type="button"
         onClick={handlePay}
         disabled={disabled || loading}
-        className="rounded-lg bg-ml-teal-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         data-testid="marketplace-order-pay-button"
       >
         {loading ? "Redirecting…" : "Pay with Stripe"}
-      </button>
+      </Button>
       {error ? (
-        <p className="mt-2 text-sm text-red-600" data-testid="marketplace-order-pay-error">
-          {error}
-        </p>
+        <Alert variant="error" className="mt-2" data-testid="marketplace-order-pay-error">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       ) : null}
     </div>
   );

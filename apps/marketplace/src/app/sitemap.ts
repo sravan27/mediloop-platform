@@ -6,7 +6,7 @@ const siteUrl = getMarketplaceSiteUrl();
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const products = await loadPublicProducts();
+  const { products } = await loadPublicProducts();
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: siteUrl, lastModified: now, changeFrequency: "weekly", priority: 1 },

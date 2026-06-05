@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Alert, AlertDescription, Button } from "@mediloop/ui";
 import { MarketplaceReturnRequestForm } from "@/components/MarketplaceReturnRequestForm";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
@@ -27,9 +28,9 @@ export default async function MarketplaceReturnRequestPage({ params }: PageProps
     return (
       <main className="mx-auto max-w-2xl px-6 py-10">
         <h1 className="text-2xl font-semibold text-gray-900">Order not found</h1>
-        <Link href="/account" className="mt-4 inline-block text-sm text-ml-teal-700 underline">
-          Back to account
-        </Link>
+        <Button variant="link" asChild className="mt-4 h-auto p-0 text-sm">
+          <Link href="/account">Back to account</Link>
+        </Button>
       </main>
     );
   }
@@ -57,23 +58,24 @@ export default async function MarketplaceReturnRequestPage({ params }: PageProps
       </p>
 
       {!isPaid ? (
-        <p className="mt-6 text-sm text-amber-700">
-          This order is not paid yet. Returns can only be requested after payment.
-        </p>
+        <Alert variant="warning" className="mt-6">
+          <AlertDescription>
+            This order is not paid yet. Returns can only be requested after payment.
+          </AlertDescription>
+        </Alert>
       ) : !hasDelivered ? (
-        <p className="mt-6 text-sm text-amber-700">
-          Delivery has not been confirmed yet. Please wait until your order is marked delivered.
-        </p>
+        <Alert variant="warning" className="mt-6">
+          <AlertDescription>
+            Delivery has not been confirmed yet. Please wait until your order is marked delivered.
+          </AlertDescription>
+        </Alert>
       ) : (
         <MarketplaceReturnRequestForm orderId={orderId} items={items} />
       )}
 
-      <Link
-        href={`/account/orders/${orderId}`}
-        className="mt-8 inline-block text-sm text-ml-teal-700 underline"
-      >
-        Back to order
-      </Link>
+      <Button variant="link" asChild className="mt-8 h-auto p-0 text-sm">
+        <Link href={`/account/orders/${orderId}`}>Back to order</Link>
+      </Button>
     </main>
   );
 }

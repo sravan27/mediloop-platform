@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Button, Card, CardContent } from "@mediloop/ui";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 
 export const metadata = {
@@ -20,59 +21,59 @@ export default async function AccountPage() {
         Marketplace account — no clinical or workspace data is shown here.
       </p>
 
-      <section
-        className="mt-8 rounded-lg border border-gray-200 bg-white p-6"
-        data-testid="marketplace-account-profile"
-      >
-        <dl className="space-y-4 text-sm">
-          <div>
-            <dt className="font-medium text-gray-500">Display name</dt>
-            <dd className="text-gray-900">
-              {session.user.displayName ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-gray-500">Email</dt>
-            <dd className="text-gray-900">{session.user.email}</dd>
-          </div>
-          {session.marketplaceProfile ? (
+      <Card className="mt-8" data-testid="marketplace-account-profile">
+        <CardContent className="pt-6">
+          <dl className="space-y-4 text-sm">
             <div>
-              <dt className="font-medium text-gray-500">Shop profile</dt>
+              <dt className="font-medium text-gray-500">Display name</dt>
               <dd className="text-gray-900">
-                {session.marketplaceProfile.status} ·{" "}
-                {session.marketplaceProfile.profileOrigin}
+                {session.user.displayName ?? "—"}
               </dd>
             </div>
-          ) : null}
-        </dl>
-      </section>
+            <div>
+              <dt className="font-medium text-gray-500">Email</dt>
+              <dd className="text-gray-900">{session.user.email}</dd>
+            </div>
+            {session.marketplaceProfile ? (
+              <div>
+                <dt className="font-medium text-gray-500">Shop profile</dt>
+                <dd className="text-gray-900">
+                  {session.marketplaceProfile.status} ·{" "}
+                  {session.marketplaceProfile.profileOrigin}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        </CardContent>
+      </Card>
 
       <p className="mt-6 text-sm text-gray-500">
         After checkout you can pay for your order with Stripe from the order detail page.
       </p>
 
       <div className="mt-6 flex flex-wrap gap-4">
-        <Link href="/products" className="text-sm text-ml-teal-700 hover:underline">
-          Browse products
-        </Link>
-        <Link href="/account/returns" className="text-sm text-ml-teal-700 hover:underline">
-          My returns
-        </Link>
-        <Link href="/account/reviews" className="text-sm text-ml-teal-700 hover:underline">
-          My reviews
-        </Link>
-        <Link href="/account/saved-products" className="text-sm text-ml-teal-700 hover:underline">
-          Saved products
-        </Link>
+        <Button variant="link" asChild className="h-auto p-0 text-sm">
+          <Link href="/products">Browse products</Link>
+        </Button>
+        <Button variant="link" asChild className="h-auto p-0 text-sm">
+          <Link href="/account/returns">My returns</Link>
+        </Button>
+        <Button variant="link" asChild className="h-auto p-0 text-sm">
+          <Link href="/account/reviews">My reviews</Link>
+        </Button>
+        <Button variant="link" asChild className="h-auto p-0 text-sm">
+          <Link href="/account/saved-products">Saved products</Link>
+        </Button>
         <form action="/auth/logout" method="POST" className="inline">
           <input type="hidden" name="returnTo" value="/products" />
-          <button
+          <Button
             type="submit"
-            className="text-sm text-gray-600 hover:text-ml-teal-700"
+            variant="ghost"
+            className="h-auto p-0 text-sm text-gray-600 hover:text-primary"
             data-testid="marketplace-account-signout"
           >
             Sign out
-          </button>
+          </Button>
         </form>
       </div>
     </main>

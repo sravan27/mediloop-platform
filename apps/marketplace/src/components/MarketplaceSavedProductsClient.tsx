@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Button, Card, CardContent } from "@mediloop/ui";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 import { useMarketplaceSavedProducts } from "@/context/MarketplaceSavedProductsContext";
 
@@ -52,60 +53,61 @@ export function MarketplaceSavedProductsClient({ initialLists }: Props) {
         const name = String(raw.name);
         const items = itemsByList[listId] ?? [];
         return (
-          <section key={listId} className="rounded-lg border border-gray-200 bg-white p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-medium text-gray-900">{name}</h2>
-              <Link
-                href={`/account/saved-lists/${listId}`}
-                className="text-xs text-ml-teal-700 underline"
-              >
-                View list
-              </Link>
-            </div>
-            {items.length === 0 ? (
-              <p className="mt-3 text-sm text-gray-500">No items in this list.</p>
-            ) : (
-              <ul className="mt-3 divide-y divide-gray-100">
-                {items.map((item) => (
-                  <li key={item.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="font-medium text-gray-900">{item.displayName}</p>
-                      {item.priceLabel ? (
-                        <p className="text-gray-600">{item.priceLabel}</p>
-                      ) : null}
-                    </div>
-                    <div className="flex gap-3">
-                      <button
-                        type="button"
-                        className="text-ml-teal-700 underline"
-                        onClick={() =>
-                          addItem({
-                            id: item.listingId,
-                            listingId: item.listingId,
-                            name: item.displayName,
-                            price: 0,
-                          })
-                        }
-                      >
-                        Add to cart
-                      </button>
-                      <button
-                        type="button"
-                        className="text-gray-600 underline"
-                        onClick={async () => {
-                          await removeFromList(listId, item.id);
-                          await refreshLists();
-                          await loadItems();
-                        }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <Card key={listId}>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-medium text-gray-900">{name}</h2>
+                <Button variant="link" asChild className="h-auto p-0 text-xs">
+                  <Link href={`/account/saved-lists/${listId}`}>View list</Link>
+                </Button>
+              </div>
+              {items.length === 0 ? (
+                <p className="mt-3 text-sm text-gray-500">No items in this list.</p>
+              ) : (
+                <ul className="mt-3 divide-y divide-gray-100">
+                  {items.map((item) => (
+                    <li key={item.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="font-medium text-gray-900">{item.displayName}</p>
+                        {item.priceLabel ? (
+                          <p className="text-gray-600">{item.priceLabel}</p>
+                        ) : null}
+                      </div>
+                      <div className="flex gap-3">
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto p-0"
+                          onClick={() =>
+                            addItem({
+                              id: item.listingId,
+                              listingId: item.listingId,
+                              name: item.displayName,
+                              price: 0,
+                            })
+                          }
+                        >
+                          Add to cart
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto p-0 text-gray-600"
+                          onClick={async () => {
+                            await removeFromList(listId, item.id);
+                            await refreshLists();
+                            await loadItems();
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
         );
       })}
     </div>

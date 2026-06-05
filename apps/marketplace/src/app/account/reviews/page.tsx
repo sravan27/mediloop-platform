@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Button, Card, StarRating } from "@mediloop/ui";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
 
@@ -25,26 +26,28 @@ export default async function MarketplaceMyReviewsPage() {
       {reviews.length === 0 ? (
         <p className="mt-8 text-sm text-gray-500">No reviews yet.</p>
       ) : (
-        <ul className="mt-8 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
-          {reviews.map((review) => (
-            <li key={String(review.id)} className="p-4 text-sm text-gray-700">
-              <p className="font-medium text-gray-900">
-                {"★".repeat(Number(review.rating) || 0)}
-                {review.title ? ` · ${String(review.title)}` : ""}
-              </p>
-              <p className="mt-1 text-gray-600">
-                Status: {String(review.status)}
-                {review.isVerifiedPurchase ? " · Verified purchase" : ""}
-              </p>
-              {review.body ? <p className="mt-2">{String(review.body)}</p> : null}
-            </li>
-          ))}
-        </ul>
+        <Card className="mt-8 divide-y divide-gray-200 p-0">
+          <ul>
+            {reviews.map((review) => (
+              <li key={String(review.id)} className="p-4 text-sm text-gray-700">
+                <p className="font-medium text-gray-900">
+                  <StarRating value={Number(review.rating) || 0} className="mr-1" />
+                  {review.title ? ` · ${String(review.title)}` : ""}
+                </p>
+                <p className="mt-1 text-gray-600">
+                  Status: {String(review.status)}
+                  {review.isVerifiedPurchase ? " · Verified purchase" : ""}
+                </p>
+                {review.body ? <p className="mt-2">{String(review.body)}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
-      <Link href="/account" className="mt-8 inline-block text-sm text-ml-teal-700 underline">
-        Back to account
-      </Link>
+      <Button variant="link" asChild className="mt-8 h-auto p-0 text-sm">
+        <Link href="/account">Back to account</Link>
+      </Button>
     </main>
   );
 }

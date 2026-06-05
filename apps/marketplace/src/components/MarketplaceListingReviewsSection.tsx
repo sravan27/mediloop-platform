@@ -1,6 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Card,
+  CardContent,
+  StarRating,
+  Stack,
+} from "@mediloop/ui";
 import { getMediloopApiBase } from "@/lib/publicAppUrls";
 
 type PublicReview = {
@@ -50,59 +59,63 @@ export function MarketplaceListingReviewsSection({ listingId }: Props) {
   }, [listingId]);
 
   if (error) {
-    return <p className="text-sm text-gray-500">{error}</p>;
+    return (
+      <Alert variant="error">
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    );
   }
 
   return (
-    <div className="space-y-6" data-testid="marketplace-listing-reviews">
+    <Stack gap={6} data-testid="marketplace-listing-reviews">
       {summary && summary.ratingCount > 0 ? (
-        <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
-          <p className="font-medium text-gray-900">
-            {summary.averageRating?.toFixed(1)} / 5 · {summary.ratingCount} review
-            {summary.ratingCount === 1 ? "" : "s"}
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-2 text-xs text-gray-600">
-            {[5, 4, 3, 2, 1].map((star) => (
-              <li key={star}>
-                {star}★: {summary.ratingDistribution[String(star)] ?? 0}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Card className="bg-muted/30">
+          <CardContent className="pt-6 text-sm text-gray-700">
+            <p className="font-medium text-gray-900">
+              {summary.averageRating?.toFixed(1)} / 5 · {summary.ratingCount} review
+              {summary.ratingCount === 1 ? "" : "s"}
+            </p>
+            <ul className="mt-2 flex flex-wrap gap-2 text-xs text-gray-600">
+              {[5, 4, 3, 2, 1].map((star) => (
+                <li key={star}>
+                  {star}★: {summary.ratingDistribution[String(star)] ?? 0}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       ) : (
         <p className="text-sm text-gray-500">No published reviews yet.</p>
       )}
 
       <ul className="space-y-4">
         {reviews.map((review) => (
-          <li
-            key={review.id}
-            className="rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-gray-900">
-                {"★".repeat(review.rating)}
-                {"☆".repeat(5 - review.rating)}
-              </span>
-              <span className="text-xs text-gray-500">{review.reviewerAlias}</span>
-            </div>
-            {review.verifiedPurchase ? (
-              <span className="mt-1 inline-block rounded bg-ml-teal-50 px-2 py-0.5 text-xs text-ml-teal-800">
-                Verified purchase
-              </span>
-            ) : null}
-            {review.title ? (
-              <p className="mt-2 font-medium text-gray-900">{review.title}</p>
-            ) : null}
-            {review.body ? <p className="mt-1">{review.body}</p> : null}
-            {review.helpfulCount > 0 ? (
-              <p className="mt-2 text-xs text-gray-500">
-                {review.helpfulCount} found this helpful
-              </p>
-            ) : null}
+          <li key={review.id}>
+            <Card>
+              <CardContent className="pt-6 text-sm text-gray-700">
+                <div className="flex items-center justify-between gap-2">
+                  <StarRating value={review.rating} />
+                  <span className="text-xs text-gray-500">{review.reviewerAlias}</span>
+                </div>
+                {review.verifiedPurchase ? (
+                  <Badge variant="secondary" className="mt-1">
+                    Verified purchase
+                  </Badge>
+                ) : null}
+                {review.title ? (
+                  <p className="mt-2 font-medium text-gray-900">{review.title}</p>
+                ) : null}
+                {review.body ? <p className="mt-1">{review.body}</p> : null}
+                {review.helpfulCount > 0 ? (
+                  <p className="mt-2 text-xs text-gray-500">
+                    {review.helpfulCount} found this helpful
+                  </p>
+                ) : null}
+              </CardContent>
+            </Card>
           </li>
         ))}
       </ul>
-    </div>
+    </Stack>
   );
 }

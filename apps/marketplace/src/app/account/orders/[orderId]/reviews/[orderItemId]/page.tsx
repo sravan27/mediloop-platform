@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Alert, AlertDescription, Button } from "@mediloop/ui";
 import { MarketplaceWriteReviewForm } from "@/components/MarketplaceWriteReviewForm";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
@@ -24,9 +25,9 @@ export default async function MarketplaceWriteReviewPage({ params }: PageProps) 
     return (
       <main className="mx-auto max-w-lg px-6 py-10">
         <h1 className="text-xl font-semibold text-gray-900">Order not found</h1>
-        <Link href="/account" className="mt-4 inline-block text-sm text-ml-teal-700 underline">
-          Back to account
-        </Link>
+        <Button variant="link" asChild className="mt-4 h-auto p-0 text-sm">
+          <Link href="/account">Back to account</Link>
+        </Button>
       </main>
     );
   }
@@ -39,12 +40,9 @@ export default async function MarketplaceWriteReviewPage({ params }: PageProps) 
     return (
       <main className="mx-auto max-w-lg px-6 py-10">
         <h1 className="text-xl font-semibold text-gray-900">Item not found</h1>
-        <Link
-          href={`/account/orders/${orderId}`}
-          className="mt-4 inline-block text-sm text-ml-teal-700 underline"
-        >
-          Back to order
-        </Link>
+        <Button variant="link" asChild className="mt-4 h-auto p-0 text-sm">
+          <Link href={`/account/orders/${orderId}`}>Back to order</Link>
+        </Button>
       </main>
     );
   }
@@ -61,16 +59,15 @@ export default async function MarketplaceWriteReviewPage({ params }: PageProps) 
     return (
       <main className="mx-auto max-w-lg px-6 py-10">
         <h1 className="text-xl font-semibold text-gray-900">Not eligible to review</h1>
-        <p className="mt-2 text-sm text-gray-600">
-          This item cannot be reviewed yet
-          {eligibility.reason ? ` (${eligibility.reason})` : ""}.
-        </p>
-        <Link
-          href={`/account/orders/${orderId}`}
-          className="mt-6 inline-block text-sm text-ml-teal-700 underline"
-        >
-          Back to order
-        </Link>
+        <Alert variant="warning" className="mt-4">
+          <AlertDescription>
+            This item cannot be reviewed yet
+            {eligibility.reason ? ` (${eligibility.reason})` : ""}.
+          </AlertDescription>
+        </Alert>
+        <Button variant="link" asChild className="mt-6 h-auto p-0 text-sm">
+          <Link href={`/account/orders/${orderId}`}>Back to order</Link>
+        </Button>
       </main>
     );
   }
@@ -85,12 +82,9 @@ export default async function MarketplaceWriteReviewPage({ params }: PageProps) 
           displayName={String(item.displayName ?? "Product")}
         />
       </div>
-      <Link
-        href={`/account/orders/${orderId}`}
-        className="mt-8 inline-block text-sm text-ml-teal-700 underline"
-      >
-        Back to order
-      </Link>
+      <Button variant="link" asChild className="mt-8 h-auto p-0 text-sm">
+        <Link href={`/account/orders/${orderId}`}>Back to order</Link>
+      </Button>
     </main>
   );
 }

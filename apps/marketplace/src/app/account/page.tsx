@@ -58,6 +58,9 @@ export default async function AccountPage() {
         <Link href="/account/returns" className="text-sm text-ml-teal-700 hover:underline">
           My returns
         </Link>
+        <Link href="/account/reviews" className="text-sm text-ml-teal-700 hover:underline">
+          My reviews
+        </Link>
         <form action="/auth/logout" method="POST" className="inline">
           <input type="hidden" name="returnTo" value="/products" />
           <button

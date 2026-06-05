@@ -93,14 +93,35 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
       ) : null}
 
       <ul className="mt-6 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
-        {items.map((item) => (
-          <li key={String(item.id)} className="flex justify-between p-4 text-sm">
-            <span>{String(item.displayName)} × {Number(item.quantity)}</span>
-            <span>
-              €{((Number(item.lineTotalAmount) ?? 0) / 100).toFixed(2)}
-            </span>
-          </li>
-        ))}
+        {items.map((item) => {
+          const itemId = String(item.id);
+          const canReview =
+            order.status === "paid" &&
+            Array.isArray(order.shipments) &&
+            (order.shipments as Array<Record<string, unknown>>).some(
+              (s) => String(s.status) === "delivered",
+            );
+          return (
+            <li key={itemId} className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:justify-between">
+              <span>
+                {String(item.displayName)} × {Number(item.quantity)}
+              </span>
+              <div className="flex flex-col items-start gap-2 sm:items-end">
+                <span>
+                  €{((Number(item.lineTotalAmount) ?? 0) / 100).toFixed(2)}
+                </span>
+                {canReview ? (
+                  <Link
+                    href={`/account/orders/${orderId}/reviews/${itemId}`}
+                    className="text-xs text-ml-teal-700 underline"
+                  >
+                    Write a review
+                  </Link>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
       </ul>
 
       <p className="mt-4 text-lg font-semibold text-gray-900">

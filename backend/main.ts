@@ -120,6 +120,7 @@ import { marketplaceAuthRoutes } from "./modules/marketplace/routes/marketplaceA
 import { marketplaceCartRoutes } from "./modules/marketplace/routes/marketplaceCart.ts";
 import { marketplaceCheckoutRoutes } from "./modules/marketplace/routes/marketplaceCheckout.ts";
 import { marketplaceSellerFulfilmentRoutes } from "./modules/marketplace/routes/marketplaceSellerFulfilment.ts";
+import { marketplaceSellerShipmentRoutes } from "./modules/marketplace/routes/marketplaceSellerShipment.ts";
 
 const publicClinicalRouter = new Router();
 publicClinicalRouter.get(
@@ -464,6 +465,8 @@ app.use(supplierMarketplaceRoutes.routes());
 app.use(supplierMarketplaceRoutes.allowedMethods());
 app.use(marketplaceSellerFulfilmentRoutes.routes());
 app.use(marketplaceSellerFulfilmentRoutes.allowedMethods());
+app.use(marketplaceSellerShipmentRoutes.routes());
+app.use(marketplaceSellerShipmentRoutes.allowedMethods());
 app.use(pharmacyPreparationRoutes.routes());
 app.use(pharmacyPreparationRoutes.allowedMethods());
 app.use(pharmacyShortageNotificationRoutes.routes());

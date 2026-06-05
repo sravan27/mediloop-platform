@@ -8,6 +8,7 @@ import {
   type QueryRunner,
   withTransaction,
 } from "../../../shared/services/transaction.ts";
+import { ensureShipmentForReadyFulfilment } from "./marketplaceShipmentCreationService.ts";
 import type {
   MarketplaceSellerActor,
   SellerFulfilmentItemResponse,
@@ -275,6 +276,10 @@ export class MarketplaceSellerFulfilmentService {
          WHERE seller_fulfilment_id = $1::uuid`,
         [id, targetStatus],
       );
+
+      if (targetStatus === "ready_for_pickup") {
+        await ensureShipmentForReadyFulfilment(id, "carrier_delivery", runner);
+      }
 
       const refreshed = await runner.query(
         `SELECT sf.id::text, sf.order_id::text, sf.seller_tenant_id::text,

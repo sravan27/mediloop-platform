@@ -4,6 +4,10 @@ import {
   marketplaceCheckoutService,
 } from "../services/marketplaceCheckoutService.ts";
 import {
+  marketplaceOrderShippingAddressService,
+  parseShippingAddressInput,
+} from "../services/marketplaceOrderShippingAddressService.ts";
+import {
   getMarketplaceOrderPaymentService,
   MarketplaceOrderPaymentError,
 } from "../services/marketplaceOrderPaymentService.ts";
@@ -60,6 +64,20 @@ function checkoutErrorResponse(
       return;
     }
     if (err.code === "CART_NOT_ACTIVE") {
+      ctx.response.status = 409;
+      ctx.response.body = { error: err.message, code: err.code };
+      return;
+    }
+    if (err.code === "SHIPPING_ADDRESS_INVALID") {
+      ctx.response.status = 400;
+      ctx.response.body = {
+        error: err.message,
+        code: err.code,
+        details: err.details,
+      };
+      return;
+    }
+    if (err.code === "ORDER_NOT_ADDRESSABLE") {
       ctx.response.status = 409;
       ctx.response.body = { error: err.message, code: err.code };
       return;
@@ -211,6 +229,42 @@ marketplaceCheckoutRoutes.post(
       );
     } catch (err) {
       paymentErrorResponse(ctx, err);
+    }
+  },
+);
+
+marketplaceCheckoutRoutes.put(
+  "/api/marketplace/orders/:orderId/shipping-address",
+  async (ctx) => {
+    const userId = requireUserId(ctx);
+    if (!userId) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Unauthorized" };
+      return;
+    }
+    try {
+      const orderId = ctx.params.orderId?.trim() ?? "";
+      if (!orderId) {
+        ctx.response.status = 400;
+        ctx.response.body = { error: "orderId is required" };
+        return;
+      }
+      let body: Record<string, unknown> = {};
+      try {
+        body = await ctx.request.body({ type: "json" }).value as Record<
+          string,
+          unknown
+        >;
+      } catch {
+        ctx.response.status = 400;
+        ctx.response.body = { error: "Invalid JSON body" };
+        return;
+      }
+      const input = parseShippingAddressInput(body);
+      ctx.response.body = await marketplaceOrderShippingAddressService
+        .saveShippingAddress(userId, orderId, input);
+    } catch (err) {
+      checkoutErrorResponse(ctx, err);
     }
   },
 );

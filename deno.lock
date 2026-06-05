@@ -7244,6 +7244,8 @@
       "apps/marketplace": {
         "packageJson": {
           "dependencies": [
+            "npm:@stripe/react-stripe-js@^3.7.0",
+            "npm:@stripe/stripe-js@^7.3.1",
             "npm:@tailwindcss/postcss@^4.1.12",
             "npm:@testing-library/react@^16.3.0",
             "npm:@types/node@^22.15.21",

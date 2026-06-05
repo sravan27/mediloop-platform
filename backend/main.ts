@@ -132,6 +132,7 @@ import { publicMarketplaceReviewRoutes } from "./modules/marketplace/routes/publ
 import { adminMarketplaceReviewRoutes } from "./modules/marketplace/routes/adminMarketplaceReviews.ts";
 import { marketplaceSavedProductRoutes } from "./modules/marketplace/routes/marketplaceSavedProducts.ts";
 import { marketplaceProductSubscriptionRoutes } from "./modules/marketplace/routes/marketplaceProductSubscriptions.ts";
+import { marketplacePaymentMethodRoutes } from "./modules/marketplace/routes/marketplacePaymentMethods.ts";
 import { marketplaceBuyAgainRoutes } from "./modules/marketplace/routes/marketplaceBuyAgain.ts";
 import { marketplaceSellerAnalyticsRoutes } from "./modules/marketplace/routes/marketplaceSellerAnalytics.ts";
 import { marketplaceSellerAdCampaignRoutes } from "./modules/marketplace/routes/marketplaceSellerAdCampaigns.ts";
@@ -339,6 +340,9 @@ app.use(marketplaceSavedProductRoutes.allowedMethods());
 
 app.use(marketplaceProductSubscriptionRoutes.routes());
 app.use(marketplaceProductSubscriptionRoutes.allowedMethods());
+
+app.use(marketplacePaymentMethodRoutes.routes());
+app.use(marketplacePaymentMethodRoutes.allowedMethods());
 
 app.use(marketplaceBuyAgainRoutes.routes());
 app.use(marketplaceBuyAgainRoutes.allowedMethods());

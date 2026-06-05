@@ -16,6 +16,8 @@
     "@mediloop/public-app-urls": "file:../../packages/public-app-urls",
     "@mediloop/public-marketplace-catalog": "file:../../packages/public-marketplace-catalog",
     "@mediloop/ui": "file:../../packages/ui",
+    "@stripe/react-stripe-js": "^3.7.0",
+    "@stripe/stripe-js": "^7.3.1",
     "lucide-react": "^0.487.0",
     "next": "^15.3.3",
     "react": "^18.3.1",

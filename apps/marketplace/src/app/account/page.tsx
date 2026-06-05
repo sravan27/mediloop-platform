@@ -67,6 +67,9 @@ export default async function AccountPage() {
         <Button variant="link" asChild className="h-auto p-0 text-sm">
           <Link href="/account/subscriptions">Subscriptions</Link>
         </Button>
+        <Button variant="link" asChild className="h-auto p-0 text-sm">
+          <Link href="/account/payment-methods">Payment methods</Link>
+        </Button>
         <form action="/auth/logout" method="POST" className="inline">
           <input type="hidden" name="returnTo" value="/products" />
           <Button

@@ -14,6 +14,7 @@ import {
 } from "@mediloop/public-marketplace-catalog";
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
 import { MarketplaceListingReviewsSection } from "@/components/MarketplaceListingReviewsSection";
+import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 
 type ProductDetailViewProps = {
@@ -149,6 +150,7 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
 
             {compliance.canAddToCart ? (
               <div className="space-y-4">
+                <MarketplaceSaveProductButton listingId={product.id} className="relative inline-block" />
                 <div className="flex items-center gap-3">
                   <label htmlFor="quantity" className="text-sm text-gray-700">
                     Quantity

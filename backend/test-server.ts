@@ -43,6 +43,7 @@ import { meActivitiesRoutes } from "./modules/professional/routes/meActivities.t
 import { marketplaceAuthRoutes } from "./modules/marketplace/routes/marketplaceAuth.ts";
 import { marketplaceCartRoutes } from "./modules/marketplace/routes/marketplaceCart.ts";
 import { marketplaceCheckoutRoutes } from "./modules/marketplace/routes/marketplaceCheckout.ts";
+import { marketplaceStripeWebhookRoutes } from "./modules/marketplace/routes/marketplaceStripeWebhook.ts";
 import { _setMarketplaceStripeCheckoutClientForTests } from "./modules/marketplace/services/marketplaceOrderPaymentService.ts";
 import { publicPharmacyMarketplaceListingsRoutes } from "./modules/prescriptions/routes/publicPharmacyMarketplaceListings.ts";
 import { load } from "https://deno.land/std@0.224.0/dotenv/mod.ts";
@@ -157,6 +158,9 @@ app.use(boostProductPublicRoutes.allowedMethods());
 
 app.use(pharmacyFinderPositioningRouter.routes());
 app.use(pharmacyFinderPositioningRouter.allowedMethods());
+
+app.use(marketplaceStripeWebhookRoutes.routes());
+app.use(marketplaceStripeWebhookRoutes.allowedMethods());
 
 app.use(authMiddleware);
 app.use(activeContextMiddleware);

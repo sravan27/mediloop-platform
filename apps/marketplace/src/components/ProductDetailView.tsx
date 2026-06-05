@@ -24,6 +24,7 @@ import {
 import { MarketplaceComplianceNotice } from "@/components/MarketplaceComplianceNotice";
 import { MarketplaceListingReviewsSection } from "@/components/MarketplaceListingReviewsSection";
 import { MarketplaceSaveProductButton } from "@/components/MarketplaceSaveProductButton";
+import { MarketplaceSubscribeButton } from "@/components/MarketplaceSubscribeButton";
 import { useMarketplaceCartDrawer } from "@/context/MarketplaceCartDrawerContext";
 import { useMarketplaceCart } from "@/context/MarketplaceCartContext";
 
@@ -199,6 +200,7 @@ export function ProductDetailView({ product, siblingProducts }: ProductDetailVie
                 >
                   Add to cart
                 </Button>
+                <MarketplaceSubscribeButton listingId={product.id} quantity={quantity} />
                 <Button variant="link" type="button" className="w-full" onClick={openCart}>
                   View cart
                 </Button>

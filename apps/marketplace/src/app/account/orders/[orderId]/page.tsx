@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MarketplaceOrderPayButton } from "@/components/MarketplaceOrderPayButton";
+import { MarketplaceBuyAgainButton } from "@/components/MarketplaceBuyAgainButton";
 import { MarketplaceDeliveryQuotePanel } from "@/components/MarketplaceDeliveryQuotePanel";
 import { getMarketplaceSession } from "@/lib/marketplaceSessionServer";
 import { marketplaceBackendFetch } from "@/lib/marketplaceApiProxy";
@@ -152,6 +153,10 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
         <div className="mt-6">
           <MarketplaceOrderPayButton orderId={orderId} />
         </div>
+      ) : null}
+
+      {order.status === "paid" ? (
+        <MarketplaceBuyAgainButton orderId={orderId} />
       ) : null}
 
       {order.status === "paid" &&

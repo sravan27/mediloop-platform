@@ -107,7 +107,11 @@ async function supplierWorkspaceBlockReason(
  */
 export async function activeContextMiddleware(ctx: Context, next: Next) {
   const path = ctx.request.url.pathname;
-  if (path.startsWith("/api/marketplace/")) {
+  // Buyer marketplace routes skip workspace headers; seller fulfilment routes need them.
+  if (
+    path.startsWith("/api/marketplace/") &&
+    !path.startsWith("/api/marketplace/seller/")
+  ) {
     await next();
     return;
   }

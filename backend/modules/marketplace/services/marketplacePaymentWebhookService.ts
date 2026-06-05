@@ -16,6 +16,7 @@ import {
   withTransaction,
 } from "../../../shared/services/transaction.ts";
 import { postgresService } from "../../../shared/services/postgresService.ts";
+import { ensureSellerFulfilmentsForPaidOrder } from "./marketplaceSellerFulfilmentCreationService.ts";
 
 const PAID_EVENT_TYPES = new Set<string>([
   "checkout.session.completed",
@@ -179,12 +180,15 @@ export class MarketplacePaymentWebhookService {
       if (!updated.rows.length) {
         const current = await loadMarketplaceOrder(order.id, runner);
         if (current?.status === "paid") {
+          await ensureSellerFulfilmentsForPaidOrder(order.id, runner);
           return { kind: "no_op" as const };
         }
         throw new Error("order_paid_transition_failed");
       }
 
       const row = updated.rows[0] as Record<string, unknown>;
+
+      await ensureSellerFulfilmentsForPaidOrder(order.id, runner);
 
       await this.outbox.appendEvent(
         {

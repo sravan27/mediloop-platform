@@ -1,5 +1,5 @@
 /**
- * PR-16 — Buy again / reorder route.
+ * PR-16 — Buy again / reorder route (marketplace.orders only).
  */
 
 import { Context, Router, type RouterContext } from "https://deno.land/x/oak@v12.6.1/mod.ts";

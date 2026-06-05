@@ -1,5 +1,9 @@
 /**
  * PR-16 — Reorder / buy again: revalidate listings and merge into active cart.
+ *
+ * Marketplace-only: reads `marketplace.orders` and `marketplace.order_items` only.
+ * Does not touch pharmacy_orders, prescription fulfilment, refills, or public.orders.
+ * A non-marketplace order UUID returns ORDER_NOT_FOUND.
  */
 
 import { postgresService } from "../../../shared/services/postgresService.ts";

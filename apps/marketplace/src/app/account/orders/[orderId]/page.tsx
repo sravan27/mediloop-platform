@@ -109,6 +109,21 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
         </div>
       ) : null}
 
+      {order.status === "paid" &&
+        Array.isArray(order.shipments) &&
+        (order.shipments as Array<Record<string, unknown>>).some(
+          (s) => String(s.status) === "delivered",
+        ) ? (
+        <div className="mt-6">
+          <Link
+            href={`/account/orders/${orderId}/returns/new`}
+            className="inline-block rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:border-ml-teal-600 hover:text-ml-teal-700"
+          >
+            Request return
+          </Link>
+        </div>
+      ) : null}
+
       <Link href="/account" className="mt-8 inline-block text-sm text-ml-teal-700 underline">
         Back to account
       </Link>

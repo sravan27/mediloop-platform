@@ -45,6 +45,8 @@ import { marketplaceCartRoutes } from "./modules/marketplace/routes/marketplaceC
 import { marketplaceCheckoutRoutes } from "./modules/marketplace/routes/marketplaceCheckout.ts";
 import { marketplaceSellerFulfilmentRoutes } from "./modules/marketplace/routes/marketplaceSellerFulfilment.ts";
 import { marketplaceSellerShipmentRoutes } from "./modules/marketplace/routes/marketplaceSellerShipment.ts";
+import { marketplaceReturnRequestRoutes } from "./modules/marketplace/routes/marketplaceReturnRequest.ts";
+import { marketplaceSellerReturnRequestRoutes } from "./modules/marketplace/routes/marketplaceSellerReturnRequest.ts";
 import { marketplaceStripeWebhookRoutes } from "./modules/marketplace/routes/marketplaceStripeWebhook.ts";
 import { _setMarketplaceStripeCheckoutClientForTests } from "./modules/marketplace/services/marketplaceOrderPaymentService.ts";
 import { publicPharmacyMarketplaceListingsRoutes } from "./modules/prescriptions/routes/publicPharmacyMarketplaceListings.ts";
@@ -185,6 +187,12 @@ app.use(marketplaceSellerFulfilmentRoutes.allowedMethods());
 
 app.use(marketplaceSellerShipmentRoutes.routes());
 app.use(marketplaceSellerShipmentRoutes.allowedMethods());
+
+app.use(marketplaceReturnRequestRoutes.routes());
+app.use(marketplaceReturnRequestRoutes.allowedMethods());
+
+app.use(marketplaceSellerReturnRequestRoutes.routes());
+app.use(marketplaceSellerReturnRequestRoutes.allowedMethods());
 
 app.use(publicPharmacyMarketplaceListingsRoutes.routes());
 app.use(publicPharmacyMarketplaceListingsRoutes.allowedMethods());

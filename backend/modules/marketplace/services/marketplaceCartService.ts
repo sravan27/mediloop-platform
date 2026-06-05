@@ -265,6 +265,7 @@ function listingMetadata(snapshot: PublicListingSnapshot): Record<string, unknow
     imageUrl: snapshot.metadata.imageUrl,
     categoryLabel: snapshot.metadata.categoryLabel,
     sellerType: snapshot.metadata.sellerType,
+    returnPolicy: "seller_approval_required",
   };
   if (snapshot.publicAvailability) {
     meta.publicAvailability = snapshot.publicAvailability;

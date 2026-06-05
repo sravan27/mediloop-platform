@@ -17,6 +17,11 @@ import {
   resolvePublicListingById,
   type PublicListingSnapshot,
 } from "./marketplacePublicListingResolver.ts";
+import {
+  buyerStatusLabel,
+  type BuyerFulfilmentStatusResponse,
+} from "../types/sellerFulfilment.ts";
+import { marketplaceSellerFulfilmentService } from "./marketplaceSellerFulfilmentService.ts";
 
 export type MarketplaceOrderItemResponse = {
   id: string;
@@ -44,6 +49,7 @@ export type MarketplaceOrderResponse = {
     updatedAt: string;
     items: MarketplaceOrderItemResponse[];
     itemCount: number;
+    sellerFulfilments?: BuyerFulfilmentStatusResponse[];
   };
 };
 
@@ -209,6 +215,7 @@ function mapOrderItemRow(row: OrderItemRow): MarketplaceOrderItemResponse {
 function toOrderResponse(
   order: OrderRow,
   items: OrderItemRow[],
+  sellerFulfilments?: BuyerFulfilmentStatusResponse[],
 ): MarketplaceOrderResponse {
   const mappedItems = items.map(mapOrderItemRow);
   const itemCount = mappedItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -225,6 +232,7 @@ function toOrderResponse(
       updatedAt: order.updated_at,
       items: mappedItems,
       itemCount,
+      ...(sellerFulfilments?.length ? { sellerFulfilments } : {}),
     },
   };
 }
@@ -411,7 +419,18 @@ async function loadOrderForProfile(
     >,
   }));
 
-  return toOrderResponse(order, items);
+  let sellerFulfilments: BuyerFulfilmentStatusResponse[] | undefined;
+  if (order.status === "paid") {
+    const statuses = await marketplaceSellerFulfilmentService()
+      .listBuyerFulfilmentStatuses(orderId);
+    sellerFulfilments = statuses.map((row) => ({
+      status: row.status,
+      buyerStatusLabel: buyerStatusLabel(row.status),
+      itemCount: row.itemCount,
+    }));
+  }
+
+  return toOrderResponse(order, items, sellerFulfilments);
 }
 
 export class MarketplaceCheckoutService {

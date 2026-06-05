@@ -44,6 +44,17 @@ export default async function MarketplaceOrderDetailPage({ params }: PageProps) 
         Status: {String(order.status)} · Payment: {String(order.paymentStatus)}
       </p>
 
+      {Array.isArray(order.sellerFulfilments) && order.sellerFulfilments.length > 0 ? (
+        <ul className="mt-4 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+          {(order.sellerFulfilments as Array<Record<string, unknown>>).map((f, i) => (
+            <li key={i}>
+              {String(f.buyerStatusLabel ?? f.status)}
+              {typeof f.itemCount === "number" ? ` · ${f.itemCount} item(s)` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       <ul className="mt-6 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
         {items.map((item) => (
           <li key={String(item.id)} className="flex justify-between p-4 text-sm">

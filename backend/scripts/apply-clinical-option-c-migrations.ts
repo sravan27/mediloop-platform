@@ -143,10 +143,46 @@ async function psqlScalar(sql: string): Promise<string> {
 }
 
 /**
- * Phase 3 CI baseline: migration 023 attribution sync triggers installed.
- * When true, re-applying 018–023 is unnecessary and can fail on small Neon branches
- * (512 MB limit) during DROP/CREATE TRIGGER even when schema is already correct.
+ * Phase 3 CI schema ready for clinicalPhase3.test.ts (migrations 018–022).
+ * When true, re-applying 018–023 is unnecessary and fails on full Neon branches (512 MB).
  */
+async function isPhase3CiSchemaReady(): Promise<boolean> {
+  const ready = await psqlScalar(`
+    SELECT (
+      EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'teleconsultations'
+      )
+      AND EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'audit_events'
+      )
+      AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'user_tenants'
+          AND column_name = 'status' AND is_nullable = 'NO'
+      )
+      AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'prescriptions'
+          AND column_name = 'professional_tenant_id'
+      )
+      AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'teleconsultations'
+          AND column_name = 'professional_tenant_id'
+      )
+      AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'pharmacies'
+          AND column_name = 'endorsed'
+      )
+    )::text
+  `);
+  return ready === "t";
+}
+
+/** @deprecated Use isPhase3CiSchemaReady; kept for 023-only skip. */
 async function isPhase3BaselineMet(): Promise<boolean> {
   const count = await psqlScalar(`
     SELECT COUNT(*)::text
@@ -164,6 +200,65 @@ async function isPhase3BaselineMet(): Promise<boolean> {
   return count === "3";
 }
 
+async function shouldSkipPhase3Migration(name: string): Promise<boolean> {
+  if (await isPhase3CiSchemaReady()) return true;
+
+  switch (name) {
+    case "migration_018_prescriptions_teleconsultations.sql":
+      return (await psqlScalar(`
+        SELECT EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'teleconsultations'
+        )::text
+      `)) === "t";
+    case "migration_019_option_c_phase1_schema.sql":
+      return (await psqlScalar(`
+        SELECT (
+          EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'audit_events'
+          )
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'user_tenants'
+              AND column_name = 'status' AND is_nullable = 'NO'
+          )
+        )::text
+      `)) === "t";
+    case "migration_020_option_c_phase3_clinical_attribution.sql":
+      return (await psqlScalar(`
+        SELECT EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'prescriptions'
+            AND column_name = 'professional_tenant_id'
+        )::text
+      `)) === "t";
+    case "migration_021_teleconsultation_status_confirmed.sql":
+      return (await psqlScalar(`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_enum e
+          JOIN pg_type t ON t.oid = e.enumtypid
+          JOIN pg_namespace n ON n.oid = t.typnamespace
+          WHERE n.nspname = 'public'
+            AND t.typname = 'teleconsultation_status'
+            AND e.enumlabel = 'confirmed'
+        )::text
+      `)) === "t";
+    case "migration_022_platform_stats_marketplace.sql":
+      return (await psqlScalar(`
+        SELECT EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'pharmacies'
+            AND column_name = 'endorsed'
+        )::text
+      `)) === "t";
+    case "migration_023_option_c_phase4_attribution_status.sql":
+      return await isPhase3BaselineMet();
+    default:
+      return false;
+  }
+}
+
 const onlyPhase3 = Deno.env.get("CI_PHASE3_ONLY") === "1";
 const toApply = onlyPhase3 ? [...PHASE3_CLINICAL_MIGRATIONS] : [...MIGRATIONS];
 
@@ -171,9 +266,9 @@ if (onlyPhase3) {
   console.log(
     "CI_PHASE3_ONLY=1 — applying Phase 3 clinical migrations (018–023) only.",
   );
-  if (await isPhase3BaselineMet()) {
+  if (await isPhase3CiSchemaReady()) {
     console.log(
-      "Phase 3 baseline already satisfied (023 attribution triggers present). Skipping 018–023 apply.",
+      "Phase 3 CI schema already ready (018–022). Skipping 018–023 apply.",
     );
     Deno.exit(0);
   }
@@ -181,12 +276,8 @@ if (onlyPhase3) {
 
 for (const name of toApply) {
   const path = join(migrationsDir, name);
-  if (
-    onlyPhase3 &&
-    name === "migration_023_option_c_phase4_attribution_status.sql" &&
-    await isPhase3BaselineMet()
-  ) {
-    console.log(`Skipping ${name} (attribution triggers already present).`);
+  if (onlyPhase3 && await shouldSkipPhase3Migration(name)) {
+    console.log(`Skipping ${name} (already applied).`);
     continue;
   }
   console.log(`Applying ${name}...`);

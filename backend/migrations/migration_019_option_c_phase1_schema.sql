@@ -72,8 +72,18 @@ WHERE ut.status IS NULL;
 ALTER TABLE public.user_tenants
   ALTER COLUMN status SET DEFAULT 'active';
 
-ALTER TABLE public.user_tenants
-  ALTER COLUMN status SET NOT NULL;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'user_tenants'
+      AND column_name = 'status'
+      AND is_nullable = 'YES'
+  ) THEN
+    ALTER TABLE public.user_tenants ALTER COLUMN status SET NOT NULL;
+  END IF;
+END $$;
 
 DO $$
 BEGIN

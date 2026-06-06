@@ -90,6 +90,8 @@ Deno.test(
         expMonth: 4,
         expYear: 2028,
         billingName: "Test",
+        nickname: null,
+        cardTheme: "dark",
         isDefault: true,
         createdAt: "2026-01-01T00:00:00Z",
       },

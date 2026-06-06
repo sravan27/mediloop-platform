@@ -11,6 +11,8 @@ function mapRow(row: Record<string, unknown>): PatientPaymentMethodRow {
     card_exp_month: row.card_exp_month != null ? Number(row.card_exp_month) : null,
     card_exp_year: row.card_exp_year != null ? Number(row.card_exp_year) : null,
     billing_name: row.billing_name != null ? String(row.billing_name) : null,
+    nickname: row.nickname != null ? String(row.nickname) : null,
+    card_theme: row.card_theme === "light" ? "light" : "dark",
     is_default: Boolean(row.is_default),
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
@@ -46,8 +48,8 @@ export class PatientPaymentMethodRepository {
   async listByUser(userId: string): Promise<PatientPaymentMethodRow[]> {
     const r = await postgresService.query(
       `SELECT id, user_id, stripe_payment_method_id, card_brand, card_last4,
-              card_exp_month, card_exp_year, billing_name, is_default,
-              created_at, updated_at
+              card_exp_month, card_exp_year, billing_name, nickname, card_theme,
+              is_default, created_at, updated_at
          FROM public.patient_payment_methods
         WHERE user_id = $1::uuid
         ORDER BY is_default DESC, created_at DESC`,
@@ -62,8 +64,8 @@ export class PatientPaymentMethodRepository {
   ): Promise<PatientPaymentMethodRow | null> {
     const r = await postgresService.query(
       `SELECT id, user_id, stripe_payment_method_id, card_brand, card_last4,
-              card_exp_month, card_exp_year, billing_name, is_default,
-              created_at, updated_at
+              card_exp_month, card_exp_year, billing_name, nickname, card_theme,
+              is_default, created_at, updated_at
          FROM public.patient_payment_methods
         WHERE id = $1::uuid AND user_id = $2::uuid
         LIMIT 1`,
@@ -107,8 +109,8 @@ export class PatientPaymentMethodRepository {
              is_default = EXCLUDED.is_default,
              updated_at = now()
        RETURNING id, user_id, stripe_payment_method_id, card_brand, card_last4,
-                 card_exp_month, card_exp_year, billing_name, is_default,
-                 created_at, updated_at`,
+                 card_exp_month, card_exp_year, billing_name, nickname, card_theme,
+                 is_default, created_at, updated_at`,
       [
         input.userId,
         input.stripePaymentMethodId,
@@ -136,6 +138,44 @@ export class PatientPaymentMethodRepository {
         WHERE id = $1::uuid AND user_id = $2::uuid`,
       [paymentMethodId, userId],
     );
+  }
+
+  async updateDisplayPreferences(
+    userId: string,
+    paymentMethodId: string,
+    input: { nickname?: string | null; cardTheme?: "dark" | "light" },
+  ): Promise<PatientPaymentMethodRow | null> {
+    const sets: string[] = ["updated_at = now()"];
+    const params: unknown[] = [];
+    let idx = 1;
+
+    if (input.nickname !== undefined) {
+      const trimmed = input.nickname?.trim() ?? "";
+      sets.push(`nickname = $${idx++}`);
+      params.push(trimmed.length > 0 ? trimmed.slice(0, 64) : null);
+    }
+    if (input.cardTheme !== undefined) {
+      sets.push(`card_theme = $${idx++}`);
+      params.push(input.cardTheme);
+    }
+
+    if (sets.length === 1) {
+      return this.findByIdForUser(paymentMethodId, userId);
+    }
+
+    params.push(paymentMethodId, userId);
+    const r = await postgresService.query(
+      `UPDATE public.patient_payment_methods
+          SET ${sets.join(", ")}
+        WHERE id = $${idx++}::uuid AND user_id = $${idx}::uuid
+        RETURNING id, user_id, stripe_payment_method_id, card_brand, card_last4,
+                  card_exp_month, card_exp_year, billing_name, nickname, card_theme,
+                  is_default, created_at, updated_at`,
+      params,
+    );
+    return r.rows.length
+      ? mapRow(r.rows[0] as Record<string, unknown>)
+      : null;
   }
 
   async deleteById(userId: string, paymentMethodId: string): Promise<boolean> {

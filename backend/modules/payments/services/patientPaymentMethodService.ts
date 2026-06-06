@@ -317,6 +317,42 @@ export class PatientPaymentMethodService {
     return rowToPublicPaymentMethod(updated!);
   }
 
+  async updateDisplayPreferences(
+    userId: string,
+    paymentMethodId: string,
+    input: { nickname?: string | null; cardTheme?: "dark" | "light" },
+  ): Promise<PatientPaymentMethodDto> {
+    const row = await this.repo.findByIdForUser(paymentMethodId, userId);
+    if (!row) {
+      throw new PatientPaymentMethodServiceError(
+        404,
+        "not_found",
+        "Payment method not found.",
+      );
+    }
+
+    if (input.cardTheme != null && input.cardTheme !== "dark" && input.cardTheme !== "light") {
+      throw new PatientPaymentMethodServiceError(
+        400,
+        "invalid_card_theme",
+        "cardTheme must be dark or light.",
+      );
+    }
+
+    const updated = await this.repo.updateDisplayPreferences(userId, paymentMethodId, {
+      nickname: input.nickname,
+      cardTheme: input.cardTheme,
+    });
+    if (!updated) {
+      throw new PatientPaymentMethodServiceError(
+        404,
+        "not_found",
+        "Payment method not found.",
+      );
+    }
+    return rowToPublicPaymentMethod(updated);
+  }
+
   /**
    * Detach card from Stripe and remove local row.
    * Compliance: blocked while pharmacy order is awaiting_payment or when this PM

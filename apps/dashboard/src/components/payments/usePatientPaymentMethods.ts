@@ -7,6 +7,7 @@ import {
   removePaymentMethodApi,
   setDefaultPaymentMethodApi,
   syncPatientPaymentMethodsApi,
+  updatePaymentMethodApi,
   type PatientPaymentMethod,
 } from "@/services/paymentMethodsApi";
 
@@ -127,6 +128,26 @@ export function usePatientPaymentMethods() {
     }
   };
 
+  const updatePreferences = async (
+    id: string,
+    input: { nickname?: string | null; cardTheme?: "dark" | "light" },
+  ) => {
+    setActing(true);
+    try {
+      await updatePaymentMethodApi(id, input);
+      await load();
+      toast({ title: "Card updated" });
+    } catch (e) {
+      toast({
+        title: "Could not update card",
+        description: e instanceof Error ? e.message : "Unknown error",
+        variant: "destructive",
+      });
+    } finally {
+      setActing(false);
+    }
+  };
+
   return {
     methods,
     loading,
@@ -135,5 +156,6 @@ export function usePatientPaymentMethods() {
     addCard,
     setDefault,
     remove,
+    updatePreferences,
   };
 }

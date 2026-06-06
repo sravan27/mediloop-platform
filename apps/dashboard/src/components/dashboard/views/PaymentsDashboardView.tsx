@@ -10,6 +10,8 @@ import {
   Loader2,
   Settings2,
   ShoppingBag,
+  Star,
+  Trash2,
   Wallet,
 } from "lucide-react";
 import {
@@ -38,7 +40,9 @@ import {
   PaymentMethodWalletCard,
 } from "@/components/payments/PaymentMethodWalletCard";
 import { usePatientPaymentMethods } from "@/components/payments/usePatientPaymentMethods";
+import { PaymentMethodRemoveDialog } from "@/components/payments/PaymentMethodRemoveDialog";
 import { mergeWalletTransactions } from "@/components/payments/walletTransactions";
+import type { PatientPaymentMethod } from "@/services/paymentMethodsApi";
 import {
   WalletTransactionsTable,
   WalletTransactionsTableCaption,
@@ -147,10 +151,11 @@ const PaymentsDashboardView: React.FC = () => {
   const { formatCurrency } = useCurrency();
   const loyalty = useLoyaltyStatus();
   const navigate = useNavigate();
-  const { methods, loading: cardsLoading, acting, addCard, setDefault } =
+  const { methods, loading: cardsLoading, acting, addCard, setDefault, remove } =
     usePatientPaymentMethods();
   const [filter, setFilter] = useState<TransactionFilter>("all");
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<PatientPaymentMethod | null>(null);
 
   const { data: orders = [], isLoading: ordersLoading } = useQuery({
     queryKey: ["prescription-orders", "patient-list", "wallet"],
@@ -319,7 +324,52 @@ const PaymentsDashboardView: React.FC = () => {
             </>
           )}
         </div>
+        {selectedMethod && methods.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3 py-2">
+            <p className="mr-auto text-xs text-muted-foreground">
+              {selectedMethod.nickname?.trim() ||
+                `Card •••• ${selectedMethod.last4 ?? "????"}`}
+            </p>
+            {methods.length > 1 && !selectedMethod.isDefault ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={acting}
+                onClick={() => void setDefault(selectedMethod.id)}
+              >
+                <Star className="mr-1.5 h-3.5 w-3.5" />
+                Set as default
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-slate-600 hover:text-destructive"
+              disabled={acting}
+              onClick={() => setRemoveTarget(selectedMethod)}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Remove
+            </Button>
+          </div>
+        ) : null}
       </section>
+
+      <PaymentMethodRemoveDialog
+        target={removeTarget}
+        acting={acting}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTarget(null);
+        }}
+        onConfirm={async () => {
+          if (!removeTarget) return;
+          await remove(removeTarget.id);
+          setRemoveTarget(null);
+          setSelectedCardId(null);
+        }}
+      />
 
       {/* Recent transactions — full-width section (same rhythm as sections above) */}
       <section className="space-y-3">

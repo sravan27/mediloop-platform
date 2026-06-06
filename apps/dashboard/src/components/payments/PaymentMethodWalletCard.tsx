@@ -5,11 +5,13 @@ import {
   walletCardCompactClass,
   walletCardFullClass,
 } from "./walletCardDimensions";
+import { CardBrandLogo } from "./CardBrandLogo";
 import {
-  brandLabel,
   cardBrandStyle,
+  cardDisplayLabel,
   cardholderName,
   formatExpiry,
+  resolveCardTheme,
 } from "./paymentMethodDisplay";
 
 type PaymentMethodWalletCardProps = {
@@ -21,13 +23,22 @@ type PaymentMethodWalletCardProps = {
   onClick?: () => void;
 };
 
-function PanDisplay({ last4 }: { last4: string | null }) {
+function PanDisplay({
+  last4,
+  light,
+}: {
+  last4: string | null;
+  light: boolean;
+}) {
   const digits = last4?.trim() || "????";
   const groups = ["••••", "••••", "••••", digits];
 
   return (
     <div
-      className="flex items-center gap-1.5 whitespace-nowrap font-mono text-[13px] tabular-nums tracking-wide sm:gap-2 sm:text-sm"
+      className={cn(
+        "flex items-center gap-1.5 whitespace-nowrap font-mono text-[13px] tabular-nums tracking-wide sm:gap-2 sm:text-sm",
+        light ? "text-slate-800" : "text-white",
+      )}
       aria-label={`Card ending in ${digits}`}
     >
       {groups.map((group, i) => (
@@ -45,7 +56,8 @@ export function PaymentMethodWalletCard({
   selected = false,
   onClick,
 }: PaymentMethodWalletCardProps) {
-  const style = cardBrandStyle(method.brand);
+  const theme = resolveCardTheme(method);
+  const style = cardBrandStyle(method.brand, theme);
   const interactive = Boolean(onClick);
 
   return (
@@ -54,52 +66,80 @@ export function PaymentMethodWalletCard({
       disabled={!interactive}
       onClick={onClick}
       className={cn(
-        "relative overflow-hidden rounded-2xl text-left text-white shadow-md transition-shadow",
-        `bg-gradient-to-br ${style.gradient}`,
+        "relative overflow-hidden rounded-2xl text-left shadow-md transition-shadow",
+        style.isLight
+          ? cn("border", style.lightSurface, style.lightBorder, style.accent)
+          : cn("text-white", `bg-gradient-to-br ${style.gradient}`),
         compact ? walletCardCompactClass : walletCardFullClass,
         interactive &&
           "cursor-pointer hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2",
         !interactive && "cursor-default",
-        selected && "ring-2 ring-white ring-offset-2 ring-offset-violet-200",
+        selected && "ring-2 ring-violet-500 ring-offset-2",
         className,
       )}
     >
       <div
-        className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10"
+        className={cn(
+          "pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full",
+          style.isLight ? "bg-black/[0.03]" : "bg-white/10",
+        )}
         aria-hidden
       />
 
       <div className="relative flex h-full min-h-0 flex-col justify-between p-4">
         <div className="flex items-start justify-between gap-2">
-          <div className={cn("h-7 w-10 rounded-md", style.chip)} aria-hidden />
-          <span className={cn("text-xs sm:text-sm", style.logoClass, style.accent)}>
-            {brandLabel(method.brand)}
-          </span>
+          <div className="min-w-0 flex-1">
+            {method.nickname ? (
+              <p
+                className={cn(
+                  "truncate text-[10px] font-medium uppercase tracking-wider sm:text-xs",
+                  style.muted,
+                )}
+              >
+                {cardDisplayLabel(method)}
+              </p>
+            ) : null}
+            <div className="mt-1 flex items-center gap-2">
+              <div className={cn("h-7 w-10 rounded-md", style.chip)} aria-hidden />
+            </div>
+          </div>
+          <CardBrandLogo
+            brand={method.brand}
+            variant={style.logoVariant}
+            className="shrink-0"
+          />
         </div>
 
-        <PanDisplay last4={method.last4} />
+        <PanDisplay last4={method.last4} light={style.isLight} />
 
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p className="text-[9px] uppercase tracking-wider text-white/60">
+            <p className={cn("text-[9px] uppercase tracking-wider", style.muted)}>
               Card holder
             </p>
-            <p className="truncate text-xs font-medium sm:text-sm">
+            <p className={cn("truncate text-xs font-medium sm:text-sm", style.accent)}>
               {cardholderName(method, holderFallback)}
             </p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[9px] uppercase tracking-wider text-white/60">
+            <p className={cn("text-[9px] uppercase tracking-wider", style.muted)}>
               Expires
             </p>
-            <p className="text-xs font-medium sm:text-sm">
+            <p className={cn("text-xs font-medium sm:text-sm", style.accent)}>
               {formatExpiry(method.expMonth, method.expYear)}
             </p>
           </div>
         </div>
 
         {method.isDefault ? (
-          <span className="absolute right-3 top-3 rounded-full bg-white/20 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide backdrop-blur-sm">
+          <span
+            className={cn(
+              "absolute right-3 top-3 rounded-full px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide backdrop-blur-sm",
+              style.isLight
+                ? "bg-violet-100 text-violet-800"
+                : "bg-white/20 text-white",
+            )}
+          >
             Default
           </span>
         ) : null}

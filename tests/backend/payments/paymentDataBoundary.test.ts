@@ -16,6 +16,8 @@ const sampleRow: PatientPaymentMethodRow = {
   card_exp_month: 12,
   card_exp_year: 2030,
   billing_name: "Jane Doe",
+  nickname: "Personal Card",
+  card_theme: "dark",
   is_default: true,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
@@ -31,12 +33,14 @@ Deno.test(
     assertEquals(Object.keys(dto).sort(), [
       "billingName",
       "brand",
+      "cardTheme",
       "createdAt",
       "expMonth",
       "expYear",
       "id",
       "isDefault",
       "last4",
+      "nickname",
       "stripePaymentMethodId",
     ].sort());
   },

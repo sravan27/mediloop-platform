@@ -3,79 +3,92 @@ import { Loader2, Plus, ShieldCheck, Star, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/hooks/auth/useAuth";
+import { CardBrandLogo } from "@/components/payments/CardBrandLogo";
+import { PaymentMethodPreferencesEditor } from "@/components/payments/PaymentMethodPreferencesEditor";
+import { PaymentMethodRemoveDialog } from "@/components/payments/PaymentMethodRemoveDialog";
+import { PaymentMethodWalletCard } from "@/components/payments/PaymentMethodWalletCard";
 import {
-  PaymentMethodWalletCard,
-} from "@/components/payments/PaymentMethodWalletCard";
-import { brandLabel, formatExpiry, maskedPan } from "@/components/payments/paymentMethodDisplay";
+  brandLabel,
+  cardDisplayLabel,
+  formatExpiry,
+  maskedPan,
+} from "@/components/payments/paymentMethodDisplay";
 import { usePatientPaymentMethods } from "@/components/payments/usePatientPaymentMethods";
 import type { PatientPaymentMethod } from "@/services/paymentMethodsApi";
 
 function PaymentMethodListRow({
   method,
   acting,
+  showDefaultAction,
   onSetDefault,
   onRemoveRequest,
+  onSavePreferences,
 }: {
   method: PatientPaymentMethod;
   acting: boolean;
+  showDefaultAction: boolean;
   onSetDefault: (id: string) => void;
   onRemoveRequest: (method: PatientPaymentMethod) => void;
+  onSavePreferences: (
+    id: string,
+    input: { nickname?: string | null; cardTheme?: "dark" | "light" },
+  ) => void | Promise<void>;
 }) {
   return (
     <Card className="border-slate-200/80 shadow-sm">
-      <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium text-slate-900">{brandLabel(method.brand)}</p>
-            {method.isDefault ? (
-              <Badge variant="secondary" className="text-xs">
-                Default
-              </Badge>
-            ) : null}
+      <CardContent className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <CardBrandLogo brand={method.brand} variant="dark" className="mt-0.5" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium text-slate-900">{cardDisplayLabel(method)}</p>
+                {method.isDefault ? (
+                  <Badge variant="secondary" className="text-xs">
+                    Default
+                  </Badge>
+                ) : null}
+              </div>
+              <p className="mt-0.5 font-mono text-sm tracking-wide text-slate-700">
+                {maskedPan(method.last4)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {brandLabel(method.brand)} · Expires {formatExpiry(method.expMonth, method.expYear)}
+              </p>
+            </div>
           </div>
-          <p className="mt-0.5 font-mono text-sm tracking-wide text-slate-700">
-            {maskedPan(method.last4)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Expires {formatExpiry(method.expMonth, method.expYear)}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {!method.isDefault ? (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {showDefaultAction && !method.isDefault ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={acting}
+                onClick={() => onSetDefault(method.id)}
+              >
+                <Star className="mr-1 h-3.5 w-3.5" />
+                Set as default
+              </Button>
+            ) : null}
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="text-slate-600 hover:text-destructive"
               disabled={acting}
-              onClick={() => onSetDefault(method.id)}
+              onClick={() => onRemoveRequest(method)}
             >
-              <Star className="mr-1 h-3.5 w-3.5" />
-              Set default
+              <Trash2 className="mr-1 h-3.5 w-3.5" />
+              Remove
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-slate-600 hover:text-destructive"
-            disabled={acting}
-            onClick={() => onRemoveRequest(method)}
-          >
-            <Trash2 className="mr-1 h-3.5 w-3.5" />
-            Remove
-          </Button>
+          </div>
         </div>
+        <PaymentMethodPreferencesEditor
+          method={method}
+          acting={acting}
+          onSave={(input) => onSavePreferences(method.id, input)}
+        />
       </CardContent>
     </Card>
   );
@@ -83,7 +96,7 @@ function PaymentMethodListRow({
 
 const PaymentMethodsSettings: React.FC = () => {
   const { profile } = useAuth();
-  const { methods, loading, acting, addCard, setDefault, remove } =
+  const { methods, loading, acting, addCard, setDefault, remove, updatePreferences } =
     usePatientPaymentMethods();
   const [removeTarget, setRemoveTarget] = useState<PatientPaymentMethod | null>(
     null,
@@ -91,6 +104,7 @@ const PaymentMethodsSettings: React.FC = () => {
 
   const holderName = profile?.full_name ?? "CARDHOLDER";
   const featured = methods.find((m) => m.isDefault) ?? methods[0];
+  const showDefaultAction = methods.length > 1;
 
   const confirmRemove = async () => {
     if (!removeTarget) return;
@@ -138,8 +152,10 @@ const PaymentMethodsSettings: React.FC = () => {
                 <PaymentMethodListRow
                   method={m}
                   acting={acting}
+                  showDefaultAction={showDefaultAction}
                   onSetDefault={(id) => void setDefault(id)}
                   onRemoveRequest={setRemoveTarget}
+                  onSavePreferences={(id, input) => updatePreferences(id, input)}
                 />
               </li>
             ))}
@@ -167,47 +183,14 @@ const PaymentMethodsSettings: React.FC = () => {
         </p>
       </div>
 
-      <AlertDialog
-        open={removeTarget != null}
+      <PaymentMethodRemoveDialog
+        target={removeTarget}
+        acting={acting}
         onOpenChange={(open) => {
           if (!open) setRemoveTarget(null);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove this card?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {removeTarget ? (
-                <>
-                  {brandLabel(removeTarget.brand)} ending in{" "}
-                  <span className="font-mono">{removeTarget.last4 ?? "????"}</span> will
-                  be removed from your account. You can add it again anytime.
-                  {removeTarget.isDefault ? (
-                    <>
-                      {" "}
-                      This is your default card — choose another default after removal if
-                      you still have cards saved.
-                    </>
-                  ) : null}
-                </>
-              ) : null}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={acting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={acting}
-              onClick={(e) => {
-                e.preventDefault();
-                void confirmRemove();
-              }}
-            >
-              {acting ? "Removing…" : "Remove card"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onConfirm={confirmRemove}
+      />
     </div>
   );
 };

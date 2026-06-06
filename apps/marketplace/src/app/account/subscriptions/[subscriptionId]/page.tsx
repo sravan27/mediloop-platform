@@ -30,7 +30,7 @@ export default async function MarketplaceSubscriptionDetailPage({ params }: Page
     <main className="mx-auto max-w-2xl px-6 py-10">
       <h1 className="text-2xl font-semibold text-gray-900">Subscription</h1>
       <p className="mt-2 text-sm text-gray-600">
-        Manage auto-replenishment. Checkout remains manual each cycle.
+        Manage auto-replenishment and optional automatic billing authorization.
       </p>
       <div className="mt-8">
         <MarketplaceSubscriptionDetailClient

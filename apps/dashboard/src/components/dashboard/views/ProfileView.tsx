@@ -24,7 +24,7 @@ interface ProfileViewProps {
 }
 
 /** Keeps profile tab content readable — full-width cards felt too wide on large screens. */
-const PROFILE_CONTENT_MAX_WIDTH = "mx-auto w-full max-w-3xl";
+const PROFILE_CONTENT_MAX_WIDTH = "mx-auto w-full max-w-4xl";
 
 function ProfileTabCard({
   title,

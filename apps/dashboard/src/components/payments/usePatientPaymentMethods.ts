@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/use-toast";
 import {
   createPaymentMethodSetupSessionApi,
@@ -14,6 +15,7 @@ import {
 export function usePatientPaymentMethods() {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const [methods, setMethods] = useState<PatientPaymentMethod[]>([]);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
@@ -23,6 +25,7 @@ export function usePatientPaymentMethods() {
     try {
       const rows = await fetchPatientPaymentMethodsApi();
       setMethods(rows);
+      queryClient.setQueryData(["patient-payment-methods"], rows);
     } catch (e) {
       toast({
         title: "Could not load payment methods",

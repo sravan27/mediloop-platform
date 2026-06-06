@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { UserProfile } from "@/types/user";
 import AvatarUpload from "./AvatarUpload";
 import CNSCardDisplay from "../CNSCardDisplay";
+import { useProfileCompletion } from "@/hooks/profile/useProfileCompletion";
 import {
   formatMedicalProfessionalTitle,
   isMedicalStaffRole,
@@ -28,6 +29,7 @@ export function ProfileDisplay({
 
   const titleLabel = formatMedicalProfessionalTitle(profile.professional_title);
   const showTitle = isMedicalStaffRole(userRole ?? profile.role);
+  const { completion } = useProfileCompletion(userRole ?? profile.role);
 
   return (
     <Card>
@@ -37,6 +39,7 @@ export function ProfileDisplay({
             <div>
               <AvatarUpload
                 currentAvatarUrl={profile.avatar_url}
+                completionPercent={completion.percent}
                 onAvatarUpdate={(url) => {
                   if (onAvatarUpdate) {
                     onAvatarUpdate(url);

@@ -15,6 +15,7 @@ import { optimizeImageForWeb } from "@/lib/image/optimizeImageForWeb";
 import { useRecoilState, useSetRecoilState } from 'recoil';
 import { userAvatarState } from '@/store/user/atoms';
 import { doctorLogoUrlState, doctorSignatureUrlState, pharmacyLogoUrlState } from '@/store/images/atoms';
+import { ProfileCompletionRing } from './ProfileCompletionRing';
 
 /**
  * Slice 7b — Pharmacy storefront logo uses the same Neon professional-asset
@@ -26,9 +27,11 @@ interface AvatarUploadProps {
   currentAvatarUrl: string | null;
   onAvatarUpdate: (url: string) => void;
   label?: string;
+  /** When set, shows a circular profile-completion ring around the avatar. */
+  completionPercent?: number;
 }
 
-const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo" }: AvatarUploadProps) => {
+const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo", completionPercent }: AvatarUploadProps) => {
   const [isUploading, setIsUploading] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const webcamRef = useRef<Webcam>(null);
@@ -196,20 +199,30 @@ const AvatarUpload = ({ currentAvatarUrl, onAvatarUpdate, label = "Profile Photo
   // Use the local avatar URL for display, falling back to the prop
   const displayAvatarUrl = localAvatarUrl || currentAvatarUrl;
 
+  const avatarNode = (
+    <Avatar className="h-24 w-24">
+      <AvatarImage
+        key={displayAvatarUrl ?? "avatar-empty"}
+        src={displayAvatarUrl || undefined}
+        alt="Profile"
+        crossOrigin="anonymous"
+      />
+      <AvatarFallback className="bg-primary/10">
+        <User className="h-12 w-12 text-primary" />
+      </AvatarFallback>
+    </Avatar>
+  );
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-4">
-        <Avatar className="h-24 w-24">
-          <AvatarImage
-            key={displayAvatarUrl ?? "avatar-empty"}
-            src={displayAvatarUrl || undefined}
-            alt="Profile"
-            crossOrigin="anonymous"
-          />
-          <AvatarFallback className="bg-primary/10">
-            <User className="h-12 w-12 text-primary" />
-          </AvatarFallback>
-        </Avatar>
+      <div className="flex items-start gap-4">
+        {completionPercent != null ? (
+          <ProfileCompletionRing percent={completionPercent}>
+            {avatarNode}
+          </ProfileCompletionRing>
+        ) : (
+          avatarNode
+        )}
         
         <div className="space-y-2">
           <div className="flex gap-2">

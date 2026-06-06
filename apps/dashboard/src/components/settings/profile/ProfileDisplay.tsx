@@ -68,12 +68,6 @@ export function ProfileDisplay({
                   <span className="font-medium">CNS Number:</span>{" "}
                   {profile.cns_number || "Not set"}
                 </div>
-                {(userRole ?? profile.role) === "patient" ? (
-                  <div>
-                    <span className="font-medium">Automatic OCR analysis:</span>{" "}
-                    {profile.allow_third_party_ocr === false ? "Disabled" : "Enabled"}
-                  </div>
-                ) : null}
               </div>
 
               <div className="flex gap-3">

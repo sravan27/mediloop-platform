@@ -101,7 +101,6 @@ const PersonalDetails = () => {
     email: profile?.email || "",
     date_of_birth: profile?.date_of_birth ? new Date(profile.date_of_birth) : null,
     professional_title: profile?.professional_title || "",
-    allow_third_party_ocr: profile?.allow_third_party_ocr ?? true,
   };
 
   const userRole = profile?.role ?? null;

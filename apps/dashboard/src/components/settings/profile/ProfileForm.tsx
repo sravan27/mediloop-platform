@@ -33,7 +33,6 @@ interface ProfileFormProps {
     email: string;
     date_of_birth: Date | null;
     professional_title: string;
-    allow_third_party_ocr: boolean;
   };
   userRole?: string | null;
   onCancel: () => void;
@@ -57,7 +56,6 @@ export const ProfileForm = ({
   const [formData, setFormData] = useState(initialData);
   const queryClient = useQueryClient();
   const showProfessionalTitle = isMedicalStaffRole(userRole);
-  const showOcrPreference = (userRole ?? "").toLowerCase() === "patient";
 
   const updateProfileMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
@@ -73,9 +71,6 @@ export const ProfileForm = ({
               ? data.professional_title
               : null,
           }
-          : {}),
-        ...(showOcrPreference
-          ? { allow_third_party_ocr: Boolean(data.allow_third_party_ocr) }
           : {}),
       });
     },
@@ -153,28 +148,6 @@ export const ProfileForm = ({
           <p className="text-xs text-muted-foreground mt-1">
             Shown to patients and pharmacies on prescriptions you issue.
           </p>
-        </div>
-      ) : null}
-      {showOcrPreference ? (
-        <div className="space-y-2 rounded-md border p-3">
-          <Label htmlFor="allow_third_party_ocr">
-            Allow automatic OCR analysis with external providers
-          </Label>
-          <div className="flex items-center gap-2">
-            <input
-              id="allow_third_party_ocr"
-              type="checkbox"
-              checked={Boolean(formData.allow_third_party_ocr)}
-              onChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  allow_third_party_ocr: e.target.checked,
-                }))}
-            />
-            <span className="text-sm text-muted-foreground">
-              If disabled, Mediloop skips Google OCR providers and you can enter doctor email manually.
-            </span>
-          </div>
         </div>
       ) : null}
       <div>

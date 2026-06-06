@@ -1,12 +1,12 @@
 
-import React from "react";
+import React, { useEffect } from "react";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { useLocation, useNavigate } from "react-router-dom";
 import { 
   Home, ShoppingBag, Settings, 
   FileText, UserCircle, MapPin, 
   Pill, Video, Heart, Users, CreditCard, MessageSquare,
-  Share, ImageIcon, Mails, Upload
+  Share, ImageIcon, Mails, Upload, LayoutDashboard, Wallet
 } from "lucide-react";
 import SidebarBrand from "./SidebarBrand";
 import SidebarSection from "./SidebarSection";
@@ -43,6 +43,8 @@ const PatientSidebar = () => {
     setIsPrescriptionsOpen,
     isProfileOpen,
     setIsProfileOpen,
+    isDashboardsOpen,
+    setIsDashboardsOpen,
     navigateToLink
   } = useSidebarNavigation("patient");
   
@@ -72,6 +74,18 @@ const PatientSidebar = () => {
   // Only make the parent Profile active if we're in the profile view without any specific tab
   // and the dropdown is not open
   const isProfileActive = view === "profile" && !profileTab && !isProfileOpen;
+
+  const isOperationsDashboardActive =
+    (view === "home" || !view) && !isDashboardsOpen;
+  const isPaymentsDashboardActive = view === "payments" && !isDashboardsOpen;
+  const isDashboardsActive =
+    isOperationsDashboardActive || isPaymentsDashboardActive;
+
+  useEffect(() => {
+    if (view === "payments" || view === "home") {
+      setIsDashboardsOpen(true);
+    }
+  }, [view, setIsDashboardsOpen]);
 
   const isElectronicPrescriptionsActive = view === "prescriptions";
   const isUploadedPrescriptionsActive = view === "uploaded-prescriptions";
@@ -107,12 +121,26 @@ const PatientSidebar = () => {
       
       <SidebarNavScrollArea>
         <SidebarSection title="Platform">
-          <SidebarItem
-            icon={<Home className={`${iconSize}`} />}
-            label="Dashboard"
-            isActive={view === "home" || !view}
-            onClick={() => navigateToPatientView("home")}
-          />
+          <SidebarCollapsibleItem
+            icon={<LayoutDashboard className={`${iconSize}`} />}
+            label="Dashboards"
+            isOpen={isDashboardsOpen}
+            isActive={isDashboardsActive}
+            onOpenChange={(isOpen) => setIsDashboardsOpen(isOpen)}
+          >
+            <SidebarSubItem
+              icon={<Home className={`${subIconSize}`} />}
+              label="Operations"
+              isActive={isOperationsDashboardActive}
+              onClick={() => navigateToPatientView("home")}
+            />
+            <SidebarSubItem
+              icon={<Wallet className={`${subIconSize}`} />}
+              label="Payments & wallet"
+              isActive={isPaymentsDashboardActive}
+              onClick={() => navigateToPatientView("payments")}
+            />
+          </SidebarCollapsibleItem>
           
           <SidebarCollapsibleItem 
             icon={<ShoppingBag className={`${iconSize}`} />}

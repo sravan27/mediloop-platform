@@ -78,7 +78,18 @@ export function createSetupSessionHandler(
       return;
     }
     try {
-      const session = await service.createSetupSession(user.id);
+      let returnView: "payments" | "profile" | undefined;
+      try {
+        const body = await ctx.request.body({ type: "json" }).value as {
+          returnView?: string;
+        };
+        if (body.returnView === "payments" || body.returnView === "profile") {
+          returnView = body.returnView;
+        }
+      } catch {
+        // optional body — default profile return
+      }
+      const session = await service.createSetupSession(user.id, { returnView });
       jsonBody(ctx, 200, session);
     } catch (err) {
       writeError(ctx, err);

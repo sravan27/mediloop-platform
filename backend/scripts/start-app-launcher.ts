@@ -9,7 +9,7 @@
  * MinIO: `infra/minio/docker-compose.yml` (S3-compatible API on 127.0.0.1:9000 when using `S3_COMPAT_ENDPOINT` in `.env.development`).
  * HAPI FHIR: `docker-compose.fhir.yml` at repo root (FHIR R4 on http://localhost:8080, PostgreSQL on port 5433).
  * Redis: `docker-compose.yml` in `backend/` (container `mediloop_redis` on localhost:6379).
- * Workers: `workers/` at repo root (`npm run dev` — notification queue processing).
+ * Workers: `workers/` at repo root (`npm run start` — notification queue processing).
  */
 import { load } from "@std/dotenv";
 import { dirname, fromFileUrl, join } from "https://deno.land/std@0.208.0/path/mod.ts";
@@ -28,6 +28,7 @@ const workersRoot = join(repoRoot, "workers");
 
 const isWindows = Deno.build.os === "windows";
 let workersChild: Deno.ChildProcess | null = null;
+let shuttingDown = false;
 
 const VAULT_URL = Deno.env.get("VAULT_URL") || "http://localhost:8200";
 
@@ -202,49 +203,74 @@ async function spawnWorkers(): Promise<void> {
     ...(await loadBackendEnvForWorkers()),
   };
 
+  // Use `npm run start` (plain node) — not `dev` (nodemon). Nodemon restarts workers on
+  // Windows Ctrl+C and leaves orphan node processes attached to this console.
   console.log("\n▶ Notification workers (background)");
-  console.log(`   npm run dev`);
+  console.log(`   npm run start`);
   console.log(`   (cwd: ${workersRoot})\n`);
 
   workersChild = isWindows
     ? new Deno.Command("cmd", {
-      args: ["/c", "npm", "run", "dev"],
+      args: ["/c", "npm", "run", "start"],
       cwd: workersRoot,
       env: workerEnv,
       stdout: "inherit",
       stderr: "inherit",
     }).spawn()
     : new Deno.Command("npm", {
-      args: ["run", "dev"],
+      args: ["run", "start"],
       cwd: workersRoot,
       env: workerEnv,
       stdout: "inherit",
       stderr: "inherit",
     }).spawn();
 
-  console.log("✅ Workers started in background.\n");
+  console.log(`✅ Workers started in background (pid ${workersChild.pid}).\n`);
 }
 
-function shutdownWorkers(): void {
-  if (!workersChild) return;
+async function shutdownWorkers(): Promise<void> {
+  const child = workersChild;
+  const pid = child?.pid;
+  workersChild = null;
+  if (!child || !pid) return;
+
   try {
-    workersChild.kill(isWindows ? "SIGTERM" : "SIGINT");
+    if (isWindows) {
+      // Kill full tree: cmd → npm → node (SIGTERM on spawn handle does not reach children).
+      await new Deno.Command("taskkill", {
+        args: ["/PID", String(pid), "/T", "/F"],
+        stdout: "null",
+        stderr: "null",
+      }).output();
+    } else {
+      child.kill("SIGINT");
+      await new Promise((r) => setTimeout(r, 750));
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        /* already exited */
+      }
+    }
   } catch {
     /* already exited */
   }
-  workersChild = null;
+}
+
+async function handleShutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n🛑 Shutting down (${signal})…`);
+  await shutdownWorkers();
+  Deno.exit(0);
 }
 
 Deno.addSignalListener("SIGINT", () => {
-  console.log("\n🛑 Shutting down workers…");
-  shutdownWorkers();
-  Deno.exit(0);
+  handleShutdown("SIGINT");
 });
 
 if (!isWindows) {
   Deno.addSignalListener("SIGTERM", () => {
-    shutdownWorkers();
-    Deno.exit(0);
+    handleShutdown("SIGTERM");
   });
 }
 
@@ -363,5 +389,5 @@ console.log("\n🚀 Starting API (this process stays in the foreground)…\n");
 try {
   await run([Deno.execPath(), "task", "start-dev"], { cwd: backendRoot });
 } finally {
-  shutdownWorkers();
+  await shutdownWorkers();
 }

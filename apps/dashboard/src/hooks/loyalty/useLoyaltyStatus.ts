@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/auth/useAuth';
 import { supabase } from '@/lib/supabase';
 import { hasV2SessionStorage } from '@/lib/auth/bootstrapV2Profile';
@@ -46,9 +46,14 @@ const DEFAULT_STATUS: LoyaltyStatus = {
   healthRewards: 0
 };
 
-export const useLoyaltyStatus = (): LoyaltyStatus => {
+export const useLoyaltyStatus = () => {
   const { user, isPharmacist } = useAuth();
   const [loyaltyStatus, setLoyaltyStatus] = useState<LoyaltyStatus>(DEFAULT_STATUS);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refetch = useCallback(() => {
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     const fetchLoyaltyStatus = async () => {
@@ -88,7 +93,7 @@ export const useLoyaltyStatus = (): LoyaltyStatus => {
     };
 
     fetchLoyaltyStatus();
-  }, [user?.id, isPharmacist]);
+  }, [user?.id, isPharmacist, refreshKey]);
 
-  return loyaltyStatus;
+  return { ...loyaltyStatus, refetch };
 };

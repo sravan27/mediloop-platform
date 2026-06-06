@@ -1,4 +1,5 @@
 import Stripe from "https://esm.sh/stripe@14.21.0";
+import { config } from "../../../shared/config/env.ts";
 import { patientPaymentMethodRepository } from "../repositories/patientPaymentMethodRepository.ts";
 import {
   assertNoSensitivePaymentFields,
@@ -34,11 +35,15 @@ function stripeClient(): Stripe {
 }
 
 function publicDashboardBaseUrl(): string {
-  return (
+  const explicit =
     Deno.env.get("MEDILOOP_PUBLIC_DASHBOARD_BASE") ??
-    Deno.env.get("MEDILOOP_PUBLIC_APP_BASE") ??
-    "http://localhost:5173"
-  ).replace(/\/$/, "");
+    Deno.env.get("MEDILOOP_PUBLIC_APP_BASE");
+  let base = (explicit ?? config.FRONTEND_URL).replace(/\/$/, "");
+  // Legacy local dev: dashboard Vite moved 5173 → 3000; stale env/Vault values still appear.
+  if (/localhost:5173\b/.test(base)) {
+    base = base.replace("localhost:5173", "localhost:3000");
+  }
+  return base;
 }
 
 /** Subscription statuses where the default payment method must not be detached. */
@@ -120,18 +125,24 @@ export class PatientPaymentMethodService {
 
   async createSetupSession(
     userId: string,
+    opts?: { returnView?: "payments" | "profile" },
   ): Promise<{ url: string; sessionId: string }> {
     const customerId = await this.ensureStripeCustomer(userId);
     const stripe = stripeClient();
     const base = publicDashboardBaseUrl();
+    const returnToPayments = opts?.returnView === "payments";
+    const successQuery = returnToPayments
+      ? "view=payments&setup=success&session_id={CHECKOUT_SESSION_ID}"
+      : "view=profile&profileTab=payment&setup=success&session_id={CHECKOUT_SESSION_ID}";
+    const cancelQuery = returnToPayments
+      ? "view=payments&setup=cancelled"
+      : "view=profile&profileTab=payment&setup=cancelled";
     const session = await stripe.checkout.sessions.create({
       mode: "setup",
       customer: customerId,
       payment_method_types: ["card"],
-      success_url:
-        `${base}/dashboard?view=profile&profileTab=payment&setup=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url:
-        `${base}/dashboard?view=profile&profileTab=payment&setup=cancelled`,
+      success_url: `${base}/dashboard?${successQuery}`,
+      cancel_url: `${base}/dashboard?${cancelQuery}`,
     });
 
     if (!session.url) {

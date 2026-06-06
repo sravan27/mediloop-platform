@@ -14,6 +14,7 @@ import DoctorLayout from "@/components/layout/DoctorLayout";
 import PatientLayout from "@/components/layout/PatientLayout";
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
 import { Advertisements } from "@/components/activity/Advertisements";
+import PatientNextAppointmentPanel from "@/components/payments/PatientNextAppointmentPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import {
@@ -224,12 +225,18 @@ const Dashboard = () => {
               onValueChange={setActiveDrawerTab}
             >
               <TabsList className="grid grid-cols-2 mb-4">
-                <TabsTrigger value="home">Home</TabsTrigger>
+                <TabsTrigger value="home">
+                  {userRole === "patient" || patientModeParam ? "Up next" : "Home"}
+                </TabsTrigger>
                 <TabsTrigger value="activity">Activity</TabsTrigger>
               </TabsList>
               
               <TabsContent value="home" className="mt-0">
-                <Advertisements />
+                {userRole === "patient" || patientModeParam ? (
+                  <PatientNextAppointmentPanel />
+                ) : (
+                  <Advertisements />
+                )}
               </TabsContent>
               
               <TabsContent value="activity" className="mt-0">

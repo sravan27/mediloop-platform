@@ -35,13 +35,16 @@ export async function fetchPatientPaymentMethodsApi(): Promise<
   return data.paymentMethods ?? [];
 }
 
-export async function createPaymentMethodSetupSessionApi(): Promise<{
+export async function createPaymentMethodSetupSessionApi(opts?: {
+  returnView?: "payments" | "profile";
+}): Promise<{
   url: string;
   sessionId: string;
 }> {
   const res = await fetch(`${API_BASE}/api/me/payment-methods/setup-session`, {
     method: "POST",
     headers: await authJsonHeaders(),
+    body: JSON.stringify(opts ?? {}),
   });
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;

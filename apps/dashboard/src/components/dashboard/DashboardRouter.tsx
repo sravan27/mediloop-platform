@@ -22,6 +22,7 @@ import MedicalImagingWebPage from "@/components/clinical/imaging/MedicalImagingW
 import ReferralLettersPatientList from "@/components/clinical/referral/ReferralLettersPatientList";
 import MessagesWorkspace from "@/components/messages/MessagesWorkspace";
 import PatientUploadedPrescriptionsView from "@/components/dashboard/views/PatientUploadedPrescriptionsView";
+import PaymentsDashboardView from "@/components/dashboard/views/PaymentsDashboardView";
 import { PatientElectronicPrescriptionsPageInner } from "@/pages/patient/prescriptions/PatientElectronicPrescriptionsPage";
 import {
   isDoctorLikeRole,
@@ -222,6 +223,8 @@ const DashboardRouter: React.FC<DashboardRouterProps> = ({
       );
     case "messages":
       return <MessagesWorkspace />;
+    case "payments":
+      return <PaymentsDashboardView />;
     case "home":
     default:
       return <HomeView userRole={patientViewRole} />;

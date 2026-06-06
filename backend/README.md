@@ -55,6 +55,9 @@ LUXTRUST_CLIENT_SECRET=your-luxtrust-client-secret
 FRONTEND_URL=http://localhost:5173
 SERVICE_URL=http://localhost:8000
 
+# Staging/production — comma-separated browser origins (see docs/operations/cors-allowed-origins-runbook.md)
+# CORS_ALLOWED_ORIGINS=https://mediloop.com,https://app.mediloop.com,https://shop.mediloop.com,...
+
 # Supabase (during transition)
 SUPABASE_URL=your-supabase-url
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-key

@@ -31,6 +31,8 @@ Prepare Mediloop for **independent public frontend apps** on subdomains while:
 | Marketplace | `apps/marketplace` | `shop.mediloop.com` | http://localhost:3004 | **Next.js** (shipped) |
 | Careers | `apps/careers` | `careers.mediloop.com` | http://localhost:3005 | **Next.js** (shipped) |
 
+**API CORS (staging/production):** set `CORS_ALLOWED_ORIGINS` on the backend — see [cors-allowed-origins-runbook](../operations/cors-allowed-origins-runbook.md).
+
 **Dashboard stays Vite SPA** — not a public SEO app.
 
 > **⚠️ `apps/website` is still Vite:** Only marketplace, careers, and developers-next are separate **Next.js** apps in the monorepo today. The main marketing site (`mediloop.com`) has **not** migrated to Next.js yet — verify `apps/website/package.json` before assuming SSR/sitemaps or `/auth/callback` on the website build.

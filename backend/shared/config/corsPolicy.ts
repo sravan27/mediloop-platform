@@ -1,3 +1,7 @@
+/**
+ * Env-aware CORS allowlist (PR #241).
+ * @see docs/operations/cors-allowed-origins-runbook.md — staging/production values.
+ */
 import { oakCors } from "https://deno.land/x/cors@v1.2.2/mod.ts";
 
 type CorsEnv = "production" | "development" | "test" | string;

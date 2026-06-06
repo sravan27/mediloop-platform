@@ -11,10 +11,12 @@ import {
   authMiddleware,
   isPreAuthExactPath,
 } from "../../../backend/modules/auth/middleware/authMiddleware.ts";
+import { createStripeConnectWebhookHandler } from "../../../backend/modules/payments/routes/stripeConnectWebhook.ts";
 import { stripeSubscriptionWebhookHandler } from "../../../backend/modules/payments/routes/webhooks.ts";
 import { createStripeOrderWebhookHandler } from "../../../backend/modules/prescriptions/routes/stripeOrderWebhook.ts";
 import { createDeliveryScanHandler } from "../../../backend/modules/prescriptions/routes/deliveryScan.ts";
 import { listStockHandler } from "../../../backend/modules/prescriptions/routes/pharmacyStock.ts";
+import type { ConnectOnboardingService } from "../../../backend/modules/payments/services/connectOnboardingService.ts";
 import type { PaymentWebhookService } from "../../../backend/modules/prescriptions/services/paymentWebhookService.ts";
 import type { DeliveryScanService } from "../../../backend/modules/prescriptions/services/deliveryScanService.ts";
 import type { DeliveryProviderRepository } from "../../../backend/modules/prescriptions/repositories/deliveryProviderRepository.ts";
@@ -23,7 +25,7 @@ import type { PharmacyStockService } from "../../../backend/modules/prescription
 import type Stripe from "https://esm.sh/stripe@14.21.0";
 
 const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
-function fabricateCtx(
+function fabricateCtx(
   pathname: string,
   init: {
     method?: string;
@@ -75,40 +77,83 @@ const testOpts = { sanitizeResources: false, sanitizeOps: false } as const;
   return { ctx, captured };
 }
 
-Deno.test("isPreAuthExactPath lists webhook and delivery scan paths", testOpts, () => {
-  assertEquals(isPreAuthExactPath("/api/webhooks/stripe"), true);
-  assertEquals(isPreAuthExactPath("/api/webhooks/stripe/orders"), true);
-  assertEquals(isPreAuthExactPath("/api/webhooks/stripe/connect"), true);
-  assertEquals(isPreAuthExactPath("/api/delivery/scan"), true);
-  assertEquals(isPreAuthExactPath("/api/pharmacy/stock"), false);
-});
+Deno.test(
+  "isPreAuthExactPath lists webhook and delivery scan paths",
+  testOpts,
+  () => {
+    assertEquals(isPreAuthExactPath("/api/webhooks/stripe"), true);
+    assertEquals(isPreAuthExactPath("/api/webhooks/stripe/orders"), true);
+    assertEquals(isPreAuthExactPath("/api/webhooks/stripe/connect"), true);
+    assertEquals(isPreAuthExactPath("/api/delivery/scan"), true);
+    assertEquals(isPreAuthExactPath("/api/pharmacy/stock"), false);
+  },
+);
 
-Deno.test("authMiddleware allows pre-auth paths without Bearer", testOpts, async () => {
-  for (const path of [
-    "/api/webhooks/stripe/orders",
-    "/api/delivery/scan",
-  ]) {
+Deno.test(
+  "authMiddleware allows pre-auth paths without Bearer",
+  testOpts,
+  async () => {
+    for (
+      const path of [
+        "/api/webhooks/stripe",
+        "/api/webhooks/stripe/orders",
+        "/api/webhooks/stripe/connect",
+        "/api/delivery/scan",
+      ]
+    ) {
+      let continued = false;
+      const { ctx } = fabricateCtx(path);
+      await authMiddleware(ctx as never, async () => {
+        continued = true;
+      });
+      assertEquals(continued, true, path);
+      assertEquals(ctx.response.status, 0);
+    }
+  },
+);
+
+Deno.test(
+  "authMiddleware blocks protected route without Bearer",
+  testOpts,
+  async () => {
     let continued = false;
-    const { ctx } = fabricateCtx(path);
+    const { ctx, captured } = fabricateCtx("/api/pharmacy/stock", {
+      method: "GET",
+    });
     await authMiddleware(ctx as never, async () => {
       continued = true;
     });
-    assertEquals(continued, true, path);
-    assertEquals(ctx.response.status, 0);
-  }
-});
+    assertEquals(continued, false);
+    assertEquals(captured.status, 401);
+  },
+);
 
-Deno.test("authMiddleware blocks protected route without Bearer", testOpts, async () => {
-  let continued = false;
-  const { ctx, captured } = fabricateCtx("/api/pharmacy/stock", {
-    method: "GET",
-  });
-  await authMiddleware(ctx as never, async () => {
-    continued = true;
-  });
-  assertEquals(continued, false);
-  assertEquals(captured.status, 401);
-});
+Deno.test(
+  "stripe orders webhook: no JWT, missing signature returns 400",
+  testOpts,
+  async () => {
+    const handler = createStripeOrderWebhookHandler({
+      verifier: () => {
+        throw new Error("should not verify without signature");
+      },
+      service: {
+        handleEvent: () => Promise.resolve({ kind: "processed" }),
+      } as unknown as PaymentWebhookService,
+    });
+
+    const { ctx, captured } = fabricateCtx("/api/webhooks/stripe/orders", {
+      rawBody: '{"id":"evt_x"}',
+    });
+
+    await authMiddleware(ctx as never, async () => {
+      await handler(ctx as never);
+    });
+
+    assertEquals(captured.status, 400);
+    const body = captured.body as { error?: string };
+    assertEquals(body.error, "Missing stripe-signature header");
+  },
+);
 
 Deno.test(
   "stripe orders webhook: no JWT, invalid signature returns 400",
@@ -144,6 +189,63 @@ Deno.test(
 );
 
 Deno.test(
+  "connect stripe webhook: no JWT, missing signature returns 400",
+  testOpts,
+  async () => {
+    const handler = createStripeConnectWebhookHandler({
+      verify: () => {
+        throw new Error("should not verify without signature");
+      },
+      service: {
+        syncByStripeAccountId: () =>
+          Promise.reject(new Error("should not sync without signature")),
+      } as unknown as ConnectOnboardingService,
+    });
+
+    const { ctx, captured } = fabricateCtx("/api/webhooks/stripe/connect", {
+      rawBody: '{"id":"evt_connect"}',
+    });
+
+    await authMiddleware(ctx as never, async () => {
+      await handler(ctx as never);
+    });
+
+    assertEquals(captured.status, 400);
+    const body = captured.body as { error?: string };
+    assertEquals(body.error, "Missing stripe-signature header");
+  },
+);
+
+Deno.test(
+  "connect stripe webhook: no JWT, invalid signature returns 400",
+  testOpts,
+  async () => {
+    const handler = createStripeConnectWebhookHandler({
+      verify: () => {
+        throw new Error("bad signature");
+      },
+      service: {
+        syncByStripeAccountId: () =>
+          Promise.reject(new Error("should not sync with invalid signature")),
+      } as unknown as ConnectOnboardingService,
+    });
+
+    const { ctx, captured } = fabricateCtx("/api/webhooks/stripe/connect", {
+      headers: { "stripe-signature": "t=1,v1=bad" },
+      rawBody: '{"id":"evt_connect"}',
+    });
+
+    await authMiddleware(ctx as never, async () => {
+      await handler(ctx as never);
+    });
+
+    assertEquals(captured.status, 400);
+    const body = captured.body as { error?: string };
+    assertEquals(body.error, "Webhook verification failed");
+  },
+);
+
+Deno.test(
   "delivery scan: no JWT, missing provider key returns 401",
   testOpts,
   async () => {
@@ -153,8 +255,7 @@ Deno.test(
     const handler = createDeliveryScanHandler({
       providerRepo,
       service: {
-        handleScan: () =>
-          Promise.reject(new Error("should not reach scan")),
+        handleScan: () => Promise.reject(new Error("should not reach scan")),
       } as unknown as DeliveryScanService,
     });
 

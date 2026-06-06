@@ -1,11 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Loader2, Plus, ShieldCheck, Star, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { CardBrandLogo } from "@/components/payments/CardBrandLogo";
-import { PaymentMethodPreferencesEditor } from "@/components/payments/PaymentMethodPreferencesEditor";
+import { CardThemeIconToggle } from "@/components/payments/CardThemeIconToggle";
 import { PaymentMethodRemoveDialog } from "@/components/payments/PaymentMethodRemoveDialog";
 import { PaymentMethodWalletCard } from "@/components/payments/PaymentMethodWalletCard";
 import {
@@ -35,30 +36,59 @@ function PaymentMethodListRow({
     input: { nickname?: string | null; cardTheme?: "dark" | "light" },
   ) => void | Promise<void>;
 }) {
+  const [nickname, setNickname] = useState(method.nickname ?? "");
+  const [theme, setTheme] = useState<"dark" | "light">(
+    method.cardTheme === "light" ? "light" : "dark",
+  );
+
+  useEffect(() => {
+    setNickname(method.nickname ?? "");
+    setTheme(method.cardTheme === "light" ? "light" : "dark");
+  }, [method.id, method.nickname, method.cardTheme]);
+
+  const savedTheme = method.cardTheme === "light" ? "light" : "dark";
+  const dirty =
+    nickname.trim() !== (method.nickname?.trim() ?? "") || theme !== savedTheme;
+
   return (
     <Card className="border-slate-200/80 shadow-sm">
-      <CardContent className="space-y-4 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-3">
-            <CardBrandLogo brand={method.brand} variant="dark" className="mt-0.5" />
-            <div className="min-w-0">
+      <CardContent className="p-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3 sm:min-w-[240px]">
+            <CardBrandLogo brand={method.brand} variant="dark" className="mt-1 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-medium text-slate-900">{cardDisplayLabel(method)}</p>
+                <Input
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder={cardDisplayLabel(method)}
+                  maxLength={64}
+                  disabled={acting}
+                  aria-label="Card nickname"
+                  className="h-8 max-w-[220px] border-slate-200 bg-white text-sm font-medium"
+                />
                 {method.isDefault ? (
                   <Badge variant="secondary" className="text-xs">
                     Default
                   </Badge>
                 ) : null}
               </div>
-              <p className="mt-0.5 font-mono text-sm tracking-wide text-slate-700">
+              <p className="font-mono text-sm tracking-wide text-slate-700">
                 {maskedPan(method.last4)}
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {brandLabel(method.brand)} · Expires {formatExpiry(method.expMonth, method.expYear)}
+              <p className="text-xs text-muted-foreground">
+                {brandLabel(method.brand)} · Expires{" "}
+                {formatExpiry(method.expMonth, method.expYear)}
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
+
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            <CardThemeIconToggle
+              value={theme}
+              onChange={setTheme}
+              disabled={acting}
+            />
             {showDefaultAction && !method.isDefault ? (
               <Button
                 type="button"
@@ -68,9 +98,23 @@ function PaymentMethodListRow({
                 onClick={() => onSetDefault(method.id)}
               >
                 <Star className="mr-1 h-3.5 w-3.5" />
-                Set as default
+                Set default
               </Button>
             ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={acting || !dirty}
+              onClick={() =>
+                void onSavePreferences(method.id, {
+                  nickname: nickname.trim() || null,
+                  cardTheme: theme,
+                })
+              }
+            >
+              Update
+            </Button>
             <Button
               type="button"
               variant="ghost"
@@ -84,11 +128,6 @@ function PaymentMethodListRow({
             </Button>
           </div>
         </div>
-        <PaymentMethodPreferencesEditor
-          method={method}
-          acting={acting}
-          onSave={(input) => onSavePreferences(method.id, input)}
-        />
       </CardContent>
     </Card>
   );

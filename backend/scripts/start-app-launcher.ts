@@ -163,23 +163,54 @@ async function waitForRedisPort(maxSeconds: number): Promise<void> {
   Deno.exit(1);
 }
 
+async function loadEnvFile(path: string): Promise<Record<string, string>> {
+  try {
+    return await load({
+      envPath: path,
+      allowEmptyValues: true,
+      export: false,
+    });
+  } catch {
+    return {};
+  }
+}
+
 async function loadBackendEnvForWorkers(): Promise<Record<string, string>> {
   const env: Record<string, string> = {};
-  for (const file of [".env", ".env.development"]) {
-    try {
-      const parsed = await load({
-        envPath: join(backendRoot, file),
-        allowEmptyValues: true,
-        export: false,
-      });
-      Object.assign(env, parsed);
-    } catch {
-      /* optional */
-    }
+
+  // Match Deno API: repo-root `.env.development` is the primary dev config.
+  for (const file of [
+    join(repoRoot, ".env.development"),
+    join(backendRoot, ".env"),
+    join(backendRoot, ".env.development"),
+  ]) {
+    Object.assign(env, await loadEnvFile(file));
   }
+
+  const envTestPath = join(repoRoot, ".env.test");
+  try {
+    if ((await Deno.stat(envTestPath)).isFile) {
+      const testEnv = await loadEnvFile(envTestPath);
+      for (const [key, value] of Object.entries(testEnv)) {
+        if (!env[key]) env[key] = value;
+      }
+    }
+  } catch {
+    /* optional */
+  }
+
   env.NODE_ENV = env.NODE_ENV || "development";
   env.REDIS_HOST = env.REDIS_HOST || "localhost";
   env.REDIS_PORT = env.REDIS_PORT || "6379";
+
+  // Workers historically use DATABASE_URL_DEV; API uses DATABASE_URL.
+  if (!env.DATABASE_URL_DEV && env.DATABASE_URL) {
+    env.DATABASE_URL_DEV = env.DATABASE_URL;
+  }
+  if (!env.DATABASE_URL && env.DATABASE_URL_DEV) {
+    env.DATABASE_URL = env.DATABASE_URL_DEV;
+  }
+
   return env;
 }
 

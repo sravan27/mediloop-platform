@@ -23,7 +23,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
 const DATABASE_URL =
   process.env.NODE_ENV === "production"
     ? process.env.DATABASE_URL_PROD
-    : process.env.DATABASE_URL_DEV;
+    : process.env.DATABASE_URL_DEV || process.env.DATABASE_URL;
 
 const pool = new Pool({
   connectionString: DATABASE_URL,

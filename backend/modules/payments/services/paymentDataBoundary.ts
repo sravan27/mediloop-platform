@@ -32,6 +32,8 @@ export function rowToPublicPaymentMethod(
     expMonth: row.card_exp_month,
     expYear: row.card_exp_year,
     billingName: row.billing_name,
+    nickname: row.nickname,
+    cardTheme: row.card_theme,
     isDefault: row.is_default,
     createdAt: row.created_at,
   };

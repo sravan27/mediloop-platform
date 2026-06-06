@@ -13,6 +13,8 @@ export type PatientPaymentMethod = {
   expMonth: number | null;
   expYear: number | null;
   billingName: string | null;
+  nickname: string | null;
+  cardTheme: "dark" | "light";
   isDefault: boolean;
   createdAt: string;
 };
@@ -97,4 +99,22 @@ export async function removePaymentMethodApi(id: string): Promise<void> {
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new Error(data.error || res.statusText);
+}
+
+export async function updatePaymentMethodApi(
+  id: string,
+  input: { nickname?: string | null; cardTheme?: "dark" | "light" },
+): Promise<PatientPaymentMethod> {
+  const res = await fetch(`${API_BASE}/api/me/payment-methods/${id}`, {
+    method: "PATCH",
+    headers: await authJsonHeaders(),
+    body: JSON.stringify(input),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    paymentMethod?: PatientPaymentMethod;
+  };
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!data.paymentMethod) throw new Error("Missing payment method in response");
+  return data.paymentMethod;
 }

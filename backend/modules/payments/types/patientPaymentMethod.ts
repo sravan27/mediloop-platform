@@ -7,6 +7,8 @@ export type PatientPaymentMethodDto = {
   expMonth: number | null;
   expYear: number | null;
   billingName: string | null;
+  nickname: string | null;
+  cardTheme: "dark" | "light";
   isDefault: boolean;
   createdAt: string;
 };
@@ -20,6 +22,8 @@ export type PatientPaymentMethodRow = {
   card_exp_month: number | null;
   card_exp_year: number | null;
   billing_name: string | null;
+  nickname: string | null;
+  card_theme: "dark" | "light";
   is_default: boolean;
   created_at: string;
   updated_at: string;

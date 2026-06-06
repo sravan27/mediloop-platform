@@ -189,6 +189,52 @@ export function removePaymentMethodHandler(
   };
 }
 
+export function updatePaymentMethodHandler(
+  service: PatientPaymentMethodService = patientPaymentMethodService,
+) {
+  return async (
+    ctx: RouterContext<"/api/me/payment-methods/:id">,
+  ): Promise<void> => {
+    const user = (ctx.state as { user?: { id?: string } }).user;
+    if (!user?.id) {
+      ctx.response.status = 401;
+      ctx.response.body = { error: "Authentication required" };
+      return;
+    }
+
+    let body: { nickname?: string | null; cardTheme?: string };
+    try {
+      body = await ctx.request.body({ type: "json" }).value as {
+        nickname?: string | null;
+        cardTheme?: string;
+      };
+    } catch {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Invalid JSON" };
+      return;
+    }
+
+    const cardTheme =
+      body.cardTheme === "light" || body.cardTheme === "dark"
+        ? body.cardTheme
+        : undefined;
+
+    try {
+      const paymentMethod = await service.updateDisplayPreferences(
+        user.id,
+        ctx.params.id ?? "",
+        {
+          nickname: body.nickname,
+          cardTheme,
+        },
+      );
+      jsonBody(ctx, 200, { paymentMethod });
+    } catch (err) {
+      writeError(ctx, err);
+    }
+  };
+}
+
 router.get(
   "/api/me/payment-methods",
   patientGuard,
@@ -208,6 +254,11 @@ router.patch(
   "/api/me/payment-methods/:id/default",
   patientGuard,
   setDefaultPaymentMethodHandler(),
+);
+router.patch(
+  "/api/me/payment-methods/:id",
+  patientGuard,
+  updatePaymentMethodHandler(),
 );
 router.delete(
   "/api/me/payment-methods/:id",

@@ -23,6 +23,26 @@ interface ProfileViewProps {
   userRole: string | null;
 }
 
+/** Keeps profile tab content readable — full-width cards felt too wide on large screens. */
+const PROFILE_CONTENT_MAX_WIDTH = "mx-auto w-full max-w-3xl";
+
+function ProfileTabCard({
+  title,
+  children,
+  className,
+}: {
+  title?: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`bg-white shadow rounded-lg p-6 ${className ?? ""}`.trim()}>
+      {title ? <h2 className="text-xl font-semibold mb-4">{title}</h2> : null}
+      {children}
+    </div>
+  );
+}
+
 const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -99,14 +119,14 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
   console.log("ProfileView: Current active tab:", currentActiveTab, "for role:", userRole);
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${PROFILE_CONTENT_MAX_WIDTH}`}>
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
         <p className="text-muted-foreground">
           Your personal information should be kept up to date to ensure the best service experience.
         </p>
       </div>
-      
+
       <Tabs defaultValue={currentActiveTab} value={currentActiveTab} onValueChange={handleTabChange}>
         <TabsList>
           {tabs.map(tab => (
@@ -116,117 +136,99 @@ const ProfileView: React.FC<ProfileViewProps> = ({ activeTab, userRole }) => {
           ))}
         </TabsList>
         
-        {/* Personal Info Tab */}
         <TabsContent value="personal" className="mt-4">
-          <div className="bg-white shadow rounded-lg p-6">
-            <h2 className="text-xl font-semibold mb-4">Personal Information</h2>
+          <ProfileTabCard title="Personal Information">
             <PersonalDetails />
-          </div>
+          </ProfileTabCard>
         </TabsContent>
-        
-        {/* Addresses Tab */}
+
         <TabsContent value="addresses" className="mt-4">
-          <div className="bg-white shadow rounded-lg p-6">
-            <h2 className="text-xl font-semibold mb-4">My Addresses</h2>
+          <ProfileTabCard title="My Addresses">
             <AddressManagement />
-          </div>
+          </ProfileTabCard>
         </TabsContent>
-        
-        {userRole === 'patient' && (
+
+        {userRole === "patient" && (
           <TabsContent value="payment" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
-              <h2 className="text-xl font-semibold mb-4">Payment Methods</h2>
+            <ProfileTabCard title="Payment Methods">
               <PaymentMethodsSettings />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
 
-        {/* Pharmacy Tab - Only for patients */}
-        {userRole === 'patient' && (
+        {userRole === "patient" && (
           <TabsContent value="pharmacy" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
-              <h2 className="text-xl font-semibold mb-4">Default Pharmacy</h2>
+            <ProfileTabCard title="Default Pharmacy">
               <PharmacySelection />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
-        
-        {/* Doctor Tab - Only for patients */}
-        {userRole === 'patient' && (
+
+        {userRole === "patient" && (
           <TabsContent value="doctor" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
-              <h2 className="text-xl font-semibold mb-4">My Doctor</h2>
+            <ProfileTabCard title="My Doctor">
               <DoctorManagement />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
-        
-        {/* Next of Kin Tab */}
+
         <TabsContent value="nextofkin" className="mt-4">
-          <div className="bg-white shadow rounded-lg p-6">
-            <h2 className="text-xl font-semibold mb-4">Next of Kin</h2>
+          <ProfileTabCard title="Next of Kin">
             <NextOfKinManagement />
-          </div>
+          </ProfileTabCard>
         </TabsContent>
 
         {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
           <TabsContent value="payout-setup" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
-              <h2 className="text-xl font-semibold mb-4">Payout setup</h2>
+            <ProfileTabCard title="Payout setup">
               <PayoutSetupSettings />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
 
         {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
           <TabsContent value="national-billing" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
-              <h2 className="text-xl font-semibold mb-4">
-                National billing (Luxembourg)
-              </h2>
+            <ProfileTabCard title="National billing (Luxembourg)">
               <NationalBillingSettings />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
 
         {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
           <TabsContent value="qualifications" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
+            <ProfileTabCard>
               <QualificationsSection
                 role={userRole === "doctor" ? "doctor" : "pharmacist"}
                 variant="summary"
               />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
 
         {(userRole === "doctor" || userRole === "pharmacist" || userRole === "pharmacy_owner") && (
           <TabsContent value="stamp" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6 space-y-4">
+            <ProfileTabCard className="space-y-4">
               <h2 className="text-xl font-semibold">Stamp &amp; signature</h2>
               <ProfessionalStampSignatureProfilePreview
                 userRole={userRole === "doctor" ? UserRole.Doctor : UserRole.Pharmacist}
               />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
-        
-        {/* Workplace Tab - Only for doctors */}
-        {userRole === 'doctor' && (
+
+        {userRole === "doctor" && (
           <TabsContent value="workplace" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
-              <h2 className="text-xl font-semibold mb-4">Workplace Selection</h2>
+            <ProfileTabCard title="Workplace Selection">
               <DoctorWorkplaceSelection />
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
-        
+
         {userRole === "superadmin" && (
           <TabsContent value="admin" className="mt-4">
-            <div className="bg-white shadow rounded-lg p-6">
-              <h2 className="text-xl font-semibold mb-4">Admin Settings</h2>
+            <ProfileTabCard title="Admin Settings">
               <p>Administrative settings will be displayed here.</p>
-            </div>
+            </ProfileTabCard>
           </TabsContent>
         )}
       </Tabs>

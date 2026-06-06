@@ -43,6 +43,7 @@ import {
   WalletTransactionsTable,
   WalletTransactionsTableCaption,
 } from "@/components/payments/WalletTransactionsTable";
+import { NationalReimbursementsSection } from "@/components/payments/NationalReimbursementsSection";
 import { listPatientMarketplaceOrders } from "@/services/marketplaceOrdersApi";
 import { listPatientPrescriptionOrders } from "@/services/prescriptionOrdersApi";
 import { cn } from "@/lib/utils";
@@ -212,7 +213,8 @@ const PaymentsDashboardView: React.FC = () => {
             Your finances
           </h1>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            Rewards, saved cards, and pharmacy payments in one place.
+            Rewards, saved cards, pharmacy co-pays, and national reimbursement
+            context in one place.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -389,6 +391,12 @@ const PaymentsDashboardView: React.FC = () => {
           </div>
         ) : null}
       </section>
+
+      <NationalReimbursementsSection
+        monthCopayTotal={monthPaid}
+        formatCurrency={formatCurrency}
+        monthLabel={monthLabel}
+      />
 
       {/* Spending & rewards — horizontal card row (matches 4-col stats grid) */}
       <section className="space-y-3">

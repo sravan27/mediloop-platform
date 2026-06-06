@@ -13,7 +13,7 @@ import { logStripePaymentEnvValidation } from "./modules/payments/services/strip
 import { authMiddleware } from "./modules/auth/middleware/authMiddleware.ts";
 import { activeContextMiddleware } from "./modules/auth/middleware/activeContextMiddleware.ts";
 import { tokenBlacklistMiddleware } from "./shared/middleware/tokenBlacklistMiddleware.ts";
-import { oakCors } from "https://deno.land/x/cors@v1.2.2/mod.ts";
+import { createCorsMiddleware } from "./shared/config/corsPolicy.ts";
 import emailTemplateRoutes from "./shared/routes/emailTemplates.ts";
 import { invitationRoutes } from "./modules/auth/routes/invitation.ts";
 import loginEmailRoutes from "./shared/routes/loginEmails.ts";
@@ -186,20 +186,8 @@ app.use(async (ctx, next) => {
   ctx.response.headers.set("X-Response-Time", `${ms}ms`);
 });
 
-// Enable CORS for All Origins
-app.use(
-  oakCors({
-    origin: "*",
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Mediloop-Tenant-Id",
-      "X-Mediloop-Membership-Id",
-      "X-Request-Id",
-    ],
-  }),
-);
+// Env-aware CORS policy (strict allowlist in production).
+app.use(createCorsMiddleware(config.ENVIRONMENT));
 
 // Cache selected public GET endpoints only.
 app.use(publicGetCacheMiddleware);
